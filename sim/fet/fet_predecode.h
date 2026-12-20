@@ -6,10 +6,11 @@
 // (docs/isa-v1.9-operation-map-and-encoding.md): section 2 for the length
 // and the format tag, section 3 for Formats E, K, D, M and I.
 //
-// Nothing in either repo maps bytes to an ops.json row, so FET decodes the
-// few fields it needs itself, as its RTL will. The block wrapper checks every
-// fetched instruction's kind and slots against the oracle record's opcode
-// row (check side only); a drift fails there.
+// The kind and the slot count are the opcode table's: the row TI's
+// predecodeOfWord finds by the opcode alone, and slotsOfWord (FI-19; F15
+// (14) (f), FA rev 96). FET decodes a jump's offset from the format itself,
+// as its RTL will. The block wrapper checks every fetched instruction's kind
+// and slots against the oracle record's opcode row (check side only).
 //===----------------------------------------------------------------------===//
 #ifndef CCV_FET_PREDECODE_H
 #define CCV_FET_PREDECODE_H

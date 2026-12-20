@@ -60,6 +60,12 @@
       "by": "OA",
       "date": "2026-10-21",
       "why": "OA's response OI-45 (OA tab, 2026-10-21, rev 153): from the boundary receive flops, as cmpl_l and cmpl_idx, OI-58"
+    },
+    "fin_cq02h": {
+      "required": 0.0,
+      "by": "OI",
+      "date": "2026-12-15",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): fio's register, a copy kept for the output (NGD-7); ccv_ooe wires it to ooe_rename's fin_cq01h (at 0) and to the confirmation's other readers"
     }
   }
 }

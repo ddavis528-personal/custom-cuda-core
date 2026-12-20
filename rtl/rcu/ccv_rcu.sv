@@ -14,14 +14,14 @@
 //
 // Instances (Partition tab): 32 rcu_bank_slice (K section 0..3, J lane
 // group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
-// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, and ccv_common_clk,
+// rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
+// (the CSR slot, on the ungated clock) and ccv_common_clk,
 // whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
 //
 // Ties, each for a reason:
 //   - every _stall output 0: RCU never stalls an inbound channel;
 //   - done slots 0-4 and 6: branch_taken, branch_mask, aux and the lead
 //     branch fields 0 (the Done tab: only slot 5, R's, carries a branch);
-//   - rcu_kill's CSR request marker 0 until Q-59 defines one;
 //   - the predicate file's unused merge fields (PL, PR, PG lanes all ones;
 //     PC takes none of the new value; PG merges nothing);
 //   - the gate's stalled 0 and override 0: the block's idle_cr01h (rcu_kill)
@@ -43,12 +43,16 @@
 // lead_guard_pred of every slot go to rcu_pred, which predecodes them.
 //===----------------------------------------------------------------------===//
 `include "ccv_interfaces.svh"
+`include "ccv_csr_pkg.sv"
 
 /* verilator lint_off UNUSEDSIGNAL */
 module ccv_rcu (
   `include "ccv_rcu_ports.svh"
 );
   localparam int N  = 32;                                   // lanes, lane copies
+  // AR-24's interim: SW, MW and RW write the whole row, LW the footprint;
+  // 0 is secmask everywhere (AR 544 (d)(i), RA-236), once the lane stub is.
+  localparam int FULL_ROW = 1;
   localparam int NK = ccv_params_pkg::CCV_SECTIONS;          // S slots, P slots, sections, banks
   localparam int NS = ccv_params_pkg::CCV_ISSUE_RESOURCES;   // issue slots, 9
   localparam int NJ = N / 4;                                 // lane groups a bank: slices J
@@ -769,7 +773,7 @@ module ccv_rcu (
   logic [NK-1:0] l_lwv_cr06h, l_plv_cr06h, l_plmrg_cr07h, l_pcv_cr02h, l_dnv_cr08h;
   logic [NK*WR-1:0] l_lwrow_cr07h;
   logic [NK*NK-1:0] l_lwsec_cr07h;
-  logic [NK*N-1:0] l_lwlm_cr08h, l_plmm_cr08h, l_pcm_cr04h;
+  logic [NK*N-1:0] l_lwlm_cr08h, l_plmm_cr08h;
   logic [NK*WP-1:0] l_plrow_cr07h, l_plorow_cr07h, l_pcrow_cr03h, l_pcorow_cr03h;
   logic [WR-1:0] l_swrow_cr12h;
   logic [NK-1:0] l_swsec_cr12h;
@@ -799,8 +803,7 @@ module ccv_rcu (
   // rcu_kill
   localparam int NCR = NS + N;   // rcu_kill NC: issue valids, then lane-result credits
   logic [NCR-1:0] k_cr_cr01h;
-  logic k_dwake_cr01h, k_csr_done_cr01h, k_csr_cr_cr01h;
-  logic [31:0] k_csr_data_cr01h;
+  logic k_dwake_cr01h;
 
   // ---- 32 rcu_bank_slice: K the byte section, J the lane group --------------
   for (genvar K = 0; K < NK; K++) begin : g_k
@@ -821,7 +824,7 @@ module ccv_rcu (
         end
       end
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
-      rcu_bank_slice #(.K(K), .FULL_ROW(1)) u_slice (
+      rcu_bank_slice #(.K(K), .FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
         .rst_n       (rst_n),
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
@@ -913,7 +916,7 @@ module ccv_rcu (
     .qrow_cr01h ({g_grow_cr03h, l_pcrow_cr03h, r_prrow_cr03h, l_plrow_cr07h}),
     .qorow_cr01h({{NK*WP{1'b0}}, l_pcorow_cr03h, r_prorow_cr03h, l_plorow_cr07h}),
     .qmrg_cr01h ({{NK{1'b0}}, {NK{1'b1}}, r_prmrg_cr03h, l_plmrg_cr07h}),
-    .qm_cr02h   ({{NK*N{1'b1}}, l_pcm_cr04h, {N{1'b1}}, {NK*N{1'b1}}}),
+    .qm_cr02h   ({{NK*N{1'b1}}, {NK*N{1'b1}}, {N{1'b1}}, {NK*N{1'b1}}}),
     .qmm_cr02h  ({{NK*N{1'b1}}, {NK*N{1'b0}}, r_prmm_cr04h, l_plmm_cr08h}),
     .qval_cr02h ({g_gdat_cr04h, {NK*N{1'b0}}, r_prval_cr04h, pl_val_cr02h}),
     .dv_cr00h   (g_dv_cr01h),
@@ -978,7 +981,7 @@ module ccv_rcu (
   logic wake_detect_iw_cr01h;
 
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
-  rcu_lanes #(.COPIES(N)) u_lanes (
+  rcu_lanes #(.COPIES(N), .FULL_ROW(FULL_ROW)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
     .rst_n       (rst_n),
     .iw_cr01h    (wake_detect_iw_cr01h),
@@ -1037,7 +1040,6 @@ module ccv_rcu (
     .pcv_cr02h   (l_pcv_cr02h),
     .pcrow_cr03h (l_pcrow_cr03h),
     .pcorow_cr03h(l_pcorow_cr03h),
-    .pcm_cr04h   (l_pcm_cr04h),
     .swv_cr11h   (l_swv_cr11h),
     .swrow_cr12h (l_swrow_cr12h),
     .swsec_cr12h (l_swsec_cr12h),
@@ -1061,6 +1063,8 @@ module ccv_rcu (
     .foot_cr02h (i_foot_cr01h[NK*NK +: NK*NK]),
     .spos_cr02h (i_spos_cr02h[NK*6 +: NK*6]),
     .swid_cr02h (i_swid_cr02h[NK*6 +: NK*6]),
+    .dpos_cr02h (i_dpos_cr02h[NK*2 +: NK*2]),
+    .dwid_cr02h (i_dwid_cr02h[NK*2 +: NK*2]),
     .tag_cr02h  (i_tag_cr02h[NK*WT +: NK*WT]),
     .act_cr03h  (p_act_cr03h[NK*N +: NK*N]),
     .pst_cr03h  (p_pst_cr03h),
@@ -1145,7 +1149,8 @@ module ccv_rcu (
   // written every cycle, in the module's allowance (RA rev 127, RA rev 130).
   // The unit ccv_rcu (test/rcu/cg-units.json) measures these flops, the
   // block's children black boxes.
-  wire kd_en_cr01h = kill_detect_v_cr01h;   // the epoch and the mask of K
+  logic kd_en_cr01h;   // the epoch and the mask of K
+  assign kd_en_cr01h = kill_detect_v_cr01h;
   always_ff @(posedge core_clk) begin
     kill_detect_v_cr01h <= kill_valid;
   end
@@ -1190,16 +1195,44 @@ module ccv_rcu (
     .dbusy_cr00h   ({wake_detect_iw_cr01h, r_busy_cr03h, l_dbusy_cr03h}),
     .busy_cr00h    ({p_busy_cr03h, m_busy_cr03h, r_busy_cr03h, l_busy_cr03h, g_busy_cr02h}),
     .dwake_cr01h   (k_dwake_cr01h),
-    .idle_cr01h    (idle_cr01h),
-    .csr_v_cr00h   (1'b0),
-    .csr_done_cr01h(k_csr_done_cr01h),
-    .csr_data_cr01h(k_csr_data_cr01h),
-    .csr_cr_cr01h  (k_csr_cr_cr01h)
+    .idle_cr01h    (idle_cr01h)
+  );
+
+  // ---- The CSR slot: ccv_common_csr_hdr (TI-823, TI-826) -------------------
+  // RCU has no CSRs of its own (RA-26): words 0-3 are the header's, CG_CTRL
+  // not live (CG_LIVE 0), and every word past 3 errs (OWN 0). On the
+  // ungated clock, as the kill detector (AR 338): a request reaches it while
+  // the block sleeps, and nothing of it wakes the gate. It flops csr_valid
+  // at the port (the star input crosses no logic) and answers from its own
+  // flops. STATUS.idle is the block's idle_cr01h.
+  localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
+  logic hdr_own_v_cr02h, hdr_cg_ovr_cr01h;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req_cr02h;
+  logic [HDR_HW-1:0] hdr_hyst_q_cr01h, hdr_hyst_s_cr01h;
+  ccv_common_csr_hdr #(
+    .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_RCU),
+    .INST    (0),
+    .CG_LIVE (1'b0),
+    .OWN     (1'b0)
+  ) u_csr_hdr (
+    .clk         (core_clk),
+    .rst_n       (rst_n),
+    .csr_valid   (csr_valid),
+    .csr_req     (csr_req),
+    .csr_rsp     (csr_rsp),
+    .csr_credit  (csr_credit),
+    .own_v       (hdr_own_v_cr02h),
+    .own_req     (hdr_own_req_cr02h),
+    .own_done    (1'b0),
+    .own_rdata   ('0),
+    .own_err     (1'b0),
+    .idle        (idle_cr01h),
+    .cg_override (hdr_cg_ovr_cr01h),
+    .hyst_quiesce(hdr_hyst_q_cr01h),
+    .hyst_stall  (hdr_hyst_s_cr01h)
   );
 
   // ---- The block's outputs: every one from a module's flop, or a constant ------
-  assign csr_rsp = {1'b0, k_csr_data_cr01h, k_csr_done_cr01h};  // {err, rdata, done}: RCU raises no err (TI-806, TI-809)
-  assign csr_credit = k_csr_cr_cr01h;
   assign ooe_rcu_map_credit = g_mcr_cr02h;
   assign rau_rcu_mig_credit = g_ccr_cr02h;
   assign pca_rcu_mig_credit = g_pcr_cr04h;
