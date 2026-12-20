@@ -74,6 +74,7 @@ module syu_bar_row #(
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
+  input  logic [NI-1:0]        fxio_cb00h,      //   its id, one-hot (front decodes it as it moves): the column select
   input  logic [2:0]           fxkd_cb00h,
   input  logic [CW-1:0]        fxax_cb00h,      // an init's n (aux's low bits; P9: n != 0 takes two cycles in M)
   input  logic [LM-1:0]        fxis_cb00h,      // its issue
@@ -160,7 +161,9 @@ module syu_bar_row #(
   (* keep *) logic [NW*NI-1:0] rv_q_cb01h, rv_k_cb01h;   // [NI*v + id]; rv_k: rv_o's copy (NGD-7)
   logic [NW*NI-1:0] cov_q_cb01h;
   logic [NW*LM-1:0] live_q_cb01h;              // [LM*v + lane]
-  logic [NW-1:0]    lnz_q_cb01h;
+  // lnz_k: lnz's output copy (NGD-7: cnt reads it 18 NGD deep, so it must
+  // arrive at 3, and lnz_q's own uses run 10).
+  (* keep *) logic [NW-1:0] lnz_q_cb01h, lnz_k_cb01h;
   (* keep *) logic  cpo_q_cb01h, rvo_q_cb01h, cpo_k_cb01h, rvo_k_cb01h;   // _k: the outputs' copies
   (* keep *) logic  dtv_q_cb01h, dtc_q_cb01h, dtv_k_cb01h, dtc_k_cb01h;
   logic [SW-1:0]    dtsl_q_cb01h;
@@ -185,8 +188,7 @@ module syu_bar_row #(
     o2woh_cb00h[o2w_cb00h] = 1'b1;
     mio_cb00h = '0;
     mio_cb00h[mid_cb00h] = 1'b1;
-    xio_cb00h = '0;
-    xio_cb00h[fxid_cb00h] = 1'b1;
+    xio_cb00h = fxio_cb00h;
     tio_cb01h = '0;
     tio_cb01h[dtid_q_cb01h] = 1'b1;
     hio_cb00h = '0;
@@ -471,16 +473,18 @@ module syu_bar_row #(
       if (rst_r01h) begin
         live_q_cb01h[LM*8*b +: LM*8] <= '0;
         lnz_q_cb01h[8*b +: 8]        <= '0;
+        lnz_k_cb01h[8*b +: 8]        <= '0;
       end else if (lv_en_cb01h) begin
         live_q_cb01h[LM*8*b +: LM*8] <= live_n_cb01h[LM*8*b +: LM*8];
         lnz_q_cb01h[8*b +: 8]        <= lnz_n_cb01h[8*b +: 8];
+        lnz_k_cb01h[8*b +: 8]        <= lnz_n_cb01h[8*b +: 8];
       end
     end
   end
 
   assign rv_o_cb01h   = rv_k_cb01h;
   assign live_o_cb01h = live_q_cb01h;
-  assign lnz_o_cb01h  = lnz_q_cb01h;
+  assign lnz_o_cb01h  = lnz_k_cb01h;
   assign cpo_o_cb01h  = cpo_k_cb01h;
   assign rvo_o_cb01h  = rvo_k_cb01h;
   assign dtv_o_cb01h  = dtv_k_cb01h;
@@ -521,6 +525,7 @@ module syu_bar_row #(
   `CCV_ASSERT(syu_bar_row_dfclr, !(mv_cb00h && mar_cb00h && mdf_cb00h && mclr_cb00h))
   `CCV_ASSERT(syu_bar_row_lead, rcx_cb01h == '0 && lvx_cb01h == '0)
 
+  `CCV_ASSERT(syu_bar_row_lnz_copy, lnz_k_cb01h == lnz_q_cb01h)
 endmodule
 
 `undef CCV_CLK

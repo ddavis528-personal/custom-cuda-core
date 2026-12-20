@@ -100,7 +100,7 @@ struct Bench {
     m->kin_cb00h = 0; m->kinm_cb00h = 0; m->kmask_cb00h = 0;
     m->vb_cb00h = 0; m->qne_cb00h = 0; m->qhw_cb00h = 0; m->frv_cb00h = 0; m->frw_cb00h = 0; m->frsl_cb00h = 0;
     m->frc_cb00h = 0;
-    m->fxa_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0;
+    m->fxa_cb00h = 0; m->fxw_cb00h = 0; m->fxwr_cb00h = 0; m->fxsl_cb00h = 0; m->fxslr_cb00h = 0; m->fxid_cb00h = 0; m->fxidr_cb00h = 0; m->fxio_cb00h = 1; m->fxkd_cb00h = 0;
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxp_cb00h = 0; m->fxc_cb00h = 0; m->fxhd_cb00h = 0;
     m->fxent_cb00h = 0; m->fxoh_cb00h = 1;
     m->o1hit_cb00h = 0; m->o1k_cb00h = 0; m->o1sl_cb00h = 0; m->o1bs_cb00h = 0; m->o1ct_cb00h = 0;
@@ -162,7 +162,7 @@ void drive(Bench &b, const BarRec &R) {
   m->vb_cb00h = R.b_land; m->qne_cb00h = R.q_ne; m->qhw_cb00h = R.q_hw;
   m->frv_cb00h = R.r_v; m->frw_cb00h = R.r_warp; m->frsl_cb00h = R.r_slot;
   m->frc_cb00h = R.r_kind == 0 || R.r_kind == 3 || R.r_kind == 7;
-  m->fxa_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
+  m->fxa_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxwr_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxslr_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id; m->fxidr_cb00h = R.fx_id; m->fxio_cb00h = 1u << R.fx_id;
   m->fxkd_cb00h = R.fx_kind; m->fxis_cb00h = R.fx_issue; m->fxgu_cb00h = R.fx_guard;
   const uint32_t l = R.fx_issue & R.fx_guard;
   uint32_t c = 0;

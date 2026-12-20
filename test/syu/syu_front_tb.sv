@@ -8,6 +8,7 @@ module syu_front_tb #(
   localparam int SW  = ccv_prov_pkg::CCV_P_W_CTA_SLOT,       // 3
   localparam int NS  = 1 << SW,                              // 8 CTA slots
   localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
+  localparam int NI  = 1 << IW,                              // 16 barrier ids
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
   localparam int NBE = 1 << EW,                             // 64 barrier entries
@@ -49,8 +50,12 @@ module syu_front_tb #(
   output logic                  fxv_o_cb01h,
   output logic                  fxa_o_cb01h,
   output logic [WW-1:0]         fxw_o_cb01h,
+  output logic [WW-1:0]         fxwr_o_cb01h,
   output logic [SW-1:0]         fxsl_o_cb01h,
+  output logic [SW-1:0]         fxslr_o_cb01h,
   output logic [IW-1:0]         fxid_o_cb01h,
+  output logic [IW-1:0]         fxidr_o_cb01h,
+  output logic [NI-1:0]         fxio_o_cb01h,
   output logic [2:0]            fxkd_o_cb01h,
   output logic [LM-1:0]         fxis_o_cb01h,
   output logic [LM-1:0]         fxgu_o_cb01h,

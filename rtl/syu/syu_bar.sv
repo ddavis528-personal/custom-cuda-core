@@ -23,6 +23,15 @@
 // kill landing; it acts next cycle), kinm SYU's mask input that cycle (it
 // lands a cycle behind kill_valid, beside kv), kmask front's kmask flop.
 //
+// Each register that leaves syu_bar and also feeds a sibling has two copies,
+// one for each (NGD-7): pipe's M warp (mw to row and cnt, mwf out) and
+// cnt's xhold (xhs to row and pipe, xhold out). Row reads fx's warp, slot
+// and id from its own copies (front's fxwr_o, fxslr_o, fxidr_o) and selects
+// X's column by the id one-hot (fxio_o, decoded as it moves): shared with
+// cnt's and pipe's in the flattened unit, their fanout took row's cov_pre
+// and rv_other over the stage. Every sibling-facing output is declared at required 3 in its
+// unit's budgets, the arrival its receiver assumes.
+//
 // Stage tags (CCV-L23): every input is cb00h, every unit's output cb01h.
 //===----------------------------------------------------------------------===//
 module syu_bar #(
@@ -56,8 +65,12 @@ module syu_bar #(
   input  logic                 frc_cb00h,       //   its kind is one cnt counts
   input  logic                 fxa_cb00h,       // fx valid after the kill that lands this cycle
   input  logic [WW-1:0]        fxw_cb00h,
+  input  logic [WW-1:0]        fxwr_cb00h,      //   row's copy
   input  logic [SW-1:0]        fxsl_cb00h,
+  input  logic [SW-1:0]        fxslr_cb00h,     //   row's copy
   input  logic [IW-1:0]        fxid_cb00h,
+  input  logic [IW-1:0]        fxidr_cb00h,     //   row's copy
+  input  logic [NI-1:0]        fxio_cb00h,      //   one-hot (front's fxio_o): row's
   input  logic [2:0]           fxkd_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,
   input  logic [LM-1:0]        fxgu_cb00h,
@@ -119,11 +132,12 @@ module syu_bar #(
   logic [EW-1:0]    ment_cb01h;
   logic [LM-1:0]    mln_cb01h;
   logic [NI-1:0]    mcv_cb01h;
+  logic [WW-1:0]    mw_cb01h;
   logic             pv_cb01h;
   logic [EW-1:0]    pe_cb01h;
   logic [PW-2:0]    pnl_cb01h, pnh_cb01h;
   // cnt's, to row and pipe.
-  logic             mdf_cb01h, mclr_cb01h, mnxf_cb01h, mi1_cb01h;
+  logic             mdf_cb01h, mclr_cb01h, mnxf_cb01h, mi1_cb01h, xhs_cb01h;
   logic [PW-1:0]    mrem_cb01h;
   logic [NE-1:0]    par_cb01h;
   logic [NS-1:0]    sv_cb01h;
@@ -143,14 +157,14 @@ module syu_bar #(
     .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h,
     .fxis_cb00h, .fxgu_cb00h, .fxax_cb00h, .fxc_cb00h, .fxhd_cb00h, .fxent_cb00h, .fxoh_cb00h,
     .kin_cb00h, .kinm_cb00h, .kmask_cb00h,
-    .xhold_cb00h(xhold_o_cb01h), .mcwa_cb00h(mcwa_o_cb01h), .mdf_cb00h(mdf_cb01h),
+    .xhold_cb00h(xhs_cb01h), .mcwa_cb00h(mcwa_o_cb01h), .mdf_cb00h(mdf_cb01h),
     .mclr_cb00h(mclr_cb01h), .mrem_cb00h(mrem_cb01h), .par_cb00h(par_cb01h), .smk_cb00h(smk_cb01h),
     .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h), .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h),
     .mv_o_cb01h(mv_cb01h), .mar_o_cb01h(mar_cb01h), .mex_o_cb01h(mex_cb01h), .min_o_cb01h(min_cb01h),
-    .mw_o_cb01h, .msl_o_cb01h(msl_cb01h), .mid_o_cb01h(mid_cb01h), .ment_o_cb01h(ment_cb01h),
+    .mw_o_cb01h(mw_cb01h), .msl_o_cb01h(msl_cb01h), .mid_o_cb01h(mid_cb01h), .ment_o_cb01h(ment_cb01h),
     .mown_o_cb01h(mown_cb01h), .msnz_o_cb01h(msnz_cb01h), .mln_o_cb01h(mln_cb01h), .mcv_o_cb01h(mcv_cb01h),
     .pv_o_cb01h(pv_cb01h), .pe_o_cb01h(pe_cb01h), .pnl_o_cb01h(pnl_cb01h), .pnh_o_cb01h(pnh_cb01h),
-    .mhit_o_cb01h, .mkw_o_cb01h, .mkp_o_cb01h, .mkn_o_cb01h, .mkm_o_cb01h, .mka_o_cb01h,
+    .mwf_o_cb01h(mw_o_cb01h), .mhit_o_cb01h, .mkw_o_cb01h, .mkp_o_cb01h, .mkn_o_cb01h, .mkm_o_cb01h, .mka_o_cb01h,
     .mheld_o_cb01h, .mpar_o_cb01h, .maxz_o_cb01h, .missue_o_cb01h, .mguard_o_cb01h,
     .mmet_o_cb01h, .maux_o_cb01h, .mt_o_cb01h, .bhold_o_cb01h, .mla_o_cb01h, .mlsl_o_cb01h);
 
@@ -162,7 +176,7 @@ module syu_bar #(
     .o1k_cb00h, .o1sl_cb00h, .o1bs_cb00h, .o1ct_cb00h,
     .o2v_cb00h, .o2op_cb00h, .o2sl_cb00h, .o2mk_cb00h, .o2bs_cb00h, .o2ct_cb00h,
     .mv_cb00h(mv_cb01h), .mar_cb00h(mar_cb01h), .mex_cb00h(mex_cb01h), .min_cb00h(min_cb01h),
-    .mw_cb00h(mw_o_cb01h), .msl_cb00h(msl_cb01h), .mid_cb00h(mid_cb01h), .ment_cb00h(ment_cb01h),
+    .mw_cb00h(mw_cb01h), .msl_cb00h(msl_cb01h), .mid_cb00h(mid_cb01h), .ment_cb00h(ment_cb01h),
     .pv_cb00h(pv_cb01h), .pe_cb00h(pe_cb01h), .pnl_cb00h(pnl_cb01h), .pnh_cb00h(pnh_cb01h),
     .mown_cb00h(mown_cb01h), .msnz_cb00h(msnz_cb01h), .mln_cb00h(mln_cb01h),
     .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h), .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h),
@@ -170,23 +184,24 @@ module syu_bar #(
     .mdf_o_cb01h(mdf_cb01h), .mclr_o_cb01h(mclr_cb01h), .mnxf_o_cb01h(mnxf_cb01h), .mi1_o_cb01h(mi1_cb01h),
     .mrem_o_cb01h(mrem_cb01h), .par_o_cb01h(par_cb01h), .sv_o_cb01h(sv_cb01h), .smk_o_cb01h(smk_cb01h),
     .dhv_o_cb01h(dhv_cb01h), .dhsl_o_cb01h(dhsl_cb01h), .dhid_o_cb01h(dhid_cb01h), .dhn0_o_cb01h(dhn0_cb01h),
-    .dtok_o_cb01h(dtok_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
+    .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
     .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h);
 
   /* verilator lint_off PINCONNECTEMPTY */
   syu_bar_row u_row (
     .syu_core_clk, .rst_n,
-    .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h,
+    .fxv_cb00h(fxa_cb00h), .fxw_cb00h(fxwr_cb00h), .fxsl_cb00h(fxslr_cb00h), .fxid_cb00h(fxidr_cb00h),
+    .fxio_cb00h, .fxkd_cb00h,
     .fxax_cb00h(fxax_cb00h[CW-1:0]), .fxis_cb00h, .fxgu_cb00h,
     .o1hit_cb00h, .o1k_cb00h, .o2v_cb00h, .o2op_cb00h, .o2hit_cb00h, .o2w_cb00h, .o2ll_cb00h,
-    .mv_cb00h(mv_cb01h), .mar_cb00h(mar_cb01h), .mex_cb00h(mex_cb01h), .mw_cb00h(mw_o_cb01h),
+    .mv_cb00h(mv_cb01h), .mar_cb00h(mar_cb01h), .mex_cb00h(mex_cb01h), .mw_cb00h(mw_cb01h),
     .msl_cb00h(msl_cb01h), .mid_cb00h(mid_cb01h), .mnxf_cb00h(mnxf_cb01h), .mi1_cb00h(mi1_cb01h),
 `ifdef CCV_MUT_BAR_OWNSWAP   // the mutant: row's own-coverage bit from pipe's segment-not-0
     .msnzi_cb00h(msnz_cb01h), .mowni_cb00h(msnz_cb01h), .mln_cb00h(mln_cb01h), .mcv_cb00h(mcv_cb01h),
 `else
     .msnzi_cb00h(msnz_cb01h), .mowni_cb00h(mown_cb01h), .mln_cb00h(mln_cb01h), .mcv_cb00h(mcv_cb01h),
 `endif
-    .mdf_cb00h(mdf_cb01h), .mclr_cb00h(mclr_cb01h), .xhold_cb00h(xhold_o_cb01h), .mrem_cb00h(mrem_cb01h),
+    .mdf_cb00h(mdf_cb01h), .mclr_cb00h(mclr_cb01h), .xhold_cb00h(xhs_cb01h), .mrem_cb00h(mrem_cb01h),
     .sv_cb00h(sv_cb01h), .smk_cb00h(smk_cb01h),
     .dhv_cb00h(dhv_cb01h), .dhsl_cb00h(dhsl_cb01h), .dhid_cb00h(dhid_cb01h), .dhn0_cb00h(dhn0_cb01h),
     .dtok_cb00h(dtok_cb01h),

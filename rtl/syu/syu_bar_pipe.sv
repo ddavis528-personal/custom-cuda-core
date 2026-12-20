@@ -135,6 +135,7 @@ module syu_bar_pipe #(
   output logic [PW-2:0]        pnl_o_cb01h,       // the pending count's halves: lanes 0-15
   output logic [PW-2:0]        pnh_o_cb01h,       //   and 16-31 (cnt adds both)
   // To the slices and ans: M as the cycle starts (each applies the kill).
+  output logic [WW-1:0]        mwf_o_cb01h,       // M's warp (front, ctx; its own copy, NGD-7)
   output logic [NW-1:0]        mhit_o_cb01h,      // a record that changes the context
   output logic                 mkw_o_cb01h,       //   its kind, one-hot: wait
   output logic                 mkp_o_cb01h,       //     wait.phase
@@ -198,7 +199,7 @@ module syu_bar_pipe #(
   logic             mvb_q_cb01h;
   (* keep *) logic  mva_q_cb01h, mar_q_cb01h, mex_q_cb01h;
   (* keep *) logic  mva_k_cb01h, mar_k_cb01h, mex_k_cb01h, min_k_cb01h;
-  (* keep *) logic [WW-1:0] mw_q_cb01h, mw_k_cb01h;
+  (* keep *) logic [WW-1:0] mw_q_cb01h, mw_k_cb01h, mwf_k_cb01h;
   (* keep *) logic [SW-1:0] msl_q_cb01h, msl_k_cb01h;
   (* keep *) logic [IW-1:0] mid_q_cb01h, mid_k_cb01h;
   (* keep *) logic [EW-1:0] ment_q_cb01h, ment_k_cb01h;
@@ -470,7 +471,7 @@ module syu_bar_pipe #(
                                 : (kp_cb00h ? frsl_cb00h == msl_q_cb01h : frsl_cb00h == fxsl_cb00h);
   // The kind (kept: M's own, from its one-hot classes; arrive is 0).
   logic [2:0] mkd_cb01h;
-  logic       min_q_cb01h;
+  (* keep *) logic min_q_cb01h;   // keep: else merged with min_k, its output copy (NGD-7)
   assign mkd_cb01h = {mkn_q_cb01h || mkm_q_cb01h || mka_q_cb01h || min_q_cb01h,
                       mkp_q_cb01h || mex_q_cb01h || mka_q_cb01h || min_q_cb01h,
                       mkw_q_cb01h || mex_q_cb01h || mkm_q_cb01h || min_q_cb01h};
@@ -594,6 +595,7 @@ module syu_bar_pipe #(
       mka_q_cb01h   <= 1'b0;
       mw_q_cb01h    <= '0;
       mw_k_cb01h    <= '0;
+      mwf_k_cb01h   <= '0;
       msl_q_cb01h   <= '0;
       msl_k_cb01h   <= '0;
       mid_q_cb01h   <= '0;
@@ -631,6 +633,7 @@ module syu_bar_pipe #(
       mka_q_cb01h   <= (mka_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_ARM && x_cb00h);
       mw_q_cb01h    <= nw_cb01h;
       mw_k_cb01h    <= nw_cb01h;
+      mwf_k_cb01h   <= nw_cb01h;
       msl_q_cb01h   <= nsl_cb01h;
       msl_k_cb01h   <= nsl_cb01h;
       mid_q_cb01h   <= (mid_q_cb01h & {IW{h_cb00h}})   | (fxid_cb00h & {IW{x_cb00h}});
@@ -721,6 +724,7 @@ module syu_bar_pipe #(
   assign mex_o_cb01h    = mex_k_cb01h;
   assign min_o_cb01h    = min_k_cb01h;
   assign mw_o_cb01h     = mw_k_cb01h;
+  assign mwf_o_cb01h    = mwf_k_cb01h;
   assign msl_o_cb01h    = msl_k_cb01h;
   assign mid_o_cb01h    = mid_k_cb01h;
   assign ment_o_cb01h   = ment_k_cb01h;
@@ -769,7 +773,7 @@ module syu_bar_pipe #(
   // its lanes, so it never covers its context: row's mown for a phase).
   `CCV_ASSERT(syu_bar_pipe_lanes, !(tx_cb01h && xar_cb00h) || (xln_cb00h & ~lvn_cb01h) == '0)
   // The two copies of M agree.
-  `CCV_ASSERT(syu_bar_pipe_copy, mva_k_cb01h == mva_q_cb01h && mw_k_cb01h == mw_q_cb01h &&
+  `CCV_ASSERT(syu_bar_pipe_copy, mva_k_cb01h == mva_q_cb01h && mw_k_cb01h == mw_q_cb01h && mwf_k_cb01h == mw_q_cb01h &&
                                  mid_k_cb01h == mid_q_cb01h && mln_k_cb01h == mln_q_cb01h &&
                                  pv_k_cb01h == pv_q_cb01h)
   // M after the kill is M as the cycle starts, or empty.

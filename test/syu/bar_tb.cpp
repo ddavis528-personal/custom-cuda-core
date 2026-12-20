@@ -91,7 +91,7 @@ struct Bench {
     ++cycles;
   }
   void zero() {
-    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0; m->fxax_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
+    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxio_cb00h = 1; m->fxkd_cb00h = 0; m->fxax_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
     m->o1hit_cb00h = 0; m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2hit_cb00h = 0; m->o2w_cb00h = 0;
     m->o2ll_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0; m->mid_cb00h = 0;
@@ -145,7 +145,7 @@ unsigned g_stopped_fail = 0;
 
 void drive(Bench &b, const BarRec &R) {
   auto *m = b.m.get();
-  m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
+  m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id; m->fxio_cb00h = 1u << R.fx_id;
   m->fxkd_cb00h = R.fx_kind;
   m->fxax_cb00h = R.fx_aux & 0x3ffu;
   m->fxis_cb00h = R.fx_issue;

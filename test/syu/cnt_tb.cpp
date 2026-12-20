@@ -216,6 +216,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
       b.eq<uint32_t>(cyc, w, bits(uint64_t(m->par_o_cb01h), e, 1), P->parity[e]);
     }
   b.eq<unsigned>(cyc, "xhold", m->xhold_o_cb01h, R.e_xhold);
+  b.eq<unsigned>(cyc, "xhold (row's and pipe's copy)", m->xhs_o_cb01h, R.e_xhold);
   unsigned sv = 0, chka = 0;
   for (unsigned s = 0; s != 8; ++s) {
     sv |= unsigned(R.s_valid[s] != 0) << s;

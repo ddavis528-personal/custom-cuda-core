@@ -34,8 +34,12 @@ module syu_bar_tb #(
   input  logic                 frc_cb00h,       //   its kind is one cnt counts
   input  logic                 fxa_cb00h,       // fx valid after the kill that lands this cycle
   input  logic [WW-1:0]        fxw_cb00h,
+  input  logic [WW-1:0]        fxwr_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
+  input  logic [SW-1:0]        fxslr_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
+  input  logic [IW-1:0]        fxidr_cb00h,
+  input  logic [NI-1:0]        fxio_cb00h,
   input  logic [2:0]           fxkd_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,
   input  logic [LM-1:0]        fxgu_cb00h,

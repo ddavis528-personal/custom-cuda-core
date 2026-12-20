@@ -64,6 +64,7 @@ module syu_bar_pipe_tb #(
   output logic                 mex_o_cb01h,       //   an exit
   output logic                 min_o_cb01h,       //   an init
   output logic [WW-1:0]        mw_o_cb01h,
+  output logic [WW-1:0]        mwf_o_cb01h,
   output logic [SW-1:0]        msl_o_cb01h,
   output logic [IW-1:0]        mid_o_cb01h,
   output logic [EW-1:0]        ment_o_cb01h,
