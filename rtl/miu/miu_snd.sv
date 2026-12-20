@@ -412,16 +412,17 @@ module miu_snd #(
     if (sn_en_cm02h) snt_q_cm02h <= wr_en_cm01h ? '0 : snt_d_cm02h;
   end
 
-  // ---- S1a's found set: A2's write and the free zero it -----------------------
+  // ---- S1a's found set ---------------------------------------------------------
   logic fs_en_cm02h;
   // It is S1a of last cycle's state, so it moves only a cycle after what S1a
-  // reads moved (ch, a flop): A2's write (it zeroes the set, and ch
-  // recomputes it from the lines a cycle on), a failure (lanes unsent), nx
-  // moving or loading (its hashes, vn's lines, way 1 dropped for its page).
-  // The free zeroes it. A pick and vn's move into rq change nothing S1a
-  // finds: the lanes a pick marks are on rq's lines, which it skips, and
-  // they are sent once rq's lines leave. In between it holds what it would
-  // load again.
+  // reads moved (ch, a flop): A2's write (a cycle on it is found from the
+  // new lines, before S1b first reads it at tr2), a failure (lanes unsent),
+  // nx moving or loading (its hashes, vn's lines, way 1 dropped for its
+  // page). Nothing zeroes it but the reset: an entry frees done, every lane
+  // sent, so its set is empty then (fs_free), and a write recomputes it. A pick and vn's move into rq
+  // change nothing S1a finds: the lanes a pick marks are on rq's lines,
+  // which it skips, and they are sent once rq's lines leave. In between it
+  // holds what it would load again.
   logic ch_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) ch_q_cm02h <= 1'b0;
@@ -429,12 +430,12 @@ module miu_snd #(
   end
   logic fa_q_cm02h;   // the found set holds a lane (S1b may load nx)
   always_ff @(posedge miu_core_clk) begin
-    if (fs_en_cm02h) fa_q_cm02h <= !(wr_en_cm01h || fr_q_cm02h || rst_r01h) && (|fv_d_cm02h);
+    if (fs_en_cm02h) fa_q_cm02h <= !rst_r01h && (|fv_d_cm02h);
   end
-  assign fs_en_cm02h = ch_q_cm02h || wr_en_cm01h || fr_q_cm02h || rst_r01h;
+  assign fs_en_cm02h = ch_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (fs_en_cm02h) begin
-      fv_q_cm02h <= (wr_en_cm01h || fr_q_cm02h || rst_r01h) ? '0 : fv_d_cm02h;
+      fv_q_cm02h <= rst_r01h ? '0 : fv_d_cm02h;
       fl_q_cm02h <= fl_d_cm02h;
     end
   end
@@ -616,7 +617,11 @@ module miu_snd #(
                                                   vn1_q_cm02h != vn_q_cm02h))
   `CCV_ASSERT(w1_nx, rst_r01h || !n1v_q_cm02h || (na_q_cm02h && hn1_q_cm02h != hn_q_cm02h))
   // S1a's found lanes are unsent and carry their hash (no recheck: MA 627).
-  `CCV_ASSERT(fs_un, rst_r01h || !al_q_cm02h || (fv_q_cm02h & ~fv_ok_cm02h) == '0)
+  // Checked where the set is current (no ch: what S1a reads held still);
+  // the cycle after a write it may still hold an earlier load's lanes (a hit
+  // writes the lines too), and S1b first reads it a cycle later (tr2).
+  `CCV_ASSERT(fs_un, rst_r01h || !al_q_cm02h || ch_q_cm02h || (fv_q_cm02h & ~fv_ok_cm02h) == '0)
+  `CCV_ASSERT(fs_free, rst_r01h || !fr_q_cm02h || ch_q_cm02h || fv_q_cm02h == '0)
   // A failure clears only lanes sent, none the pick marks in its cycle.
   `CCV_ASSERT(fl_snt, rst_r01h || (fk_cm02h & ~snt_q_cm02h) == '0)
   `CCV_ASSERT(fl_mk, rst_r01h || (fk_cm02h & (mk_cm02h | mk1_cm02h)) == '0)
