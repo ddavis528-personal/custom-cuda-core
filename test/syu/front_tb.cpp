@@ -5,7 +5,8 @@
 // lock-step.
 //
 // The bench plays the wrapper's boundary flops (each channel's valid a
-// cycle ahead of its payload, kill_valid a cycle ahead of the mask, P4),
+// cycle ahead of its payload), ccv_syu's kill capture flops (S19: kv, a
+// kill landed, with the raw mask beside it, P4; kmask, the last kill's),
 // syu_bar's flops (the check set and M's look-ahead as the cycle starts,
 // P7; xhold, M busy as X would move), ans's cfree (the model's flop for D
 // with D's reservation last cycle back, as syu_ans's cfree holds it) and
@@ -16,7 +17,7 @@
 // queue's size and head (bar's array address), O1's lead (and whether
 // it is an op 0 or 1) and O2 (valid, op, slot, warp, mask, base, count,
 // last lanes and its contexts), the
-// kill's flops, fhold while a kill is pending, and each channel's credit
+// fhold while a kill is pending, and each channel's credit
 // against channel.h's release a cycle after the take or void (one a
 // cycle, the rest owed). A trace stops at the cycle the model asserts (an
 // injection no hardware makes) or at a cycle with two messages landing on
@@ -77,6 +78,7 @@ struct Bench {
   std::unique_ptr<Vsyu_front_tb> m;
   std::unique_ptr<VerilatedVcdC> tfp;
   uint64_t t = 0, cycles = 0, checked = 0, fails = 0;
+  uint32_t kmf = 0;   // ccv_syu's kmask capture flop (S19)
   std::string where;
   explicit Bench(const char *vcd) {
     ctx->commandArgs(g_argc, g_argv);
@@ -109,9 +111,9 @@ struct Bench {
     for (int i = 0; i != 4; ++i) m->bar_payload_cb00h[i] = 0;
     m->op_valid_cb00h = 0;
     m->op_payload_cb00h = 0;
-    m->kill_valid_cb00h = 0;
+    m->kv_cb00h = 0;
+    m->kmask_cb00h = kmf;
     m->kill_warp_mask_cb00h = 0;
-    m->kill_epoch_cb00h = 0;
     m->chk_cb00h = 0;
     m->mla_cb00h = 0;
     m->mlsl_cb00h = 0;
@@ -122,6 +124,7 @@ struct Bench {
     m->killed_cb00h = 0;
   }
   void reset() {
+    kmf = 0;
     zero();
     m->rst_n = 0;
     for (int i = 0; i != 3; ++i) tick();
@@ -202,7 +205,6 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
   if (recs[0].fails || recs[0].multi) return;
   b.m->bar_valid_cb00h = recs[0].bl_v;
   b.m->op_valid_cb00h = recs[0].ol_v;
-  b.m->kill_valid_cb00h = recs[0].kill;
   b.tick();
   unsigned owed_b = 0, owed_o = 0, prel_b = 0, prel_o = 0;
   bool frsv = false;
@@ -219,12 +221,11 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     d.zero();
     d.m->bar_valid_cb00h = N && N->bl_v;
     d.m->op_valid_cb00h = N && N->ol_v;
-    d.m->kill_valid_cb00h = N && N->kill;
     if (R.bl_v) packBar(d, R);
     if (R.ol_v) d.m->op_payload_cb00h = packOp(R);
     if (R.kill) {
+      d.m->kv_cb00h = 1;
       d.m->kill_warp_mask_cb00h = R.kill_mask;
-      d.m->kill_epoch_cb00h = R.kill_epoch;
     }
     d.m->chk_cb00h = R.chk0;
     d.m->mla_cb00h = R.m0_v;
@@ -314,12 +315,8 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<unsigned>(cyc, "o2 last lanes", b.m->o2ll_o_cb01h, R.o2_last & 31u);
     }
     b.eq<uint32_t>(cyc, "o2hit", b.m->o2hit_o_cb01h, o2);
-    // The kill's boundary flops.
-    b.eq<unsigned>(cyc, "kv", b.m->kv_o_cb01h, N && N->kill);
-    if (R.kill) {
-      b.eq<uint32_t>(cyc, "kmask", b.m->kmask_o_cb01h, R.kill_mask);
-      b.eq<unsigned>(cyc, "kep", b.m->kep_o_cb01h, R.kill_epoch);
-    }
+    // ccv_syu's kmask capture flop loads the landing mask (S19).
+    if (R.kill) b.kmf = R.kill_mask;
     frsv = R.rsv_inc;
     // Coverage.
     if (R.bl_v && R.r_v && R.r_warp == R.bl_warp && !R.bq_n) ++g_cov[kLandTake].n;

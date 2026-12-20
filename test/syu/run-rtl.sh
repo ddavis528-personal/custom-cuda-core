@@ -50,7 +50,7 @@ if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; 
 else
   echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
 fi
-for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
+for m in TOP_QSC_NOWAKEBIT ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
   test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
   if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
@@ -64,7 +64,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW; do
+for m in FRONT_BUSYLATE FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
@@ -93,7 +93,7 @@ done
 test/syu/cg-build.sh syu_bar_cnt "$out/cnt" >"$out/cnt-build.log" 2>&1 || { tail -20 "$out/cnt-build.log"; exit 1; }
 ctraces=("$out"/cnt/trace/*.sybr)
 "$out/cnt/tb" "${ctraces[@]}" | tail -1
-for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
+for m in CNT_BUSYNODRAIN CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
   test/syu/cg-build.sh syu_bar_cnt "$out/cnt-$m" "CCV_MUT_$m" >"$out/cnt-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/cnt-$m-build.log"; exit 1; }
   if "$out/cnt-$m/tb" "${ctraces[@]}" >"$out/cnt-$m.log" 2>&1; then

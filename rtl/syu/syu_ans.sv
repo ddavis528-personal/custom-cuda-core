@@ -90,13 +90,25 @@
 // push lead and the valid flops and their copies fit the module's
 // allowance.
 //
+// qsc (S19): the clock gate's quiesced, a keep flop to ccv_syu's
+// ccv_common_clk and the CSR header's STATUS idle. Set when, as the cycle
+// ends, nothing is in flight or owed: front's and bar's busy flops low
+// (each a cycle behind its module), no message landing on either channel
+// (the wrapper's valids, so qsc drops the cycle after a capture, as the
+// gate's contract asks), no kill landing, acting or waiting for its ack,
+// the cru FIFO empty and no send under way, every outbound credit home,
+// and no slice with a candidate, a won-deferred clear, a cancel pending, a
+// wake bit or an event (ev). A context waiting at a barrier, armed or with
+// pending lanes, is idle: SYU sleeps while its warps wait.
+//
 // Mutations (CCV_MUT_*, the bench's controls only): ANS_SELSWAP (ooe_rel's
 // payload from the rau_ready winner's select), ANS_FETSLICE (fet_rel's lane
 // mask from the next slice), ANS_CX0LATE (the cancel's 0 younger than its
 // count), ANS_KILLKEEP (the kill leaves its entries in the FIFO),
 // ANS_KILLPOP (the pop does not wait out the kill's cycle), ANS_ACKSTAYS
 // (kill_ack does not fall as the next kill acts), ANS_NOLAG (the kill's
-// voids reach cfree in the kill's own cycle).
+// voids reach cfree in the kill's own cycle), TOP_QSC_NOWAKEBIT (qsc
+// ignores the slices' wake bits: S19's control, for ccv_syu's bench too).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK syu_core_clk
@@ -116,7 +128,11 @@ module syu_ans #(
   input  logic                  syu_core_clk,
   input  logic                  rst_n,
   // Leads, a cycle ahead (other modules' flops, and the kill's valid).
-  input  logic                  kv_cb01h,      // kill_valid
+  input  logic                  kv_cb01h,      // kill_valid (ccv_syu's capture flop, S19)
+  input  logic                  bv_cb01h,      // a report lands at front (the wrapper's valid)
+  input  logic                  ov_cb01h,      // an op lands at front
+  input  logic                  fbusy_cb02h,   // front's busy flop (S19)
+  input  logic                  bbusy_cb02h,   // bar's (cnt's)
   // bar's X and M, front's flops.
   input  logic [NW-1:0]         xr_cb02h,      // X holds a reserving report (nanowait aux != 0, mwait): its context
   input  logic [NW-1:0]         mt_cb02h,      // M holds a timed record (nanowait, mwait): its context
@@ -158,7 +174,9 @@ module syu_ans #(
   output logic                  cru_v_o,
   output logic [WW+WC-1:0]      cru_p_o,       // ccv_syu_cru_wait_t: {warp_id, wait_count}
   output logic                  kill_ack_o,
-  output logic [1:0]            kill_ack_epoch_o
+  output logic [1:0]            kill_ack_epoch_o,
+  // ccv_syu's clock gate and STATUS idle (S19).
+  output logic                  qsc_o_cb03h
 );
 
   localparam int KO = 0, KF = 1, KR = 2, KC = 3;   // the ends
@@ -192,9 +210,7 @@ module syu_ans #(
   (* keep *) logic [3:0] ok_q_cb03h;            // each end's ok: go's, and [2:0] can
   (* keep *) logic [3:0] vld_cb03h;             // each end's valid flop
   logic [4*NT-1:0]     thr_cb03h;               // end k's count >= j + 1 at [NT*k + j]
-  /* verilator lint_off UNUSEDSIGNAL */
-  logic [4*CW-1:0]     cnt_cb03h;               // each end's count_q, at [CW*k +: CW] (the bench's)
-  /* verilator lint_on UNUSEDSIGNAL */
+  logic [4*CW-1:0]     cnt_cb03h;               // each end's count_q, at [CW*k +: CW] (qsc's: a credit away)
   logic [3:0]          ok_n_cb03h;
   always_comb
     for (int k = 0; k < 4; k++) begin
@@ -615,6 +631,28 @@ module syu_ans #(
   assign ack_n_cb03h = !kq_q_cb02h && ((kpend_q_cb03h && quiet_cb03h) || ack_q_cb03h);
 `endif
 
+  // ---- qsc (S19): nothing in flight or owed as the cycle ends ----
+`ifdef CCV_MUT_TOP_QSC_NOWAKEBIT
+  localparam bit M_QSCNOWAKE = 1'b1;
+`else
+  localparam bit M_QSCNOWAKE = 1'b0;
+`endif
+  logic [NW-1:0] sbz_cb03h;   // a slice with work: a candidate, a deferred clear, a cancel, a wake bit, an event
+  assign sbz_cb03h = cfet_cb03h | cooe_cb03h | crdy_cb03h | ccx_cb03h | wdr_cb03h | wdx_cb03h | ev_cb02h |
+                     ((tw_cb03h | mw_cb03h) & {NW{!M_QSCNOWAKE}});
+  logic [3:0] away_cb03h;     // an end with a credit away
+  always_comb
+    for (int k = 0; k < 4; k++) away_cb03h[k] = cnt_cb03h[CW*k +: CW] != CW'(CD);
+  logic qsc_n_cb03h;
+  assign qsc_n_cb03h = !(bv_cb01h || ov_cb01h || fbusy_cb02h || bbusy_cb02h || kv_cb01h || kq_q_cb02h ||
+                         kpend_q_cb03h || (|qv_q_cb03h) || px_q_cb03h || (|vld_cb03h) || (|away_cb03h) ||
+                         (|sbz_cb03h));
+  (* keep *) logic qsc_q_cb03h;   // the output's own (NGD-7)
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) qsc_q_cb03h <= 1'b0;
+    else          qsc_q_cb03h <= qsc_n_cb03h;
+  end
+
   // ---- Outputs: the registers themselves, every path they start within
   // the outputs' required 12 (NGD-7), but cfree's (its kept copy) ----
   assign can_o_cb03h      = ok_q_cb03h[2:0];
@@ -622,6 +660,7 @@ module syu_ans #(
   assign cfree_o_cb03h    = cfree_k_cb03h;
   assign kill_ack_o       = ack_q_cb03h;
   assign kill_ack_epoch_o = kep_q_cb03h;
+  assign qsc_o_cb03h      = qsc_q_cb03h;
 
   // ---- Assertions (S16) ----
   // One won flop per channel the cycle after go, and none without go.

@@ -901,6 +901,18 @@
   },
   {
    "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "qsc_q_cb03h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "qsc, ccv_syu's clock gate's quiesced and the CSR header's STATUS idle (S19): one keep flop, written every cycle. Its terms are inputs (front's and bar's busy flops, the wrapper's two landing valids, the kill's capture flop) and flops that follow a credit's return (each end's count), and no enable can come from them (CG-5); qsc must drop the cycle after any of them rises (the gate's contract, rtl/clk/ccv_common_clk.sv), so it has no lead to gate on. With it, syu_ans's own ungated flops are 12 against its 11.3; S19 charges SYU's top-level ungated flops to the block's 2%.",
+   "by": "SI (S19, SYU tab rev 141; SA-31)",
+   "date": "2026-12-20",
+   "block": true,
+   "ruling": "SA, S19 (SYU tab rev 141; SA-31): qsc is ans's flop, and SYU's ungated flops for the clock gate are counted against the block's 2%, a waiver row if over"
+  },
+  {
+   "module": "syu_ans",
    "rule": "CG-4",
    "target": "u_cnt.thr_q",
    "max_flops": 3,

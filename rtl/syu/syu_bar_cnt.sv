@@ -41,6 +41,15 @@
 // - O2 (P1, last): op 1 writes the slot copy, clears the slot's check
 //   bits and its count entries from base; op 0 clears the slot.
 //
+// busy (S19, the clock gate's quiesced): a keep flop, syu_bar's to ans,
+// set the cycle after bar holds anything: pipe's M or pending count, M
+// last cycle (mvd: pipe's W and W2 writes follow M by one and two cycles),
+// or cnt's pending write, C1, C2, the drain's head or test, or a check
+// bit (M's own counting state, an init's first cycle among it, rides with
+// pipe's M). Each comes only from those or from front's fx and
+// O2, which front's busy covers, so bar is empty the cycle after both are
+// low (syu_bar_cnt_busy).
+//
 // Stage tags (CCV-L23): cnt's state is one stage, cb01h; every input is
 // tagged cb00h.
 //
@@ -146,7 +155,9 @@ module syu_bar_cnt #(
   output logic [IW-1:0]        c2id_o_cb01h,
   output logic                 c2par_o_cb01h,   //   the parity after the flip
   output logic                 c2first_o_cb01h,
-  output logic                 c2final_o_cb01h
+  output logic                 c2final_o_cb01h,
+  // To ans (through syu_bar): busy, the clock gate's quiesced (S19).
+  output logic                 busy_o_cb01h
 );
 
   // The bench's mutants (test/syu/run-rtl.sh), each a behaviour the bench
@@ -175,6 +186,11 @@ module syu_bar_cnt #(
   localparam bit M_NOPEND = 1'b1;   // an init's test leaves out the pending count
 `else
   localparam bit M_NOPEND = 1'b0;
+`endif
+`ifdef CCV_MUT_CNT_BUSYNODRAIN
+  localparam bit M_BUSYNODRAIN = 1'b1;   // busy without the drain (check set, head, test)
+`else
+  localparam bit M_BUSYNODRAIN = 1'b0;
 `endif
 `ifdef CCV_MUT_CNT_LEADHOLD
   localparam bit M_LEADHOLD = 1'b1;   // M's entry lead drops while M holds
@@ -1354,7 +1370,25 @@ module syu_bar_cnt #(
     end
   end
 
+  // ---- busy (S19): ans's quiesced, a cycle behind bar's state ----
+  logic mvd_q_cb01h;               // M was valid last cycle: W and W2 may hold its write
+  (* keep *) logic busy_q_cb01h;   // to ans (NGD-7: the flop is the output's own)
+  logic busy_n_cb01h;
+  assign busy_n_cb01h = mv_cb00h || mvd_q_cb01h || pv_cb00h || pnv_q_cb01h ||
+                        c1v_q_cb01h || c2v_q_cb01h ||
+                        (!M_BUSYNODRAIN && (dhv_q_cb01h || dtv_q_cb01h || (|chka_q_cb01h)));
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      mvd_q_cb01h  <= 1'b0;
+      busy_q_cb01h <= 1'b1;
+    end else begin
+      mvd_q_cb01h  <= mv_cb00h;
+      busy_q_cb01h <= busy_n_cb01h;
+    end
+  end
+
   // ---- The outputs ----
+  assign busy_o_cb01h    = busy_q_cb01h;
   assign mdf_o_cb01h     = mdf_k_cb01h;
   assign mclr_o_cb01h    = mclr_k_cb01h;
   assign mnxf_o_cb01h    = mnxf_q_cb01h;
@@ -1380,6 +1414,11 @@ module syu_bar_cnt #(
   assign c2final_o_cb01h = c2fin_q_cb01h;
 
   // ---- Assertions ----
+  // busy low: bar held nothing of cnt's last cycle, and pipe's M was empty
+  // then, so cnt holds nothing now (S19: the clock gate may close on it).
+  `CCV_ASSERT(syu_bar_cnt_busy, busy_q_cb01h || !(mvd_q_cb01h || pv_cb00h || pnv_q_cb01h ||
+              c1v_q_cb01h || c2v_q_cb01h || dhv_q_cb01h || dtv_q_cb01h ||
+              (|chka_q_cb01h)))
   // The outputs' copies agree with cnt's own.
   `CCV_ASSERT(syu_bar_cnt_copies, mrem_k_cb01h == mrem_q_cb01h && par_k_cb01h == par_q_cb01h &&
                                     minw_q_cb01h == minn_q_cb01h)

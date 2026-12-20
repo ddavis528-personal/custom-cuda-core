@@ -123,7 +123,9 @@ module syu_bar #(
   output logic [IW-1:0]        c2id_o_cb01h,
   output logic                 c2par_o_cb01h,   // the parity after the flip
   output logic                 c2first_o_cb01h,
-  output logic                 c2final_o_cb01h
+  output logic                 c2final_o_cb01h,
+  // To ans: busy, the clock gate's quiesced (cnt's flop; S19).
+  output logic                 busy_o_cb01h
 );
   // pipe's M register, to row and cnt.
   logic             mv_cb01h, mar_cb01h, mex_cb01h, min_cb01h, mown_cb01h, msnz_cb01h;
@@ -185,7 +187,8 @@ module syu_bar #(
     .mrem_o_cb01h(mrem_cb01h), .par_o_cb01h(par_cb01h), .sv_o_cb01h(sv_cb01h), .smk_o_cb01h(smk_cb01h),
     .dhv_o_cb01h(dhv_cb01h), .dhsl_o_cb01h(dhsl_cb01h), .dhid_o_cb01h(dhid_cb01h), .dhn0_o_cb01h(dhn0_cb01h),
     .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
-    .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h);
+    .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h,
+    .busy_o_cb01h);
 
   /* verilator lint_off PINCONNECTEMPTY */
   syu_bar_row u_row (

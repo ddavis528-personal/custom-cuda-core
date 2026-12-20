@@ -93,6 +93,7 @@ module syu_bar_tb #(
   output logic                 c2par_o_cb01h,   // the parity after the flip
   output logic                 c2first_o_cb01h,
   output logic                 c2final_o_cb01h,
+  output logic                 busy_o_cb01h,    // ans's quiesced (S19)
   // The nets between the units.
   output logic                 mv_tb, mar_tb, mex_tb, min_tb, mown_tb, msnz_tb,
   output logic [SW-1:0]        msl_tb,
