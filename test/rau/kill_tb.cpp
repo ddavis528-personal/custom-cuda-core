@@ -545,6 +545,7 @@ struct Bench {
     chk("end", dut->kend_ca02h, s.kend);
     chk("dead", dut->dead_ca02h, s.dead);
     chk("fault pends", dut->kpf_ca02h, s.pf);
+    chk("kill may start", dut->kmay_ca02h, s.pf || (s.ph & ((1u << kNG) - 1)) != 0);
     chk("bring-up", dut->bu_ca02h, s.bu);
     chk("cg_override", dut->cgo_ca02h, s.cgo);
     chk("hyst_quiesce", dut->cghq_ca02h, s.cghq);

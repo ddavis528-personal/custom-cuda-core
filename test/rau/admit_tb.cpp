@@ -540,6 +540,8 @@ struct Bench {
     if (M.admv) {
       chk("adm slot", dut->adm_s_ca02h, M.adms);
       chk("adm mask", dut->adm_m_ca02h, M.admm);
+      for (unsigned w = 0, k = 0; w < kNW; ++w)   // warp_in_cta: the rank in the mask (option D)
+        if ((M.admm >> w) & 1u) chk("adm warp_in_cta", get(dut->adm_wk_ca02h, 5 * w, 5), k++);
       chk("adm grid", dut->adm_g_ca02h, M.admg);
       chk("adm msel", dut->msel_ca02h, 1u << M.admg);
       chk("adm ctaid", dut->adm_ct_ca02h, M.admct);

@@ -34,7 +34,8 @@
 #     head's shape loads, or while a kill_req's grids leave; WI-53), and
 #     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
 #     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
-#     copies written a cycle late; WI-53 R3), which must fail too.
+#     copies written a cycle late; WI-53 R3) and the mutant CCV_MUT_WK_GROUP
+#     (adm_wk's warp_in_cta without the groups of 8 below), which must fail too.
 #   rau_ctx: test/rau/ctx_tb.cpp, the contexts, tier 1 and its ranks, the
 #     ready order, demotion and the fallback, migration and the places, the
 #     admission's sends, the slots' retire state and the counters against a
@@ -127,6 +128,7 @@ control rau_kill fidover
 control rau_kill merge
 control rau_kill keepph
 mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
+mutant_assert rau_kill CCV_MUT_KMAY_NOPH kmay_covers   # #5 (WI-50 (b)): kmay without the pending host kills
 mutant rau_kill CCV_MUT_CSR_OLD_LIMIT   # TI-811: a write to the old map's KILL_LIMIT (0x00, BLK_ID now) must not land
 mutant rau_kill CCV_MUT_CSR_NO_ERR      # WA re:WI-128: err tied 0; RO, reserved and past-the-end accesses must flag it
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
@@ -141,6 +143,7 @@ bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/t
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
+mutant_first rau_admit CCV_MUT_WK_GROUP "adm warp_in_cta"   # #5: adm_wk without the groups below
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
 mutant rau_ctx CCV_MUT_CWIC_INDEX

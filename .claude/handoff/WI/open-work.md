@@ -200,10 +200,10 @@ in the gap (hke in relm frees it in that cycle); no assertion covers it today;
 ## #5 ccv_rau parent: child-side gaps found while drafting (before any wiring)
 Ports map 1:1 (valid ca00h / payload ca01h in, valid ca02h / payload ca03h out),
 but four inputs have no child source yet; each is an RTL change with its bench:
-1. rau_ctx adm_wk_ca01h (each admitted context's warp_in_cta): ctx_tb computes it
+1. DONE (rau_admit adm_wk_ca02h from fct_q, admit_tb check, control CCV_MUT_WK_GROUP). rau_ctx adm_wk_ca01h (each admitted context's warp_in_cta): ctx_tb computes it
    as the prefix count of adm_m (option D); rau_admit has no such output. Add
    adm_wk_ca02h to rau_admit (prefix count of adm_m, registered) or derive in ctx.
-2. rau_admit kmay_ca01h (a kill may start at this cycle's end, WI-50): no output
+2. DONE (rau_kill kmay_q = next(pf_q | any ph_q), assertion kmay_covers, kill_tb check, mutant CCV_MUT_KMAY_NOPH). rau_admit kmay_ca01h (a kill may start at this cycle's end, WI-50): no output
    in rau_kill. Add kmay_ca02h to rau_kill.
 3. rau_kill qsc_ca02h (the block's quiesced flop, STATUS.idle): no producer; the
    parent's u_cg quiesced needs the same flop (PCA's pattern: a child owns it).
@@ -215,3 +215,6 @@ of id vs valid in the schema); kack/kaep = kill_acks/kill_ack_epochs.
 - TI-943 (TI rev 930, re:WA-40): no_stall landed on RAU's 10 outbound channels (c06dc86f8/e570bff31, ccr-183cc441-doowtf). Nothing for WI until WA answers P4 (tie the sender stall to 0 in the generated top). Then the parent drops the outbound *_stall reads. Bookmarks: TI 930, IN 130.
 - WA re:TI-943 (WA rev 242; RAU tab rev 195): RAU builds no stall logic on the 10 no_stall outbound channels; the sender stall port stays declared and unread. The children already read none, so the parent leaves them unread. TELL WA with the block 2% report: the RAU tab says "rau_ctx drives 8 wakes from two gated groups of 4", but the RTL has ONE gate of 8 (two gates of 4 would break CG-4's minimum of 8 flops a gate). Ask WA to correct the tab. Bookmarks: WA 242, RAU 195.
 - TI-945 (TI rev 932): RAU's no_stall sender stall inputs tied 0 in the top (a455a74b8); nothing for WI. Bookmark TI 932.
+- Gate on 371ed5f09 FAILED in cg and ngd: rau_intake's rdy_q went over the 2% allowance, and NGD-3 overran in rau_intake and rau_admit. My earlier "cg/ngd pass" claim for 258d870b8 was a misread: the --unit logs listed the same findings. Fixed in 67033e256 (wake levels from flops only; ilv_ctx/ilv_adm merged into ilv_ca02h). Gate-push of 67033e256 running: /root/ccv-logs/job-gate-push-20261220-154325-27347.log.
+  TELL WA in the 2% row: (a) I now lags by a cycle and A is read from flops (zpd_q in place of the st decode); (b) one ilv output feeds both siblings (rau_ctx now sees I | staging); (c) rau_intake's wake loads alv_ca01h directly into its ungated wake flop, with no separate landing flop; (d) rau_ctx's wakes are one gate of 8, not two of 4. Rerun the built-form wake checker if WA asks; it models the model's levels, not the RTL's.
+  RULE: judge --unit cg/ngd logs by "unit X: FAIL" and the NGD-3 lines, not by the exit code alone.

@@ -144,6 +144,7 @@ module rau_admit #(
   output logic                 adm_v_ca02h,
   output logic [WSL-1:0]       adm_s_ca02h,
   output logic [NW-1:0]        adm_m_ca02h,    // the CTA's contexts
+  output logic [NW*5-1:0]      adm_wk_ca02h,   // each admitted context's warp_in_cta: its rank in adm_m
   output logic [WGE-1:0]       adm_g_ca02h,
   output logic [NG-1:0]        msel_ca02h,     // the admitted grid, one-hot, for miu_cta (0 / 12; WA re:WI-61 Q2)
   output logic [WCT-1:0]       adm_ct_ca02h,
@@ -252,6 +253,7 @@ module rau_admit #(
   (* keep *) logic [NW-1:0] admm_q_ca02h;
   (* keep *) logic admvo_q_ca02h;
   (* keep *) logic [NW-1:0] admmo_q_ca02h;
+  (* keep *) logic [NW*5-1:0] admwk_q_ca02h;   // drives adm_wk only
   (* keep *) logic [WSL-1:0] admso_q_ca02h;
   // internal copies of the staged fields (the outputs' flops start no other path)
   (* keep *) logic [WGE-1:0] isg_q_ca02h;
@@ -459,6 +461,29 @@ module rau_admit #(
     if (c2_en_ca02h) begin
       fct_q_ca02h <= pick_ca02h;
       fce_q_ca02h <= enough_ca02h;
+    end
+  end
+  // warp_in_cta: each picked context's rank among the picked, from fct_q
+  // (the groups' counts in a tree, then the rank within a group). The lowest
+  // free contexts in context order are warp_in_cta 0, 1, ... (option D).
+  logic [NW*5-1:0] wkn_ca02h;
+  always_comb begin
+    logic [3:0] pg [NW / 8];
+    logic [4:0] pp [NW / 8];
+    logic [2:0] lk;
+    for (int g = 0; g < NW / 8; g++) pg[g] = pc8(fct_q_ca02h[g * 8 +: 8]);
+    pp[0] = '0;
+    pp[1] = 5'(pg[0]);
+    pp[2] = 5'(pg[0]) + 5'(pg[1]);
+    pp[3] = pp[2] + 5'(pg[2]);
+    for (int c = 0; c < NW; c++) begin
+      lk = '0;
+      for (int k = (c / 8) * 8; k < c; k++) lk = lk + 3'(fct_q_ca02h[k]);
+`ifdef CCV_MUT_WK_GROUP   // control: the groups below dropped, so a CTA past a group of 8 is misnumbered
+      wkn_ca02h[c * 5 +: 5] = 5'(lk);
+`else
+      wkn_ca02h[c * 5 +: 5] = pp[c / 8] + 5'(lk);
+`endif
     end
   end
 
@@ -1196,6 +1221,7 @@ module rau_admit #(
       admso_q_ca02h <= spi_ca02h;
       admm_q_ca02h  <= fct_q_ca02h;
       admmo_q_ca02h <= fct_q_ca02h;
+      admwk_q_ca02h <= wkn_ca02h;
       admg_q_ca02h  <= hsi_ca02h;
       msel_q_ca02h  <= hs_q_ca02h;
       admct_q_ca02h <= hn_q_ca02h;
@@ -1312,6 +1338,7 @@ module rau_admit #(
   assign adm_v_ca02h  = admvo_q_ca02h;
   assign adm_s_ca02h  = admso_q_ca02h;
   assign adm_m_ca02h  = admmo_q_ca02h;
+  assign adm_wk_ca02h = admwk_q_ca02h;
   assign adm_g_ca02h  = admg_q_ca02h;
   assign msel_ca02h   = msel_q_ca02h;
   assign adm_ct_ca02h = admct_q_ca02h;

@@ -175,6 +175,7 @@ module rau_kill #(
   output logic                 kend_ca02h,     // the last ack was read in the cycle before
   output logic                 dead_ca02h,     // after a machine check's acks, until rst_n
   output logic                 kpf_ca02h,      // a fault kill pends
+  output logic                 kmay_ca02h,     // rau_admit: a kill may start at this cycle's end (WI-50 (b))
   // CSRs out.
   output logic [1:0]           bu_ca02h,       // BRINGUP: demote off, restore off
   output logic                 cgo_ca02h,      // CG_CTRL: cg_override
@@ -541,6 +542,25 @@ module rau_kill #(
       pho_q_ca02h <= phd_ca02h;
     end
   end
+  // kmay (WI-50 (b)): the starts rau_admit does not see in its own captures
+  // (cfg kill_req, status fault_taken, mig_done ue) are a pending fault and a
+  // pending host kill, so a kill may start at this cycle's end only with pf_q
+  // or a grid's ph_q bit set; the watchdog fires only while a kill runs, which
+  // rau_admit aborts on already. A superset: it holds through a kill and in
+  // hk0's cycle (ph_q is the kill's grids then), when rau_admit aborts anyway
+  // or a search loses a cycle. One ungated kept flop from both groups' D.
+  (* keep *) logic kmay_q_ca02h;
+  logic kmayd_ca02h;
+`ifdef CCV_MUT_KMAY_NOPH   // control: the pending host kill left out
+  assign kmayd_ca02h = st_en_ca02h ? pfd_ca02h : pf_q_ca02h;
+`else
+  assign kmayd_ca02h = (st_en_ca02h ? pfd_ca02h : pf_q_ca02h) |
+                       (|(ph_en_ca02h ? phd_ca02h[NG-1:0] : ph_q_ca02h[NG-1:0]));
+`endif
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) kmay_q_ca02h <= 1'b0;
+    else          kmay_q_ca02h <= kmayd_ca02h;
+  end
 
   // ---- The waiting kill --------------------------------------------------
   // The watchdog's compare reads kill_limit - 1, kept beside kill_limit, so
@@ -819,6 +839,8 @@ module rau_kill #(
   assign kend_ca02h  = kend_q_ca02h;
   assign dead_ca02h  = deado_q_ca02h;
   assign kpf_ca02h   = pfo_q_ca02h;
+  assign kmay_ca02h  = kmay_q_ca02h;
+  `CCV_ASSERT(kmay_covers, !(kvd_ca02h && !(cfgc_ca01h & kreq_ca01h) && !(stc_ca01h & ft_ca01h) && !(mdc_ca01h & ue_ca01h) && !kill_ca02h && !kmay_q_ca02h))
 
   // ---- Contracts ---------------------------------------------------------
   // A kill other than a machine check starts only with no kill running
