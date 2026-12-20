@@ -1,0 +1,83 @@
+{
+  "module": "ccv_dcu",
+  "ports": {
+    "miu_dcu_req_s0_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s0_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s1_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s1_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s2_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s2_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s3_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s3_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "mlc_dcu_rsp_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "mlc_dcu_rsp_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "mlc_dcu_probe_valid": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "mlc_dcu_probe_payload": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "dcu_mlc_probe_ack_credit": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
+      "date": "2026-12-20",
+      "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    }
+  }
+}
