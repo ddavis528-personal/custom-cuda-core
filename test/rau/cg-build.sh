@@ -34,5 +34,22 @@ case "$unit" in
     d="$d${mut:+ -D$mut}"
     vl rau_ctx "$g" "$d" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \
       "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rau/rau_ctx.sv" "$PWD/test/rau/rau_ctx_in_chk.sv" "$PWD/test/rau/ctx_tb.cpp" ;;
+  rau)   # the parent, ccv_rau, twice in test/rau/rau_tb.cpp (gated and overridden); its clock
+    # gate (CCV_CHECK: clk_gated) and CSR header; the bench reads rau_kill's
+    # quiesced terms by Verilator's flat names (--public-flat-rw), not by an RTL edit.
+    # -j 2: a parent build beside a running gate (4 cores). ccv_rau.sv waits in
+    # sim/rau/rtl-wip/ until TI and IN take a hand-written RAU top (its stub,
+    # the DPI wrapper, the SV-hosted run, the partition and its gate scope).
+    verilator --cc --exe --build -j 2 -O2 --assert --public-flat-rw -Wno-fatal -Wno-lint -Wno-style \
+      -DCCV_CHECK ${mut:+-D$mut} \
+      --top-module ccv_rau --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" -I"$PWD/rtl/top/ports" \
+      -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated" \
+      "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_csr_pkg.sv" \
+      $(python3 tools/ccv_ctech.py | sed "s|^|$PWD/|") "$PWD/rtl/clk/ccv_common_clk.sv" \
+      "$PWD/rtl/common/ccv_common_csr_hdr.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" \
+      "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" \
+      "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/rau/rau_kill.sv" "$PWD/rtl/rau/rau_intake.sv" \
+      "$PWD/rtl/rau/rau_admit.sv" "$PWD/rtl/rau/rau_ctx.sv" "$PWD/test/rau/rau_ctx_in_chk.sv" \
+      "$PWD/sim/rau/rtl-wip/ccv_rau.sv" "$PWD/test/rau/rau_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

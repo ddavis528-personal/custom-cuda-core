@@ -111,6 +111,15 @@ mutant_seeds() {   # unit, CCV_MUT_ name, assertion, seeds...: built once, each 
   if [ -z "$miss" ]; then say "$u mutant $m (seeds $*)" "caught by $n"
   else say "$u mutant $m (seeds $*)" "NOT CAUGHT by $n:$miss ($B/$u.$m.*.log)"; fail=1; fi
 }
+mutant_case() {   # unit, CCV_MUT_ name, case: the mutated parent bench fails that directed case
+  local u=$1 m=$2 c=$3
+  if { [ -x "$B/$u.$m/tb" ] || test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; } &&
+     ! "$B/$u.$m/tb" --known --only "$c" >"$B/$u.$m.$c.log" 2>&1 && grep -q "cases:.* $c=FAIL" "$B/$u.$m.$c.log"; then
+    say "$u mutant $m ($c)" "caught"
+  else
+    say "$u mutant $m ($c)" "NOT CAUGHT ($B/$u.$m.$c.log)"; fail=1
+  fi
+}
 mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
   local u=$1 m=$2 n=$3
   if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
@@ -186,4 +195,16 @@ bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B
 # double send trips cr_bound first on some seeds (3, 4, 5, 6, 8 since PF-63/64's stimulus) and mig_cap on others (1, 2, 7).
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
 mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 3 4 5 6 8   # WA re:WI-121: the other seeds (3, 6 for 1, 7 at PF-63/64's stimulus, where 1 and 7 fail by mig_cap first)
+# the parent, ccv_rau (Q1 quiesced, WA rev 244): A gated against B overridden.
+# --known leaves the outputs while rst_n is low uncompared (rau_tb finding 3,
+# open with WA); QSC_ZERO, never quiesced, must still pass (control c2).
+bench rau test/rau/cg-build.sh rau "$B/rau" -- "$B/rau/tb" --known
+bench rau_zero test/rau/cg-build.sh rau "$B/rau.zero" CCV_MUT_QSC_ZERO -- "$B/rau.zero/tb" --known --skip counters --segs 0
+mutant_case rau CCV_MUT_QSC_ONE csr_asleep   # control c1: always quiesced
+mutant_case rau CCV_MUT_QSC_NO_I gev_cr
+mutant_case rau CCV_MUT_QSC_NO_A zero_cr
+mutant_case rau CCV_MUT_QSC_NO_CR ctx_cr
+mutant_case rau CCV_MUT_QSC_NO_K mc_slow
+mutant_case rau CCV_MUT_QSC_NO_LEAD mc_slow
+# NO_C, NO_OWN, NO_STRETCH, NO_HOLD and NO_RST survive: R3, open with WA
 exit $fail
