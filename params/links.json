@@ -119,20 +119,20 @@
     },
     {
       "end": "miu_dcu_req@dcu",
-      "why": "MA 666 and AR-592 (option (1) under DA 114; DI-296 measured the flopped alternative at +1.30% S1 against the 0.5% bar) keep DCU's ends zero-cycle: the senders copy the fields DCU's banks read from kept flops (schema fanout_copies on ccv_miu_dcu_req and ccv_mlc_dcu_rsp; MA 659, TI-947/948/949), so DCU's in-side cone starts at flops (arrival 0) and its logic before the first register, 0.7 to 2.6 NGD (DI-297), is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
+      "why": "DI-297, MA 666 and AR 593 (option (1) under DA 114, AR-592; DI-296 measured the flopped alternative at +1.30% S1 against the 0.5% bar) keep DCU's ends zero-cycle: the senders copy the fields DCU's banks read from kept flops (schema fanout_copies on ccv_miu_dcu_req and ccv_mlc_dcu_rsp; MA 659, TI-947/948/949), so DCU's in-side cone starts at flops (arrival 0) and its logic before the first register, 0.7 to 2.6 NGD (DI-297), is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
     },
     {
       "end": "mlc_dcu_rsp@dcu",
-      "why": "MA 666 and AR-592 (option (1) under DA 114; DI-296 measured the flopped alternative at +1.30% S1 against the 0.5% bar) keep DCU's ends zero-cycle: the senders copy the fields DCU's banks read from kept flops (schema fanout_copies on ccv_miu_dcu_req and ccv_mlc_dcu_rsp; MA 659, TI-947/948/949), so DCU's in-side cone starts at flops (arrival 0) and its logic before the first register, 0.7 to 2.6 NGD (DI-297), is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
+      "why": "DI-297, MA 666 and AR 593 (option (1) under DA 114, AR-592; DI-296 measured the flopped alternative at +1.30% S1 against the 0.5% bar) keep DCU's ends zero-cycle: the senders copy the fields DCU's banks read from kept flops (schema fanout_copies on ccv_miu_dcu_req and ccv_mlc_dcu_rsp; MA 659, TI-947/948/949), so DCU's in-side cone starts at flops (arrival 0) and its logic before the first register, 0.7 to 2.6 NGD (DI-297), is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
     },
     {
       "end": "mlc_dcu_probe@dcu",
-      "why": "DI-297 (3) on MA 666 and AR-592 (option (1) under DA 114): DCU's probe end stays zero-cycle with its request and response ends; MLC sends the probe from its own flops (arrival 0), and DCU's logic before the first register is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
+      "why": "DI-297 (3), MA 666 and AR 593 (option (1) under DA 114, AR-592): DCU's probe end stays zero-cycle with its request and response ends; MLC sends the probe from its own flops (arrival 0), and DCU's logic before the first register is held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop. The second kind (AR's rev 326); no repeater stage."
     },
     {
       "end": "dcu_mlc_probe_ack@dcu",
       "port": "credit",
-      "why": "DI-297 (3) on MA 666 and AR-592: DCU takes ccv_dcu_mlc_probe_ack's credit before its first flop, held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop."
+      "why": "DI-297 (3), MA 666 and AR 593: DCU takes ccv_dcu_mlc_probe_ack's credit before its first flop, held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop."
     }
   ],
   "credit_form": [
