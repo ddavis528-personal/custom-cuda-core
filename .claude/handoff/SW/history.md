@@ -132,5 +132,6 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   IN 119, WA 18, OI 3, MI 6, WI 19, FA 16, SI 79, AR 5, RI 7, OA 16, RH 3,
   PI 5, FI 6, EI 149, MA 7; none dropped, none skipped. SI's and EI's
   roster sessions are in the release, so SW-17 closed (SW rev 64) and both
-  can be rung. Row at SW rev 63. CI on release: run 50630181735.
+  can be rung. Row at SW rev 63. CI on release: run 50630181735 green
+  (13:17 to 18:47 UTC), synth-cache published; complete at SW rev 65.
 - Route 9 (after SWEEP-16): rang MA (TI-935) and TI (OI-450, RA 272, RI-122, RI-123); ring check dropped none; 100 rows waiting; bookmarks moved to route 9's revs.

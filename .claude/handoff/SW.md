@@ -22,10 +22,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- SWEEP-16's release cd8090901 (from 352776bde): CI on release run
-  50630181735, watched with the scratchpad's ci-watch.sh. The sweep is
-  complete once it is green and synth-cache-cd8090901….tgz is published;
-  then update the SWEEP-16 row's CI text (SW tab, Sweeps table).
+- None. SWEEP-16 is complete: CI on release run 50630181735 green
+  (13:17 to 18:47 UTC), synth-cache-cd8090901….tgz published; row at SW rev 65.
 
 ## Open work
 
@@ -54,7 +52,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
 - **Last: SWEEP-16** (12-20, regular): release cd8090901 from 352776bde,
-  all 18 branches merged, gate PASS first try. Row at SW rev 63. Detail in
+  all 18 branches merged, gate PASS first try, CI green (run
+  50630181735), cache published. Row at SW rev 65. Detail in
   SW/history.md.
 - SWEEP-15 (12-19, exception at Daniel's request): release
   36aa56a18 from 64be2e6ad with TI's FET predecode fix. Attempt 1 killed
