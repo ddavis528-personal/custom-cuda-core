@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 673, FA 86, SA 32,
+Conventions 24, OA 751, IS 217, CP 169, OI 646, RA 249, RI 183, MA 675, FA 86, SA 32,
 DA 156, MI 263, WA 180, DI 348, TI 934, AR 603, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -141,7 +141,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   pxferpos2 held; narrow-base pred xfer memop sends pipes 1 but reserves f
   (MIU check fails, no gated kernel shows it). MA 673 (rung OI, OA, MI):
   rule (a), memop pipes = reservation 0xF; OI changes, OA confirms; MIU
-  check stays. Wait: OI, OA.
+  check stays. OA 749/750 confirm (MA 674/675). Wait: OI.
   MI-237: cap 2 is the model default (fa73753a4; cm128 -29.0%, S1 +0.147%).
   MA 657 accepted (rung MI); MI names TI on check-kernel re-pins. Wait: MI
   cap-2 RTL and its block sum.
