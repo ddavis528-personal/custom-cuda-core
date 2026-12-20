@@ -154,6 +154,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   TI-945, AR 586 landed a455a74b8): conditions met; EI enters the path in
   ngd-ratchet at 25.4 citing DA .158192 + AR 588 when DEC lands; IN
   confirms form; drop it if x1dm/bz fixes bring it within 25. Closed for AR.
+  EI-41 (EI rev 74): 9e8d4a169 (lv kept) 24.9/24.9 three runs + seed 1;
+  variants worst 25.5 f2f on xhl_cd01h (v1), 25.1 inputs; ABC ~0.6 vs 0.1
+  margin. AR 589 (.955736, rev 599; EI, FA notified; cites MI-237): (A),
+  no ratchet entry now; DA .158192 waiver kept for named sl_* path only,
+  cap 25.1, entered only if a later change exceeds 25.0 there; xhl one-hot
+  first if xhl trips; X1 copies not now; 'every variant' is FA's to rule.
+  Notice slip: two stray messages and the FA notice went to EI's session;
+  EI told to ignore, FA re-sent to its own session (roster). Watch FA's ruling.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
