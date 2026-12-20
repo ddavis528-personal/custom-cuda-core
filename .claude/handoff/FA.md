@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 86) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 87) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 597, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 167, FI 69, EI 72, OI 613, IN 128. Others as
+AR 597, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 170, FI 69, EI 73, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -127,6 +127,12 @@ source a1c70b703 (merged 83e12b252).
   top-level block construction; beta NOT taken. Entry only if (c) misses,
   cap = worst of >=3 variants, cites Daniel + v0v split. FA-38 closes when
   EI lands. dec_slot sl_en 74% medium returns if still <75%.
+  EI-40 (EI rev 73; FA rev 168-170, DEC rev 87): (c) does NOT fit (64-128
+  flops over per variant vs 24 left, union 170). Entry made by EI with its
+  landing (OI-318 interim precedent; row to IN if check-ngd refuses a new
+  key, FA backs): sl_sm/sl_smn/sl_flag inputs, cap = worst of 4-variant
+  rerun (25.4 today). x1dm (25.3 f2f, v2) and bz NGD-7 (13.4/12, v3) fixed
+  inside the rules first. Notified EI.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
   RAU_STATS, FB_RESV_LAT=1, TB 1000, --cycles 100000) contend 30672 at
   81dfc317d -> 34022 after FA-8's ti-mig merges (+10.9%: decline_P 203->302,

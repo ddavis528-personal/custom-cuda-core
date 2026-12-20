@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=86 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 86 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=87 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 87 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -582,6 +582,8 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 - **Landing.** (i), (γ), step 1 and (a) land once CG, lint and run-rtl pass and IN’s EI-36 fix is in a SWEEP. No budget or waiver is added before Daniel answers.
 
 **Daniel’s ruling on the residual (DA tab rev 158, via AR 587 and FA-38; 2026-12-20).** “We can put in a ratchet NGD waiver for this case. We’ll revisit after top level block construction.” The waiver covers one path: dec\_slot’s sl\_sm/sl\_flag input, from the sender’s flag and v0 flops to the receivers’ cp pop copies. It is entered in rtl/ngd-ratchet.json only if (c) does not bring that path to 25.0 or less. Its cap is the worst of EI’s three or more variants, and it names the deferred v0v-split fix. (β) is not taken. The pop loop is otherwise closed: every other flop-to-flop path in dec\_slot and dec\_emit is 25 NGD or less, and no cycle moved.
+
+**(c) does not fit; the entry stands (EI-40, FA rev 168).** dec\_slot has 24 flops left of its 2% outside the rules (99 of 123 used), and the receiver and own pop copies over 25.0 are 64 to 128 flops in each of four source-neutral variants, 170 in their union. So the ratchet entry is made: one named path, dec\_slot’s sl\_sm, sl\_smn and sl\_flag inputs, capped at the worst variant (25.4 today, lowered if EI’s rerun gives less, never raised), with Daniel’s ruling, AR 587, FA-38 and EI-40 cited and the v0v split named as the deferred fix. The v0v split builds the pop versions per v0 value with no mux after the selection; it nets 0 NGD today for about 80 mux gates, and is built when the selection’s pop bit passes 4 loads for another reason, or when a change frees 0.7 NGD at its output. The spread also showed two paths that are not the exception and are fixed inside the rules before landing: X1 decode’s x1dm (25.3 flop to flop in one variant: copies of its rp bits and an inverter split) and bz\_cd02h’s NGD-7 (13.4 against 12 in one variant: a kept copy of its driver for the port). dec\_slot’s flop to flop is held at 25.0 or less on every variant.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
