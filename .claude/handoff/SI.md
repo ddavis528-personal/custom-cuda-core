@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 48 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-24.
+- SI tab node 9785b528-4b5f, rev 49 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-25 (syu_bar unit budgets; SA ruled as proposed, SA tab rev 68).
 - SA ruled P10 (SI-22, the R stage) and P9 (SI-21, the count at M):
   SI/p9-p10.md. re:SI-22 (rev 44) answered SA's two measurements: neither
   fits, so P9 stands and SA-30 should stay (asked SA to confirm; rung).
@@ -37,8 +37,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
    The gate on 75cfee822 (si-p6 with the L23 renames, the kill at X, the
    syu_bar parent) failed only check-ngd: syu_bar had no timing unit. Fixed
    in si-p6 (SI/bar-pipe.md, "syu_bar's unit"): test/syu/ngd-units.json,
-   rtl/syu/syu_bar.ngd.json; sibling outputs required 3 (proposed, SI-25
-   for SA; live_o at 9, its receivers at 9); copies mwf (pipe), xhs (cnt),
+   rtl/syu/syu_bar.ngd.json; sibling outputs required 3 (SA ruled re:SI-25,
+   SYU rev 140; live_o at 9, its receivers at 9); copies mwf (pipe), xhs (cnt),
    smk_k (cnt, 256 flops), lnz_k (row), min_q keep (pipe); front's fxio_o
    (id one-hot) and row's own fxwr/fxslr/fxidr copies. Flattened syu_bar
    23.2 / in 21.3, units clean. Then merge si-p6 to main, lint -q, gate-push.
