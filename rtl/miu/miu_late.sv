@@ -151,12 +151,18 @@ module miu_late #(
   logic [NR-1:0] fr_q_cm04h;
   logic [NR-1:0] fx_q_cm04h;      // the records freed in the last two cycles (fr_q or its last)
   logic [NR-1:0] ml_d_cm04h;
+  // The records a back with mlc_miss names, from the 02 flops alone (IN-113:
+  // its own net, so each assignment of ml_d reads one stage's terms).
+  logic [NR-1:0] mb_cm02h;
   always_comb
     for (int r = 0; r < NR; r++) begin
-      ml_d_cm04h[r] = ml_q_cm04h[r] && !fr_q_cm04h[r];
+      mb_cm02h[r] = 1'b0;
       for (int j = 0; j < NB; j++)
-        ml_d_cm04h[r] |= bv_q_cm02h[j] && bl_q_cm02h[j] && bt_q_cm02h[j*GT + LW +: RW] == RW'(r);
+        mb_cm02h[r] |= bv_q_cm02h[j] && bl_q_cm02h[j] && bt_q_cm02h[j*GT + LW +: RW] == RW'(r);
     end
+  always_comb
+    for (int r = 0; r < NR; r++)
+      ml_d_cm04h[r] = (ml_q_cm04h[r] && !fr_q_cm04h[r]) || mb_cm02h[r];
   // Open only when a bit may change: a back with mlc_miss, or a free of a
   // record whose bit is set.
   logic ml_en_cm04h;
