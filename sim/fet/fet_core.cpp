@@ -94,6 +94,33 @@ bool Core::busy() const {
 
 bool Core::migsOwed() const { return migs_owed_ != 0; }
 
+void Core::endCheck(bool finished) {
+  if (!finished || brk("end-skip")) return;
+  unsigned bad = 0;
+  auto no = [&](const char *what, unsigned s, unsigned v) {
+    ++bad;
+    const std::string at = s == ~0u ? std::string("the block") : "slot " + std::to_string(s);
+    fail("fet: at the end of the run, %s has %s %u (conservation, F13)", at.c_str(), what, v);
+  };
+  for (unsigned s = 0; s != cfg_.slots; ++s) {
+    const Slot &x = slot_[s];
+    // A killed slot's credits are set full by its notice (F14 (1)); a quiet
+    // kill that never got one is the kill checks' to name.
+    if (x.active && !x.killed && x.credits != int(cfg_.decq_max)) no("credits home, not decq_max:", s, unsigned(x.credits));
+    if (x.active && !x.killed && ckptLive(s)) no("checkpoints still live, as a mask:", s, ckptLive(s));
+    if (!x.u.empty()) no("instructions still in U:", s, unsigned(x.u.size()));
+  }
+  if (migs_owed_) no("direction-0 commands still owed a ccv_fet_pca_mig:", ~0u, migs_owed_);
+  if (!pca_q_.empty()) no("ccv_fet_pca_mig messages still queued:", ~0u, unsigned(pca_q_.size()));
+  unsigned fills = 0;
+  for (const FillT &f : fill_) fills += f.busy;
+  if (fills || landed_) no("fills still out or landing:", ~0u, fills + unsigned(landed_.has_value()));
+  if (walk_.busy) no("ITLB walks still out:", ~0u, 1);
+  if (kill_pending_) no("a kill still unacked:", ~0u, 1);
+  if (inval_wait_ || inval_done_next_) no("an invalidate still unanswered:", ~0u, 1);
+  if (!bad) bin("end_conserved");
+}
+
 int Core::slotOf(unsigned warp, bool killed) const {
   // A quietly killed slot stays active, unnoticed, after its warp_id is
   // relaunched into another slot: name which one is meant.
@@ -1577,6 +1604,7 @@ void Core::access(unsigned s, size_t occ) {
 // ---- fet_ic: c0 (grant, ITLB), c1 (tags, result), c3 (rdata), c4 (lead) ---
 
 unsigned Core::accesses() const {
+  if (cfg_.line_accesses) return cfg_.line_accesses;
   const uint64_t bank = uint64_t(cfg_.icache_sets) * cfg_.icache_ways * cfg_.chunk;
   return bank >= cfg_.sram_min ? 1u : 2u;
 }
