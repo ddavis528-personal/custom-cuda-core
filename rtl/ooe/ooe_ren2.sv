@@ -372,7 +372,7 @@ module ooe_ren2 #(
       logic [LS-1:0] sl;
       logic [31:0]   iv;
       logic [3:0]    m, d, rd, c, fpm, fpc;
-      logic          rres;
+      logic          rres, px;
       logic [K-1:0]  hm, hc;
       int            fm;
       xl    = x1_cq02h[l * XL +: XL];
@@ -439,7 +439,13 @@ module ooe_ren2 #(
       else if (fm == 2) m = m | {m[2], m[3], m[0], m[1]};
       rd  = 4'(reads[0] ? secs(s0, w0) : '0) | 4'(reads[1] ? secs(s1, w1) : '0) | 4'(reads[2] ? secs(s2, w2) : '0);
       d   = 4'(gwe ? secs(gn, wn) : '0) | rd;
-      if (d == '0) d = 4'hF;
+      // MA 653 (OA 736): MIU pairs a memop's address on its lowest pipe, so
+      // a predicate transfer (no GPR data: ld.pred writes a predicate and
+      // no GPR, st.pred reads its predicate as data, pguse without the
+      // guard) holds all four pipes and P0 is its own, whatever its base's
+      // sections (the model's isPxfer). Early flops alone, beside d's zero.
+      px  = mem && ((pwe && !gwe) || (xl[11] && !guard));
+      if (d == '0 || px) d = 4'hF;
       c   = 4'(gwe ? secs(gn, wn) : '0) | 4'(secs(go, wo));
       if (c == '0) c = 4'd1;
       if (NS == 0) begin

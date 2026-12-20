@@ -150,6 +150,12 @@
       "by": "WI tab re:WI-81 (b) (WA rev 196, budgets = check-ngd + 0.5)",
       "date": "2026-12-18",
       "why": "in 12.9 (re:WI-81 (b): measured plus 0.5); driver rau_admit's adm_g_ca02h, from flops, out 0 (records out <= 12.1)."
+    },
+    "cclr_v_ca01h": {
+      "arrival": 0.0,
+      "by": "WI tab re:WI-96 (WA rev 222)",
+      "date": "2026-12-19",
+      "why": "cco's enable is cclr_v_ca01h itself (CG-5 waiver, re:WI-93 (b)); its driver is rau_kill's cclr_v_ca02h = ccv_q_ca02h, a flop to the port (out 0.0), so the enable's NGD is 0.0, within CCV_NGD_CG_EN 8."
     }
   }
 }

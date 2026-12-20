@@ -43,76 +43,12 @@
         "rtl/rcu/rcu_bank_slice.sv"
       ],
       "params": {
-        "ROWS": 192,
-        "K": 1
+        "ROWS": 192
       },
       "clock": "rcu_core_clk",
       "reset": "!rst_n",
       "bench": {
         "build": "test/rcu/cg-build.sh rcu_bank_slice {dir}",
-        "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "rcu_bank_slice"
-      },
-      "replay_cxx": "clang++"
-    },
-    {
-      "name": "rcu_bank_slice_k0",
-      "module": "rcu_bank_slice",
-      "files": [
-        "rtl/generated/ccv_params_pkg.sv",
-        "rtl/rcu/rcu_dec_pkg.sv",
-        "rtl/rcu/rcu_bank_slice.sv"
-      ],
-      "params": {
-        "ROWS": 192,
-        "K": 0
-      },
-      "clock": "rcu_core_clk",
-      "reset": "!rst_n",
-      "bench": {
-        "build": "test/rcu/cg-build.sh rcu_bank_slice_k0 {dir}",
-        "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "rcu_bank_slice"
-      },
-      "replay_cxx": "clang++"
-    },
-    {
-      "name": "rcu_bank_slice_k2",
-      "module": "rcu_bank_slice",
-      "files": [
-        "rtl/generated/ccv_params_pkg.sv",
-        "rtl/rcu/rcu_dec_pkg.sv",
-        "rtl/rcu/rcu_bank_slice.sv"
-      ],
-      "params": {
-        "ROWS": 192,
-        "K": 2
-      },
-      "clock": "rcu_core_clk",
-      "reset": "!rst_n",
-      "bench": {
-        "build": "test/rcu/cg-build.sh rcu_bank_slice_k2 {dir}",
-        "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "rcu_bank_slice"
-      },
-      "replay_cxx": "clang++"
-    },
-    {
-      "name": "rcu_bank_slice_k3",
-      "module": "rcu_bank_slice",
-      "files": [
-        "rtl/generated/ccv_params_pkg.sv",
-        "rtl/rcu/rcu_dec_pkg.sv",
-        "rtl/rcu/rcu_bank_slice.sv"
-      ],
-      "params": {
-        "ROWS": 192,
-        "K": 3
-      },
-      "clock": "rcu_core_clk",
-      "reset": "!rst_n",
-      "bench": {
-        "build": "test/rcu/cg-build.sh rcu_bank_slice_k3 {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
         "scope": "rcu_bank_slice"
       },

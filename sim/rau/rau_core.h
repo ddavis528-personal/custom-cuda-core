@@ -237,6 +237,12 @@ struct Knobs {
   /// that disables it (a slot taken, a context picked, a kill) at once, as
   /// the RTL's in-flight masks would. 0 is the model as ruled.
   unsigned decision_lat = 0;       ///< CCV_RAU_DECISION_LAT
+  /// WA re:WI-95 (a) (a measurement, not a policy): the fallback's
+  /// reservation is seen this many cycles later than the demote's, as when
+  /// fbr/fbrt/fbrw load from a registered decision. Its slot is masked from
+  /// the other pickers at once (the registered victim's mask in the gap).
+  unsigned fb_resv_lat = 1;        ///< CCV_RAU_FB_RESV_LAT (WA re:WI-98: 1, the RTL's registered reservation)
+  unsigned fb_resv_clr_lat = 1;    ///< CCV_RAU_FB_RESV_CLR_LAT (WA re:WI-99 P1: 1, the RTL's registered clear; a set wins)
   /// WA rev 143 (WI-65 (8) (ii)): each alloc kind's grant is its want and
   /// no higher kind's want on a shared channel, one level (not the chain of
   /// taken flags with a second credit). Off: the model as ruled before D.
@@ -541,6 +547,7 @@ private:
   uint32_t fb_rdy_v_ = 0, fb_isq_v_ = 0;   ///< the order as the view shows it: the ready and queued masks at the last cycle's count (option D)
   uint32_t fb_batch_ = 0;               ///< the fallback's batch (WA re:WI-65 (16)): the waiters present when it began, less those served or gone
   bool fb_resv_ = false;                ///< the victim's slot, reserved (K4)
+  bool fb_resv_clr_ = false;            ///< the reserved waiter took its slot: fb_resv_ clears a cycle on
   unsigned fb_resv_t1_ = 0, fb_resv_waiter_ = 0;
   /// Knobs::pick_stages == 2: stage 1's registered candidates (-1: none).
   struct PickCand { int q = -1, p = -1, o = -1, r = -1, slot = -1, rslot = -1; };

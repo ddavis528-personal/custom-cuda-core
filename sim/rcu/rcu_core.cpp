@@ -412,13 +412,19 @@ void Core::checkIssues(const In &in, std::array<int, kRes> &owner) {
           fail("V-63: seq %llu's memop %s, r%u (%u-bit at position %u), lies outside its footprint %s", seq(s),
                mn[m], is.src[i], 32u >> is.src_w[i], is.src_pos[i], secBits(is.foot).c_str());
       }
-      // The address slot is the data's lowest pipe (issueMem), so the data
-      // lies in the footprint too: a load's destination (rcu_mem's
-      // mem_addr_slot).
+      // The address slot is the data's lowest pipe (issueMem; P0 for an op
+      // with no GPR data, below), so the data lies in the footprint too: a
+      // load's destination (rcu_mem's mem_addr_slot).
       if (oc.gdst && (secMask(is.dst_w, is.dst_pos) & ~is.foot))
         fail("seq %llu's memop destination (%u-bit at position %u) lies outside its footprint %s", seq(s),
              32u >> is.dst_w, is.dst_pos, secBits(is.foot).c_str());
     }
+    // A memop with no GPR data sends its address on P0, ctz(pipes), so its
+    // footprint holds P0 (MA 653; OI widens it to all four).
+    if (oc.unit == Unit::Mem && !oc.gdst && (oc.mk == MemKind::Fence || oc.data_src < 0) &&
+        !(is.foot & 1u))
+      fail("MA 653: seq %llu's memop with no GPR data has footprint %s, without P0 (its address slot)", seq(s),
+           secBits(is.foot).c_str());
     // A restored warp's registers are read only once their rows are written
     // (TI-13): done means written.
     for (unsigned i = 0; i != 3; ++i)
@@ -804,8 +810,8 @@ void Core::issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t ps
   // Valid at A + CCV_LAT_RCU_ADDR (RA-21; RA rev 148: from the param, 1
   // since PF-47) on the address slot: the data register's lowest pipe, a
   // load's destination or a store's data source, else (a predicate load or
-  // store, a fence) the issue slot, the footprint's lowest (RA-268, RA-270;
-  // OA 724). The footprint widens below the data when the base or index
+  // store, a fence) P0, ctz(pipes), which its footprint holds (MA 653;
+  // RA-268, RA-270; OA 724). The footprint widens below the data when the base or index
   // sits lower (OA 722), so the slot can lie above the issue slot; the data
   // lies in the footprint (checkIssues). As rcu_mem's os_cr02h. Operands are
   // read here, in A, right-aligned at their width and position; a missing
@@ -819,6 +825,14 @@ void Core::issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t ps
   if (cfg_.brk != "addr-union-lead" && lowest(is.foot) == slot) {   // the control keeps the issue slot
     if (oc.gdst) ad.slot = is.dst_pos;
     else if (oc.mk != MemKind::Fence && oc.data_src >= 0) ad.slot = is.src_pos[unsigned(oc.data_src)];
+    // No GPR data (a fence, a predicate load or store): P0, ctz(pipes), on
+    // which MIU pairs it (MA 653); its footprint holds P0 (checkIssues).
+    // addr-nodata-base puts it on its base's lowest pipe instead, the
+    // issue slot before OI widened these footprints (RI-119), which MIU's
+    // addr_lead must trip.
+    else if (cfg_.brk == "addr-nodata-base" && oc.mk != MemKind::Fence && oc.base_src >= 0)
+      ad.slot = is.src_pos[unsigned(oc.base_src)];
+    else ad.slot = 0;
   }
   ad.tag = is.tag;
   ad.active = active;

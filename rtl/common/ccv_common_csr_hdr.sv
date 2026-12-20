@@ -254,15 +254,50 @@ module ccv_common_csr_hdr #(
   logic hdr_now;
   assign hdr_now = go_q & !fwd;
   logic          err_q;
-  logic [DW-1:0] rdata_q;
+  logic [DW-1:0] rdata;
   logic rsp_en;
   assign rsp_en = hdr_now | own_take_q;
-  always_ff @(posedge clk) begin
-    if (rsp_en) begin
-      rdata_q <= hdr_now ? hrd : own_rdata;
-      err_q   <= hdr_now ? hbad : own_err;
+  generate
+    if (OWN) begin : g_rsp_own
+      // The block's answer is data of its own, taken into a register.
+      logic [DW-1:0] rdata_q;
+      always_ff @(posedge clk) begin
+        if (rsp_en) begin
+          rdata_q <= hdr_now ? hrd : own_rdata;
+          err_q   <= hdr_now ? hbad : own_err;
+        end
+      end
+      assign rdata = rdata_q;
+    end else begin : g_rsp_hdr
+      // OWN = 0 (DI-284, TI-934): every access to words 4..63 is an err
+      // answered with data 0, so a register loaded on every answer would
+      // load the same 0 on most of its enabled cycles and fail CG-3. The
+      // register loads only when its answer can change: a header word
+      // (whose data may be non-zero), a register still holding non-zero
+      // data, or err changing. Otherwise its answer, a 0 with the
+      // same err, is already there. csr_rsp stays straight from flops (a
+      // block's output; check-ngd).
+      logic [DW-1:0] rdata_q;
+      logic hword;
+      assign hword = (cw == ccv_csr_pkg::CSR_HDR_BLK_ID) |
+                     ((cw == ccv_csr_pkg::CSR_HDR_CG_CTRL) & CG_LIVE) |
+                     (cw == ccv_csr_pkg::CSR_HDR_STATUS);
+      logic rd_en;
+      assign rd_en = rsp_en & (hword | (|rdata_q) | (hbad ^ err_q));
+      always_ff @(posedge clk) begin
+        if (rst_r) begin
+          rdata_q <= '0;
+          err_q   <= 1'b0;
+        end else if (rd_en) begin
+          rdata_q <= hrd;
+          err_q   <= hbad;
+        end
+      end
+      assign rdata = rdata_q;
+      logic unused_own;  // no block answers at OWN 0
+      assign unused_own = ^{own_rdata, own_err};
     end
-  end
+  endgenerate
   // done: ungated, one flop (within a module's allowance), so the response
   // and its credit fall the cycle after.
   logic done_q;
@@ -270,7 +305,7 @@ module ccv_common_csr_hdr #(
     if (rst_r) done_q <= 1'b0;
     else       done_q <= hdr_now | own_take_q;
   end
-  assign csr_rsp    = {err_q, rdata_q, done_q};
+  assign csr_rsp    = {err_q, rdata, done_q};
   assign csr_credit = done_q;
 
   // ---- Contracts --------------------------------------------------------
