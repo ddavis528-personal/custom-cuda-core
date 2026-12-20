@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=139 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 139 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=140 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 140 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -589,6 +589,15 @@ The RTL-only items stand as SI gave them. The bypass’s slot test is fxsl == ms
 **Measured (SI, re:SI-22).** X’s new-lane count from R’s row measures 36 to 39 NGD, so P9 stands. front’s whole popcount of p at R measures 24.7 to 25.5, with no margin. **Ruled: p is counted in two steps inside SYU.** At D’s take, front counts each 8-lane group of issue & guard (four 4-bit counts, about 12 NGD, well inside the take’s 26.1 for the whole count). The four counts go with the report into its queue entry and into fr. At R, front adds the four counts from fr, its own flops, into `fxp` at X (about 10 NGD). If both steps measure within 24, SA-30’s overlay is withdrawn, OOE changes nothing, and the model counts p itself. If they do not, SA-30 is released as the fallback. Two corrections and a limit for syu\_bar\_cnt:
 
 **The split, measured (SI rev 48).** The landing counts (four 8-lane counts into each queue entry) measure 17.3 NGD. fr’s load through the take’s select measures 21.3, and R’s add into `fxp` 17.9. All are within 24, for 150 flops: 8 entries of 16 bits, fr’s 16 and fx’s 6. SA-30 is withdrawn. ccv\_ooe\_syu\_bar is unchanged, and front drives `fxp_o` to cnt. The model’s p is pop(issue & guard) at R.
+
+**syu\_bar’s timing unit (SI-25).** syu\_bar is wiring only. check-ngd times it flattened, with its three units as black boxes at their budgets.
+
+- **Outputs.** Every unit output to a sibling is required at 3.0, from a keep flop, matching the siblings’ 3.0 arrivals (S17’s convention).
+- **The one exception is row’s `live_o`**, required at 9 with cnt’s and pipe’s live inputs at arrival 9 (paths of 12.8 and 10.8). live\_q’s own uses in row run 8.1, which NGD-7 allows within the 9. A separate output copy would cost 1,024 flops.
+- **NGD-7 copies.** cnt’s slot copy `smk` gets a 256-flop output copy, and row’s `lnz` a 32-flop copy. Their receivers (18.3 and 18.1) leave no room for a later arrival, and row keeping its own slot masks would duplicate O2’s state and its updates.
+- **What the flattened run found.** pipe’s M warp and cnt’s xhold each get a copy (`mwf_o`, `xhs_o`). front drives row’s own copies of fx’s warp, slot and id (`fxwr_o`, `fxslr_o`, `fxidr_o`) and the id one-hot (`fxio_o`). Before those copies, the shared fx nets fanned out to 796 loads.
+
+The result: flattened flop to flop 23.2, inputs at worst 21.3. The units measure front 23.9, row 20.7, cnt 23.2 and pipe 21.7. Clock gating passes, and 42 of 42 mutants are caught, for about 320 flops.
 
 - **The count-rule segment.** pipe’s count-rule segment needs no threshold from cnt. The lanes left over are the top `mrem` lanes, ranked from above. cnt drives `mrem_o` and `par_o` (the 64 parities, for X’s wait.phase).
 - **The depth margin.** cnt’s two paths at 24.9 to 25.8 NGD must come to 24.0 or below, because ABC’s restructuring moves them by a whole NGD. Those paths are the init’s write of need (`minn` to 64 entries) and the drain head’s M-wins select (`winm`, about 32 loads). P9’s second M cycle splits the first path, and the second needs its select flopped or copied. A unit that passes at 25 with no margin turns red on edits that change nothing.
