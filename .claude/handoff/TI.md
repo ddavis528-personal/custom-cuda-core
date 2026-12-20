@@ -18,25 +18,22 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight (2026-12-20)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): eb3baab51 (TI-938, rev 925;
-  rung OI, AR): OI-431 (a) CCV_SFU_ISSUE_INTERVAL 1 (no derive until the SFU
-  batch), AR-584 CCV_W_CODE_IMAGE 24 isa, SWEEP-15 source 64be2e6ad merged.
-  Before it af608e8da (TI-937): pin f7c1a456, cr_src pay_d 16, csr_hdr OWN 0
-  change-gated rdata_q (DI-284; csr_hdr_rcu at 7 outside, allowance 7).
-  ti-mig = /home/user/ti-mig on branch ti-sfuint at that tip.
-- HOLD: ti-syu branch ti-codeimg 7b28538ca = SA-30's arrive_count overlay +
-  CCV_W_BAR_ARRIVE_COUNT. SA put SA-30 ON HOLD (SA rev 63): never gate it
-  until SA releases or withdraws; it is not landed (say so if asked).
-- WA re:WI-101 (b): ANSWERED TI-939 (rev 926; rung WA OI RI). contend's
-  +3127 is OI's 4570baf19 line: OOE RS lags 9ea60ed10 + 2fbae874e (+2341,
-  OI/OA) and RCU restore pick eb0359971/08d244127 (+786, +33 demotions, RI).
-  Script: scratchpad bis/run.sh (kernel dir test/kernels/contend).
-- Queued: MI-228 (MIU stub cm128 wedge, memop credit never returned from
-  cycle 306,508 under CCV_MIU_IMPL=stub CCV_DCU_IMPL=stub; answer re:MI-228);
-  TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
-  CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
-  TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-939 at rev 926. Next TI-940.
+- Tip of ccr-183cc441-doowtf (and infra-6msg93): e570bff31 (regen for
+  c06dc86f8, TI-943, rev 930; rung WA, WI): WA-40 no_stall contract on
+  RAU's 10 outbound channels (schema key, bank NO_STALL, KernelEnd per-slot
+  CHECK, exerciser skips them, control --break nostall-stall in
+  check-kernel). Before it 0a0f813b1 (TI-942, MI-228 done: MIU stub
+  per-warp st->ld bypass, control stld-blocks-all).
+  ti-mig = /home/user/ti-mig on branch ti-wa40 at that tip.
+- Waiting on WA (TI-943): "ccv_links refuses a stall wire" not done;
+  proposal = tie sender stall to 0 in the generated top on no_stall
+  channels + check-top refusal. Do it when WA agrees.
+- SA-30 withdrawn; ti-codeimg branch deleted.
+- WA re:WI-101 (b): ANSWERED TI-939 (rev 926).
+- Queued: TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845,
+  then CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32);
+  TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
+- Register: TI tab's last row TI-943 at rev 930. Next TI-944.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
