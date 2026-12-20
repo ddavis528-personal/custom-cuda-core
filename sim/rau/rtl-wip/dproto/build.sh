@@ -974,3 +974,4 @@ rp("    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];\n",
 open(p, "w").write(s)
 PY
 rm -rf "$t"
+python3 wake.py ../../../../rtl/rau/rau_ctx.sv   # WA re:WI-108: the channel ends

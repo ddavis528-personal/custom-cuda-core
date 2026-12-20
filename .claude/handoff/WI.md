@@ -31,7 +31,7 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 170, last minted WI-108, next WI-109 (bookmarks WA 240,
+- Register: WI tab rev 170, last minted WI-108, next WI-109 (bookmarks WA 241,
   FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
@@ -71,6 +71,23 @@ approved). Wake only on notices or Daniel.
   wires + 3 input flops for CG-5); I wakes ~constant 1 in a grid; only
   PCA/RCU gate on RAU wakes (OOE cg wake tied 0); c4 = wake follows level
   (fails tied-1). Asked WA to rule or defer wakes to (C). Mask stats $S/wlm.
+- WA rev 241 RULED WI-108 (not deferred): per-port terms C / I / I|A, reset
+  1, 3 sibling wires from keep copies into ungated input flops; c1-c4 as
+  controls (c4 against each term as the child sees it). Before M-gate:
+  rerun the 4-cycle checker on the built form, show RST-1/RST-2 and the
+  allowance in check-cg. Task #41, in progress:
+  - rau_ctx: sim/rau/rtl-wip/dproto/wake.py, the last step of build.sh
+    (8 wakes in one gate of 8, sibi_ca01h input flop, 5 credit keep flops,
+    5 stall ties). Lints clean.
+  - rau_intake / rau_admit: patches $S/wk41/intake.py, admit.py (not yet
+    applied). Intake exports I (to ctx) and I|staging (to admit); admit
+    exports A' = reset zero | zero sending/queued | slot zeroing (the
+    model's accepted grids sit inside I). grid_evt = I|stg|A'(late),
+    spm_zero = A'|(I|stg)(late).
+  - drain (miu_rau_drain) lands in rau_admit, not rau_ctx: its credit and
+    stall ties are rau_admit's (corrects WI-106 (6); say so in the next row).
+  - Built-form checker: bsc patch CCV_WL_MUT=c1..c4, WBUILT lines,
+    $S/skel-wb, $S/wk41/sweepb.sh and aggb.py.
 - #25 formal R mode (NW=8, $S/f3): fva_dm inconclusive at 600 s
   (frame 5), fva_pk inconclusive at 600 s (frame 10). In A mode both fail at frame 1 (they depend on the registered copies).
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower

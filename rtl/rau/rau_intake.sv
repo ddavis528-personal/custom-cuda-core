@@ -119,6 +119,15 @@ module rau_intake #(
   // ccv_rau_cru_grid_evt
   input  logic                 gev_cr_ca01h,   // its credit
   output logic                 gev_v_ca02h,    // valid
+  output logic                 gev_wk_ca02h,   // its wake: I | staging | rau_admit's A (WA re:WI-108)
+  output logic                 cfg_cr_ca01h,   // ccv_cru_rau_cfg's credit, at landing (WI-106 (i))
+  output logic                 grid_cr_ca01h,  // ccv_cru_rau_grid's credit
+  output logic                 cfg_sl_ca01h,   // their stalls: constant 0 (RAU never stalls a sender)
+  output logic                 grid_sl_ca01h,
+  // the sibling levels (WA re:WI-108), each a (* keep *) copy holding the level
+  output logic                 ilv_ctx_ca02h,  // I: an entry not FREE, or intake's event pending
+  output logic                 ilv_adm_ca02h,  // I | a grid staging
+  input  logic                 alv_ca01h,      // rau_admit's A: a zero queued, sending or pending
   output logic [WEV-1:0]       gev_ca03h,      // {grid_evt, grid_tag, grid_cause}, a cycle after valid
   // to rau_kill (budget 0 out: each a flop of its own)
   output logic [NG-1:0]        glive_ca02h,    // an entry not FREE (the model's, the cycle's write included)
@@ -937,6 +946,60 @@ module rau_intake #(
   `CCV_ASSERT(intake_one_event, !(bl_ca02h && (evval_ca02h || wmc_q_ca02h)))
   `CCV_ASSERT(intake_ctaid_range, !(take_ca02h && bsel_ca02h[1] &&
                                      33'(gdata_ca01h[63:32]) + 33'(gdata_ca01h[31:0]) > 33'h1_0000_0000))
+
+  // ---- channel ends and the sibling levels (WA re:WI-108; WI-106 (i), (6)) ----
+  // I: an entry not FREE, the event pending or waiting a machine check's
+  // end. The copies load its next value, so each holds I in its cycle.
+  logic ilvn_ca02h;   // I's next: glive's D, the event's and the wait's (an OR of the two Ds)
+  assign ilvn_ca02h = (|glvd_ca02h) | bl_ca02h | (evval_ca02h & !go_ev_ca02h) | rel_ca02h | (wmc_q_ca02h & !rel_ca02h);
+  logic stgn_ca02h;   // the stage bit's next
+  assign stgn_ca02h = stg_en_ca02h ? stg_d_ca02h : stg_q_ca02h;
+  // ungated (counted in the allowance); ilo is the wake's own copy (NGD-7:
+  // glive's register drives an output, so the wake does not read it)
+  (* keep *) logic ilc_q_ca02h, ila_q_ca02h, ilo_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) begin
+      ilc_q_ca02h <= 1'b1;
+      ila_q_ca02h <= 1'b1;
+      ilo_q_ca02h <= 1'b1;
+    end else begin
+      ilc_q_ca02h <= ilvn_ca02h;
+      ila_q_ca02h <= ilvn_ca02h | stgn_ca02h;
+      ilo_q_ca02h <= ilvn_ca02h | stgn_ca02h;
+    end
+  end
+  assign ilv_ctx_ca02h = ilc_q_ca02h;
+  assign ilv_adm_ca02h = ila_q_ca02h;
+  // rau_admit's A lands in an ungated input flop: the wake's enable reads own flops only (CG-5)
+  logic alv_q_ca02h;
+  always_ff @(posedge rau_core_clk) alv_q_ca02h <= alv_ca01h;
+  logic gwl_ca02h;
+  assign gwl_ca02h = ilo_q_ca02h | alv_q_ca02h;
+`ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
+  localparam logic WKR = 1'b0;
+`else
+  localparam logic WKR = 1'b1;   // reset to 1 (WI-107): held through reset
+`endif
+  (* keep *) logic gwk_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) gwk_q_ca02h <= WKR;
+    else            gwk_q_ca02h <= gwl_ca02h;
+  end
+  assign gev_wk_ca02h = gwk_q_ca02h;
+  (* keep *) logic ckcf_q_ca01h, ckgr_q_ca01h;   // the credits: one flop each from the landing valid
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) begin
+      ckcf_q_ca01h <= 1'b0;
+      ckgr_q_ca01h <= 1'b0;
+    end else begin
+      ckcf_q_ca01h <= cfgv_ca00h;
+      ckgr_q_ca01h <= gv_ca00h;
+    end
+  end
+  assign cfg_cr_ca01h  = ckcf_q_ca01h;
+  assign grid_cr_ca01h = ckgr_q_ca01h;
+  assign cfg_sl_ca01h  = 1'b0;
+  assign grid_sl_ca01h = 1'b0;
 
 endmodule
 

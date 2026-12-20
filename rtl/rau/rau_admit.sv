@@ -131,6 +131,14 @@ module rau_admit #(
   // ccv_rau_spm_zero
   input  logic                 zcr_ca01h,      // its credit
   output logic                 zv_ca02h,
+  output logic                 zwk_ca02h,      // its wake: A | rau_intake's I (WA re:WI-108)
+  output logic                 zd_cr_ca01h,    // ccv_spm_rau_zero_done's credit, at landing (WI-106 (i))
+  output logic                 zd_sl_ca01h,    // its stall: constant 0
+  output logic                 dl_cr_ca01h,    // ccv_miu_rau_drain's credit and stall: constant 0
+  output logic                 dl_sl_ca01h,
+  // the sibling levels (WA re:WI-108)
+  output logic                 alv_ca02h,      // A, a (* keep *) copy holding the level: a zero queued, sending or pending
+  input  logic                 ilv_ca01h,      // rau_intake's I | a grid staging
   output logic [2*WSA-1:0]     zp_ca03h,       // {spm_limit, spm_base}, a cycle after valid
   // to rau_ctx (adm_v and slot 0 / 12; the rest 0 / 2)
   output logic                 adm_v_ca02h,
@@ -1331,6 +1339,52 @@ module rau_admit #(
   `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
   `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && !zt_q_ca02h[0]))
   `CCV_ASSERT(admit_zero_fifo_full, !(zgq_q_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
+  // ---- channel ends and the sibling level (WA re:WI-108; WI-106 (i), (6)) ----
+  // A, own flops: the reset zero pending, a zero sending or awaiting its
+  // zero_done, a slot zeroing. (The model's A also holds a grid accepted or
+  // launching and the intake's staging: both are inside the I | staging the
+  // wake ORs in.) The copy loads A's next value, so it holds A in its cycle.
+  logic [NS-1:0] szc_ca02h, szn_ca02h;
+  always_comb
+    for (int i = 0; i < NS; i++) begin
+      szc_ca02h[i] = st_q_ca02h[i] == ST_ZERO;
+      szn_ca02h[i] = (st_en_ca02h ? st_d_ca02h[i] : st_q_ca02h[i]) == ST_ZERO;
+    end
+  logic alc_ca02h;
+  assign alc_ca02h = rzp_q_ca02h | zgq_q_ca02h | zt_q_ca02h[0] | (|szc_ca02h);
+  logic aln_ca02h;
+  assign aln_ca02h = rzp_q_ca02h | zgq_q_ca02h | zgo_ca02h | zt_q_ca02h[1] |
+                     (zt_q_ca02h[0] & !zpop_ca02h) | (|szn_ca02h);
+`ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
+  localparam logic WKR = 1'b0;
+`else
+  localparam logic WKR = 1'b1;   // reset to 1 (WI-107): held through reset
+`endif
+  (* keep *) logic alo_q_ca02h;   // ungated (counted in the allowance)
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) alo_q_ca02h <= 1'b1;
+    else            alo_q_ca02h <= aln_ca02h;
+  end
+  assign alv_ca02h = alo_q_ca02h;
+  // rau_intake's I lands in an ungated input flop: the wake reads own flops only (CG-5)
+  logic ilv_q_ca02h;
+  always_ff @(posedge rau_core_clk) ilv_q_ca02h <= ilv_ca01h;
+  (* keep *) logic zwk_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) zwk_q_ca02h <= WKR;
+    else            zwk_q_ca02h <= alc_ca02h | ilv_q_ca02h;
+  end
+  assign zwk_ca02h = zwk_q_ca02h;
+  (* keep *) logic ckzd_q_ca01h;   // the credit: one flop from the landing valid
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) ckzd_q_ca01h <= 1'b0;
+    else            ckzd_q_ca01h <= zdv_ca00h;
+  end
+  assign zd_cr_ca01h = ckzd_q_ca01h;
+  assign zd_sl_ca01h = 1'b0;
+  assign dl_cr_ca01h = 1'b0;
+  assign dl_sl_ca01h = 1'b0;
+
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
