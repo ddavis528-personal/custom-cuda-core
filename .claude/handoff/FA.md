@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 592, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 149, FI 58, EI 65, OI 613, IN 74. Others as
+AR 592, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 149, FI 58, EI 66, OI 613, IN 74. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
