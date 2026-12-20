@@ -2674,8 +2674,16 @@ module rau_ctx #(
     else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
   end
   logic rtfo_ca02h, rtfh_ca02h;   // step 154: the flag alone, and the rows held
+  // sag_v_dv's own term (sag_vdv_en): a dv copy still settling loads this
+  // edge by itself, so the flag is not alone (a kill's age reaches DRR in
+  // the last cycle of rtfa, its copy a cycle behind; rau_tb seed 1).
+  logic sdvn_ca02h;
+  always_comb begin
+    sdvn_ca02h = 1'b0;
+    for (int s = 0; s < NS; s++) sdvn_ca02h |= sag_q_ca02h[s] != sag_v_dv_ca02h[s];
+  end
   assign rtfo_ca02h = rtfa_ca02h & !(|rtf_ca02h) & !(|rtk_ca02h) & !ekev_q_ca02h & !aev_q_ca02h &
-                      !(esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) & !(|sgn_ca02h);
+                      !(esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) & !(|sgn_ca02h) & !sdvn_ca02h;
   always_comb begin
     rtfh_ca02h = (srt_v_ca02h == srt_q_ca02h) && (ssf_v_ca02h == ssf_q_ca02h) &&
                  (srt_v_ca02h == srt_v_dv_ca02h) && (ssf_v_ca02h == ssf_v_dv_ca02h) && (sfc_ca02h == sfc_dv_ca02h);

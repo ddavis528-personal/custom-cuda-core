@@ -1362,6 +1362,12 @@ struct World {
       for (unsigned w = 0; w < kNW; ++w)
         if (m.c[w].st != F && (in.kkind != 0 || ((in.kph >> m.s[m.c[w].cta].gr) & 1u))) kmask |= 1u << w;
       m.hit(in.kkind == 0 ? "kill_host" : in.kkind == 1 ? "kill_fault" : "kill_mc");
+      // a neighbour drops what it owed a killed context: a send whose lead
+      // has not gone out never comes, even after kend (one left queued
+      // outlived the kill and reached a later context of the warp: seed 5)
+      for (auto &qk : q)
+        for (auto e = qk.upper_bound(c); e != qk.end();)
+          e = ((kmask >> e->second.w) & 1u) ? qk.erase(e) : std::next(e);
     }
     if (in.kwait || in.kend) in.kmask = kmask;
     if (c > kill_to && killing) killing = false;
