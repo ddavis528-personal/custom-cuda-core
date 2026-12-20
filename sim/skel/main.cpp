@@ -298,7 +298,7 @@ int main(int argc, char **argv) {
                       brk == "free-new" || brk == "one-line" ||
                       brk == "corrupt-group-mask" || brk == "fair-off" ||
                       brk == "fair-late" || brk == "split-swap" ||
-                      brk == "no-st-wait" || brk == "early-mark" || brk == "beats-dead" ||
+                      brk == "no-st-wait" || brk == "stld-blocks-all" || brk == "early-mark" || brk == "beats-dead" ||
                       brk == "no-ro" || brk == "atom-one-slot" || brk == "atom-lane-old" ||
                       brk == "atom-one-pass" || brk == "atom-no-more" || brk == "atom-descending" ||
                       brk == "cas-pd-first" || brk == "cas-pd-inverted" || brk == "cas-swap-always" ||

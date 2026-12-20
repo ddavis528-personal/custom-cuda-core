@@ -45,6 +45,7 @@
 
 #include "ccv_params.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -112,7 +113,22 @@ struct Cmd { unsigned warp = 0, dir = 0, place = 0; };
 /// wire carries it: the block marks Kernel::Parked::ue_rows from it (RI-87).
 struct RowMsg { unsigned warp = 0, row = 0; Row data{}; bool ue = false; };
 struct RowLand { unsigned warp = 0, row = 0; };
-struct DivMsg { unsigned warp = 0; Div bits{}; };
+/// FA-8 (TI-917): a beat of the divergence state, on ccv_fet_pca_mig and
+/// ccv_pca_fet_mig alike. beat: its index, 0 to Config::beats - 1, in fixed
+/// order, checked and never used to steer; bits: the state's bits that beat
+/// carries, at their place in the whole (divSlice). With one beat, the whole.
+struct DivMsg { unsigned warp = 0; Div bits{}; unsigned beat = 0; };
+/// The divergence state's bits (CCV_W_FET_MIG_STATE), beat b holding bits
+/// 212b + 211 to 212b (CCV_W_MIG_BEAT; the last beat padded zero).
+constexpr unsigned kDivBits = ccv::prov::kWFetMigState, kBeatBits = ccv::kWMigBeat;
+static_assert(kDivBits <= 64 * std::tuple_size<Div>::value, "Div holds the state");
+inline Div divSlice(const Div &d, unsigned b, unsigned beats) {
+  if (beats <= 1) return d;
+  Div o{};
+  for (unsigned i = b * kBeatBits; i < std::min((b + 1) * kBeatBits, kDivBits); ++i)
+    o[i / 64] |= d[i / 64] & (uint64_t(1) << (i % 64));
+  return o;
+}
 struct Kill { uint32_t mask = 0; unsigned epoch = 0; };
 
 struct In {
@@ -199,6 +215,10 @@ struct Config {
   /// 0 off. 16 x max(K, loop/F) + max(loop, F x K) at K = 4 (OA 590), F = 4:
   /// 80 at both loops (8 COMB, 9 REG_LATE).
   unsigned restore_bound = 0;
+  /// FA-8 (TI-917): the beats a divergence state takes on ccv_fet_pca_mig
+  /// and ccv_pca_fet_mig, a credit each (CCV_FET_MIG_BEATS). 1: the state
+  /// whole, as before FA-8 (the bench's legacy mode).
+  unsigned beats = ccv::prov::kFetMigBeats;
 };
 
 /// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into
@@ -355,8 +375,14 @@ private:
   std::optional<Restore> reader_;
   std::deque<Restore> after_;       ///< read every row (or stopped); rows or credits out
   std::deque<PipeRow> pipe_, skid_;
-  std::optional<DivMsg> fet_out_;   ///< the divergence payload flop
+  std::optional<DivMsg> fet_out_;   ///< the divergence state, whole, beat 0 not yet sent
   uint64_t fet_due_ = 0;
+  /// FA-8: the state whose beat 0 went, and its beats still to go, one a
+  /// cycle a credit allows, a kill or not (pca_eng's fp and fbh). Row 0's
+  /// read and the next beat 0 wait for them (rok).
+  DivMsg fet_rest_;
+  unsigned fet_left_ = 0, fet_next_ = 0;
+  std::array<unsigned, kWarps> div_beat_{};   ///< ccv_fet_pca_mig: each warp's beat landing next
   /// Control early-restore-done (the stub's, kept for the model): the restore's
   /// PCs and done first, its rows from this cycle on.
   uint64_t early_hold_ = 0;

@@ -926,6 +926,70 @@ void testAddrSlot() {
   CONTROL("addr-union-lead", !addrSlotOk("addr-union-lead", why), "addr-union-lead passed the address-slot check");
 }
 
+/// MA 653: a memop with no GPR data sends its address on P0, ctz(pipes),
+/// on which MIU pairs it. A predicate load on an 8-bit base at position 2,
+/// its footprint widened to all four pipes (OI), issues on P0 and sends on
+/// P0; addr-nodata-base sends on the base's pipe, P2, and must be refused
+/// here by name. foot set to the base's pipe alone (the footprint before
+/// OI's widening, issued on P2): the model refuses it (checkIssues).
+bool addrNoDataOk(const char *brk, unsigned foot, std::string &why) {
+  Env e(brk);
+  e.t = 20;
+  In in = Env::idleIn();
+  Issue is;
+  is.tag = 9;
+  is.tid = 9;
+  is.issue_mask = ~0u;
+  is.src = {3, kZero, kZero};
+  is.src_w = {2, 0, 0};
+  is.src_pos = {2, 0, 0};
+  is.foot = foot;
+  is.lead.sec = foot;
+  is.lead.src = 0x1;
+  is.oc.unit = Unit::Mem;
+  is.oc.mk = MemKind::PredLoad;
+  is.oc.reads = 1;
+  is.oc.base_src = 0;
+  const unsigned lo = unsigned(__builtin_ctz(foot));
+  in.iss[kSlotP0 + lo] = is;
+  for (unsigned k = lo + 1; k != 4; ++k) {
+    if (!((foot >> k) & 1u)) continue;
+    in.iss[kSlotP0 + k] = Issue();
+    in.iss[kSlotP0 + k]->cont = true;
+    in.iss[kSlotP0 + k]->tag = is.tag;
+    in.iss[kSlotP0 + k]->tid = is.tid;
+  }
+  long slot = -1;
+  for (unsigned k = 0; k != kAddrLaunch + 4 && slot < 0; ++k) {
+    Out o = k == 0 ? e.step(in) : e.step();
+    if (!o.addrs.empty()) slot = long(o.addrs[0].slot);
+  }
+  if (e.failed("MA 653")) {
+    why = "refused: no P0 in its footprint";
+    return false;
+  }
+  if (e.failed("")) {
+    why = "the predicate load was refused";
+    return false;
+  }
+  if (slot != 0) {
+    why = "address on P" + std::to_string(slot) + ", not P0 (ctz(pipes))";
+    return false;
+  }
+  return true;
+}
+void testAddrNoData() {
+  g_test = "addr-nodata";
+  std::string why;
+  const bool ok = addrNoDataOk("", 0xF, why);
+  EXPECT(ok, "%s", why.c_str());
+  CONTROL("addr-nodata-base", !addrNoDataOk("addr-nodata-base", 0xF, why),
+          "addr-nodata-base passed the no-data address-slot check");
+  const bool narrow = addrNoDataOk("", 0x4, why);
+  EXPECT(!narrow && why.rfind("refused: no P0", 0) == 0,
+         "a no-data memop issued on P2 without P0: %s", narrow ? "accepted" : why.c_str());
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i)
     if (!std::strcmp(argv[i], "-v")) g_verbose = true;
@@ -954,6 +1018,7 @@ int main(int argc, char **argv) {
   testAddrCycle();
   testMemOwned();
   testAddrSlot();
+  testAddrNoData();
   std::printf("rcu-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
   return g_fail ? 1 : 0;
 }
