@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=150 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 150 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=151 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 151 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -660,7 +660,7 @@ That is about 100 core\_clk flops (1 + 2 + 32 + 64 + 1), ungated and outside the
 
 Then the SV-hosted run (`check-sv-hosted.sh`) with ccv\_syu in place of the stub, which TI enables (SA-31). Every kernel must pass, with cycles equal to the C++ model’s under the DPI host.
 
-**Gate units.** ccv\_syu becomes check-cg and check-ngd units, with its children as black boxes at their budgets, as `ccv_rcu` is in `test/rcu/cg-units.json`. That is a row from SI to IN if the unit lists are IN’s. The flattened syu\_bar and front are already units. Their slice-facing outputs keep the budgets of SI-25.
+**Gate units.** ccv\_syu becomes check-cg and check-ngd units, with its children as black boxes at their budgets, as `ccv_rcu` is in `test/rcu/cg-units.json`. That is a row from SI to IN if the unit lists are IN’s. The flattened syu\_bar and front are already units. Their slice-facing outputs keep the budgets of SI-25. Stage tags (CCV-L23, re:SI-29): ccv\_syu.feedback.json declares two cross-child loops, each signed by SA. The first is front’s killed\_cb00h from the slices’ killed\_o\_cb03h, 3 stages ahead. It is safe because in the cycle a kill acts, front voids the kill by its mask, and every killed bit is set the cycle after. The assertion is syu\_top\_killed\_lag, and the control is CCV\_MUT\_NOKILLED. The second is front’s cfree\_cb00h from ans’s cfree\_o\_cb03h, 3 stages ahead. It is guarded by ans’s FIFO bound, which ans exports as a CCV\_CHECK port. The assertion is syu\_top\_cru\_room (count <= QD). Its controls are an ans mutant that drops the frsv term, and FRONT\_NOFRSV. A directed test, which holds the cru credits at 0 and pushes cru-tested takes past QD, makes the top bench catch both.
 
 **Order.** First the detector and the qsc inputs: front’s and bar’s busy bits, ans’s qsc, and front reading `kd_*`. Each is benched on its own unit. Then ccv\_syu and its bench in the two clock modes. Then SA-31 lands, then the SV-hosted run. Anything that does not match the model comes back as a row. The model is ungated, so a difference that shows up only in the sleep mode is an RTL fault, not a model change.
 
