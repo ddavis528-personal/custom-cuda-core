@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 648, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 334, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 183, MA 655, FA 86, SA 32,
+DA 156, MI 257, WA 180, DI 337, TI 922, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -118,6 +118,27 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  OA 736 (OA 737): ld.pred/st.pred with a narrow base off P0 put their
+  address above ctz(pipes)=0, a latent mispair. MA 653 (rung OA, RI, OI,
+  MI): MIU pairs every address on ctz(pipes); RI moves no-GPR-data ops'
+  address to P0 (RI-130 agrees); OI widens their reservation to all four
+  and reports the S1 cost; MI then checks every memop, with a directed
+  ld.pred case. OI done: OI-458, 7a54b3564, S1 cost zero; MA 654
+  accepted (control pxfer-narrow is OA's to permit). RI done: RI-131,
+  16195bf3a (no-data address on P0, mem_nodata_p0, break addr-nodata-base
+  for MI's control); MA 655 accepted, sets agree with ops.json. Wait: MI.
+  MI-234 (MI 257): address-slot check pushed (9d13a0ebe). MA 652 (rung MI;
+  MA 651 unused): a fence is slot 0 in RCU (footprint 0xF), MIU (ctz of
+  pipes 0xF) and the schema alike; MI extends the check to fences and
+  asserts their pipes are 0xF. Predicate transfers stay unchecked. Wait: MI.
+  DI-289 (DI 337): bctl is on the binary strap port (107152b97), ff 26.3,
+  inputs under 25 unfolded (the one-hot form did not fit); bk1..7 units
+  retired. MA 650: accepted, closed. Waits: lands with IN 87799acd3 + TI-934.
+  Daniel (2026-12-19, in MA's session): a strap port is never folded; only a
+  parameter folds, and ports mean the instances are netlist-equivalent. MA 649
+  (Re DI-285, rung DI, IN): bctl moves to the port and meets 25 NGD unfolded
+  (MA suggests a one-hot strap). The eight bctl units (DI-287, 669c059d3)
+  stay until then. TI-935: teardown landed (3aa125f58); no answer needed.
   DI-285/286 (DI 333-334), IN-138 (IN 122): strap ports are built (IN
   87799acd3, under Daniel's ruling that a tied constant is no start point),
   and bord, bstd, btag and mshr use them. bctl keeps BANK because without

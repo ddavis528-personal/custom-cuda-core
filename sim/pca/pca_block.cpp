@@ -150,7 +150,7 @@ private:
   void onKill(uint32_t mask, unsigned epoch) override {
     kill_ = P::Kill{mask, epoch};
     for (unsigned b = 0; b != 32; ++b)
-      if (mask >> b & 1u) div_in_.drop(b);   // its open beats drop with its rows (PI-31)
+      if (mask >> b & 1u) div_rec_.erase(b);   // its record's open beats drop with its rows (PI-31)
   }
   // The ack is a flop's, as the RTL's (ack_q): the core's quiet after its
   // real step t is that flop's next state, and the ack fabric driven in t is
@@ -158,22 +158,27 @@ private:
   // (that is a cycle early).
   bool killQuiet(uint32_t) const override { return core_.killQuiet(); }
   bool busy() const override {
-    return core_.busy() || !cmds_.empty() || !div_q_.empty() || !div_out_.empty() || div_in_.open();
+    return core_.busy() || !cmds_.empty();
   }
-  /// FA-8 (TI-917), at this port only: FET's beats gather here into whole
-  /// states, which the core takes as it took one message; the core's
-  /// restore state goes out as beats, one a cycle. The core is unchanged.
-  struct DivIn { unsigned warp; Bits packed; uint64_t tid; };
-  std::deque<DivIn> div_q_;
-  ccv::mig::Gather div_in_;
-  struct DivOut { unsigned w; Bits packed; uint64_t tid; unsigned beat; };
-  std::deque<DivOut> div_out_;
-  static P::Div divOfPacked(const Bits &b) {
+  /// FA-8 (TI-917): the core takes and sends the divergence state a beat at a
+  /// time (its in.div and out.div carry the beat's index and its bits at
+  /// their place in the whole state). The beats wait in ccv_fet_pca_mig's
+  /// receiver until the core takes each, as the whole state did (R10).
+  /// A beat's bits, at their place in the whole state.
+  static P::Div divOfBeat(const Bits &m, unsigned chan, unsigned beat) {
     P::Div d{};
-    for (unsigned k = 0; k != b.size(); ++k)
-      if (b.bit(k)) d[k / 64] |= 1ull << (k % 64);
+    const Bits b = migBeatData(m, chan);
+    for (unsigned k = 0; k != b.size(); ++k) {
+      const unsigned at = beat * ccv::kWMigBeat + k;
+      if (at < P::kDivBits && b.bit(k)) d[at / 64] |= 1ull << (at % 64);
+    }
     return d;
   }
+  /// The record of the state PCA holds, for the end-of-run check (never a
+  /// decision): each warp's beats gathered in order as the core takes them,
+  /// unpacked at the last. A kill drops a warp's open record.
+  struct DivRec { Bits packed{ccv::mig::kBeats * ccv::kWMigBeat}; unsigned next = 0; };
+  std::map<unsigned, DivRec> div_rec_;
 
   // ---- ports ---------------------------------------------------------------------------
   Receiver &own(unsigned chan) {
@@ -218,7 +223,7 @@ private:
     View v;
     v.rcu_cred = rcu_tx_ ? rcu_tx_->credits() : 0;
     v.rcu_landing = rcu_tx_ && rcu_tx_->creditLanding();
-    v.fet_can = div_out_.empty() && can(c.pca_fet, 0);
+    v.fet_can = can(c.pca_fet, 0);
     v.done_can = can(c.pca_done, 0);
     v.err_can = err_tx_ ? can(cru_err, 0) : false;
     return v;
@@ -250,8 +255,13 @@ private:
       in.row = r;
       in.row_new = rrow.front().arrived == at;
     }
-    for (size_t i = 1; i < div_q_.size(); ++i) in.div_warps |= 1u << (div_q_[i].warp & 31);
-    if (!div_q_.empty()) in.div = P::DivMsg{div_q_.front().warp, divOfPacked(div_q_.front().packed)};
+    Receiver &rdiv = own(c.fet_pca);
+    for (size_t i = 1; i < rdiv.size(); ++i) in.div_warps |= 1u << (get(rdiv.at(i).payload, c.fet_pca, "warp_id") & 31);
+    if (!rdiv.empty()) {
+      const Bits &m = rdiv.front().payload;
+      const unsigned b = unsigned(get(m, c.fet_pca, "mig_beat_idx"));
+      in.div = P::DivMsg{unsigned(get(m, c.fet_pca, "warp_id")), divOfBeat(m, c.fet_pca, b), b};
+    }
     in.rcu_cred = v.rcu_cred;
     in.rcu_cred_landing = v.rcu_landing;
     in.fet_can = v.fet_can;
@@ -264,7 +274,7 @@ private:
       return !x == !y && (!x || (x->warp == y->warp && x->row == y->row && x->data == y->data && x->ue == y->ue));
     };
     auto div = [](const std::optional<P::DivMsg> &x, const std::optional<P::DivMsg> &y) {
-      return !x == !y && (!x || (x->warp == y->warp && x->bits == y->bits));
+      return !x == !y && (!x || (x->warp == y->warp && x->beat == y->beat && x->bits == y->bits));
     };
     auto done = [](const std::optional<P::Done> &x, const std::optional<P::Done> &y) {
       return !x == !y && (!x || (x->warp == y->warp && x->dir == y->dir && x->ue == y->ue));
@@ -292,18 +302,6 @@ private:
       view_ = viewNow();
     }
     for (Receiver &rcmd = own(c.rau_pca_mig); !rcmd.empty();) cmds_.push_back(take(c.rau_pca_mig, 0));
-    // FET's beats, each taken as it lands (a credit each, an rf row each).
-    for (Receiver &rdiv = own(c.fet_pca); !rdiv.empty();) {
-      const Receiver::Msg mm = take(c.fet_pca, 0);
-      const unsigned w = unsigned(get(mm.payload, c.fet_pca, "warp_id"));
-      Bits whole;
-      std::string err;
-      if (div_in_.take(w, unsigned(get(mm.payload, c.fet_pca, "mig_beat_idx")), migBeatData(mm.payload, c.fet_pca),
-                       whole, err))
-        div_q_.push_back({w, whole, mm.tid});
-      if (!err.empty()) k_.fail("pca model: FET's demotion beats: %s", err.c_str());
-    }
-
     // The real step: core cycle now_.
     P::In in = inputs(now_, view_);
     in.kill_valid = member(fab("kill_valid")) && fabIn("kill_valid") != 0;
@@ -331,14 +329,23 @@ private:
         k_.parked[k_.orcIdx(w)].rows[unsigned(get(m.payload, c.rcu_pca, "mig_row"))] = row;
       }
     }
-    if (out.take_div) {
-      const DivIn d = div_q_.front();
-      div_q_.pop_front();
-      const unsigned w = d.warp;
-      div_tid_[w] = d.tid;
-      const ccv::mig::State st = ccv::mig::unpack(d.packed);
-      for (unsigned l = 0; l != kLanes; ++l)
-        k_.parked[k_.orcIdx(w)].lane_pc[l] = st.pc_upper << ccv::kWPcWindow | st.lane_pc[l] << 1;
+    if (out.take_div) {   // a beat taken: its credit returns (R10)
+      const Receiver::Msg mm = take(c.fet_pca, 0);
+      const unsigned w = unsigned(get(mm.payload, c.fet_pca, "warp_id"));
+      const unsigned b = unsigned(get(mm.payload, c.fet_pca, "mig_beat_idx"));
+      div_tid_[w] = mm.tid;
+      DivRec &r = div_rec_[w];
+      if (b == 0) r = DivRec{};
+      if (b == r.next) {   // out of order is the core's to refuse; the record skips it
+        const Bits d = migBeatData(mm.payload, c.fet_pca);
+        for (unsigned k = 0; k != d.size(); ++k) r.packed.setBit(b * ccv::kWMigBeat + k, d.bit(k));
+        if (++r.next == ccv::mig::kBeats) {
+          const ccv::mig::State st = ccv::mig::unpack(r.packed);
+          for (unsigned l = 0; l != kLanes; ++l)
+            k_.parked[k_.orcIdx(w)].lane_pc[l] = st.pc_upper << ccv::kWPcWindow | st.lane_pc[l] << 1;
+          div_rec_.erase(w);
+        }
+      }
     }
 
     // The look-ahead: core cycle now_ + 1 on a copy, its hooks muted (the
@@ -346,8 +353,7 @@ private:
     // with nothing in its receivers and no kill sends nothing, so it is not
     // copied; the real step's check holds that too.
     view_ = viewNow();
-    if (!core_.busy() && core_.killQuiet() && cmds_.empty() && own(c.rcu_pca).empty() && own(c.fet_pca).empty() &&
-        div_q_.empty()) {
+    if (!core_.busy() && core_.killQuiet() && cmds_.empty() && own(c.rcu_pca).empty() && own(c.fet_pca).empty()) {
       ahead_ = P::Out{};
     } else {
       P::Core spec = core_;
@@ -367,7 +373,8 @@ private:
     const unsigned dl = field(c.rcu_pca, "row_data").lsb;
     if (evlog_) {
       if (out.row) std::fprintf(evlog_, "%llu PCA_SEND_ROW %u %u 0\n", (unsigned long long)now_, out.row->warp, out.row->row);
-      if (out.div) std::fprintf(evlog_, "%llu PCA_SEND_DIV %u 0 0\n", (unsigned long long)now_, out.div->warp);
+      if (out.div && out.div->beat == 0)   // a state's first beat, as pca_stats counts states
+        std::fprintf(evlog_, "%llu PCA_SEND_DIV %u 0 0\n", (unsigned long long)now_, out.div->warp);
       if (out.done) std::fprintf(evlog_, "%llu PCA_SEND_DONE %u %u 0\n", (unsigned long long)now_, out.done->warp, out.done->dir);
     }
     if (out.row) {
@@ -391,16 +398,11 @@ private:
       if (out.row->row == 0) pk.ue_rows = 0;
       if (out.row->ue) pk.ue_rows |= 1u << out.row->row;
     }
-    if (out.div) {
+    if (out.div) {   // one beat of the restore's state, a credit each (FA-8)
+      if (!can(c.pca_fet, 0)) k_.fail("pca: the model sent a divergence beat with no credit on ccv_pca_fet_mig");
       Bits packed(ccv::mig::kBeats * ccv::kWMigBeat);
       for (unsigned k = 0; k != ccv::mig::kStateW; ++k) packed.setBit(k, (out.div->bits[k / 64] >> (k % 64)) & 1u);
-      div_out_.push_back({out.div->warp, packed, div_tid_[out.div->warp], 0});
-    }
-    // The restore's beats, one a cycle in order, a credit each (FA-8).
-    if (!div_out_.empty() && can(c.pca_fet, 0)) {
-      DivOut &o = div_out_.front();
-      send(c.pca_fet, 0, migBeatMsg(c.pca_fet, o.w, o.beat, o.packed), o.tid);
-      if (++o.beat == ccv::mig::kBeats) div_out_.pop_front();
+      send(c.pca_fet, 0, migBeatMsg(c.pca_fet, out.div->warp, out.div->beat, packed), div_tid_[out.div->warp]);
     }
     if (out.done) {
       Bits d = msgOf(c.pca_done);

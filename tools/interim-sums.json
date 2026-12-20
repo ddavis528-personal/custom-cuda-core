@@ -1,0 +1,4 @@
+{
+  "_note": "Interim tops (a ccv_<block>.tp.txt listing a test port) whose block sums an architect has ruled on: each joins check-cg's 2% block budget, the block read and check-ngd's block check, per module over the modules it instantiates, while it stays out of ccv_links.rtl_tops, the generated wrapper and links.json's no_flop refusal. An unlisted interim top stays out of the sums (OA 522). IN's file (DI-272); every entry cites its ruling in \"by\", and an entry whose top is no longer interim fails until removed.",
+  "dcu": {"by": "MA 630", "why": "DCU Phase 2d exit on an interim ccv_dcu (DI-270, DI-272)"}
+}
