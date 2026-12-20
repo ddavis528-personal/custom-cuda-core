@@ -178,6 +178,7 @@ struct Bench {
   std::vector<D::Send> sends_next;          // the model's sends last cycle: their valids now
 
   uint64_t landed = 0, sends = 0, credits = 0, illegal = 0, cracks = 0, pairs = 0, kills = 0;
+  uint64_t rxc[4] = {0, 0, 0, 0};          // a receiver's selection of each candidate (DEC rev 77 (i))
   uint64_t kmarks = 0;                      // dec_emit's kill: picks of heads marked as they arrived (D15 (3))
   // The directed run (--directed, EI-28): OOE's returns withheld on the
   // lanes in hold; every instruction FET sends is wov's ({word, bytes});
@@ -381,6 +382,7 @@ struct Bench {
     if (m->kheld)
       fail("t=%llu: dec_emit_kill_held: E sends a warp in the held mask", (unsigned long long)mt);
     kmarks += m->kmark;
+    for (unsigned c = 0; c < 4; ++c) rxc[c] += (m->rxc >> c) & 1;
     if (m->ptr != core->pointer())
       fail("t=%llu: the pointer is %u, the model's %u", (unsigned long long)mt, unsigned(m->ptr),
            core->pointer());
@@ -609,7 +611,7 @@ int main(int argc, char **argv) {
               "bypass %llu, kill_drops %llu, held_drops %llu, kill_pair_half %llu, "
               "kill_mid_crack %llu, c1_bypass_defer %llu, c1_rem_defer %llu, c1_cred_held %llu, "
               "c1_rem2 %llu; "
-              "dec_emit: kmark %llu%s\n",
+              "dec_emit: kmark %llu, rx candidates %llu %llu %llu %llu%s\n",
               (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
               (unsigned long long)b.pairs, (unsigned long long)b.cracks,
               (unsigned long long)b.illegal, (unsigned long long)b.kills,
@@ -619,7 +621,8 @@ int main(int argc, char **argv) {
               (unsigned long long)st.kill_pair_half, (unsigned long long)st.kill_mid_crack,
               (unsigned long long)st.c1_bypass_defer, (unsigned long long)st.c1_rem_defer,
               (unsigned long long)st.c1_cred_held, (unsigned long long)st.c1_rem2,
-              (unsigned long long)b.kmarks, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+              (unsigned long long)b.kmarks, (unsigned long long)b.rxc[0], (unsigned long long)b.rxc[1],
+              (unsigned long long)b.rxc[2], (unsigned long long)b.rxc[3], g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
   if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
   if (g_fail) {
     std::printf("dec_tb: FAIL (%u)\n", g_fail);
@@ -632,7 +635,8 @@ int main(int argc, char **argv) {
   if (cg.empty() && (st.pair_wait == 0 || st.crack_split == 0 || st.bypass == 0 ||
                      st.kill_drops == 0 || st.held_drops == 0 || b.pairs == 0 || b.illegal == 0 ||
                      b.kmarks == 0 || st.c1_bypass_defer == 0 || st.c1_rem_defer == 0 ||
-                     st.c1_cred_held == 0 || st.c1_rem2 == 0)) {
+                     st.c1_cred_held == 0 || st.c1_rem2 == 0 ||
+                     b.rxc[0] == 0 || b.rxc[1] == 0 || b.rxc[2] == 0 || b.rxc[3] == 0)) {
     std::printf("dec_tb: FAIL coverage: a bin is empty\n");
     return 1;
   }

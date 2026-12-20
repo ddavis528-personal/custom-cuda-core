@@ -93,10 +93,12 @@ module dec_emit
   // The kill by wire (D15 (3)): kill_valid, then the mask a cycle after.
   input  logic                     kill_valid,
   input  logic [NW-1:0]            kill_warp_mask,
-  // From each dec_slot k: its selected map (the selection's input), its
+  // From each dec_slot k: its four candidate maps and its none (the
+  // selection's input, selected here, DEC rev 77 (i)), its
   // clear, head state and x_new (the busy and arrival terms), and its
   // offered heads' entries, flopped here at X2's edge.
-  input  logic [NT*DEC_W_SM-1:0]   sm_cd02h,
+  input  logic [NT*4*DEC_W_SM-1:0] sm_cd02h,     // slot k's candidate c at [(k*4+c)*DEC_W_SM +: DEC_W_SM]
+  input  logic [NT-1:0]            smn_cd02h,    // and whether it offers none
   input  logic [NT-1:0]            kx_cd02h,
   input  logic [NT*DEC_W_QS-1:0]   qs_cd02h,
   input  logic [NT*DEC_W_XN-1:0]   xn_cd01h,
@@ -222,8 +224,12 @@ module dec_emit
   always_ff @(posedge dec_core_clk) begin
     ct_cd02h <= dec_ct(cc_cd01h);
   end
+  // Each slot's map, selected here from its four candidates by this
+  // module's own copies of its pop and flag (DEC rev 77 (i), EI-33; below,
+  // under the selection's gate).
+  logic [NT*DEC_W_SM-1:0] smv_cd02h;
   dec_sel_t sel_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fl_cd02h, old_cd02h, sm_cd02h);
+  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fl_cd02h, old_cd02h, smv_cd02h);
 
   // bz: the next selection may offer something (a slot's queue holds
   // unselected entries, or X1 or a receiver an instruction).
@@ -269,6 +275,39 @@ module dec_emit
       old_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
       olp_cd02h <= rst_r02h ? '0 : sel_cd02h.older;
     end
+  end
+
+  // The slots' maps (DEC rev 77 (i), EI-33): each slot sends its four
+  // candidates from their flops, and this module selects one with its own
+  // copies of the slot's pop and flag, one-hot over the candidates ({pop
+  // 2, pop 1, pop 0 with the flag, pop 0 without}), one per group of the
+  // map's bits (each its own register: a select's fanout is its group's),
+  // loaded from this module's selection under its gate (sl_en: as fl, so
+  // each copy equals fl and the slot's pso; the copies' checker in ccv_dec
+  // holds them to it). The slot's none (smn) zeroes the candidate.
+  localparam int NRG = 8;
+  localparam int GR = (DEC_W_SM + NRG - 1) / NRG;
+  for (genvar k = 0; k < NT; k++) begin : g_rx
+    logic [3:0] cqn_cd02h;
+    assign cqn_cd02h = {sel_cd02h.pop[k*3 + 2], sel_cd02h.pop[k*3 + 1],
+                        sel_cd02h.pop[k*3] && sel_cd02h.flag[k], sel_cd02h.pop[k*3] && !sel_cd02h.flag[k]};
+    dec_sm_t sms_cd02h;
+    for (genvar g = 0; g < NRG; g++) begin : g_gr
+      localparam int LR = g*GR;
+      localparam int HR = (g + 1)*GR > DEC_W_SM ? DEC_W_SM : (g + 1)*GR;
+      (* keep *) logic [3:0] cq_cd02h;
+      always_ff @(posedge dec_core_clk) begin
+        if (sl_en_cd02h) cq_cd02h <= rst_r02h ? 4'b0001 : cqn_cd02h;
+      end
+      logic [3:0] cn_cd02h;
+      assign cn_cd02h = {4{!smn_cd02h[k]}} & cq_cd02h;
+      assign sms_cd02h[HR-1:LR] =
+        ({(HR-LR){cn_cd02h[0]}} & sm_cd02h[(k*4 + 0)*DEC_W_SM + LR +: HR - LR]) |
+        ({(HR-LR){cn_cd02h[1]}} & sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
+        ({(HR-LR){cn_cd02h[2]}} & sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
+        ({(HR-LR){cn_cd02h[3]}} & sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
+    end
+    assign smv_cd02h[k*DEC_W_SM +: DEC_W_SM] = (smn_cd02h[k] ? dec_sm_none('0) : '0) | sms_cd02h;
   end
 
   // ---- The heads' entries (D15 (1)) -------------------------------------

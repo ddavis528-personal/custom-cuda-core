@@ -99,18 +99,29 @@ module dec_slot
   // The selection's inputs (D13 (6), D14 (3) (c1)): dec_emit's kept copies
   // of the pointer, the flags and the conservative credit view for the
   // next cycle's selection (cc, a cycle early: the maps are made from it),
-  // and every tier-1 slot's selected map (each dec_slot's port; this
-  // slot's own is read from its own flops instead).
+  // and every tier-1 slot's four candidate maps, its none and its busy
+  // term (each dec_slot's ports; this slot's own are read from its own
+  // flops instead). The receiver selects each slot's map (DEC rev 77
+  // (i), EI-33): slot k's candidate c at [(k*4 + c)*DEC_W_SM +: DEC_W_SM].
   input  logic [1:0]               sl_ptr_cd02h,
   input  logic [NO-1:0]            sl_cc_cd01h,
   input  logic [NT-1:0]            sl_flag_cd02h,
   input  logic [NT*NT-1:0]         sl_older_cd02h,
-  input  logic [NT*DEC_W_SM-1:0]   sl_sm_cd02h,
+  /* verilator lint_off UNUSEDSIGNAL */
+  input  logic [NT*4*DEC_W_SM-1:0] sl_sm_cd02h,
+  input  logic [NT-1:0]            sl_smn_cd02h,
+  input  logic [NT-1:0]            sl_bz_cd01h,
+  /* verilator lint_on UNUSEDSIGNAL */
   // Each channel slot's credit return.
   output logic [1:0]               fcr,
-  // To dec_emit and the other dec_slots: this slot's selected map; to
+  // To dec_emit and the other dec_slots: this slot's four candidate maps
+  // (candidate c at [c*DEC_W_SM +: DEC_W_SM], straight from their flops),
+  // whether it offers none (smn: a part placement's first cycle or the
+  // clear) and its busy term (bz: the next selection may offer of it); to
   // dec_emit, its clear, head state and x_new (its busy and arrival terms).
-  output dec_sm_t                  sm_cd02h,
+  output logic [4*DEC_W_SM-1:0]    sm_cd02h,
+  output logic                     smn_cd02h,
+  output logic                     bz_cd01h,
   output logic                     kx_cd02h,
   output dec_qs_t                  qs_cd02h,
   output dec_xn_t                  xn_cd01h,
@@ -148,17 +159,20 @@ module dec_slot
 
   // ---- Leads: each slot's valid and kill_valid (ungated) -----------------
   logic [1:0] lv_cd00h;
+  (* keep *) logic [1:0] lvp_cd00h;  // its copy for the ports (bz)
   logic kl_cd00h;
   (* keep *) logic kc_cd00h;      // the clear: kill_valid two cycles ago
   (* keep *) logic kcp_cd00h;   // its copy for the ports (NGD-7)
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) begin
       lv_cd00h <= '0;
+      lvp_cd00h <= '0;
       kl_cd00h <= 1'b0;
       kc_cd00h <= 1'b0;
       kcp_cd00h <= 1'b0;
     end else begin
       lv_cd00h <= fv;
+      lvp_cd00h <= fv;
       kl_cd00h <= kill_valid;
       kc_cd00h <= kl_cd00h;
       kcp_cd00h <= kl_cd00h;
@@ -625,6 +639,12 @@ module dec_slot
       qsv_cd02h.c = qsv_cd02h.c | ({4{psp_cd02h[p]}} & qso_cd02h.c[p +: 4]);
   end
   assign qs_cd02h = qsv_cd02h;
+  // The busy term dec_emit ORs over the slots (its bz), this slot's alone,
+  // with its leads (lv): for the receivers' copies of this slot's pop and
+  // flag (DEC rev 77 (i)), the next selection may offer of this slot only
+  // if it is set; and for their tables, the selection after it may offer
+  // of any slot only if some slot's is set (a lead lands, then X1 writes).
+  assign bz_cd01h = qsv_cd02h.c[0] | (xwp_cd01h != '0) | (rvp_cd00h != '0) | (lvp_cd00h != '0);
 
   // The maps, a cycle early (X1's cycle for the selection at X2). The rows
   // the next selection may offer: the head state's past the last pop,
@@ -837,8 +857,19 @@ module dec_slot
   // empty maps (nothing offered: pop 0, no part placement, whatever the
   // tables), so its selection reads them stale only where nothing depends
   // on them.
+  // Each receiver's copies of the other slots' pops read this module's
+  // selection (DEC rev 77 (i)), so the tables load too while any slot's
+  // busy term was set the cycle before (ebz): the next selection may then
+  // offer of some slot. A selection that offers nothing pops none and sets
+  // no flag, whatever the tables.
+  logic ebz_cd02h;
   always_ff @(posedge dec_core_clk) begin
-    if (cm_en_cd01h) ctq_cd02h <= ctn_cd01h;
+    ebz_cd02h <= !rst_r02h && (sl_bz_cd01h != '0);
+  end
+  logic ct_en_cd01h;
+  assign ct_en_cd01h = cm_en_cd01h | ebz_cd02h;
+  always_ff @(posedge dec_core_clk) begin
+    if (ct_en_cd01h) ctq_cd02h <= ctn_cd01h;
   end
   // dec_map's head-1 select is an and-or: each candidate's a, per lane,
   // is one-hot or empty (the maps as flopped, every candidate's).
@@ -865,16 +896,13 @@ module dec_slot
   logic nn_cd02h, nnp_cd02h;
   assign nn_cd02h = pti_cd02h | kal_cd02h[3];
   assign nnp_cd02h = ptp_cd02h | kal_cd02h[4];
-  // The candidate, one-hot (none: offers nothing), selects the map in
-  // groups of its bits, this module's ({pt, m}: NG) and the ports' (m:
-  // NQG), each group from its own copies of the pop and the flag: each
-  // copy's fanout is a group's bits, not the map's.
+  // The candidate, one-hot (none: offers nothing), selects this module's
+  // map ({pt, m}) in NG groups of its bits, each group from its own copies
+  // of the pop and the flag: each copy's fanout is a group's bits, not the
+  // map's. (The ports send the four candidates; each receiver selects.)
   localparam int NG = 4;
-  localparam int NQG = 2;
   localparam int GI = (W_CM + NG - 1) / NG;
-  localparam int GP = (DEC_W_SM + NQG - 1) / NQG;
   logic [W_CM-1:0] smx_cd02h;        // this module's {pt, m}, before the none
-  logic [DEC_W_SM-1:0] smy_cd02h;    // the ports' m, before the none
   for (genvar g = 0; g < NG; g++) begin : g_cn
     localparam int LI = g*GI;
     localparam int HI = (g + 1)*GI > W_CM ? W_CM : (g + 1)*GI;
@@ -895,33 +923,76 @@ module dec_slot
                                 ({(HI-LI){cn_cd02h[2]}} & cmi_cd02h[2][HI-1:LI]) |
                                 ({(HI-LI){cn_cd02h[3]}} & cmi_cd02h[3][HI-1:LI]);
   end
-  for (genvar g = 0; g < NQG; g++) begin : g_cnp
-    localparam int LP = g*GP;
-    localparam int HP = (g + 1)*GP > DEC_W_SM ? DEC_W_SM : (g + 1)*GP;
-    (* keep *) logic [2:0] pqg_cd02h;
-    (* keep *) logic fqg_cd02h;
-    always_ff @(posedge dec_core_clk) begin
-      if (sl_en_cd02h) pqg_cd02h <= rst_r02h ? 3'b001 : po_cd02h;
-    end
-    always_ff @(posedge dec_core_clk) begin
-      if (cm_en_cd01h) fqg_cd02h <= !rst_r02h && sel_cd02h.flag[S];
-    end
-    `CCV_ASSERT(dec_slot_cnq, pqg_cd02h == pso_cd02h && fqg_cd02h == fss_cd02h)
-    logic [3:0] cnp_cd02h;
-    assign cnp_cd02h = {4{!nnp_cd02h}} & {pqg_cd02h[2], pqg_cd02h[1],
-                                          pqg_cd02h[0] && fqg_cd02h, pqg_cd02h[0] && !fqg_cd02h};
-    assign smy_cd02h[HP-1:LP] = ({(HP-LP){cnp_cd02h[0]}} & cmp_cd02h[0][HP-1:LP]) |
-                                ({(HP-LP){cnp_cd02h[1]}} & cmp_cd02h[1][HP-1:LP]) |
-                                ({(HP-LP){cnp_cd02h[2]}} & cmp_cd02h[2][HP-1:LP]) |
-                                ({(HP-LP){cnp_cd02h[3]}} & cmp_cd02h[3][HP-1:LP]);
-  end
   dec_sm_t smi_cd02h;                // this module's
   logic [DEC_NP-1:0] spt_cd02h;      // its part bits
-  dec_sm_t smp_cd02h;                // the ports'
   assign smi_cd02h = (nn_cd02h ? dec_sm_none('0) : '0) | smx_cd02h[DEC_W_SM-1:0];
   assign spt_cd02h = smx_cd02h[DEC_W_SM +: DEC_NP];
-  assign smp_cd02h = (nnp_cd02h ? dec_sm_none('0) : '0) | smy_cd02h;
-  assign sm_cd02h = smp_cd02h;
+  // The ports: the four candidates' own flops (cmp), and the none (nnp)
+  // each receiver applies to the map it selects (DEC rev 77 (i)).
+  for (genvar c = 0; c < 4; c++) begin : g_smo
+    assign sm_cd02h[c*DEC_W_SM +: DEC_W_SM] = cmp_cd02h[c];
+  end
+  assign smn_cd02h = nnp_cd02h;
+
+  // ---- The other slots' maps, selected here (DEC rev 77 (i), EI-33) -----
+  // Each other slot sends its four candidates from their flops; this
+  // module selects one with its own copies of that slot's pop and flag,
+  // loaded from its own selection (the copies' checker in ccv_dec holds
+  // each to its source, dec_slot's pso and dec_emit's flag). A copy is
+  // one-hot over the candidates, {pop 2, pop 1, pop 0 with the flag, pop
+  // 0 without}, one per group of the map's bits (each its own register:
+  // the fanout of a select is its group's bits). Its gate: the reset, the
+  // slot's busy term a cycle late (the selection may offer of it, so may
+  // pop it or set its flag), or a copy not yet back at none (the cycle
+  // after a pop or while a flag stands, which needs the slot offered the
+  // cycle before). Closed, the selection neither pops the slot nor sets
+  // its flag, and the copy holds pop 0 without a flag: equal to its source.
+  localparam int NRG = 8;
+  localparam int GR = (DEC_W_SM + NRG - 1) / NRG;
+  dec_sm_t smr_cd02h [NT];
+  for (genvar k = 0; k < NT; k++) begin : g_rs
+    if (k == S) begin : g_own
+      assign smr_cd02h[k] = '0;
+    end else begin : g_oth
+      logic bzr_cd02h;
+      always_ff @(posedge dec_core_clk) bzr_cd02h <= !rst_r02h && sl_bz_cd01h[k];
+      logic rx_en_cd02h;
+      logic cq0_cd02h;                 // group 0's copy is pop 0 without a flag
+      logic [3:0] cqn_cd02h;
+      assign cqn_cd02h = {sel_cd02h.pop[k*3 + 2], sel_cd02h.pop[k*3 + 1],
+                          sel_cd02h.pop[k*3] && sel_cd02h.flag[k], sel_cd02h.pop[k*3] && !sel_cd02h.flag[k]};
+      dec_sm_t sms_cd02h;
+      for (genvar g = 0; g < NRG; g++) begin : g_gr
+        localparam int LR = g*GR;
+        localparam int HR = (g + 1)*GR > DEC_W_SM ? DEC_W_SM : (g + 1)*GR;
+        (* keep *) logic [3:0] cq_cd02h;
+        always_ff @(posedge dec_core_clk) begin
+          if (rx_en_cd02h) cq_cd02h <= rst_r02h ? 4'b0001 : cqn_cd02h;
+        end
+        if (g == 0) begin : g_z
+          assign cq0_cd02h = cq_cd02h[0];
+        end
+`ifdef CCV_CTL_DEC_COPYX
+        // The copies' checker's control: slot 2's copy of slot 1's flag,
+        // group 0, inverted (candidates 0 and 1 swapped).
+        logic [3:0] cqx_cd02h;
+        assign cqx_cd02h = (S == 2 && k == 1 && g == 0) ? {cq_cd02h[3:2], cq_cd02h[0], cq_cd02h[1]} : cq_cd02h;
+`else
+        logic [3:0] cqx_cd02h;
+        assign cqx_cd02h = cq_cd02h;
+`endif
+        logic [3:0] cn_cd02h;
+        assign cn_cd02h = {4{!sl_smn_cd02h[k]}} & cqx_cd02h;
+        assign sms_cd02h[HR-1:LR] =
+          ({(HR-LR){cn_cd02h[0]}} & sl_sm_cd02h[(k*4 + 0)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cn_cd02h[1]}} & sl_sm_cd02h[(k*4 + 1)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cn_cd02h[2]}} & sl_sm_cd02h[(k*4 + 2)*DEC_W_SM + LR +: HR - LR]) |
+          ({(HR-LR){cn_cd02h[3]}} & sl_sm_cd02h[(k*4 + 3)*DEC_W_SM + LR +: HR - LR]);
+      end
+      assign rx_en_cd02h = rst_r02h | bzr_cd02h | !cq0_cd02h;
+      assign smr_cd02h[k] = (sl_smn_cd02h[k] ? dec_sm_none('0) : '0) | sms_cd02h;
+    end
+  end
   // The selection twice, this module's map offering head 0 (v0) and not,
   // its v0 choosing last: v0 is the late input (the candidates' select),
   // and the selection reads it first, through the flags' count, then the
@@ -933,10 +1004,10 @@ module dec_slot
     smi1_cd02h.v0 = 1'b1;
     smi0_cd02h = smi_cd02h;
     smi0_cd02h.v0 = 1'b0;
-    smv1_cd02h = sl_sm_cd02h;
-    smv1_cd02h[S*DEC_W_SM +: DEC_W_SM] = smi1_cd02h;
-    smv0_cd02h = sl_sm_cd02h;
-    smv0_cd02h[S*DEC_W_SM +: DEC_W_SM] = smi0_cd02h;
+    for (int k = 0; k < NT; k++) begin
+      smv1_cd02h[k*DEC_W_SM +: DEC_W_SM] = (k == S) ? smi1_cd02h : smr_cd02h[k];
+      smv0_cd02h[k*DEC_W_SM +: DEC_W_SM] = (k == S) ? smi0_cd02h : smr_cd02h[k];
+    end
   end
   dec_sel_t sel1_cd02h, sel0_cd02h;
   assign sel1_cd02h = dec_sel(sl_ptr_cd02h, ctq_cd02h, sl_flag_cd02h, sl_older_cd02h, smv1_cd02h);

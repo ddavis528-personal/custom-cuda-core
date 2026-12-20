@@ -36,6 +36,18 @@
       "by": "EI",
       "date": "2026-12-20",
       "why": "D13 (6): straight from its flops (kept copies), so each dec_slot may spend the 25 from the port (dec_slot.ngd.json)."
+    },
+    "sm_cd02h": {
+      "arrival": 0.0,
+      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "date": "2026-12-20",
+      "why": "DEC rev 77 (i): each dec_slot's four candidate maps, straight from its flops (dec_slot.ngd.json), selected here by this module's own copies of the slot's pop and flag, then the selection, so the connection is within the 25 from the sender's flops."
+    },
+    "smn_cd02h": {
+      "arrival": 2.0,
+      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "date": "2026-12-20",
+      "why": "DEC rev 77 (i): each dec_slot's none, out by 2 (dec_slot.ngd.json), into the candidate select here, so the connection is within the 25."
     }
   }
 }

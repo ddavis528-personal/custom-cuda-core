@@ -12,7 +12,9 @@
 # stop; upper (FET's bytes past the length nonzero), which
 # dec_slot_instr_len must stop; and hdgate (a bit of each head dec_emit
 # takes flipped), which dec_emit_hd, the gated heads' check, must stop;
-# and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop.
+# and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop;
+# and copyx, a build (CCV_CTL_DEC_COPYX) with one receiver's copy of a
+# slot's pop and flag wrong (DEC rev 77 (i)), which dec_rx_copy must stop.
 # Then EI-28's directed run and its controls (no-hold, c1-rem1).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -68,10 +70,21 @@ for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hd
     say "dec control $n" "NOT CAUGHT ($B/dec.$n.log)"; fail=1
   fi
 done
+# The receivers' copies' control (DEC rev 77 (i), EI-33): slot 2's copy
+# of slot 1's flag inverted in one group, a build of its own.
+if ! DEC_VL_DEFINES="${DEC_VL_DEFINES:-} +define+CCV_CTL_DEC_COPYX" \
+     test/dec/cg-build.sh dec "$B/copyx" >"$B/copyx.build.log" 2>&1; then
+  say "dec control copyx" "FAIL (build; $B/copyx.build.log)"; fail=1
+elif ! "$B/copyx/tb" --cycles 20000 >"$B/dec.copyx.log" 2>&1 &&
+     grep -q dec_rx_copy "$B/dec.copyx.log"; then
+  say "dec control copyx" "caught (dec_rx_copy)"
+else
+  say "dec control copyx" "NOT CAUGHT ($B/dec.copyx.log)"; fail=1
+fi
 # The marking bin's control: with dec_emit's kill hidden (killx), no head
 # is marked, so the bin is empty (and the full run's coverage, which needs
 # it, would fail).
-if grep -q "kmark 0[ ;(]" "$B/dec.killx.log" || grep -q "kmark 0$" "$B/dec.killx.log"; then
+if grep -q "kmark 0[ ;(,]" "$B/dec.killx.log" || grep -q "kmark 0$" "$B/dec.killx.log"; then
   say "dec control killx (kmark bin)" "empty"
 else
   say "dec control killx (kmark bin)" "NOT EMPTY ($B/dec.killx.log)"; fail=1

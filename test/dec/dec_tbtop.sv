@@ -7,10 +7,10 @@
 //
 // The selection copies' checker (D13 (6), (10); D14 (4)): every cycle
 // each dec_slot's pop, its own flag and its copy of the credit view ((c1): the tables
-// its candidates and its composition read) equal dec_emit's, and each
-// dec_slot's own selected map (the one its copy reads) equals the one it
-// sends the others (the candidates are not compared, only the map
-// selected). Its negative control, ctl[0], perturbs slot 2's copy of the
+// its candidates and its composition read) equal dec_emit's. Each
+// receiver's copies of the other slots' pops and flags, and the maps it
+// selects with them, are held to theirs below (dec_rx_copy, DEC rev 77
+// (i)). Its negative control, ctl[0], perturbs slot 2's copy of the
 // credit view (bit 0), which the checker must catch. ctl[1] hides kill_valid
 // from dec_emit (control killx), which then marks no head killed and sends
 // a killed slot's picks: dec_emit_kill_held must catch it, and the
@@ -59,7 +59,10 @@ module dec_tbtop
   // dec_emit's kill (D15 (3)): a send of a warp in the held mask (the
   // check), and a pick of a head marked as it arrived at t+1 (the bin).
   output logic                             kheld,
-  output logic                             kmark
+  output logic                             kmark,
+  // The receivers' candidate bins (DEC rev 77 (i)): a receiver selected
+  // candidate c of a slot offering head 0 (any receiver, any slot).
+  output logic [3:0]                       rxc
 );
   `include "dec_fn.svh"
   logic [1:0] sl_ptr;
@@ -69,7 +72,8 @@ module dec_tbtop
   logic [NT-1:0] kx;
   logic [NT*DEC_W_QS-1:0] qs;
   logic [NT*DEC_W_XN-1:0] xn;
-  logic [NT*DEC_W_SM-1:0] sm;
+  logic [NT*4*DEC_W_SM-1:0] sm;
+  logic [NT-1:0] smn, bzs;
   logic [NT*NH*WE-1:0] hd;
   // The controls' flips of the heads dec_emit takes: hdgate's bit 0, and
   // lstx's list entry 0 (bit 0 of lst).
@@ -89,9 +93,9 @@ module dec_tbtop
       .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask,
       .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
       .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(cr), .sl_flag_cd02h(sl_flag),
-      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm),
+      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm), .sl_smn_cd02h(smn), .sl_bz_cd01h(bzs),
       .fcr(fcr[2*k +: 2]),
-      .sm_cd02h(sm[k*DEC_W_SM +: DEC_W_SM]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
+      .sm_cd02h(sm[k*4*DEC_W_SM +: 4*DEC_W_SM]), .smn_cd02h(smn[k]), .bz_cd01h(bzs[k]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
       .hd_cd02h(hd[k*NH*WE +: NH*WE]),
       .hw_cd02h(hw[k*NH*ccv_params_pkg::CCV_W_WARP_ID +: NH*ccv_params_pkg::CCV_W_WARP_ID]),
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
@@ -100,7 +104,7 @@ module dec_tbtop
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
     .kill_valid(kill_valid && !ctl[1]), .kill_warp_mask,
-    .sm_cd02h(sm), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
+    .sm_cd02h(sm), .smn_cd02h(smn), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
     .hw_cd02h(hw), .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(sl_cc), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
@@ -115,17 +119,60 @@ module dec_tbtop
     // A slot's tables load under its maps' gate (cm_en): they are
     // dec_emit's the cycle after it.
     logic ctg;
-    always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.cm_en_cd01h;
+    always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.ct_en_cd01h;
     assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
                      (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h) &&
-                     g_s[k].u_slot.smi_cd02h == g_s[k].u_slot.smp_cd02h &&
                      g_s[k].u_slot.fss_cd02h == u_emit.fl_cd02h[k] &&
-                     g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k] &&
-                     g_s[k].u_slot.g_cnp[0].fqg_cd02h == u_emit.fl_cd02h[k];
+                     g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k];
   end
   always @(posedge dec_core_clk) begin
     if (u_emit.rstd_cr02h_n)
-      assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop, credit view or flag differs from dec_emit's, or its map's copies differ (%b)", same);
+      assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop, credit view or flag differs from dec_emit's (%b)", same);
+  end
+
+  // The receivers' copies (DEC rev 77 (i), EI-33): every cycle each
+  // receiver's copy of slot k's pop and flag (one-hot over the candidates,
+  // a copy per group of the map's bits) equals its source, slot k's pop
+  // (pso) and dec_emit's flag, and the map it selects equals the one slot
+  // k selects for itself. Its control, CCV_CTL_DEC_COPYX (a build), swaps
+  // candidates 0 and 1 in slot 2's copy of slot 1's (group 0).
+  localparam int NRG = 8;
+  logic [3:0] cqe [NT];
+  for (genvar k = 0; k < NT; k++) begin : g_cqe
+    assign cqe[k] = {g_s[k].u_slot.pso_cd02h[2], g_s[k].u_slot.pso_cd02h[1],
+                     g_s[k].u_slot.pso_cd02h[0] && u_emit.fl_cd02h[k],
+                     g_s[k].u_slot.pso_cd02h[0] && !u_emit.fl_cd02h[k]};
+  end
+  logic [NT-1:0] rxs [NT + 1];          // receiver r (NT: dec_emit), slot k
+  logic [3:0] rxb [NT];
+  for (genvar k = 0; k < NT; k++) begin : g_rxk
+    for (genvar r = 0; r < NT; r++) begin : g_rxr
+      if (r == k) begin : g_o
+        assign rxs[r][k] = 1'b1;
+      end else begin : g_x
+        logic [NRG-1:0] eq;
+        for (genvar g = 0; g < NRG; g++) begin : g_g
+          assign eq[g] = g_s[r].u_slot.g_rs[k].g_oth.g_gr[g].cqx_cd02h == cqe[k];
+        end
+        assign rxs[r][k] = eq == '1 && g_s[r].u_slot.smr_cd02h[k] == g_s[k].u_slot.smi_cd02h;
+      end
+    end
+    logic [NRG-1:0] eqe;
+    for (genvar g = 0; g < NRG; g++) begin : g_ge
+      assign eqe[g] = u_emit.g_rx[k].g_gr[g].cq_cd02h == cqe[k];
+    end
+    assign rxs[NT][k] = eqe == '1 && u_emit.smv_cd02h[k*DEC_W_SM +: DEC_W_SM] == g_s[k].u_slot.smi_cd02h;
+    // The bin: dec_emit's selection of slot k's candidate, the slot offering head 0.
+    assign rxb[k] = u_emit.g_rx[k].g_gr[0].cn_cd02h & {4{g_s[k].u_slot.smi_cd02h.v0}};
+  end
+  always_comb begin
+    rxc = '0;
+    for (int k = 0; k < NT; k++) rxc = rxc | rxb[k];
+  end
+  always @(posedge dec_core_clk) begin
+    if (u_emit.rstd_cr02h_n)
+      for (int r = 0; r <= NT; r++)
+        assert (rxs[r] == '1) else $error("dec_rx_copy: receiver %0d's copy of a slot's pop or flag, or the map it selects, differs from its source (%b)", r, rxs[r]);
   end
 
   // dec_emit's gated heads (D15 (1)): each head E picks holds the entry its
