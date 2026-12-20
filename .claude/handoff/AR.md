@@ -141,8 +141,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   notified): agrees; if (c) misses AR puts a declared exception to Daniel
   the same turn, conditions: spread over >=3 seeds (cap = worst), one named
   cross-unit path in the ratchet only after Daniel, deferred v0v split.
-  Daniel told 12-20 and asked for a conditional ruling; record his answer as
-  a DA row.
+  Daniel 12-20: "We can put in a ratchet NGD waiver for this case. We'll
+  revisit after top level block construction" -> DA row .158192 (DA rev
+  158; FA, EI, IN notified). Waiver at worst of EI's runs; none if (c)
+  fits. Revisit after top-level block construction (v0v split first).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
   ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
