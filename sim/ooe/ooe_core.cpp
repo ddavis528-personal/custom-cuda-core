@@ -3488,6 +3488,8 @@ void Core::control() {
       // Every register 32 bits wide: at launch, and at restore-allocate
       // until the map carries the saved widths (A-64, OI-32).
       s.cw.fill(0);
+      rlog_.alloc |= 1u << a.slot;
+      if (a.op == kAllocRestoreAlloc) rlog_.alloc_rst |= 1u << a.slot;
       // TI-25: a restore takes the committed widths from the parked layout
       // (OI-57's table survives the park).
       if (a.op == kAllocRestoreAlloc && !cfg_.inject_park_layout_lost)
@@ -4145,7 +4147,9 @@ void Core::retire() {
       RobEntry &r = s.rob[idx];
       // Commit the mapping; free the one it replaced: no older instruction
       // can still read it, and every younger one reads the new name.
-      if (r.alloc_gpr || r.u.pred_we) {
+      // A width commit (piece (h)): as the committed table's write below.
+      const bool wc = r.u.attr.serial == kSerChwidth || (r.u.attr.commit_width && !cfg_.inject_sibling_uncommitted);
+      if (r.alloc_gpr || r.u.pred_we || wc) {
         RatLog::Ret w;
         w.slot = si;
         w.gwe = r.alloc_gpr;
@@ -4154,6 +4158,8 @@ void Core::retire() {
         w.pwe = r.u.pred_we;
         w.pdst = r.u.pred_dst & 3;
         w.pname = r.ppnew;
+        w.wc = wc;
+        w.wv = r.u.imm & 3u;
         rlog_.ret.push_back(w);
       }
       {
@@ -5153,8 +5159,11 @@ Issue Core::copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) co
 Issue Core::allocIssue(unsigned e, unsigned port) const {
   const RsEntry &x = rs_[e];
   const RobEntry &r = slot_[x.slot].rob[x.rob];
-  const Issue is = makeIssue(x.slot, x.rob, port);
-  return e == r.rs_copy ? copyIssue(r, is, port) : is;
+  Issue is = makeIssue(x.slot, x.rob, port);
+  if (e == r.rs_copy) return copyIssue(r, is, port);   // the copy's chwidth stays 0, as issueCopy's
+  // Its RS payload's chwidth (piece (h), OI-469): what select sets.
+  is.chwidth = opWidth(is);
+  return is;
 }
 
 /// The masked load's copy-only op (A-33, A-38): the load's issue under
@@ -5205,8 +5214,7 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     err("V-05: rob tag %u issues without merge under a partial mask or guard", tagOf(x.slot, x.rob));
 
   Issue is = makeIssue(x.slot, x.rob, port, x.atom);
-  // The op's width: its destination's, else its first source's (AR-24 (d)).
-  is.chwidth = !isZeroName(is.pdst) && is.pdst != noGpr() ? is.dst_w : is.src_w[0];
+  is.chwidth = opWidth(is);
   out.issues.push_back(is);
   if (r.u.attr.ret && !x.copy) ret_sel_at_ = now_;   // ret_hold
   const bool lane_step = x.atom == 2;

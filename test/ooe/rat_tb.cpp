@@ -36,6 +36,16 @@
 // ret-late (every retirement a cycle late: one in flight meets its slot's
 // squash, rat_restore_after_retire, OA 629).
 //
+// The committed width tables (piece (h), OI-469): a retirement's width
+// commit (a chwidth's or sibling's) and a restore-allocate's parked
+// widths (ooe_ratmap's read, led by slot) reach ooe_rat as the retirements
+// do; after each edge every slot's table is the model's an edge before,
+// zero from a release until the next launch or restore-allocate (the
+// model keeps a freed slot's table until then; nothing reads it), and
+// every change was led by cwl. Controls no-cw-retire (no width commit
+// reaches the RTL) and cw-park-lost (a restore-allocate loads zeros) must
+// be caught.
+//
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: rat_tb [seeds] | rat_tb --cg <scenario> <vcd>
@@ -46,8 +56,10 @@
 #include "ooe_core.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -70,7 +82,8 @@ uint64_t current = 0;
 bool skip = false;      // a core this RTL is not built for
 unsigned scale = 1;     // the model's name to the RTL's: x4 when not sectioned
 unsigned long long cycles = 0, cores = 0, skipped = 0, renames = 0, restores = 0, retires = 0, squashes = 0,
-                   releases = 0, ckpts = 0, rst_writes = 0, in_group = 0, mismatches = 0;
+                   releases = 0, ckpts = 0, rst_writes = 0, in_group = 0, mismatches = 0, width_commits = 0,
+                   width_loads = 0, width_changes = 0;
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -115,6 +128,10 @@ void clearInputs() {
   clearAll(dut->restore_cq00h, S);
   clearAll(dut->squash_cq00h, S);
   clearAll(dut->release_cq00h, S);
+  clearAll(dut->rwl_cq00h, S * R);
+  clearAll(dut->ret_wc_cq01h, S * R);
+  clearAll(dut->pkl_cq00h, S);
+  dut->pk_v_cq01h = 0;
 }
 
 void fail(const char *what, unsigned a, unsigned b, unsigned rtl, unsigned model) {
@@ -135,18 +152,31 @@ unsigned gname(unsigned n) { return n * scale; }
 struct Snap {
   std::vector<unsigned> rat, crat, ckpt;   // GPRs then predicates, per slot (and checkpoint)
   std::vector<uint8_t> live;
+  std::vector<unsigned> cw;                // each slot's committed widths (piece (h))
 };
 Snap snap, snap2;   // the model an edge before, and two
 bool have_snap = false, have_snap2 = false;
 std::vector<Core::RatLog::Ren> prev_ren;   // last cycle's group, in the order driven
 std::vector<Core::RatLog::Ret> prev_ret;
 std::vector<Core::RatLog::Ret> held_ret;   // ret-late: the model's retirements, a cycle on
+// Piece (h): last cycle's restore-allocate loads ({slot, widths}), which
+// ooe_ratmap's read delivers a cycle after its lead; and each slot freed
+// since its last launch or restore-allocate (its RTL table zero).
+std::vector<std::pair<unsigned, std::array<uint8_t, 16>>> prev_pk;
+// A directed test's presets wait their turn for the one load port, a slot
+// a cycle after any restore-allocate's; a slot waiting is not compared.
+std::deque<unsigned> preset_q;
+uint32_t preset_wait = 0;
+uint32_t freed = 0;
 
 Snap take(const Core &c) {
   Snap n;
   for (unsigned s = 0; s != S; ++s) {
     for (unsigned a = 0; a != NG; ++a) { n.rat.push_back(gname(c.ratGpr(s, a))); n.crat.push_back(gname(c.cratGpr(s, a))); }
     for (unsigned a = 0; a != NP; ++a) { n.rat.push_back(c.ratPred(s, a)); n.crat.push_back(c.cratPred(s, a)); }
+    // The table after the cycle, a test's presets included (slotWidth).
+    for (unsigned a = 0; a != NG; ++a)
+      n.cw.push_back((preset_wait >> s) & 1u ? 0xffu : (freed >> s) & 1u ? 0u : c.slotWidth(s, a));
     for (unsigned k = 0; k != C; ++k) {
       n.live.push_back(c.ckptLive(s, k));
       for (unsigned a = 0; a != NG; ++a) n.ckpt.push_back(gname(c.ckptGpr(s, k, a)));
@@ -182,6 +212,13 @@ void drivePending() {
     setBit(dut->ret_pwe_cq01h, q, r.pwe);
     setField(dut->ret_pdst_cq01h, q * 2, 2, r.pdst);
     setField(dut->ret_pname_cq01h, q * PW, PW, r.pname);
+    setBit(dut->ret_wc_cq01h, q, r.wc && control != "no-cw-retire");
+    setField(dut->ret_wv_cq01h, q * 2, 2, r.wv);
+  }
+  for (const auto &p : prev_pk) {
+    dut->pk_v_cq01h = 1;
+    setField(dut->pk_s_cq01h, 0, LS, p.first);
+    for (unsigned a = 0; a != NG; ++a) setField(dut->pk_w_cq01h, a * 2, 2, control == "cw-park-lost" ? 0u : p.second[a]);
   }
 }
 
@@ -205,10 +242,15 @@ void hook(const Core &c) {
     tick();
     tick();   // the flopped reset
     dut->ooe_rst_r00h = 0;
+    tick();   // the flopped reset falls: a lead in the core's first cycle (a preset's) lands
     have_snap = have_snap2 = false;
     prev_ren.clear();
     prev_ret.clear();
     held_ret.clear();
+    prev_pk.clear();
+    preset_q.clear();
+    preset_wait = 0;
+    freed = 0;
   }
   if (skip) { ++skipped; return; }
   ++cycles;
@@ -238,9 +280,37 @@ void hook(const Core &c) {
     if (rport[r.slot] > R) { fail("more retirements than ports", r.slot, 0, R + 1, R); return; }
     setBit(dut->rgl_cq00h, q, r.gwe);
     setBit(dut->rpl_cq00h, q, r.pwe);
+    setBit(dut->rwl_cq00h, q, r.wc && control != "no-cw-retire");
+    width_commits += r.wc;
     ret.push_back(r);
     ++retires;
   }
+  // Piece (h): this cycle's restore-allocates load their parked widths,
+  // the model's table after the cycle, led by slot now. A directed test's
+  // preset widths (Core::presetWidths, a launched warp's as though its
+  // chwidths had retired) take the same load, as though restored.
+  std::vector<std::pair<unsigned, std::array<uint8_t, 16>>> pk;
+  for (unsigned s = 0; s != S; ++s)
+    if ((w.preset >> s) & 1u && !((preset_wait >> s) & 1u)) { preset_q.push_back(s); preset_wait |= 1u << s; }
+  int ld = -1;
+  for (unsigned s = 0; s != S; ++s)
+    if ((w.alloc_rst >> s) & 1u) {
+      if (ld >= 0) { fail("two restore-allocates in a cycle", unsigned(ld), s, 2, 1); return; }
+      ld = int(s);
+    }
+  if (ld < 0 && !preset_q.empty()) {
+    ld = int(preset_q.front());
+    preset_q.pop_front();
+    preset_wait &= ~(1u << ld);
+  }
+  if (ld >= 0) {
+    setBit(dut->pkl_cq00h, unsigned(ld), true);
+    std::array<uint8_t, 16> v{};
+    for (unsigned a = 0; a != NG; ++a) v[a] = uint8_t(c.slotWidth(unsigned(ld), a));
+    pk.push_back({unsigned(ld), v});
+    ++width_loads;
+  }
+  freed = (freed | w.release) & ~w.alloc;
   // This cycle's group: Rename 1's read, and its leads into ooe_rat.
   if (w.ren.size() > A) { fail("more renames than ports", 0, 0, unsigned(w.ren.size()), A); return; }
   std::vector<unsigned> order(w.ren.size());
@@ -281,6 +351,11 @@ void hook(const Core &c) {
   // Before the edge: every rename port's reads, through the pending group.
   dut->ooe_core_clk = 0;
   dut->eval();
+  std::vector<unsigned> cw_before(S * NG), cwl_before(S);
+  for (unsigned s = 0; s != S; ++s) {
+    cwl_before[s] = getBit(dut->cwl_cq01h, s);
+    for (unsigned a = 0; a != NG; ++a) cw_before[s * NG + a] = getField(dut->cw_cq02h, (s * NG + a) * 2, 2);
+  }
   for (unsigned k = 0; k != order.size(); ++k) {
     const auto &r = w.ren[order[k]];
     if (r.rst) continue;
@@ -304,6 +379,18 @@ void hook(const Core &c) {
   const std::vector<Core::RatLog::Ren> captured = control == "no-pending" ? std::vector<Core::RatLog::Ren>{} : prev_ren;
   prev_ren = ren;
   prev_ret = ret;
+  prev_pk = pk;
+  // Piece (h): every table change led by cwl, and the tables the model's
+  // an edge before.
+  for (unsigned s = 0; s != S; ++s)
+    for (unsigned a = 0; a != NG; ++a) {
+      const unsigned got = getField(dut->cw_cq02h, (s * NG + a) * 2, 2);
+      if (got != cw_before[s * NG + a]) {
+        ++width_changes;
+        if (!cwl_before[s]) fail("width table changed without cwl", s, a, got, cw_before[s * NG + a]);
+      }
+      if (have_snap && snap.cw[s * NG + a] != 0xffu && got != snap.cw[s * NG + a]) fail("committed width differs", s, a, got, snap.cw[s * NG + a]);
+    }
   // An entry with the captured group's last write over it: the map as the
   // next edge leaves it (spec: every port; committed: a restore-allocate's).
   auto over = [&](unsigned s, unsigned a, unsigned flop, bool committed) {
@@ -361,9 +448,10 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("rat_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu renames=%llu in-group=%llu "
               "checkpoints=%llu restores=%llu squashes=%llu releases=%llu retires=%llu restore-writes=%llu "
-              "mismatches=%llu model_failures=%d\n",
+              "width-commits=%llu width-loads=%llu width-changes=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, renames, in_group, ckpts,
-              restores, squashes, releases, retires, rst_writes, mismatches, model_fails);
+              restores, squashes, releases, retires, rst_writes, width_commits, width_loads, width_changes,
+              mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

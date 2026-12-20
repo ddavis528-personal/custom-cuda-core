@@ -2336,9 +2336,17 @@ public:
     struct Ret {
       unsigned slot = 0, dst = 0, gname = 0, pdst = 0, pname = 0;
       bool gwe = false, pwe = false;
+      /// A chwidth's or sibling's width commit (piece (h)): dst's committed
+      /// width becomes wv. Logged even when it writes no name.
+      bool wc = false;
+      unsigned wv = 0;
     };
     std::vector<std::pair<unsigned, unsigned>> restore;   ///< {slot, checkpoint}
     uint32_t squash = 0, release = 0;                       ///< slot masks
+    /// Slots a launch or a restore-allocate took this cycle, and which of
+    /// them restored (piece (h): the committed width table's load).
+    uint32_t alloc = 0, alloc_rst = 0;
+    uint32_t preset = 0;   ///< tests only: slots whose widths presetWidths set after the cycle
     std::vector<Ret> ret;
     std::vector<Ren> ren;
     /// Uops renamed as a rename-time fault's no-op (F-BARRIER, F-WIDTH,
@@ -2974,6 +2982,11 @@ public:
   /// OA 642): makeIssue for its main entry, issueCopy's form for a masked
   /// load's copy. For test/ooe/rename_tb.cpp's payload check.
   Issue allocIssue(unsigned e, unsigned port) const;
+  /// The op's width (AR-24 (d)): its destination's, else its first
+  /// source's. Select's issue and the RS payload ooe_ren2 forms (piece (h)).
+  unsigned opWidth(const Issue &is) const {
+    return !isZeroName(is.pdst) && is.pdst != noGpr() ? is.dst_w : is.src_w[0];
+  }
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }
@@ -2995,7 +3008,10 @@ public:
   unsigned allocWidth(unsigned slot, const Uop &u) const { return cfg_.full_rows ? 0 : dstWidth(slot, u); }
   /// Tests only: a launched warp's committed widths as though its chwidths
   /// had retired (launch itself sets every register to 32 bits, A-64).
-  void presetWidths(unsigned slot, const std::array<uint8_t, 16> &cw) { slot_[slot].cw = cw; }
+  void presetWidths(unsigned slot, const std::array<uint8_t, 16> &cw) {
+    slot_[slot].cw = cw;
+    rlog_.preset |= 1u << slot;
+  }
   bool reqQ(unsigned e) const { return req_q_[e]; }
   unsigned nameRow(unsigned n) const { return n / kPos_; }
   unsigned namePos(unsigned n) const { return n % kPos_; }

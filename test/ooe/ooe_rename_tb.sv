@@ -232,6 +232,8 @@ module ooe_rename_tb #(
     pwl_n <= ooe_rst_r00h ? 3'd0 : pwl_n + 3'(q_v_cq03h[0]);
   assign rat_pw_v_cq03h = q_v_cq03h & ~R'(ctl_pwl && pwl_n == 3'd7);
 
+  logic [S*16*2-1:0] rat_cw_unused;   // piece (h): rat_tb checks the width table
+  logic [S-1:0]      rat_cwl_unused;
   ooe_rat #(.S(S), .A(R), .R(RP), .C(C), .GW(GW), .PW(PW), .GZERO(GZERO), .PZERO(PZERO)) u_rat (
     .ooe_core_clk, .ooe_rst_r00h, .tk_cq00h(take_cq02h), .hbr_cq00h, .hck_cq00h, .rstl_cq00h(rstl_cq02h),
     .pw_v_cq01h(rat_pw_v_cq03h), .pw_slot_cq01h(q_slot_cq03h), .pw_rst_cq01h(q_rst_cq03h), .pw_dst_cq01h(q_dst_cq03h),
@@ -240,7 +242,10 @@ module ooe_rename_tb #(
     .pw_ckpt_cq01h(q_ckpt_cq03h), .rgl_cq00h, .rpl_cq00h, .ret_gwe_cq01h, .ret_dst_cq01h, .ret_gname_cq01h,
     .ret_pwe_cq01h, .ret_pdst_cq01h, .ret_pname_cq01h, .restore_cq00h, .restore_ckpt_cq00h, .squash_cq00h,
     .release_cq00h, .ctl_pkeep, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
-    .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .rat_cq02h, .crat_cq02h, .ckpt_cq02h);
+    .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .rat_cq02h, .crat_cq02h, .ckpt_cq02h,
+    // The committed width table (piece (h)) is rat_tb's: idle here.
+    .rwl_cq00h('0), .ret_wc_cq01h('0), .ret_wv_cq01h('0), .pkl_cq00h('0), .pk_v_cq01h(1'b0), .pk_s_cq01h('0),
+    .pk_w_cq01h('0), .cw_cq02h(rat_cw_unused), .cwl_cq01h(rat_cwl_unused));
   ooe_rename #(.S(S), .R(R), .C(C), .NG(NG), .NP(NP), .GW(GW), .PW(PW), .N(N), .NR(NR), .NU(NU), .G(G), .CT(CT),
                .AG(AG), .AP(AP), .FLG(FLG), .CLG(CLG), .FLP(FLP), .CLP(CLP), .NS(NS)) u_rename (
     .ooe_core_clk, .ooe_rst_r00h, .hv_cq01h, .ha_cq01h, .c_src_cq01h, .c_dst_cq01h, .c_pguard_cq01h,

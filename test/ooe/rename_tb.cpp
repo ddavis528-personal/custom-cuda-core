@@ -66,7 +66,7 @@
 // Rename 2's RS payload and home slot per port (piece (a), OA 642): each
 // entry the model allocates, as Core::allocIssue forms it, field by field
 // in ooe_ent_t's order at the request's edge; the rob tag zero (ooe_rs's),
-// chwidth not held (TODO (h)), imm only where the op sends one, and fp and
+// chwidth Core::opWidth's (piece (h)), imm only where the op sends one, and fp and
 // home only where the core's footprint minimums are CCV_FOOT_MIN. Controls
 // port-steer (the MIU class's first two ports swap payloads, a check-build
 // input) and slot-rot (each slot's warp, ctaid and warp_in_cta levels are
@@ -375,7 +375,7 @@ std::vector<uint8_t> ctOf(const Core &c) {
 // An RS entry's payload as ooe_ren2 forms it (ooe_ent_t, rtl/include/
 // ooe_pl.svh; pl_tb's entryOf, field by field): the model's issue of the
 // entry as allocated (Core::allocIssue), its names resolved. The rob tag
-// is ooe_rs's (zero here), chwidth is not yet rename's (TODO (h)), and the
+// is ooe_rs's (zero here), chwidth Core::opWidth's (0 on a copy), and the
 // imm of an op that sends none is not held.
 unsigned plw(const char *n) {
   for (const auto &f : kIssFields)
@@ -416,7 +416,7 @@ std::vector<PayF> payOf(const Core &c, const ccv::ooe::Issue &x) {
       {"merge2", 1, x.merge, true},
       {"bypass_group", plw("bypass_group"), x.byp_group, true},
       {"src_width", plw("src_width"), uint64_t(x.src_w[0] | x.src_w[1] << C2 | x.src_w[2] << (2 * C2)), true},
-      {"chwidth", plw("chwidth"), x.chwidth, false},
+      {"chwidth", plw("chwidth"), x.chwidth, true},
       {"imm", plw("imm"), x.send_imm ? x.imm : 0u, x.send_imm && imm_held},
   };
 }

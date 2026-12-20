@@ -120,6 +120,17 @@ module ooe_rat #(
   input  logic [S*LC-1:0]   restore_ckpt_cq00h,
   input  logic [S-1:0]      squash_cq00h,      // a squash to retirement
   input  logic [S-1:0]      release_cq00h,     // the slot freed
+  // The committed width table (piece (h), AR-24 (d), OI-57): a retire
+  // port's width commit (a chwidth's or chwidth.multi sibling's), its lead a
+  // cycle ahead as rgl's; and ooe_ratmap's parked read (its pk_l lead by
+  // slot, then the slot and the parked widths), a restore-allocate's load.
+  input  logic [S*R-1:0]    rwl_cq00h,
+  input  logic [S*R-1:0]    ret_wc_cq01h,
+  input  logic [S*R*2-1:0]  ret_wv_cq01h,
+  input  logic [S-1:0]      pkl_cq00h,
+  input  logic              pk_v_cq01h,
+  input  logic [LS-1:0]     pk_s_cq01h,
+  input  logic [NG*2-1:0]   pk_w_cq01h,
 `ifdef CCV_CHECK_RAT
   // Read only by the benches (CCV_CHECK_RAT): the control pend-over-event
   // lets a captured group's writes win over its slot's event.
@@ -138,7 +149,12 @@ module ooe_rat #(
   // The maps after the last edge.
   output logic [S*MW-1:0]   rat_cq02h,         // speculative
   output logic [S*MW-1:0]   crat_cq02h,        // committed (the demotion map)
-  output logic [S*C*MW-1:0] ckpt_cq02h
+  output logic [S*C*MW-1:0] ckpt_cq02h,
+  // The committed width tables (piece (h)): ooe_ratmap's demotion map reads
+  // them with crat; ooe_rename keeps its copy from cwl, the lead of an
+  // edge that may change slot s's table, and the table after it.
+  output logic [S*NG*2-1:0] cw_cq02h,
+  output logic [S-1:0]      cwl_cq01h
 );
 
   // The reset, flopped before any use (RST-1).
@@ -159,6 +175,10 @@ module ooe_rat #(
   `CCV_ASSERT_KNOWN(restore_known, restore_cq00h)
   `CCV_ASSERT_KNOWN(squash_known, squash_cq00h)
   `CCV_ASSERT_KNOWN(release_known, release_cq00h)
+  `CCV_ASSERT_KNOWN(rwl_known, rwl_cq00h)
+  `CCV_ASSERT_KNOWN(ret_wc_known, ret_wc_cq01h)
+  `CCV_ASSERT_KNOWN(pkl_known, pkl_cq00h)
+  `CCV_ASSERT_KNOWN(pk_v_known, pk_v_cq01h)
 
   // -- leads and events, this module's flops ----------------------------------
   // wl: slot s's group writes its maps at the next edge (a take or a
@@ -593,6 +613,57 @@ module ooe_rat #(
   end
   `CCV_ASSERT(pw_conserve, cs_ok_cq01h)
 `endif
+
+  // -- the committed width tables (piece (h)) --------------------------------
+  // Per slot, each GPR's committed width code (0: 32 bits). Written an edge
+  // after the model, as crat: a retire port's width commit from the
+  // retire-stage register (its lead a cycle ahead, rw), a restore-
+  // allocate's parked widths from ooe_ratmap's read (its lead by slot,
+  // pk), a release zeros it (a launch's table, every register 32 bits:
+  // A-64). Precedence as crat's: the restore's load, then the retire
+  // ports in order, then the release. One gate per slot, enabled by this
+  // module's flops of the leads (CG-5).
+  logic [S*R-1:0] wc_cq01h;
+  logic [S-1:0]   pkw_cq01h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      wc_cq01h  <= '0;
+      pkw_cq01h <= '0;
+    end else begin
+      wc_cq01h  <= rwl_cq00h;
+      pkw_cq01h <= pkl_cq00h;
+    end
+  end
+  `CCV_ASSERT(width_led, ret_wc_cq01h == wc_cq01h)
+  `CCV_ASSERT(cw_pk_led, pkw_cq01h == (pk_v_cq01h ? S'(1) << pk_s_cq01h : S'(0)))
+  logic [S*NG*2-1:0] cw_nx_cq01h;
+  always_comb
+    for (int t = 0; t < S; t++) begin
+      cwl_cq01h[t] = rl_cq01h[t] || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
+      for (int a = 0; a < NG; a++) begin
+        logic       wr;
+        logic [1:0] v;
+        wr = 1'b0;
+        v  = 2'd0;
+        for (int r = 0; r < R; r++)
+          if (ret_wc_cq01h[t * R + r] && ret_dst_cq01h[(t * R + r) * 4 +: 4] == 4'(a)) begin
+            wr = 1'b1;
+            v  = ret_wv_cq01h[(t * R + r) * 2 +: 2];
+          end
+        cw_nx_cq01h[(t * NG + a) * 2 +: 2] =
+            pkw_cq01h[t] ? pk_w_cq01h[a * 2 +: 2] :
+            wr           ? v :
+            rl_cq01h[t]  ? 2'd0 : cw_cq02h[(t * NG + a) * 2 +: 2];
+      end
+    end
+  for (genvar t = 0; t < S; t++) begin : g_cw
+    logic cw_en_cq01h;
+    assign cw_en_cq01h = cwl_cq01h[t];
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h)         cw_cq02h[t * NG * 2 +: NG * 2] <= '0;
+      else if (cw_en_cq01h) cw_cq02h[t * NG * 2 +: NG * 2] <= cw_nx_cq01h[t * NG * 2 +: NG * 2];
+    end
+  end
 
 endmodule
 `undef CCV_CLK

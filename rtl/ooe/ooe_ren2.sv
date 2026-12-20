@@ -42,8 +42,8 @@
 // with a copy (a masked load's copy-only op, issueCopy's form), MIU port
 // k the k-th memop. Registered beside the fill, so pay/home reach ooe_rs
 // with rename's request (rename's cq04h). The rob tag is zero: ooe_rs
-// writes its own (the ROB entry it keeps, tgx). chwidth is a marked
-// constant until rename's committed-width view exists (TODO (h)). No
+// writes its own (the ROB entry it keeps, tgx). chwidth is the op's width
+// (Core::opWidth, piece (h)): its destination's, else src0's; 0 on a copy. No
 // atomic reaches here (OOE's RTL builds none yet; asserted).
 //
 // The fill payload, per lane, lsb first (FW = 130): pc[47:32] (decq's
@@ -368,7 +368,7 @@ module ooe_ren2 #(
       logic [7:0]    ik;
       logic [GW-1:0] gn, go, s0, s1, s2, pdst, pold;
       logic [PW-1:0] pg, q0, q1, ppdst, ppold;
-      logic [1:0]    wd, wo, w0, w1, w2, wn, dstw;
+      logic [1:0]    wd, wo, w0, w1, w2, wn, dstw, opw;
       logic [LS-1:0] sl;
       logic [31:0]   iv;
       logic [3:0]    m, d, rd, c, fpm, fpc;
@@ -406,6 +406,9 @@ module ooe_ren2 #(
       wn    = (FR != 0 || xl[3]) ? 2'd0 : wd;
       dstw  = gwe ? wd : 2'd0;
       pdst  = gwe ? gn : GZ;
+      // The op's width (AR-24 (d), piece (h)): its destination's, else its
+      // first source's (Core::opWidth); the zero row is no destination.
+      opw   = pdst[GW-1 -: GR] != GZ[GW-1 -: GR] ? dstw : w0;
       pold  = !gwe ? GZ : merge ? go : '0;
       ppdst = pwe ? pname_cq02h[l * PW +: PW] : '0;
       // Unmasked here; stage 3 clears it where merge_en is 0 (NGD-3:
@@ -464,7 +467,7 @@ module ooe_ren2 #(
           pdst[GW-1 -: GR], pdst[WS-1:0], dstw, pwe, ppdst, fv[126],
           s0[GW-1 -: GR], s1[GW-1 -: GR], s2[GW-1 -: GR], pold[GW-1 -: GR], pold[WS-1:0],
           s2[WS-1:0], s1[WS-1:0], s0[WS-1:0], ppold, mrg, bg, w2, w1, w0,
-          OOE_PL_WCW'(0),  // chwidth: TODO (h), rename's committed-width view
+          OOE_PL_WCW'(opw),
           mem ? 32'd0 : iv};
       // The copy-only op (issueCopy): row 1, CCV_OP_PRF_COPY, its own
       // footprint, imm sent and zero, and unguarded, the zero predicate
@@ -475,7 +478,7 @@ module ooe_ren2 #(
           pdst[GW-1 -: GR], pdst[WS-1:0], dstw, pwe, ppdst, guard ? fv[126] : 1'b1,
           s0[GW-1 -: GR], s1[GW-1 -: GR], s2[GW-1 -: GR], pold[GW-1 -: GR], pold[WS-1:0],
           s2[WS-1:0], s1[WS-1:0], s0[WS-1:0], ppold, mrg, bg, w2, w1, w0,
-          OOE_PL_WCW'(0),  // chwidth: TODO (h)
+          OOE_PL_WCW'(0),  // the copy's chwidth is 0 (Core::allocIssue)
           32'd0};
       if (!mem) e_r_cq02h[l * EW +: EW] = e_m_cq02h[l * EW +: EW];
       begin
