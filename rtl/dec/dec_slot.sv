@@ -391,6 +391,38 @@ module dec_slot
     (* keep *) logic xpc_cd01h;
     logic [4:0] xhn_cd00h;
     assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slq_cd00h.slots);
+    // xhl per slot kind (FA rev 171 (1), DEC rev 88): a word's slots are
+    // its predecode entry's rule, one of 1, 2 or a mask field's popcount
+    // (pmask4's [14:11] or the regmask's [23:8], 1 when empty; gen-ops'
+    // ccv_op_slots). Each popcount goes to its one-hot straight away, and
+    // the kind picks among the one-hots, so no OR over the entries sits
+    // between a popcount and its compare. The kind is ccv_op_slots itself on
+    // the word's predecode bits [10:0] with every mask bit above them set
+    // (synthesis folds the rest): a const rule gives 1 or 2, pmask4's
+    // popcount 4, the regmask's 13 or more. The cone is gen-ops' own
+    // (params/ops.json), so an ops append needs no edit here;
+    // dec_slot_xhk holds the result to xhn every cycle.
+    localparam logic [23:0] DEC_PM0 = 24'h007800;   // pmask4, [14:11]
+    localparam logic [23:0] DEC_PM1 = 24'hffff00;   // the regmask, [23:8]
+    logic [23:0] xkw_cd00h;
+    ccv_op_slots_t xks_cd00h;
+    logic xk1_cd00h, xk0_cd00h, xk2_cd00h;
+    logic [DEC_NL-1:0] xo1_cd00h, xo0_cd00h, xhk_cd00h;
+    assign xkw_cd00h = {13'h1fff, rqv_cd00h[j*24 +: 11]};
+    assign xks_cd00h = ccv_op_slots($bits(f_cd00h.instr)'(xkw_cd00h));
+    assign xk1_cd00h = xks_cd00h.slots >= 5'd13;
+    assign xk0_cd00h = xks_cd00h.slots == 5'd4;
+    assign xk2_cd00h = xks_cd00h.slots == 5'd2;
+    assign xo1_cd00h = dec_ohc(5'($countones(rqv_cd00h[j*24 +: 24] & DEC_PM1)));
+    assign xo0_cd00h = dec_ohc(5'($countones(rqv_cd00h[j*24 +: 24] & DEC_PM0)));
+    always_comb begin
+      xhk_cd00h = DEC_NL'(1);
+      if (f_cd00h.fetch_fault) xhk_cd00h = DEC_NL'(1);
+      else if (xk1_cd00h)      xhk_cd00h = xo1_cd00h;
+      else if (xk0_cd00h)      xhk_cd00h = xo0_cd00h;
+      else if (xk2_cd00h)      xhk_cd00h = DEC_NL'(2);
+    end
+    `CCV_ASSERT(dec_slot_xhk, !rv_cd00h[j] || xhk_cd00h == dec_ohc(xhn_cd00h))
     logic xhpn_cd00h, xhgn_cd00h;
     // The length's match as one OR per length of the hits of the
     // encodings whose bytes are that length's, the length choosing. Only
@@ -455,8 +487,7 @@ module dec_slot
         x1f_cd01h <= f_cd00h;
         xis_cd01h <= sl_cd00h.slots;
         xif_cd01h <= f_cd00h.fetch_fault;
-        for (int m = 0; m < DEC_NL - 1; m++) xhl_cd01h[m] <= xhn_cd00h == 5'(m + 1);
-        xhl_cd01h[DEC_NL-1] <= xhn_cd00h >= 5'(DEC_NL);
+        xhl_cd01h <= xhk_cd00h;
         xhp_cd01h <= xhpn_cd00h;
         xpa_cd01h <= xhpn_cd00h;
         xpb_cd01h <= xhpn_cd00h;

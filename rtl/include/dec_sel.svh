@@ -240,6 +240,16 @@ function automatic dec_hd_t dec_hd_of(input logic pr, input logic [4:0] n);
   return h;
 endfunction
 
+// Uops left as the heads' one-hot (dec_hd_of's l) from a count of 0 to 16,
+// 0 read as 1 (a mask field's empty popcount, ccv_op_slots).
+function automatic logic [DEC_NL-1:0] dec_ohc(input logic [4:0] n);
+  logic [DEC_NL-1:0] l;
+  l[0] = n <= 5'd1;
+  for (int m = 1; m < DEC_NL - 1; m++) l[m] = n == 5'(m + 1);
+  l[DEC_NL-1] = n >= 5'(DEC_NL);
+  return l;
+endfunction
+
 // The credit view's tables.
 function automatic dec_ct_t dec_ct(input logic [DEC_NO-1:0] cred);
   dec_ct_t t;
