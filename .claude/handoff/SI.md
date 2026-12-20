@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 52 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-27.
+- SI tab node 9785b528-4b5f, rev 55 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-29.
 - Waiting on SA: SI-26 (rev 52, rung "next"): S4's one-phase-a-cycle hold
   breaks ccv_ooe_syu_bar's response_within_n (CCV_P_TIMEOUT_N 32);
   syu_barcount1 under the model: 121 violations on u_ooe_syu_bar_s0
@@ -43,9 +43,10 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-0. Pushed: ccr-7261ed1e-8hpg29 at 934e41ce5 (syu_bar's unit, SI-25's
-   copies and SA-attributed budgets, SWEEP 352776bd). Nothing unpushed.
-   Run lint-rtl.py -q before every merge to main.
+0. S19 (the top, SA-31): SI/s19.md, its State section first. Steps 1-2
+   pushed via gate-push 2dbba6ede (check it went green). The top is in
+   worktree p4, uncommitted; waits on SA for SI-28 (wake lead) and SI-29
+   (the loops). Run lint-rtl.py -q before every merge to main.
 1. On SA's SI-26 ruling: (a) means a model change (M applies k phases at
    once), tests and controls, then cnt/pipe RTL and a depth measurement;
    (b) means nothing for SI but a rerun once TI applies the bound. On TI's
@@ -59,8 +60,6 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
    cm32/cm128 0.000%; P12 off byte-identical; op_wait_peak 1;
    kill_ack_max 3; flops 14308, area_rf_bits 59308. The swap waits on
    SI-26 and SI-27.
-3. Next RTL step: the SYU top (ccv_syu with front, bar, ctx, ans) when SA's
-   S-n says so.
 4. Done: syu_bar_pipe, the kill at X, the syu_bar parent and bench, its
    timing unit (SI/bar-pipe.md); P11, P12 (SI/p11-p12.md).
 5. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (main tip,
