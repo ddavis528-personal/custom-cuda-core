@@ -133,6 +133,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   last), and fanout <=4 per copy. alpha/beta go by the S1 bar; a 25 NGD
   exception is Daniel's, via AR. Preference (1), alpha, beta, exception.
   Waits on EI's prices; then AR may need to put a residual to Daniel.
+  FA rev 164: (gamma) = AR 585's precompute plus fanout fixes closed flop
+  to flop (dec_slot 24.8, dec_emit 23.1, no cycle moved). Residual dec_slot
+  sl_sm/sl_flag input 25.4 (pop 21.8, v0v 23.9, fo11 + enable); ABC spread
+  ~1.4. beta priced +0.59% 74k, +2.98% multi-warp. EI tries (c) (copies'
+  enable off, in the 2% allowance). AR 587 (.952983, rev 597; FA, EI
+  notified): agrees; if (c) misses AR puts a declared exception to Daniel
+  the same turn, conditions: spread over >=3 seeds (cap = worst), one named
+  cross-unit path in the ratchet only after Daniel, deferred v0v split.
+  Daniel told 12-20 and asked for a conditional ruling; record his answer as
+  a DA row.
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
   ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
