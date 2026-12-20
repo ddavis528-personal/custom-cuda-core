@@ -268,6 +268,22 @@ module rau_admit #(
   (* keep *) logic [NS-1:0] abs_q_ca02h;         // the same, a flop: the bypasses' select (so
                                                  // synthesis keeps the rows' clock gate apart)
   assign admo_ca02h = abs_q_ca02h;               // succ ? sp : 0, at admv (adm_en)
+  // the staged slot 1 and 2 cycles on: rau_ctx's crd falls at adm_v + 3
+  // (admc, aev, srt), so the slot is not readable through adm_v + 2 (rau_tb)
+  logic [NS-1:0]  admo1_q_ca02h, admo2_q_ca02h;
+  logic           admh_en_ca02h;
+  assign admh_en_ca02h = rst_r02h | (|abs_q_ca02h) | (|admo1_q_ca02h) | (|admo2_q_ca02h);
+  always_ff @(posedge rau_core_clk)
+    if (admh_en_ca02h) begin
+      admo1_q_ca02h <= rst_r02h ? '0 : abs_q_ca02h;
+      admo2_q_ca02h <= rst_r02h ? '0 : admo1_q_ca02h;
+    end
+  logic [NS-1:0]  admx_ca02h;                    // not readable: admitted now or in the 2 cycles before
+`ifdef CCV_MUT_DRAIN_ADM_ONE   // run-rtl.sh's mutant: only the admission's own cycle masked
+  assign admx_ca02h = admo_ca02h;
+`else
+  assign admx_ca02h = admo_ca02h | admo1_q_ca02h | admo2_q_ca02h;
+`endif
 
   // ---- Search state ----------------------------------------------------------
   logic [WSC-1:0] sc_q_ca02h;                    // 0 idle; j while searching (1 is the start)
@@ -393,10 +409,12 @@ module rau_admit #(
   end
 
   // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
-  // The admitted contexts are masked two cycles (WA re:WI-62, X2): rau_ctx
-  // captures adm_v, writes its table at the edge after, so cfree shows them
-  // from t + 3. admm2 is the mask's second cycle, cleared when no admission
-  // was sent (its own flops' OR enables it: 32 flops, one gate).
+  // The admitted contexts are masked three cycles (WA re:WI-62, X2; a third
+  // since rau_tb): rau_ctx captures adm_v (admc), writes its table at the
+  // edge after (aev, isf), and cfree is isf's _dv copy, so it drops them at
+  // t + 3. admm2 and admm3 are the mask's second and third cycles, each
+  // cleared when the one before is (its own flops' OR enables it: 32 flops,
+  // one gate each).
   (* keep *) logic [NW-1:0] admm2_q_ca02h;
   logic am2_en_ca02h;
   assign am2_en_ca02h = admv_q_ca02h | (|admm2_q_ca02h);
@@ -404,14 +422,26 @@ module rau_admit #(
     if (o_rst_r02h) admm2_q_ca02h <= '0;
     else if (am2_en_ca02h) admm2_q_ca02h <= admv_q_ca02h ? admm_q_ca02h : NW'(0);
   end
+  logic [NW-1:0] admm3_q_ca02h;
+  logic am3_en_ca02h;
+  assign am3_en_ca02h = (|admm2_q_ca02h) | (|admm3_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) admm3_q_ca02h <= '0;
+    else if (am3_en_ca02h) admm3_q_ca02h <= admm2_q_ca02h;
+  end
   // Mutation control CCV_MUT_COPY1 (never defined by a unit, an ngd run or
-  // the SV-hosted build): the copy's second cycle dropped.
+  // the SV-hosted build): the copy's second and third cycles dropped;
+  // CCV_MUT_COPY2 (run-rtl.sh's mutant): the third alone.
 `ifdef CCV_MUT_COPY1
   logic  [NW-1:0]  cf_ca02h;
   assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
 `else
   logic  [NW-1:0]  cf_ca02h;
-  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0)) & ~admm2_q_ca02h;
+  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0)) & ~admm2_q_ca02h
+`ifndef CCV_MUT_COPY2
+                    & ~admm3_q_ca02h
+`endif
+                    ;
 `endif
   logic [NW-1:0]  cf1_q_ca02h;
   // A population count of 8 as a tree (a loop of adds is a chain).
@@ -885,19 +915,20 @@ module rau_admit #(
   // and-or, not the capture's mux: a shared mux would fold dlq's gate (CG-4)
   logic [NS-1:0] dlv_ca02h;
   assign dlv_ca02h = ({NS{dlc_ca01h}} & dl_ca01h) | ({NS{!dlc_ca01h}} & dlq_q_ca02h);
-  // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
-  // admitted in the cycle before (rau_ctx drops the level at its capture).
+  // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not a slot
+  // admitted in this cycle or the 2 before (rau_ctx drops the level at
+  // adm_v + 3).
   // C3 (WA re:WI-55): the drain is applied a cycle after its condition first
   // holds (dr1), while it still holds: the state's gate is of own flops; the
   // wait's bound (CCV_MIU_KILL_QUIESCE + 2 hops' read) has ~4,100 of slack.
   logic [NS-1:0] drc_ca02h;
   assign drc_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
-                            (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+                            (sbusy_ca02h & crd_ca01h & ~admx_ca02h & dlv_ca02h) : NS'(0);
   // dr1 joins the flops' side, not the late inputs' (NGD-3: crd)
   logic          drg_ca02h;
   assign drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
   logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
-  assign drn0_ca02h = drg_ca02h ? (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  assign drn0_ca02h = drg_ca02h ? (sbusy_ca02h & crd_ca01h & ~admx_ca02h & dlv_ca02h) : NS'(0);
   assign drn_ca02h  = dead_ca01h ? NS'(0) : drn0_ca02h;
   logic [NS-1:0] drz_ca02h;      // to ZEROING
   assign drz_ca02h = drn_ca02h & snz_ca02h;

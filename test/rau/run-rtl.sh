@@ -144,6 +144,8 @@ bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/t
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
+mutant rau_admit CCV_MUT_COPY2                               # rau_tb: cfree drops an admission at adm_v + 3: its third mask cycle
+mutant rau_admit CCV_MUT_DRAIN_ADM_ONE                       # rau_tb: crd falls at adm_v + 3: a slot drained the cycle after its admission
 mutant_first rau_admit CCV_MUT_WK_GROUP "adm warp_in_cta"   # #5: adm_wk without the groups below
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
@@ -175,6 +177,7 @@ mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wa
 mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
 mutant rau_ctx CCV_MUT_WAKE_ID_LATE                             # twake/mwake ids are broadcasts: taken with their valid
 mutant rau_ctx CCV_MUT_FSEL_LAUNCH_ONLY                        # re:WI-112: fet_mig code_bounds need fsel at a restore pick
+mutant rau_ctx CCV_MUT_SLOT_ALT                                # rau_tb: the slot held out every cycle (a gated RAU picks another tier1_id)
 mutant rau_ctx CCV_MUT_WOKEN_LOST                               # a wake with its WAIT trigger lost at the demote
 mutant_first rau_ctx CCV_MUT_DCU_CLR_LATE "rau_dcu_clr"         # control dcu-clr-late
 mutant_first rau_ctx CCV_MUT_DCU_CLR_SKIP_KILL "rau_dcu_clr"    # control dcu-clr-skip-kill

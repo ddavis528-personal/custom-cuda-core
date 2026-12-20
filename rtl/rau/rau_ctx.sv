@@ -1938,7 +1938,14 @@ module rau_ctx #(
   logic [NW-1:0]  c1h_ca02h;
   assign c1h_ca02h = c1q_q_ca02h | c1p_q_ca02h | c1o_q_ca02h | ({NW{c1r_q_ca02h}} & rws_ca02h);
   logic [NT-1:0]  c1hs_ca02h;
+  // the slot is held out only behind a warp candidate: with none, stage 2
+  // takes nothing, and c1s settles on the lowest free slot instead of
+  // alternating, so a gated RAU picks the slot an ungated one does (rau_tb)
+`ifdef CCV_MUT_SLOT_ALT   // run-rtl.sh's mutant: the slot held out every cycle
   assign c1hs_ca02h = c1s_q_ca02h | ({NT{c1r_q_ca02h}} & rts_ca02h);
+`else
+  assign c1hs_ca02h = ({NT{|c1h_ca02h}} & c1s_q_ca02h) | ({NT{c1r_q_ca02h}} & rts_ca02h);
+`endif
 `endif
   // the pick sets (QUEUED, PARKED, ready) meet a pick only: QUEUED is entered
   // only by an admission into a free context (C4), PARKED only by the free of a

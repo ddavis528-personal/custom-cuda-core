@@ -593,7 +593,8 @@ struct Model {
         const Cand &k = cand;
         const bool hold = g_ctl != "pick-no-hold";
         auto held = [&](unsigned w) { return hold && (int(w) == k.q || int(w) == k.p || int(w) == k.o || (k.r >= 0 && int(w) == k.rw)); };
-        auto t1held = [&](unsigned t) { return hold && (int(t) == k.slot || (k.r >= 0 && int(t) == k.rt)); };
+        const bool kany = k.q >= 0 || k.p >= 0 || k.o >= 0 || k.r >= 0;   // the slot held out only behind a warp candidate
+        auto t1held = [&](unsigned t) { return hold && ((kany && int(t) == k.slot) || (k.r >= 0 && int(t) == k.rt)); };
         for (unsigned t = 0; t < kNT && n.slot < 0; ++t)
           if (!occ(t) && !(fbr0 && t == fbrt0) && !t1held(t)) n.slot = int(t);
         if (fbg0 && !occ(fbgt0)) hit("fb_gap_slot_free");   // the slot free in the gap: unreached (a fallback is never in a kill; the victim frees 2+ cycles on); the RTL's fb_gap_occ
