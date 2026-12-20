@@ -64,7 +64,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_pxfer_narrow", &inject_pxfer_narrow}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
@@ -1247,7 +1247,21 @@ unsigned Core::dataWidth(const RobEntry &r) const {
 /// A memop's footprint (V-63; RA 266, OA 722): the sections of its data,
 /// base and index (the zero register adds none), all four pipes if none.
 /// OI-33's data-only footprint left a narrow memop's base outside it.
+/// A predicate transfer (ld.pred, st.pred; TI-36): a memop with no GPR
+/// data, its predicate the data. Read from the uop's fields, not its opcode,
+/// as ooe_ren2 reads them: a memop writing a predicate and no GPR, or one
+/// reading its predicate as data. dataName() takes a store's src[0] for its
+/// data, which for st.pred is the base.
+bool Core::isPxfer(const RobEntry &r) const {
+  return r.is_mem && ((r.alloc_pred && !r.alloc_gpr) || r.u.shape.pdata);
+}
+
+/// MA 653 (OA 736): MIU pairs every memop's address on its lowest pipe, so a
+/// memop with no GPR data holds all four pipes and P0 is always its own,
+/// whatever its base's sections. Fences and the LOCAL forms (no base) were
+/// all four already; ld.pred and st.pred with a base widen here.
 unsigned Core::memopFoot(const RobEntry &r) const {
+  if (isPxfer(r) && !cfg_.inject_pxfer_narrow) return 0xFu;
   unsigned m = sectionsOf(dataName(r));
   if (!cfg_.inject_memop_data_foot)
     for (unsigned i = 0; i != 3; ++i)
@@ -4799,6 +4813,10 @@ void Core::selectSectioned() {
         if ((r.u.shape.gpr_reads >> i) & 1u) want |= sectionsOf(r.psrc[i]);
       if ((want & ~(x.res >> kP0)) != 0)
         err("V-63: memop rob tag %u has an operand outside its footprint", tagOf(x.slot, x.rob));
+      // MA 653 (OA 736): a predicate transfer holds all four pipes.
+      if (isPxfer(r) && ((x.res >> kP0) & 0xFu) != 0xFu)
+        err("MA 653: predicate transfer rob tag %u holds pipes %x, not all four", tagOf(x.slot, x.rob),
+            (x.res >> kP0) & 0xFu);
     }
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
