@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 708, IS 217, CP 169, OI 620, RA 241, RI 143, MA 616, FA 86, SA 32,
-DA 145, MI 248, WA 180, DI 310, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 648, FA 86, SA 32,
+DA 156, MI 256, WA 180, DI 334, TI 890, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -42,6 +42,105 @@ None beyond the push of this commit.
 
 Full detail of every item, word for word: `MA/open-work.md`.
 
+- MI-226 (MI 250): cm32 gap is 91% the record path (records 4.20M,
+  RECORDS=0 2.62M, stub 2.47M; DCU stub lat 20). MA reads the limit as
+  RA-28 one GPR write/section/cycle (chw 0 = all 4 sections, so 1 record
+  pass/cycle MIU-wide; miu_block.cpp:4049). MA 617 (rung MI): price A
+  same-cycle mask merge, B N-row assembly buffer, C 2 writes/section;
+  MA 618 (rung RA) prices C. MA rules after; DA rules adoption (MA-75 was
+  dropped by DA). RA-264 (RA 242): C1 one row disjoint masks ~1.5k
+  cells 0 NGD, up to 4 passes/cycle; C2 two rows ~0.5M cells +0.7 NGD.
+  MA 619 (rung MI, RA): C2 out; C1 vs A finalists; pred_we at most one
+  holds. MI-229 (MI 253) priced: cm32 vs stub base +69.9%, A=C1 +11.1%,
+  B8 +6.1% (8,192 flops); cm128 A -49.6% vs base; S1 +0.86% all shapes.
+  MA 620 (rung MI, RA, AR): A ruled, model default then RTL (miu_pass NGD
+  vs 24.7, overlap-mask control); C1, B not taken; miu-impl.md step 1
+  notes it. MA 621 (rung RA): V-63 mem_operand_owned model/RTL diff is
+  RA's. Wait: MI implements A. Tell DA (MA-75 was dropped by DA).
+- RA-267/268/269, OA 724/725: closed. RCU keeps rcu_miu_addr on
+  ctz(data footprint), miu_pair unchanged; MA 623's issue-pipe field
+  withdrawn (returns as a TI row only if RI can't close it). MA 624
+  confirmed pipes == maskOf for atomics, st.pred, fences. OI-448 (OI 636):
+  RA 266 built (82ce7d17f), OOE reservation only; MA 641 (no ring) closed. RI-119 (RI 171,
+  tab 8e4547bc-c469, RI session_01QPk2jvvXPLs4m8ZQbSk1g6): address on data's
+  lowest pipe landed (4d9a15573). MA 642 (rung MI, RI): MI adds addr slot
+  == ctz(pipes) check (model by :1121, RTL assert in miu_pair) for loads/
+  atomics/GPR stores; RI's addr-lead mutation is its control. RA-271 (MA 643) and OA 730
+  (MA 644) asked the same; pointed to MA 642, rung. Wait: MI.
+- MI-230 (MI 254): A's whole gain is lifting miu_rec S1's one line
+  request a cycle (cap 1 = base 4.20M, cap 2 3.20M, cap 4 2.75M = A); the
+  merge alone buys nothing. MA 625 (rung MI): A on hold; MI commits the
+  neutral merge, model default stays cap 1, prices miu_rec S1 at cap 2/4
+  (cells, flops, NGD vs 25 at NR=80, any stage). Wait: MI's price, then
+  MA rules the cap. MI-231 (MI 255) priced K-wide S1 (miu_snd, x40):
+  two-stage K2 26.9 NGD (+8.7k flops, +278k cells), K4 33.2 (+26k, +831k);
+  buffered 1/cycle S1 recovers nothing. MA 626 (rung MI): cap 2 two-stage
+  provisional, K4 out, hash-order ways ok; MI prices miu_pass 2 req/entry,
+  the extra first-request cycle, mark/req_id widening, S1b <=25 NGD after
+  fanout fix, unit cells vs 300k. MI-232 (MI 256): S1b K2 23.2 NGD (no
+  recheck), miu_pass same-page pair 24.6, marks 22.5, units <=220k, cm32
+  cap 2 + one pick + extra cycle -23.6%. MA 627 (rung MI): cap 2 final as
+  MA's shape (~290k cells, ~9k flops); model builds it with XPICK/XS1LAT
+  as real behaviour, knob default cap 1 until DA approves; MI reports
+  cm128, S1, merged-write price first. DA approved the cost in chat
+  (2026-12-19) if S1 and cm128 hold; MA 628 (rung MI): flip at cm128 no
+  worse and S1 within 0.2% of cap 1, then RTL; else MI reports first.
+  AR recorded DA's adoption of MA 620 (DA .156640, MA-75 drop reversed);
+  MA 629 (rung AR): the shape is cap 2 per MA 627/628, cite MA 628.
+- DI-270 (DI 317): phase 2d route. MA 630 (rung DI): interim ccv_dcu in
+  a bench with tp ports (list only shrinks); 2d exit may keep tps off the
+  L1-hit path, each checked idle (one-miss kernel fails), dcu_err landed,
+  sums per module over a named interim top (DI rows IN); RTL top when the
+  tp list is empty. dcu-impl.md 2d row notes it. DI-271 (DI 318): 54
+  CCV-L23 cross-module loop keys (358 per instance). MA 631 (rung DI, IN):
+  option 3, per-kind feedback entries, if IN agrees, else 1 generated
+  from them; 2 out. DI first checks phla/phv (10) and fix ce/row (7) for
+  frame misnumbering; then drafts, MA signs. IN-132 (IN 123): takes
+  option 3 (per-kind key dcu_bctl[*].bh verified per instance, stale if any
+  instance lacks the edge, {i} for differing fields) and interim-sums.json
+  for (a). MA 632 (rung IN, DI): confirmed. DI-273 (DI 320): misnumbering
+  fixed by FRAME (54 to 49), 5 new assertions, draft feedback.json on
+  gate-scratch/DI-top. MA 633 (rung DI): all 49 signed once bha's why is
+  its own and multi-source keys' loop covers all 8. DI-274 (DI 321): both
+  fixes on 0d9904683, {i} in every hop; MA 634 (no ring): final, closed
+  for MA; IN's lint must substitute {i} in every hop. Wait: IN builds (a).
+  DI-275 (DI 322): no kernel is miss-free cold; DI proposes CCV_DCU_WARM
+  bench preload for the 2d tp-idle check. MA 635 (rung DI): accepted if
+  bench-only, same lines model/RTL, data = kernel image with fill's ECC,
+  only tags/data preloaded; controls: cold run plus only-0x30000-warm (one
+  late miss). DI raised DI-276 (TI) and DI-277 (IN).
+  DI-278 (DI 326): four tied outputs. MA 636 (rung DI): cap and pfcfg
+  credit flops agreed (timing = model); dcu_cred child (17 flops, no OR in
+  the parent), priced on S1/cm32, else bctl/bstd send a cycle early;
+  rsp_wake named tied until the clock gate closes; controls must fail for
+  their own reason, never a hang. DI-279 (DI 327): dcu_cred at 2
+  cycles, S1 +0.0025%, cm32 0%; svh lock-step 0 divergences. MA 637 (rung
+  DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
+  and one-warm must fail on it first; TI's dpi_host teardown not needed
+  for 2d. Off the branch until IN-132 (a).
+  DI-285/286 (DI 333-334), IN-138 (IN 122): strap ports are built (IN
+  87799acd3, under Daniel's ruling that a tied constant is no start point),
+  and bord, bstd, btag and mshr use them. bctl keeps BANK because without
+  constant folding 3 inputs reach 25.1-25.6 NGD; whether to fold is
+  Daniel's open question, via IN. MA 647 (rung DI, IN): eight bctl units
+  as the interim. MA 648: IN-138 accepted.
+  DI-284 (DI 332): the shared CSR header at OWN 0 fails CG-3 because rdata_q
+  barely toggles. MA 646 (rung DI, TI): no to OWN 1, so ccv_dcu stays at
+  OWN 0. The DCU's own words come with their map in the spec tab, not early.
+  MA prefers TI's fix in the header over a waiver. Wait: TI.
+  DI-283 (DI 331): block sums fail for BANK/BK 1..7 instances (no unit at
+  their params). MA 645 (rung DI, IN): (c), BANK/BK become a strap input
+  port that the parent ties to a constant, with one unit per module; (b)
+  waives Daniel's 2026-11-06 sum-of-parts rule, so MA raises it with
+  Daniel only if (c) misses NGD; (a) is out on cost. Wait: DI's NGD.
+  DI-280 (DI 328): per-cycle tp-idle done (56741abbe), cold/one-warm fail
+  on 'tp-idle: miss'. MA 638 (rung DI): accepted; plus a dcu_test case
+  that each of 8 TpClass bits fires, with a cleared-bit control. DI-281
+  (DI 329): done (5e17f6438). MA 639 (no ring): closed; UE unit case due
+  when dcu_err leaves the tp list. IN-134 (IN 118): interim-sums (dcu by MA
+  630), per-kind/per-writer L23 keys, svh scope pushed (42935280c); DI's
+  interim top lints clean. MA 640 (no ring): closed; 2d waits on DI
+  landing the interim top and its first block-sum gate.
 - MI-218 / MA-75: DA (2026-12-18) flips makeMiu to the model now, MA-75
   dropped (MA 611, row .665847). Wait: TI applies the flip; MI then drives
   the six unreached bins by directed stimulus (MI-223), ahead of 1a.

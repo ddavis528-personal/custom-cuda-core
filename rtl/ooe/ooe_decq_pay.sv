@@ -51,6 +51,7 @@ module ooe_decq_pay #(
   parameter int HB = 16,   // of those, the low HB the heads carry (at least 1)
   parameter int AB = 0,    // of those, the low AB the heads past the payloads carry (rename's fits); 0 none
   parameter bit FF = 0,    // the slice's bits are the fill's: read once, from the array, after the take
+  parameter int FXB = -1,  // the slice's bit holding final_exit, kept only on an exit (OI-437, OA 713); -1 none
   localparam int LS = $clog2(S),
   localparam int LD = $clog2(D),
   localparam int H  = 2 * R - 1,
@@ -66,6 +67,7 @@ module ooe_decq_pay #(
   input  logic [E-1:0]       enq_v_cq01h,      // port k delivers a uop
   input  logic [E*LS-1:0]    enq_slot_cq01h,   // its slot
   input  logic [E*B-1:0]     enq_pay_cq01h,    // its payload's slice
+  input  logic [E*3-1:0]     enq_ser_cq01h,    // its sched_attr serial, for the final_exit fold (FXB)
   input  logic [S*(R+1)-1:0] deq_k_cq01h,      // rename's take from each slot, one-hot
   input  logic [S-1:0]       deq_sel_cq01h,    // rename may take from slot s (its early enable)
   input  logic [S-1:0]       flush_cq01h,      // a squash drops each slot's uops
@@ -105,8 +107,20 @@ module ooe_decq_pay #(
       if (sg_en_cq01h) sgv_cq02h <= |enq_v_cq01h;
     end
   end
+  // The final_exit fold (OI-436, OI-437; OA 712, OA 713): final_exit is
+  // the warp's last exit only on an exit (serial 3, OA 711); on a
+  // parked-idle wait (FA-30) it is cleared here, so the fill's fx, which
+  // ooe_rob_w takes as the entry's, raises xr only on an exit's retire.
+  logic [E*B-1:0] sp_d_cq01h;
+  always_comb begin
+    sp_d_cq01h = enq_pay_cq01h;
+    if (FXB >= 0)
+      for (int k = 0; k < E; k++)
+        sp_d_cq01h[k * B + (FXB >= 0 ? FXB : 0)] = enq_pay_cq01h[k * B + (FXB >= 0 ? FXB : 0)] &&
+                                                   enq_ser_cq01h[k * 3 +: 3] == 3'd3;
+  end
   always_ff @(posedge ooe_core_clk)
-    if (sg_en_cq01h) sp_cq02h <= enq_pay_cq01h;
+    if (sg_en_cq01h) sp_cq02h <= sp_d_cq01h;
 
   // The array: the staged arrival of rank r writes the entry of rank r; an
   // idle entry's bits are cleared (ooe_decq's next_state, its payload).

@@ -323,8 +323,10 @@ private:
       u.shape.pred_logic = ik == kImmPredSrcs;
       u.shape.exit = u.attr.serial == kSerExit;
       // TI-27's final-exit bit (OA's rev 170): FET marks the exit that
-      // clears the warp's last live lanes.
-      u.shape.final_exit = u.shape.exit && get(p, c.dec_ooe, "final_exit") != 0;
+      // clears the warp's last live lanes, and with all_waiting a wait that
+      // leaves no live lane runnable (FA-30, OA 711: parked idle). Every
+      // reader that means the exit's tests shape.exit beside it.
+      u.shape.final_exit = get(p, c.dec_ooe, "final_exit") != 0;
       // TI-40: FET's all_waiting mark, a converged wait's and the barrier
       // timer's.
       u.all_waiting = get(p, c.dec_ooe, "all_waiting") != 0;

@@ -258,6 +258,7 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, o.arrive ? kSerArrive : kSerBarrier, 0);
     u.imm = 3;
     u.shape.pdata = o.phase;
+    u.shape.final_exit = o.final;   // with aw: parked idle (FA-30)
     break;
   case kChw:
     u.attr_raw = attr(0, 1, 0, o.chw_writes, 0, 0, 0, o.sibling ? 0 : 1, 0) | (o.sibling ? 1u << 20 : 0u);
@@ -265,6 +266,7 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
     break;
   case kWait:     // nanowait / mwait (OI-386): RCU reads rs, no destination
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, o.mwait ? kSerMWait : kSerTWait, 0);
+    u.shape.final_exit = o.final;   // with mark: parked idle (FA-30)
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -4739,10 +4741,67 @@ void testBarrierDemote() {
 /// The barrier demotion timer (TI-40): from a held wait's retire, or a
 /// marked uop's that leaves the ROB empty, the trigger fires once the ROB
 /// has stayed empty past demote_barrier; a younger uop's arrival stops it.
+/// Parked idle (FA-30, OA 711): a wait marked all_waiting with final_exit
+/// holds nothing (FET parks the warp idle), so it is reported unheld and a
+/// younger uop issues with no release. final_exit without all_waiting on a
+/// wait, and all_waiting with no final_exit on serial 6 or 7, are protocol
+/// errors. The control parked-idle-hold holds rename on it as a converged
+/// wait: the younger uop never issues.
+void testParkedIdle() {
+  for (const bool control : {false, true}) {
+    g_test = control ? "parked idle (control)" : "parked idle";
+    Config c = baseConfig();
+    c.l1_spec = false;
+    c.inject_parked_idle_hold = control;
+    Env e(c);
+    e.keep_log = true;
+    std::vector<Op> p;
+    Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+    Op b; b.k = kBarrier; b.final = true; p.push_back(b);
+    Op d; d.k = kLane; d.dst = 2; d.nsrc = 1; p.push_back(d);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    for (unsigned k = 0; k != 60; ++k) e.step();
+    std::vector<Bar> v = barsOf(e);
+    const bool younger = issueCount(e, 3) != 0;
+    if (control) {
+      std::printf("  %-24s %s\n", "control parked-idle-hold", younger ? "MISSED" : "caught");
+      EXPECT(!younger, "holding rename on a parked-idle wait should stop the younger uop");
+      continue;
+    }
+    // Nothing holds, so the exit retires too: an unheld wait, then the exit's.
+    EXPECT(v.size() == 2 && v[0].kind == kBarWait && !v[0].held && v[1].kind == kBarExit,
+           "%zu reports (first kind %d held %d), want an unheld wait and the exit's", v.size(),
+           v.empty() ? -1 : int(v[0].kind), v.empty() ? -1 : int(v[0].held));
+    EXPECT(younger, "a uop younger than a parked-idle wait waited for a release");
+    EXPECT(e.core.counters["hold.barrier"] == 0, "a parked-idle wait held rename");
+    EXPECT(e.core.counters["errors"] == 0, "errors");
+  }
+  // Protocol errors: a barrier with final_exit and no all_waiting; a marked
+  // timed and a marked monitored wait without final_exit.
+  for (const unsigned mode : {0u, 1u, 2u}) {
+    g_test = "parked idle, protocol error";
+    Config c = baseConfig();
+    c.l1_spec = false;
+    Env e(c);
+    std::vector<Op> p;
+    Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+    if (mode == 0) { Op b; b.k = kBarrier; b.aw = false; b.final = true; p.push_back(b); }
+    else { Op w; w.k = kWait; w.mwait = mode == 2; w.nsrc = 1; w.mark = true; p.push_back(w); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    for (unsigned k = 0; k != 60; ++k) e.step();
+    EXPECT(e.core.counters["errors"] != 0, "mode %u: no protocol error", mode);
+  }
+}
+
 void testBarrierTimer() {
   // Held wait; a marked lane op (no start: AR's rev 186); a marked partial
-  // exit; a marked partial exit with more behind it.
-  for (const unsigned mode : {0u, 1u, 2u, 3u}) {
+  // exit; a marked partial exit with more behind it. FA-30 (OA 711): a
+  // parked-idle wait, serial 2 (4), a timed (5) and a monitored (6) one,
+  // marked all_waiting with final_exit, start it; an unmarked timed wait
+  // (7) does not.
+  for (const unsigned mode : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u}) {
     g_test = "barrier timer";
     Config c = baseConfig();
     c.l1_spec = false;
@@ -4752,6 +4811,10 @@ void testBarrierTimer() {
     Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
     if (mode == 0) { Op b; b.k = kBarrier; p.push_back(b); }
     else if (mode == 1) { Op m; m.k = kLane; m.dst = 2; m.nsrc = 1; m.mark = true; p.push_back(m); }
+    else if (mode == 4) { Op b; b.k = kBarrier; b.final = true; p.push_back(b); }
+    else if (mode >= 5) {
+      Op w; w.k = kWait; w.mwait = mode == 6; w.nsrc = 1; w.mark = w.final = mode != 7; p.push_back(w);
+    }
     else { Op m; m.k = kExit; m.mark = true; p.push_back(m); }
     if (mode == 3) {
       Op d; d.k = kLane; d.dst = 3; d.nsrc = 1; p.push_back(d);
@@ -4760,7 +4823,9 @@ void testBarrierTimer() {
     e.launch(0, 0, p);
     for (unsigned k = 0; k != 120; ++k) e.step();
     const unsigned long long fired = e.core.counters["demote_trigger.barrier"];
-    EXPECT(fired == (mode == 0 || mode == 2 ? 1u : 0u), "mode %u: %llu barrier triggers", mode, fired);
+    const bool want = mode == 0 || mode == 2 || mode == 4 || mode == 5 || mode == 6;
+    EXPECT(fired == (want ? 1u : 0u), "mode %u: %llu barrier triggers", mode, fired);
+    EXPECT(e.core.counters["errors"] == 0, "mode %u: errors", mode);
   }
 }
 
@@ -8803,6 +8868,33 @@ int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Cor
   g_pre_cycle_hook = nullptr;
   return f;
 }
+/// The parked-idle waits (FA-30, OA 711) with a hook on every core cycle,
+/// every core configured first by cfg: test/ooe/rob_tb.cpp's fx-raw control
+/// needs a wait whose final_exit the fold clears (OI-436), which the random
+/// programs never draw. A barrier, a timed and a monitored wait, each
+/// all_waiting with final_exit; nothing holds, so the exit retires after.
+int ooeTestParkedIdleHookedWith(void (*hook)(const Core &), void (*cfg)(Config &)) {
+  g_cycle_hook = hook;
+  g_config_hook = cfg;
+  for (const unsigned mode : {0u, 1u, 2u}) {
+    g_test = "parked idle, hooked";
+    Config c = baseConfig();
+    c.l1_spec = false;
+    Env e(c);
+    std::vector<Op> p;
+    Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+    if (mode == 0) { Op b; b.k = kBarrier; b.final = true; p.push_back(b); }
+    else { Op w; w.k = kWait; w.mwait = mode == 2; w.nsrc = 1; w.mark = w.final = true; p.push_back(w); }
+    Op d; d.k = kLane; d.dst = 2; d.nsrc = 1; p.push_back(d);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    for (unsigned k = 0; k != 60; ++k) e.step();
+    EXPECT(e.core.counters["errors"] == 0, "mode %u: errors", mode);
+  }
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
 /// The parked layout (TI-25: narrow registers parked off position 0, then
 /// restore-allocated) with both hooks, every core configured first by cfg:
 /// the sectioned rename bench's park-lost control needs it (piece (f)).
@@ -8914,6 +9006,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testMlcTrigger();
     testRetCount();
     testBarrierTimer();
+    testParkedIdle();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9153,6 +9246,7 @@ int main(int argc, char **argv) {
   testBarBufDepth();
   testBarPend();
   testBarrierTimer();
+  testParkedIdle();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();

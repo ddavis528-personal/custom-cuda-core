@@ -239,6 +239,9 @@ function automatic dec_entry_t dec_x(input ccv_op_dec_t d, input ccv_op_slots_t 
       if (d.qual_n >= 2'd2) imm = 33'({d.qual[1][2:0], d.qual[1][2:0]});
     end else if (a.cls == CLS_PRED_LOGIC) begin
       if (d.qual_n >= 2'd2) imm = d.info.pmov ? 33'({d.qual[0][2:0], d.qual[0][2:0]}) : 33'(q01);
+    end else if (a.cls == CLS_BAR_INIT) begin
+      // bar.init #id, n (TI-862 (9)): id in [5:0], the count in [15:6].
+      imm = 33'({d.imm[1][9:0], d.imm[0][5:0]});
     end else if (a.cls == CLS_BAR_ARRIVE || a.cls == CLS_BAR_WAIT) imm = d.imm[0];
     else if (a.chw != 2'd0) imm = 33'(dec_imm_at(d, (a.chw == 2'd2) ? 4'd1 : 4'd0) & 33'd3);
     else if (!inf.srd_sel[3] && inf.srd_sel >= 4'd4) imm = '0;
