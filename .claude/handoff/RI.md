@@ -1,6 +1,6 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-12-20 (after push 0e752ff4f). Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
+Updated 2026-12-20 (after push 16195bf3a). Front page (tier 1, `.claude/handoff/README.md`); detail in `.claude/handoff/RI/`.
 Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
@@ -26,6 +26,19 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - (update when a gate is running: job log and background wait id)
 
 ## Open work, most urgent first
+- Pushed 8d60adfe3 (SCOPED PASS 40/40): IN's ccr-3b6f25a5-rzr9cy 61c9bd524 (IN-144 strap tools) merged; the ksec_cr00h
+  "strap" declaration is RESTORED in rcu_bank_slice.ngd.json and passes check-ngd. Next: re-measure docs/rcu-block-report.md's
+  figures with the strap form (row note at :28).
+- Pushed 16195bf3a (SCOPED PASS 16/40, kernel/rcu_ls/svh/cg/ngd): MA 653 (MA rev 649, answering OA 736; RI-129 was wrong,
+  RI-130 corrected it). A memop with no GPR data (fence, ld.pred, st.pred, store with no data) puts its address on P0;
+  model CHECK "MA 653 ... without P0" in checkIssues, RTL assert mem_nodata_p0 (rcu_mem), mem bench control nodata-p0
+  (run-rtl.sh), skeleton-allowed break addr-nodata-base (base's lowest pipe, the pre-widening issue slot) for MI's addr_lead
+  control. RI-131 (rev 183), MA, MI, OA notified. The CHECK fires until OI widens no-data footprints to all four pipes; no
+  current kernel trips it. Worktree /home/user/ri-oi395 on ri-p0 (merged; disposable).
+- RA-275 (RA rev 253): RA adopts an age-ordered mig_dpick if pick-oldest loses nothing beyond noise on *_demote, stream_*
+  and contend at a second latency (300 or 2000). Measure with run-tabulate (never beside a gate); then model (pick-lowest
+  control) + rcu_mig (4-entry age matrix), docs, tests, gate; new baseline to TI and WA.
+- Next row RI-132; RI tab rev 183.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
