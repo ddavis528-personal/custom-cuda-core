@@ -169,6 +169,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   fits neither cnt's X nor front's take (26.1): ruled (a) as overlay arrive_count on phase_mask[5:0] when
   bar_kind==0 -> SA-30 (open; TI schema, OI fill w/o a cycle; OA FYI; all notified, SA rev 59). Fallback (b)
   = +1 cycle in front's queue, SI measuring. (c) 26 NGD refused (Daniel's rule). SYU tab rev 128.
+  OA 734 (prefers SYU popcount; agreed it can't fit; OOE cycle -> OA first) and OI-453 (model fills
+  free; RTL path unbuilt, per-ROB count plan, one corner to price) answered at SA rev 60; TI told to proceed.
   Next from SA: ccv_syu top (clock, CSR responder, inbound wakes) when SI nears it.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -180,7 +182,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 59, SI 40, DA 155, WA 209. 
+  FA 51, SA 60, SI 40, DA 155, WA 209. 
 - Newest SWEEP source merged: 64be2e6ad (2026-12-19).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
