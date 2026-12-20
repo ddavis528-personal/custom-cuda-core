@@ -211,7 +211,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   24.0 NGD, cap 4); SI measures first, states worst send-to-credit as a
   require for TI; control SYU_KPHASE_SERIAL. M0 swap waits on P13. AR FYI.
   S1 without wait +0.0224% (78 kernels) recorded. SI-27 is TI's (harness).
-  Next from SA: P13's measurement, SI's S19 rows, TI's SA-31 answer.
+- SI-28 ruled (SYU tab rev 150; SA rev 72): (1) P10's raddr amended to S17 (1)
+  (port warp_id at the landing take; pins at 3.0). (2) P14: sideband in two
+  core_clk stages (raw 12-flop capture drives syu_wake_o; decoded tw_hit/
+  mw_hit), every twake/mwake release +1 (P+5) for CCV_WAKE_LAT; control
+  TOP_WAKE1STAGE; S1 to measure. (3) ccv_syu.feedback.json: SI drafts, SA
+  signs each loop (flops, assertion, failing control).
+  Next from SA: P13/P14 measurements, feedback.json signing, TI's SA-31.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -222,7 +228,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 71, SI 53, DA 155, WA 209. 
+  FA 51, SA 72, SI 54, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
