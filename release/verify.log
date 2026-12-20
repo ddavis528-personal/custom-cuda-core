@@ -1,4 +1,4 @@
-disk: 42.2 GB free, a full run needs 17.5 GB (the most of the last 6 full runs used, 14.1 GB, x 1.1, + 2 GB margin)
+disk: 45.6 GB free, a full run needs 17.5 GB (the most of the last 7 full runs used, 14.1 GB, x 1.1, + 2 GB margin)
 
 == toolchain ==
   verilator    present
@@ -84,11 +84,11 @@ disk-preflight selftest: 44 of 44 claims hold
 
 == generated artifacts ==
   generated event headers from schema/events.json (hash fad6c4bfb62ea8d9)
-  generated parameter definitions from params/ccv_params.json (312 parameters)
+  generated parameter definitions from params/ccv_params.json (314 parameters)
   generated interface topology from schema/interfaces.json (70 channels, 14 blocks)
   generated docs/payload-spec.md (29 settled, 27 prov, 14 prelim channels)
   event schema headers up to date (hash fad6c4bfb62ea8d9)
-  parameter definitions up to date (312 parameters)
+  parameter definitions up to date (314 parameters)
   derived parameters: 83 mutation(s), each refused by name
   generated the opcode table from params/ops.json (155 opcodes)
   opcode table up to date (155 opcodes)
@@ -96,7 +96,7 @@ disk-preflight selftest: 44 of 44 claims hold
   generated the CSR map from params/csr_map.json (87 words)
   csr map up to date (87 words)
   csr map refuses each of 14 mutations
-  21 ISA-sourced parameters and 12 operand ranges against isa-v1.9-operation-map-and-encoding.md
+  22 ISA-sourced parameters and 12 operand ranges against isa-v1.9-operation-map-and-encoding.md
   9 controls
   interface topology up to date (70 channels, 14 blocks)
   channel rates refuse drift from their parameters (5 tied: ccv_ooe_rcu_issue, ccv_rcu_ooe_done, ccv_miu_dcu_req, ccv_dcu_miu_rsp, ccv_dcu_miu_fill_ntc)
@@ -105,8 +105,8 @@ disk-preflight selftest: 44 of 44 claims hold
   timeouts refuse a tighter watchdog with no stated hold (3 kinds; ccv_mlc_dcu_probe)
   level holds refuse a malformed declaration or a staged level (14 kinds; ccv_miu_dcu_req)
   payload spec up to date (29 settled, 27 prov, 14 prelim)
-  generated docs/trust-report.md (171 files reference an undecided width)
-  trust report up to date (171 files, 14/70 channels tainted)
+  generated docs/trust-report.md (186 files reference an undecided width)
+  trust report up to date (186 files, 14/70 channels tainted)
   generated skeleton wiring (45 block instances, 132 channel instances, 194 slots, 70195 payload bits)
   skeleton wiring up to date (45 block instances, 132 channel instances, 194 slots, 70195 payload bits)
   decoders: SV ccv_op_dec and ccv_op_slots agree with C++'s encOfWord, encField, opRangeBad and slotsOfWord on 4692 probe words; controls caught (range 51, empty 10, info 2026, opfacts 74, role 1537, sext 211)
@@ -134,7 +134,6 @@ disk-preflight selftest: 44 of 44 claims hold
   bg-run: job outlives its killed tree           PASS
   summary: a job log reads as its gate and push  PASS (control: unfollowed, no result)
   [s1a: 15s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == Stage 1b -- assertion primitive library ==
   icarus: compiles, fires, silences, quiet       PASS
@@ -146,8 +145,7 @@ disk-preflight selftest: 44 of 44 claims hold
   icarus: t_resp fires on a violation            PASS
   verilator: t_resp fires on a violation         PASS
   sby: library elaborates and property bites     PASS (label not in report)
-  [s1b: 1s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [s1b: 4s]
 
 == Stage 1c -- event schema mechanism ==
   schema headers current and versioned           PASS
@@ -156,8 +154,7 @@ disk-preflight selftest: 44 of 44 claims hold
   stub stream round-trips into Perfetto JSON     PASS
   emitted cycles match the paper reference       PASS
   trace identity view: nesting, replay, none     PASS
-  [s1c: 1s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [s1c: 3s]
 
 == Stage 1d -- coding style and lint ==
   style guide present                            PASS
@@ -166,7 +163,7 @@ disk-preflight selftest: 44 of 44 claims hold
   every lint rule is documented in the guide     PASS
   module namespace: 19 refusals, each by name    PASS
   assignments behind a comparison are read       PASS
-  compliant code is silent (57 fixtures)         PASS
+  compliant code is silent (58 fixtures)         PASS
   CCV-L23 refuses mis_cy02h                      PASS
   CCV-L23 refuses dnx_cy00h                      PASS
   CCV-L23 feedback refused: no loop behind it    PASS
@@ -202,6 +199,7 @@ disk-preflight selftest: 44 of 44 claims hold
   CCV-L23 one-hot select refused: an assertion that is no $onehot0 PASS
   CCV-L23 one-hot select refused: a control named nowhere PASS
   CCV-L23 one-hot select refused: a select that is no single bit PASS
+  CCV-L23 reads a compound assignment's inputs   PASS
   CCV-L23 connection refused: an undeclared back edge PASS
   CCV-L23 connection refused: an untagged port on a connection PASS
   CCV-L23 connection refused: a wrong ahead      PASS
@@ -236,6 +234,13 @@ disk-preflight selftest: 44 of 44 claims hold
   CCV-L23 connection refused: ...and its connection's back edge kept PASS
   CCV-L23 connection refused: several writers, one dropped PASS
   CCV-L23 connection refused: several writers, two swapped PASS
+  CCV-L23 connection refused: a per-kind key, one covered instance no loop PASS
+  CCV-L23 connection refused: a per-kind key for no instance PASS
+  CCV-L23 connection refused: a per-kind key and a per-instance key both PASS
+  CCV-L23 connection refused: a per-kind {i} with no instance number PASS
+  CCV-L23 connection refused: a per-writer loop that does not close for one writer PASS
+  CCV-L23 connection refused: a per-writer loop short of each writer PASS
+  CCV-L23 connection refused: a per-writer {i} with no writer number PASS
   CCV-L23 connection refused: several writers, one a stage off the lag PASS
   CCV-L23 connection refused: a hop's output no assignment drives PASS
   CCV-L23's connection ratchet excuses, and only shrinks PASS (listed excused; stale and unlisted refused)
@@ -244,6 +249,7 @@ disk-preflight selftest: 44 of 44 claims hold
   CCV-L23: an orphan feedback declaration is refused PASS
   CCV-L23: MA signs only for MIU and DCU         PASS (a DCU table passes; an OOE one is refused)
   CCV-L23: only the block's architect signs      PASS (AR in its block, RA in RCU; AR in OOE refused)
+  CCV-L23: SA, RA, WA and FA sign their blocks (AR 580) PASS (7 directories: owner passes, AR refused)
   CCV-L23: a loop across blocks needs both architects PASS (OA+MA passes; OA alone and OA+MA+AR refused)
   CCV-L29 refuses untag_nx, untagged             PASS
   CCV-L29 refuses untag_par, untagged            PASS
@@ -252,8 +258,7 @@ disk-preflight selftest: 44 of 44 claims hold
   lint clean across rtl/, test/, spike/          PASS
   generated parameter files current              PASS
   C++ and RTL parameter values agree with source PASS
-  [s1d: 90s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [s1d: 255s]
 
 == Interface checker convention ==
   payload structs generated                      70 of 70 channels, 0 field(s) open
@@ -335,7 +340,7 @@ sweep-merge selftest: PASS
   control: a fetched tip the release lacks still stops it    PASS (bad(1) unmerged)
   release_check passes a commit carrying the release's source PASS (origin/good)
   control: release_check refuses one that carries none       PASS (refused)
-  release_source names the release source a commit carries   PASS (684f5d5)
+  release_source names the release source a commit carries   PASS (3dc1216)
   control: release_source names none for one that carries none PASS (none)
   control: a toolchain off its pins stops the push before regen PASS (setup-toolchain named)
   the pinned toolchain goes on to regen                      PASS (regen ran)
@@ -346,12 +351,12 @@ sweep-merge selftest: PASS
   control: a gate needing more than the disk leaves ccache where it was PASS (976562 KiB)
 gate-resume selftest: ok (8 cases, 7 controls)
   gate-apart selftest: PASS (side by side caught; beside a heavy unit caught; the hold waits for an exclusive holder)
+gate-times selftest: ok (23 cases, 5 controls)
 notice.py selftest: 4 IDs compose and parse, 6 refused; control caught (compose refused: notice.py: rows must be IDs like OA-17, SWEEP-1 or re:OI-50, got ['SWEEP-1'])
 notice.py route selftest: 4 routes ring as they should, 22 mutants caught
 notice.py reach selftest: 7 losses named, the clean account passes, 9 mutants caught, branches read from git
-notice.py fresh selftest: stale names both merges (control), merged is fresh, a sender with no branch is a note
-  [iface: 12s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+notice.py fresh selftest: the SWEEP source is the one merge (control), the sender's branch a note counting its code commits (control), merged is fresh, a sender with no branch is a note
+  [iface: 28s]
 
 == X-propagation ==
   optimistic if-chain: definite, arbitrary answer PASS (=1101, the last branch)
@@ -361,7 +366,6 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   ternary narrows on a partially-unknown select  PASS (=110x)
   all three agree when the select is known       PASS
   [xprop: 0s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == Clock gating -- the ctech layer and the block gate ==
   3 views, 1 cell(s), identical ports            PASS (asap7 sim sky130_fd_sc_hd )
@@ -376,8 +380,7 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   verilator: sim view, enable in either phase    PASS (cycles=2000 edges=1039 mid_high_changes=2563 ref_samples=0)
     ...an ICG with no latch: caught              PASS (both simulators)
     ...a latch open on the high phase: caught    PASS (both simulators)
-  [ctech: 2s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [ctech: 3s]
 
 == Local clock gating -- CG-1 to CG-5, RST-1 ==
   unit rpt            ccv_common_rpt    697 flops,  688 in  2 clock gates (0 groups under 8), worst enable  0.0 NGD, 697 cells
@@ -547,6 +550,10 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.190, 101 gates enabled, lowest DCGE 79%
     high    3999 cycles, activity 0.272, 101 gates enabled, lowest DCGE 87%
+  unit dec_slot       dec_slot         3061 flops, 3008 in 16 clock gates (4 groups under 8), worst enable  3.9 NGD, 45886 cells
+    idle    3999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  3999 cycles, activity 0.086, 16 gates enabled, lowest DCGE 98%
+    high    3999 cycles, activity 0.172, 16 gates enabled, lowest DCGE 100%
   unit miu_cap        miu_cap          2083 flops, 2080 in  1 clock gates (0 groups under 8), worst enable  0.0 NGD, 2084 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.132,  1 gates enabled, lowest DCGE 100%
@@ -554,7 +561,7 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   unit miu_pair       miu_pair          758 flops,  743 in 17 clock gates (1 groups under 8), worst enable  5.0 NGD, 21615 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.001,  9 gates enabled, lowest DCGE 99%
-    high    3999 cycles, activity 0.003, 17 gates enabled, lowest DCGE 87%
+    high    3999 cycles, activity 0.004, 17 gates enabled, lowest DCGE 87%
   unit miu_mq         miu_mq           14281 flops, 14204 in 85 clock gates (0 groups under 8), worst enable  5.1 NGD, 86242 cells
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.127, 57 gates enabled, lowest DCGE 96%
@@ -751,7 +758,7 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     idle   23990 cycles, activity 0.072,  4 gates enabled, lowest DCGE 100%
     medium 26970 cycles, activity 0.077, 14 gates enabled, lowest DCGE 11%
     high    6314 cycles, activity 0.089, 14 gates enabled, lowest DCGE 23%
-  unit ooe_ren2       ooe_ren2         3758 flops, 3744 in  6 clock gates (2 groups under 8), worst enable  3.3 NGD, 33274 cells
+  unit ooe_ren2       ooe_ren2         3758 flops, 3744 in  6 clock gates (2 groups under 8), worst enable  3.3 NGD, 33306 cells
     idle   23990 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium 26970 cycles, activity 0.016,  6 gates enabled, lowest DCGE 100%
     high    6314 cycles, activity 0.048,  6 gates enabled, lowest DCGE 86%
@@ -834,22 +841,10 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     idle    2999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3999 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     high    3999 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
-  unit rcu_bank_slice rcu_bank_slice   6556 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208133 cells
+  unit rcu_bank_slice rcu_bank_slice   6562 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208781 cells
     idle    3001 cycles, activity 0.073,  2 gates enabled, lowest DCGE 98%
     medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 90%
     high    4001 cycles, activity 0.214, 199 gates enabled, lowest DCGE 98%
-  unit rcu_bank_slice_k0 rcu_bank_slice   6553 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 207922 cells
-    idle    3001 cycles, activity 0.072,  2 gates enabled, lowest DCGE 100%
-    medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 89%
-    high    4001 cycles, activity 0.211, 199 gates enabled, lowest DCGE 96%
-  unit rcu_bank_slice_k2 rcu_bank_slice   6559 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208392 cells
-    idle    3001 cycles, activity 0.073,  2 gates enabled, lowest DCGE 98%
-    medium  4001 cycles, activity 0.126, 199 gates enabled, lowest DCGE 90%
-    high    4001 cycles, activity 0.216, 199 gates enabled, lowest DCGE 96%
-  unit rcu_bank_slice_k3 rcu_bank_slice   6562 flops, 6519 in 199 clock gates (0 groups under 8), worst enable  8.0 NGD, 208563 cells
-    idle    3001 cycles, activity 0.074,  2 gates enabled, lowest DCGE 93%
-    medium  4001 cycles, activity 0.125, 199 gates enabled, lowest DCGE 92%
-    high    4001 cycles, activity 0.217, 199 gates enabled, lowest DCGE 97%
   unit rcu_r          rcu_r            2686 flops, 2681 in  7 clock gates (0 groups under 8), worst enable  5.0 NGD, 100931 cells
     idle    3005 cycles, activity 0.007,  0 gates enabled, lowest DCGE -
     medium  6005 cycles, activity 0.155,  7 gates enabled, lowest DCGE 99%
@@ -880,8 +875,8 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     high    6015 cycles, activity 0.425, 106 gates enabled, lowest DCGE 88%
   unit rcu_mem        rcu_mem          12576 flops, 12558 in 20 clock gates (4 groups under 8), worst enable  2.9 NGD, 64643 cells
     idle    3005 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
-    medium  6005 cycles, activity 0.135, 20 gates enabled, lowest DCGE 73%
-    high    6005 cycles, activity 0.441, 20 gates enabled, lowest DCGE 73%
+    medium  6005 cycles, activity 0.140, 20 gates enabled, lowest DCGE 74%
+    high    6005 cycles, activity 0.441, 20 gates enabled, lowest DCGE 75%
   unit rcu_clk        ccv_common_clk     21 flops,   14 in  1 clock gates (0 groups under 8), worst enable  4.8 NGD, 246 cells
     idle    2998 cycles, activity 0.000,  1 gates enabled, lowest DCGE 100%
     medium  2998 cycles, activity 0.003,  1 gates enabled, lowest DCGE 100%
@@ -894,10 +889,34 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     idle    3003 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  3003 cycles, activity 0.084,  0 gates enabled, lowest DCGE -
     high    3003 cycles, activity 0.200,  0 gates enabled, lowest DCGE -
-  unit csr_hdr_rcu    ccv_common_csr_hdr  115 flops,  111 in  2 clock gates (1 groups under 8), worst enable  0.0 NGD, 159 cells
+  unit csr_hdr_rcu    ccv_common_csr_hdr   85 flops,   78 in  1 clock gates (2 groups under 8), worst enable  0.0 NGD, 131 cells
     idle    2998 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
-    medium  2998 cycles, activity 0.005,  2 gates enabled, lowest DCGE 80%
-    high    2998 cycles, activity 0.044,  2 gates enabled, lowest DCGE 84%
+    medium  2998 cycles, activity 0.005,  1 gates enabled, lowest DCGE 100%
+    high    2998 cycles, activity 0.044,  1 gates enabled, lowest DCGE 100%
+  unit syu_ctx_c0     syu_ctx           324 flops,  317 in  1 clock gates (0 groups under 8), worst enable  2.8 NGD, 4325 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  4535 cycles, activity 0.010,  1 gates enabled, lowest DCGE 99%
+    high    3023 cycles, activity 0.029,  1 gates enabled, lowest DCGE 99%
+  unit syu_ctx_c31    syu_ctx           324 flops,  317 in  1 clock gates (0 groups under 8), worst enable  2.8 NGD, 4802 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  4535 cycles, activity 0.009,  1 gates enabled, lowest DCGE 100%
+    high    3023 cycles, activity 0.028,  1 gates enabled, lowest DCGE 100%
+  unit syu_ans        syu_ans           564 flops,  512 in  4 clock gates (0 groups under 8), worst enable  5.0 NGD, 9776 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  6470 cycles, activity 0.001,  4 gates enabled, lowest DCGE 77%
+    high    4313 cycles, activity 0.003,  4 gates enabled, lowest DCGE 77%
+  unit syu_front      syu_front        1635 flops, 1617 in 25 clock gates (0 groups under 8), worst enable  6.6 NGD, 11391 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  5061 cycles, activity 0.012, 17 gates enabled, lowest DCGE 5%
+    high    3091 cycles, activity 0.040, 17 gates enabled, lowest DCGE 5%
+  unit syu_bar_row    syu_bar_row      2632 flops, 2592 in 68 clock gates (0 groups under 8), worst enable  2.0 NGD, 38946 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  4934 cycles, activity 0.008, 19 gates enabled, lowest DCGE 80%
+    high    2949 cycles, activity 0.025, 19 gates enabled, lowest DCGE 80%
+  unit syu_bar_cnt    syu_bar_cnt      3226 flops, 3203 in 86 clock gates (0 groups under 8), worst enable  7.2 NGD, 34004 cells
+    idle    1999 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
+    medium  4934 cycles, activity 0.003, 18 gates enabled, lowest DCGE 66%
+    high    2949 cycles, activity 0.008, 18 gates enabled, lowest DCGE 66%
   unit rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64 ccv_common_rpt   4474 flops, 4256 in  4 clock gates (0 groups under 8), worst enable  0.0 NGD, 4474 cells
     idle    2998 cycles, activity 0.000,  0 gates enabled, lowest DCGE -
     medium  2998 cycles, activity 0.147,  4 gates enabled, lowest DCGE 100%
@@ -940,6 +959,7 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   module budget: unit dcu_pf_seq     395 flops,  7.9 allowed, 7 auto-waived in 7 finding(s)
   module budget: unit dcu_pfcfg      347 flops,  7.0 allowed, 7 auto-waived in 7 finding(s)
   module budget: unit dcu_pf_st     3157 flops, 63.1 allowed, 15 auto-waived in 15 finding(s)
+  module budget: unit dec_slot      3061 flops, 61.2 allowed, 54 auto-waived in 25 finding(s)
   module budget: unit miu_cap       2083 flops, 41.7 allowed, 3 auto-waived in 3 finding(s)
   module budget: unit miu_pair       758 flops, 15.2 allowed, 11 auto-waived in 5 finding(s)
   module budget: unit miu_mq       14281 flops, 285.6 allowed, 77 auto-waived in 7 finding(s)
@@ -1011,10 +1031,7 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   module budget: unit rau_intake    4442 flops, 88.8 allowed, 85 auto-waived in 34 finding(s)
   module budget: unit rau_admit     2949 flops, 59.0 allowed, 52 auto-waived in 35 finding(s)
   module budget: unit ccv_rcu         36 flops,  7.0 allowed, 2 auto-waived in 2 finding(s)
-  module budget: unit rcu_bank_slice  6556 flops, 131.1 allowed, 40 auto-waived in 20 finding(s)
-  module budget: unit rcu_bank_slice_k0  6553 flops, 131.1 allowed, 37 auto-waived in 20 finding(s)
-  module budget: unit rcu_bank_slice_k2  6559 flops, 131.2 allowed, 43 auto-waived in 20 finding(s)
-  module budget: unit rcu_bank_slice_k3  6562 flops, 131.2 allowed, 46 auto-waived in 20 finding(s)
+  module budget: unit rcu_bank_slice  6562 flops, 131.2 allowed, 42 auto-waived in 19 finding(s)
   module budget: unit rcu_r         2686 flops, 53.7 allowed, 5 auto-waived in 4 finding(s)
   module budget: unit rcu_pred      3387 flops, 67.7 allowed, 50 auto-waived in 11 finding(s)
   module budget: unit rcu_kill        53 flops,  7.0 allowed, 6 auto-waived in 6 finding(s)
@@ -1024,7 +1041,13 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
   module budget: unit rcu_clk         21 flops,  7.0 allowed, 7 auto-waived in 5 finding(s)
   module budget: unit cr_dst_rcu_mig_rel     4 flops,  7.0 allowed, 4 auto-waived in 4 finding(s)
   module budget: unit cr_dst_rcu_mig_pca     4 flops,  7.0 allowed, 4 auto-waived in 4 finding(s)
-  module budget: unit csr_hdr_rcu    115 flops,  7.0 allowed, 4 auto-waived in 5 finding(s)
+  module budget: unit csr_hdr_rcu     85 flops,  7.0 allowed, 7 auto-waived in 7 finding(s)
+  module budget: unit syu_ctx_c0     324 flops,  7.0 allowed, 7 auto-waived in 7 finding(s)
+  module budget: unit syu_ctx_c31    324 flops,  7.0 allowed, 7 auto-waived in 7 finding(s)
+  module budget: unit syu_ans        564 flops, 11.3 allowed, 11 auto-waived in 5 finding(s)
+  module budget: unit syu_front     1635 flops, 32.7 allowed, 31 auto-waived in 13 finding(s)
+  module budget: unit syu_bar_row   2632 flops, 52.6 allowed, 40 auto-waived in 14 finding(s)
+  module budget: unit syu_bar_cnt   3226 flops, 64.5 allowed, 59 auto-waived in 13 finding(s)
   module budget: unit rpt_s0_b1_dst_cor_n4_w1115_lh8b1fbf9f64  4474 flops, 89.5 allowed, 0 auto-waived in 1 finding(s); 218 control flops to its wrapper's budget
   RST-2 global: block pca                                reset arrives at cycle 1
   RST-2 global: block rcu                                reset arrives at cycle 1
@@ -1043,19 +1066,20 @@ notice.py fresh selftest: stale names both merges (control), merged is fresh, a 
     waiver: rau_admit CG-3 cne_q_ca02h measures 50.5% in medium, over the 47% it records; its floor may tighten
     waiver: rau_admit CG-3 cne_q_ca02h measures 72.0% in high, over the 70% it records; its floor may tighten
     waiver: rau_admit CG-3 fsl_q_ca02h measures 65.1% in medium, over the 62% it records; its floor may tighten
-  block budget: rcu      247869 flops in 16 unit(s) at their instances' parameters (structural read 11.5 s), 4957.4 allowed, 2739 auto-waived in its modules (218 of them repeater control; 825 of them waived as lead, credit or block flops)
-  block budget: pca       12127 flops in 6 unit(s) at their instances' parameters (structural read 7.7 s), 242.5 allowed, 239 auto-waived in its modules
+  block budget: rcu      247983 flops in 13 unit(s) at their instances' parameters (structural read 15.5 s), 4959.7 allowed, 2758 auto-waived in its modules (218 of them repeater control; 825 of them waived as lead, credit or block flops)
+  block budget: pca       12127 flops in 6 unit(s) at their instances' parameters (structural read 12.6 s), 242.5 allowed, 239 auto-waived in its modules
+  interim sums: dcu listed (MA 630), but rtl/ holds no ccv_dcu yet
   arrays: dcu    15 array(s), 3 array gate(s), 5.0 per gate (max 8), 0 ungated; ungated clock load (gates + ungated) / arrays 0.20; activity A 0.138 (c 0.10, a placeholder)
   arrays: pca    21 array(s), 3 array gate(s), 7.0 per gate (max 8), 0 ungated; ungated clock load (gates + ungated) / arrays 0.14; activity A 0.295 (c 0.10, a placeholder)
   unit size: at most 300000 cells a unit, warned past 240000 (Daniel, 2026-12-16); largest miu_rec_rg_80_g1, 229126
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 476 MiB, miu_rec 734 MiB, miu_rec_rg_80_g0 1476 MiB, miu_rec_rg_80_g1 1477 MiB, miu_rec_rg_80_g2 1477 MiB, miu_rec_rg_80_g3 1477 MiB, ooe_decq 199 MiB, ooe_decq_pay_fill 4952 MiB, ooe_rob_w 1452 MiB, ooe_rob_w_1 1452 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1449 MiB, ooe_sched 1158 MiB, rcu_bank_slice 1396 MiB, rcu_bank_slice_k0 1394 MiB, rcu_bank_slice_k2 1397 MiB, rcu_bank_slice_k3 1398 MiB; every other unit's commands within 2048 MiB (largest miu_rec_80, 1370 MiB)
-  unit wall time (report-only): ooe_sched 336s, ooe_rename 200s, ooe_rs 195s, miu_rec_rg_80_g0 194s, miu_rec_rg_80_g1 169s, ooe_rob_w_1 168s; 129 unit(s) in all, 4982s summed
-  heavy-lock wait (report-only): 0s summed
-  87 module(s), 129 unit(s), 1121 finding(s) auto-waived by a module budget, 221 waiver(s) in use, 0 on the ratchet
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 476 MiB, miu_ids 1348 MiB, miu_rec 784 MiB, miu_rec_rg_80_g0 1476 MiB, miu_rec_rg_80_g1 1476 MiB, miu_rec_rg_80_g2 1476 MiB, miu_rec_rg_80_g3 1477 MiB, ooe_decq 226 MiB, ooe_decq_pay_fill 736 MiB, ooe_rob_w 1451 MiB, ooe_rob_w_1 1451 MiB, ooe_rob_w_2 1452 MiB, ooe_rob_w_3 1452 MiB, ooe_rs 1449 MiB, ooe_sched 1158 MiB, rcu_bank_slice 1400 MiB; every other unit's commands within 2048 MiB (largest miu_agu8_lc, 1561 MiB)
+  unit wall time (report-only): ooe_rename 719s, ccv_rcu 548s, ooe_ren2 473s, ooe_sched 417s, miu_rec_rg_80_g0 378s, ooe_rs 286s; 133 unit(s) in all, 11220s summed
+  heavy-lock wait (report-only): 10741s summed, most miu_rec_rg_80_g3 1178s
+  93 module(s), 133 unit(s), 1199 finding(s) auto-waived by a module budget, 236 waiver(s) in use, 0 on the ratchet
 check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf4b3a20154ab.json is empty or cut short; synthesising again
 check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf4b3a20154ab.json is empty or cut short; synthesising again
-  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, ratchet, coverage, module and block budgets as a sum of parts, lead and credit waivers outside the module budget, enable sources and the reset, the reset's balance (RST-2), repeater instantiations, kept copies, the synthesis cache, heavy units one at a time, hard macros, compacted netlists (340 controls)
-  [cg: 5067s]
+  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, ratchet, coverage, module and block budgets as a sum of parts, lead and credit waivers outside the module budget, enable sources and the reset, the reset's balance (RST-2), repeater instantiations, kept copies, the synthesis cache, heavy units one at a time, hard macros, compacted netlists (355 controls)
+  [cg: 5627s]
 
 == Logic depth -- NGD-1 to NGD-7 ==
   unit rpt              ccv_common_rpt flop-flop   2.4  in-flop   1.7  flop-out   0.0  in-out   0.0
@@ -1135,8 +1159,10 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
     without the fanout term flop-flop  11.1  in-flop   1.7  flop-out   0.0; widest net 185 loads
   unit dcu_pf_st        dcu_pf_st      flop-flop  23.7  in-flop   8.4  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  18.3  in-flop  15.0  flop-out   0.0; widest net 1069 loads
+  unit dec_slot         dec_slot       flop-flop  22.2  in-flop  10.7  flop-out   6.7  in-out   0.0
+    without the fanout term flop-flop  19.0  in-flop  11.3  flop-out   3.3; widest net 1506 loads
   unit miu_cap          miu_cap        flop-flop   1.7  in-flop   1.7  flop-out   0.0  in-out   0.0
-  unit miu_pair         miu_pair       flop-flop  16.5  in-flop  12.7  flop-out   0.0  in-out   0.0
+  unit miu_pair         miu_pair       flop-flop  16.5  in-flop  12.6  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  12.5  in-flop  11.3  flop-out   0.0; widest net 87 loads
   unit miu_mq           miu_mq         flop-flop  23.0  in-flop  13.2  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop  21.6  in-flop  16.3  flop-out   0.0; widest net 224 loads
@@ -1236,7 +1262,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   unit ooe_rename       ooe_rename     flop-flop  24.2  in-flop  23.4  flop-out  17.1  in-out   0.0
     without the fanout term flop-flop  20.8  in-flop  20.8  flop-out  12.8; widest net 285 loads
   unit ooe_ren2         ooe_ren2       flop-flop  22.4  in-flop  15.0  flop-out   0.0  in-out   0.0
-    without the fanout term flop-flop  19.7  in-flop  19.3  flop-out   0.0; widest net 171 loads
+    without the fanout term flop-flop  19.7  in-flop  19.6  flop-out   0.0; widest net 171 loads
   unit ooe_cmcap        ooe_cmcap      flop-flop   1.9  in-flop   1.9  flop-out   0.0  in-out   0.0
   unit ooe_rob_w        ooe_rob_w      flop-flop  27.9  in-flop  24.4  flop-out   8.8  in-out   0.0
     without the fanout term flop-flop  24.4  in-flop  24.3  flop-out   8.1; widest net 1314 loads
@@ -1271,13 +1297,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
     without the fanout term flop-flop  18.7  in-flop  16.9  flop-out   0.0; widest net 122 loads
   unit ccv_rcu          ccv_rcu        flop-flop   0.0  in-flop   0.0  flop-out   0.0  in-out   0.0
   unit rcu_bank_slice   rcu_bank_slice flop-flop  16.4  in-flop  14.7  flop-out  11.0  in-out   0.0
-    without the fanout term flop-flop  11.3  in-flop  12.0  flop-out   8.3; widest net 912 loads
-  unit rcu_bank_slice_k0 rcu_bank_slice flop-flop  16.4  in-flop  15.4  flop-out  11.0  in-out   0.0
-    without the fanout term flop-flop  11.3  in-flop  12.0  flop-out   8.3; widest net 1062 loads
-  unit rcu_bank_slice_k2 rcu_bank_slice flop-flop  16.4  in-flop  14.7  flop-out  11.0  in-out   0.0
-    without the fanout term flop-flop  11.3  in-flop  12.0  flop-out   8.3; widest net 1094 loads
-  unit rcu_bank_slice_k3 rcu_bank_slice flop-flop  16.4  in-flop  14.7  flop-out  11.0  in-out   0.0
-    without the fanout term flop-flop  11.3  in-flop  12.0  flop-out   8.3; widest net 1110 loads
+    without the fanout term flop-flop  11.3  in-flop  12.0  flop-out   8.3; widest net 806 loads
   unit rcu_r            rcu_r          flop-flop  24.8  in-flop  20.0  flop-out   8.9  in-out   0.0
     without the fanout term flop-flop  17.3  in-flop  17.3  flop-out   6.0; widest net 1025 loads
   unit rcu_pred         rcu_pred       flop-flop  21.7  in-flop  15.0  flop-out   8.3  in-out   0.0
@@ -1292,14 +1312,26 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
     without the fanout term flop-flop  16.4  in-flop  16.4  flop-out   7.3; widest net 1155 loads
   unit rcu_lanes        rcu_lanes      flop-flop  14.7  in-flop  14.0  flop-out  10.3  in-out   0.0
     without the fanout term flop-flop  12.0  in-flop  12.0  flop-out   7.5; widest net 264 loads
-  unit rcu_mem          rcu_mem        flop-flop  13.2  in-flop  12.9  flop-out   2.8  in-out   0.0
+  unit rcu_mem          rcu_mem        flop-flop  13.2  in-flop  12.7  flop-out   2.8  in-out   0.0
     without the fanout term flop-flop   7.3  in-flop   9.8  flop-out   2.8; widest net 763 loads
   unit rcu_clk          ccv_common_clk flop-flop   9.8  in-flop   8.8  flop-out   5.2  in-out   3.0
     without the fanout term flop-flop   8.8  in-flop   8.8  flop-out   4.2; widest net 8 loads
   unit cr_dst_rcu_mig_rel ccv_common_cr_dst flop-flop   9.6  in-flop   9.6  flop-out   0.0  in-out   0.0
     without the fanout term flop-flop   9.1  in-flop   9.1  flop-out   0.0; widest net 5 loads
   unit cr_dst_rcu_mig_pca ccv_common_cr_dst flop-flop   7.8  in-flop   7.8  flop-out   0.0  in-out   0.0
-  unit csr_hdr_rcu      ccv_common_csr_hdr flop-flop   3.9  in-flop   2.7  flop-out   0.0  in-out   0.0
+  unit csr_hdr_rcu      ccv_common_csr_hdr flop-flop   4.4  in-flop   2.9  flop-out   0.0  in-out   0.0
+  unit syu_ctx_c0       syu_ctx        flop-flop  20.4  in-flop  21.1  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  17.5  in-flop  17.5  flop-out   0.0; widest net 231 loads
+  unit syu_ctx_c31      syu_ctx        flop-flop  20.5  in-flop  21.2  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  17.5  in-flop  17.5  flop-out   0.0; widest net 235 loads
+  unit syu_ans          syu_ans        flop-flop  23.0  in-flop  20.7  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  20.2  in-flop  20.0  flop-out   0.0; widest net 296 loads
+  unit syu_front        syu_front      flop-flop  23.0  in-flop  23.4  flop-out   5.9  in-out   0.0
+    without the fanout term flop-flop  17.8  in-flop  17.8  flop-out   5.2; widest net 413 loads
+  unit syu_bar_row      syu_bar_row    flop-flop  20.3  in-flop  21.7  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  16.2  in-flop  16.4  flop-out   0.0; widest net 967 loads
+  unit syu_bar_cnt      syu_bar_cnt    flop-flop  25.0  in-flop  21.7  flop-out   0.0  in-out   0.0
+    without the fanout term flop-flop  19.7  in-flop  19.7  flop-out   0.0; widest net 679 loads
   unit ccv_common_csa   ccv_common_csa flop-flop   0.0  in-flop   0.0  flop-out   0.0  in-out  17.6
   unit ccv_common_secded_enc ccv_common_secded_enc flop-flop   0.0  in-flop   0.0  flop-out   0.0  in-out  14.7
   unit ccv_common_secded_syn ccv_common_secded_syn flop-flop   0.0  in-flop   0.0  flop-out   0.0  in-out  14.4
@@ -1371,8 +1403,9 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   fanout ratchet: ooe_rendep      1 path(s) over the stage with the fanout term, capped: NGD-3 gsn_cq01h 28.5
   fanout ratchet: ooe_rob_w       2 path(s) over the stage with the fanout term, capped: NGD-1 28.5, NGD-3 fl_m_cq02h 28.8
   inner helpers: ccv_common_cr_go inside its parent, ccv_common_cr_nxt inside its parent, ccv_common_csa inside its parent, ccv_common_secded_enc inside its parent, ccv_common_secded_fix inside its parent, ccv_common_secded_syn inside its parent, ccv_common_wayfold inside its parent, miu_ecc inside its parent, miu_grp inside its parent, ooe_confirm inside its parent, ooe_decrx_keep inside its parent, ooe_headrd inside its parent, ooe_pick inside its parent, ooe_ready inside its parent, ooe_ren1 inside its parent, ooe_ren1n inside its parent, ooe_rencred alone, within 16 (no module instantiates it yet), ooe_rsread inside its parent, ooe_select inside its parent, rcu_xbar inside its parent
-  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 29.2 s); arrays: none
-  block pca      sum of parts: 3 level(s) timed alone for convergence, 8 of 8 instance(s) on units at their parameters, the boundary held by its parts (structural read 9.1 s); arrays: 21 macro(s), 70 KiB, efficiency 0.749 (a 32 KiB SRAM is 1.0)
+  block rcu      sum of parts: 4 level(s) timed alone for convergence, 95 of 95 instance(s) on units at their parameters, the boundary held by its parts (structural read 66.3 s); arrays: none
+  block pca      sum of parts: 3 level(s) timed alone for convergence, 8 of 8 instance(s) on units at their parameters, the boundary held by its parts (structural read 31.5 s); arrays: 21 macro(s), 70 KiB, efficiency 0.749 (a 32 KiB SRAM is 1.0)
+  straps (Daniel, 2026-12-19): 1 proven tied in an assembled block, 0 pending their block's assembly
   pending: lead field lead_done_row of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_done_row across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_opcode of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
@@ -1381,20 +1414,18 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   lead budgets: ooe_rcu_issue.lead_phys_dst across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
   pending: lead field lead_pred_we of ooe_rcu_issue: ccv_ooe's sending side declares no budget for it, so its default (required 12) stands; DA tab rev 116 has both sides declared (not both tops RTL yet)
   lead budgets: ooe_rcu_issue.lead_pred_we across the zero-cycle end, 0 sending and 10 receiving declaration(s), worst required + in 25 of 25
-  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 621 MiB, miu_rec 225 MiB, miu_rec_rg_80_g0 1490 MiB, miu_rec_rg_80_g1 1490 MiB, miu_rec_rg_80_g2 1487 MiB, miu_rec_rg_80_g3 1488 MiB, ooe_decq 98 MiB, ooe_decq_pay_fill 741 MiB, ooe_rob_w 2023 MiB, ooe_rob_w_1 2015 MiB, ooe_rob_w_2 2013 MiB, ooe_rob_w_3 1998 MiB, ooe_rs 1863 MiB, ooe_sched 1164 MiB, rcu_bank_slice 1330 MiB, rcu_bank_slice_k0 1331 MiB, rcu_bank_slice_k2 1331 MiB, rcu_bank_slice_k3 1331 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1813 MiB)
-  unit wall time (report-only): ooe_rendep 442s, ooe_rob_w_2 414s, ooe_rob_w_3 379s, ccv_rcu 372s, ooe_rob_w 325s, ooe_rob_w_1 321s; 154 unit(s) in all, 9194s summed
-  heavy-lock wait (report-only): 9372s summed, most ooe_rob_w_2 1182s
-  154 unit(s), 1145 port budget(s) in 85 module file(s), stage 25 NGD, ports 12 by default
-  timing pass against ABC, outputs, inputs, the stage, paths straight through, inner helpers alone and inside a parent, registers shared by an output and the rest, observation ports, budget files, ratchet, coverage, glue, the assembled block as a sum of parts, ABC's cache, the fanout term, one-cell captures, second-kind no-flop ends, per-field lead budgets on both sides, wake taps, hard macros' pins (258 controls)
-  [ngd: 5160s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  heavy units one at a time (CCV_HEAVY_SERIAL): dcu_bctl 622 MiB, miu_ids 1695 MiB, miu_rec 225 MiB, miu_rec_rg_80_g0 1489 MiB, miu_rec_rg_80_g1 1490 MiB, miu_rec_rg_80_g2 1487 MiB, miu_rec_rg_80_g3 1489 MiB, ooe_decq 98 MiB, ooe_decq_pay_fill 742 MiB, ooe_rob_w 2023 MiB, ooe_rob_w_1 2015 MiB, ooe_rob_w_2 2013 MiB, ooe_rob_w_3 1998 MiB, ooe_rs 1864 MiB, ooe_sched 1164 MiB, rcu_bank_slice 1336 MiB; every other unit's commands within 2048 MiB (largest ooe_rendep, 1813 MiB)
+  unit wall time (report-only): ooe_rendep 618s, ccv_rcu 554s, rcu_top 511s, ooe_rob_w_3 477s, ooe_rob_w_2 473s, ooe_rob_w 420s; 158 unit(s) in all, 12282s summed
+  heavy-lock wait (report-only): 14253s summed, most rcu_bank_slice 2066s
+  158 unit(s), 1290 port budget(s) in 90 module file(s), stage 25 NGD, ports 12 by default
+  timing pass against ABC, outputs, inputs, the stage, paths straight through, inner helpers alone and inside a parent, registers shared by an output and the rest, observation ports, budget files, ratchet, coverage, glue, the assembled block as a sum of parts, ABC's cache, the fanout term, one-cell captures, second-kind no-flop ends, per-field lead budgets on both sides, wake taps, hard macros' pins (274 controls)
+  [ngd: 8029s]
 
 == Clock gating (exploratory) ==
   enable inferred from the if-enable form        PASS
   one ICG shared across all 8 flops              PASS
   yosys still has no clockgate pass              as expected (F-17)
-  [clockgate: 1s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [clockgate: 0s]
 
 == Stage 3 -- skeleton (S0: plumbing) ==
   skeleton builds (checker bank Verilated in)    PASS
@@ -1405,7 +1436,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
     BIST override, spare row and column, scan    PASS (controls caught: norow nocol bist-ce bist-we bist-addr bist-wdata bist-re bist-raddr bist-waddr bist-wmask noscan)
   SECDED model == RTL, one corrected, two detected PASS (200000 words at K=37 and K=128 (sec 82216, ded 67867); col, nocorr, dedsec caught)
   ccv_common_err == its model                    PASS (cycles=50000 reads=3232 writes=1402 multi=6766 saturations=37 overflows=440 alert-cycles=16886 injects=176 errs=675 diffs=0; NOSAT, OVERWRITE, HIGH_FIRST, NOERR caught)
-  ccv_common_csr_hdr == its model                PASS (cycles=50000 reads=3406 writes=3411 errs=2680 own=2267 cg-writes=856 diffs=0; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught)
+  ccv_common_csr_hdr == its model                PASS (cycles=50000 reads=3406 writes=3411 errs=2680 own=2267 cg-writes=856 diffs=0; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught, RO_WRITE and NOERR at OWN 0)
   way fold model == RTL (PA[47:16], K = 4, 5; 64 sets PA[15:13]) PASS (100032 tags at K = 4 and 5; lo, nozext, nolow caught)
   credit ends == channel.h (FLOPPED 1 and 0)     PASS (100000 cycles, 47596 sent, 47593 released, 70263 landed; comb, late, lost, phantom, dbl, rawlead caught)
     ...refused forms stop elaboration            PASS (COMB at SPEND_W 2, PULSE with FLOPPED, REL_MAX, RET_MAX)
@@ -1430,8 +1461,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   --break wrong-class: every channel's set enforced PASS (70 channels)
   trace -> Perfetto JSON, one track per channel  PASS (70)
   port dumps == rtl/top/ports, every block       PASS (14 types; controls refused)
-  [skel: 30s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [skel: 44s]
 
 == Stage 3 -- skeleton (S1: vadd) ==
   oracle addrhigh from the pinned ccv-sim        PASS (9 records)
@@ -1439,7 +1469,11 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   oracle addrneg from the pinned ccv-sim         PASS (5 records)
   oracle atom from the pinned ccv-sim            PASS (31 records)
   oracle atomf from the pinned ccv-sim           PASS (14 records)
+  oracle atomhold from the pinned ccv-sim        PASS (26 records, one CTA of 2 warps)
   oracle atomkill from the pinned ccv-sim        PASS (1656 records, 2 warps)
+  oracle bankgrp from the pinned ccv-sim         PASS (11 records)
+  oracle banklose8 from the pinned ccv-sim       PASS (20 records)
+  oracle barinitf from the pinned ccv-sim        PASS (9 records)
   oracle borrow from the pinned ccv-sim          PASS (9 records)
   oracle brs from the pinned ccv-sim             PASS (14 records)
   oracle byp from the pinned ccv-sim             PASS (16 records)
@@ -1508,6 +1542,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   oracle vaddslow from the pinned ccv-sim        PASS (19 records)
   oracle wait from the pinned ccv-sim            PASS (19 records)
   oracle waypred from the pinned ccv-sim         PASS (20 records)
+  oracle winbank from the pinned ccv-sim         PASS (10 records)
   bench ENTRY == the pinned launch.txt's         PASS (19 configs; a stale one refused)
   vadd: final state == ccv-sim, 0 violations     PASS (1361 cycles, 289 from first fetch, 40/70 channels)
   vadd: bank EV_CH_XFER == every launch          PASS (708 transfers)
@@ -1557,7 +1592,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   --break late-copy: RCU's contract check fires  PASS (both copies)
   unal: == ccv-sim, reaches its bins             PASS (1341 cycles, 269 from first fetch; line_split=3 lines_peak=2 partial_line=2 full_line=0 l1_inelig=2 l1_nohit=2)
   gather: == ccv-sim, reaches its bins           PASS (1462 cycles, 390 from first fetch; lines_peak=32 line_split=2 partial_line=32 full_line=0 dcu_id_wait=0 l1_inelig=1 l1_nohit=1)
-  gather: == ccv-sim, reaches its bins           PASS (1496 cycles, 424 from first fetch; lines_peak=32 dcu_id_wait>0 hit_under_miss=4)
+  gather: == ccv-sim, reaches its bins           PASS (1492 cycles, 420 from first fetch; lines_peak=32 dcu_id_wait>0 hit_under_miss=3)
   loop: == ccv-sim, reaches its bins             PASS (4015 cycles, 2943 from first fetch; redirect=99 ckpt_free=1 reg_reuse>0)
   brs: == ccv-sim, reaches its bins              PASS (1272 cycles, 200 from first fetch; redirect=1 ckpt_peak=4 ckpt_full>0 ckpt_free=5)
   mload: == ccv-sim, reaches its bins            PASS (1296 cycles, 224 from first fetch; copy=2 zero_read=1)
@@ -1623,6 +1658,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   addrhigh: == ccv-sim, reaches its bins         PASS (1258 cycles, 186 from first fetch; addr_fault=1 fault=1 kill=1)
   addrneg: == ccv-sim, reaches its bins          PASS (1256 cycles, 184 from first fetch; addr_fault=1 fault=1 kill=1)
   addrlimit: == ccv-sim, reaches its bins        PASS (1269 cycles, 197 from first fetch; addr_fault=0 fault=0)
+  barinitf: == ccv-sim, reaches its bins         PASS (1260 cycles, 188 from first fetch; fault=1 kill=1 addr_fault=0)
   ropediv: == ccv-sim, reaches its bins          PASS (2210 cycles, 1138 from first fetch; local_form=30 frame_lookups=0 split=2 groups_peak=2)
   narrowadd: == ccv-sim, reaches its bins        PASS (1410 cycles, 338 from first fetch; narrow_arith>0 partial_line>0 chw_converged=7 chw_diverged=0)
   sized: == ccv-sim, reaches its bins            PASS (2121 cycles, 1049 from first fetch; partial_line>0)
@@ -1637,6 +1673,10 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   atom: == ccv-sim, reaches its bins             PASS (10039 cycles, 8967 from first fetch; atomic_pair=7 atomic=7 atomic_write=193 atomic_repass=186 atomic_lane>0 spm_pass>0)
   atomf: == ccv-sim, reaches its bins            PASS (5850 cycles, 4778 from first fetch; atomic_pair=2 atomic=2 atomic_write=64 atomic_repass=62 spm_pass>0)
   cas: == ccv-sim, reaches its bins              PASS (8217 cycles, 7145 from first fetch; atomic_pair=6 atomic=6 atomic_write=130 atomic_repass=124 cas_lane>0 cas_lane_off>0 spm_pass>0)
+  bankgrp: == ccv-sim, reaches its bins          PASS (1309 cycles, 237 from first fetch; drop_bank>0)
+  atomhold: == ccv-sim, reaches its bins         PASS (3353 cycles, 2281 from first fetch; atomic_hold_wait>0)
+  banklose8: == ccv-sim, reaches its bins        PASS (1391 cycles, 319 from first fetch; l1_first_pass=4 l1_bank_loser=0)
+  winbank: == ccv-sim, reaches its bins          PASS (1309 cycles, 237 from first fetch; window_fill=1 window_fill_bank_wait>0)
   --break xfer-ignored: MIU refuses rdata's width PASS (mem_mismatch=7)
   --break xfer-unsigned: ld.s8 zero-filled is caught PASS (gpr_mismatch=32)
   --break narrow-carry: the widening finds the carry PASS (96 checks)
@@ -1713,6 +1753,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   --break spm-zero-order: dones out of order     PASS (vadd4, 3 refused)
   CCV_RAU_IMPL=model: swap's oracle follows the warp PASS (--break orc-by-hw: order bad, 958 GPR mismatches)
   a machine check's kill completes under the RAU model PASS (9 runs; fet_kill_exited=6 fet_kill_demoted=3 pca_kill_drop=8; 2 controls hang)
+  CCV_SYU_IMPL=model: wait's timed waits via CRU PASS (2362 cycles, 1 wake restore; twake-no-restore stops at the cap)
   CCV_RAU_P through cfg's progress_threshold     PASS (transp4: decline_P 0 at P=8, 26 at P=1000)
   kill watchdog at kill_limit (withheld-ack)     PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8250 without)
   --break beats-dead: the parked mask is refused PASS (stall, swapped)
@@ -1724,7 +1765,7 @@ check-cg: synthesis cache: 659ad299e303a80f21bd218f06e1cf96b3624cef48992e78e00bf
   --break late-hit-data: hits' dependants read stale PASS (4 ops x 32 lanes)
   --break no-rcu-bypass: hits' dependants read stale PASS (4 ops x 32 lanes)
   a CE answered twice, every MIU and DCU         PASS (8 runs clean, second answers vadd6/stub/stub=9 transp4/stub/stub=22 vadd6/model/stub=17 transp4/model/stub=37 vadd6/stub/model=9 transp4/stub/model=22 vadd6/model/model=17 transp4/model/model=41; 4 controls caught)
-  coremark128, a CE on a parked line             PASS (50000 cycles clean, merge_reread 11; control caught: dcu-park-ce-merge-owed-only=4)
+  coremark128, a CE on a parked line             PASS (50000 cycles clean, merge_reread 9; control caught: dcu-park-ce-merge-owed-only=10)
   --break dcu-ecc-recode, DCU model: MIU misses it PASS (transp4: ce_second_answer=0, check_failures=395)
   drops: MIU model's drops unanswered; --break dcu-drop-answers, dcu-drop-credit caught PASS (vadd drops by DCU: stub:21 model:21)
   a UE that finds DCU's track table full is core-fatal PASS (provswap, CCV_DCU_UE_TRACK=1, fourth hit)
@@ -1827,6 +1868,8 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   swap, MIU model: replay-late caught            PASS (1 CHECKs)
   rokill, MIU model: kill-hold-ack caught        PASS (1 CHECKs)
   swap, MIU model: orphan-lost caught            PASS (1 CHECKs)
+  pgcross, MIU model: split-blind caught         PASS (1 CHECKs)
+  hit, MIU model: first-late caught              PASS (6 CHECKs)
   vadd, a UE answered twice (MIU stub)           PASS (ue_second_answer=1; ue-close-first caught)
   vadd, a UE answered twice (MIU model)          PASS (ue_second_answer=1; ue-close-first caught)
   ldpar, a UE answered twice (MIU stub)          PASS (ue_second_answer=1; ue-close-first caught)
@@ -1930,7 +1973,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   --break parked-full-width: R2 above its width  PASS (4)
   --break drop-src-valid: seq 14 reads R9 stale  PASS (32 lanes; RCU refuses 4 leads)
   --break arch-pred-srcs: plog's P3 and P2 wrong PASS (RCU's checks, 16 lanes' enable, the final P3 and P2)
-  every kernel with bypass alone, and both off   PASS (forwarding in 57 kernels; byp's 3; none with both off)
+  every kernel with bypass alone, and both off   PASS (forwarding in 60 kernels; byp's 3; none with both off)
   --break no-lane-bypass: forwards read stale    PASS (3 operands x 32 lanes)
     ...and merge's merge_data                    PASS (its 16 switched-off lanes)
   an OOE bypassing at 3: RCU refuses it          PASS (2 dependants; their 64 lane reads stale)
@@ -1943,11 +1986,10 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   PCA model: transp4 ECC flip corrected; pca-ecc-off caught PASS (ce=1; control: 13 check failures)
   --break memop-ordering: OOE and MIU refuse each PASS (7 loads)
   backpressured channels: longest wait           PASS (ccv_mlc_dcu_probe 0 of 2048; ccv_pca_fet_mig 0 of 8192; ccv_miu_dcu_req 0 of 8192; ccv_pca_rau_mig_done 0 of 8192; ccv_rau_rcu_mig 97 of 8192; ccv_ooe_rcu_map 1053 of 8192; ccv_dec_ooe_uop 4794 of 40960; ccv_ooe_miu_memop 6915 of 40960; ccv_pca_rcu_mig 13 of 8192; ccv_rcu_pca_mig 7 of 8192; ccv_pca_cru_err 0 of 8192)
-  kernels issue out of order                     PASS (ahead=7301 depth=30 kernels=53 of 74)
+  kernels issue out of order                     PASS (ahead=7304 depth=30 kernels=55 of 79)
   --break dcu-one-miss: the stall bound fails    PASS (warp 1 finished at 1636, within 300 of stalled warp 0's 1604)
   --in-order: the same traces in program order   PASS (fails the floor: nothing reordered)
-  [kernel: 1385s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [kernel: 2273s]
 
 == Stage 4b -- OOE model unit tests (sim/ooe/) ==
   OOE unit tests                                       PASS
@@ -2067,41 +2109,36 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   control restore-count-extra                          caught
   control v64-from-accept                              caught
   control parked-idle-hold                             caught
-  [ooe_unit: 196s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  control pxfer-narrow                                 caught
+  [ooe_unit: 328s]
 
 == RCU model unit tests (sim/rcu/; RI-2) ==
   RCU unit tests                                       PASS
   RCU unit-test controls caught                        PASS (10)
   [rcu_unit: 8s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == MIU model unit tests (sim/miu/; MI-1) ==
   MIU unit tests                                       PASS
   [miu_unit: 1s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == DCU model unit tests (sim/dcu/; DI-1) ==
   DCU unit tests                                       PASS
-  [dcu_unit: 24s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [dcu_unit: 34s]
 
 == RAU model unit tests (sim/rau/; WI-1) ==
   RAU unit tests                                       PASS
-  [rau_unit: 13s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [rau_unit: 21s]
 
 == PCA model unit tests (sim/pca/; PI-1) ==
-  PCA unit tests                                       PASS (60 tests)
-  [pca_unit: 11s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  PCA unit tests                                       PASS (63 tests)
+  [pca_unit: 13s]
 
 == SYU model unit tests (sim/syu/; SI-4, IN-81) ==
-  selftest: a good log                                 PASS (38 tests, 26 controls caught, 53 bins, 19 checks)
-  selftest: more tests and controls                    PASS (51 tests, 35 controls caught, 57 bins, 21 checks)
+  selftest: a good log                                 PASS (38 tests, 27 controls caught, 53 bins, 20 checks)
+  selftest: more tests and controls                    PASS (51 tests, 36 controls caught, 57 bins, 22 checks)
   control: a nonzero harness exit                      PASS (caught: harness exit 1)
   control: fewer tests than MIN_TESTS                  PASS (caught: 37 tests, fewer than 38)
-  control: fewer controls than MIN_CONTROLS            PASS (caught: 25 controls, fewer than 26)
+  control: fewer controls than MIN_CONTROLS            PASS (caught: 26 controls, fewer than 27)
   control: a control not caught                        PASS (caught: no 'syu-test --controls: all C caught' line)
   control: no final 'all passed'                       PASS (caught: last line is not 'syu-test: all passed')
   control: no controls line                            PASS (caught: no 'syu-test --controls: all C caught' line)
@@ -2109,12 +2146,11 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   control: a failure after the PASS lines              PASS (caught: last line is not 'syu-test: all passed')
   control: no census line                              PASS (caught: no 'syu-test --census: R of B bins reached, I of K checks injected' line)
   control: a bin not reached                           PASS (caught: 52 of 53 bins reached)
-  control: a check not injected                        PASS (caught: 18 of 19 checks injected)
+  control: a check not injected                        PASS (caught: 19 of 20 checks injected)
   control: fewer bins than MIN_BINS                    PASS (caught: 52 bins, fewer than 53)
-  control: fewer checks than MIN_CHECKS                PASS (caught: 18 checks, fewer than 19)
-  SYU unit tests                                       PASS (no SYU model yet: sim/syu/run-tests.sh absent)
-  [syu_unit: 0s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  control: fewer checks than MIN_CHECKS                PASS (caught: 19 checks, fewer than 20)
+  SYU unit tests                                       PASS (51 tests, 36 controls caught, 58 bins, 22 checks)
+  [syu_unit: 6s]
 
 == FET model unit tests (sim/fet/; FA-25, IN-88, FI-14) ==
   selftest: a good log                                 PASS (17 tests, 59 controls caught)
@@ -2128,31 +2164,28 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   control: no tests line                               PASS (caught: no 'fet-test: T tests passed' line)
   control: N not tests + controls                      PASS (caught: N 77 is not 17 tests + 59 controls)
   control: a failure after the final line              PASS (caught: last line is not 'fet-test: all passed (N tests)')
-  FET unit tests                                       PASS (44 tests, 55 controls caught)
+  FET unit tests                                       PASS (45 tests, 56 controls caught)
   [fet_unit: 15s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == DEC model unit tests (sim/dec/; FA-25, IN-88, EI-14) ==
-  selftest: a good log                                 PASS (dec-test: all passed, 14 tests, 14 controls)
-  selftest: a trailing blank line                      PASS (dec-test: all passed, 14 tests, 14 controls)
+  selftest: a good log                                 PASS (dec-test: all passed, 18 tests, 19 controls)
+  selftest: a trailing blank line                      PASS (dec-test: all passed, 18 tests, 19 controls)
   control: a nonzero runner exit                       PASS (caught: runner exit 1)
   control: no 'all passed' line                        PASS (caught: last line is not 'dec-test: all passed')
   control: a line after 'all passed'                   PASS (caught: last line is not 'dec-test: all passed')
   control: the runner's FAILED line                    PASS (caught: last line is not 'dec-test: all passed')
   control: a line that only contains the words         PASS (caught: last line is not 'dec-test: all passed')
   control: no counts line                              PASS (caught: no 'dec-test: T tests, C controls caught' line before it)
-  control: tests under the floor                       PASS (caught: 13 tests, under IN's floor of 14)
-  control: controls under the floor                    PASS (caught: 13 controls, under IN's floor of 14)
+  control: tests under the floor                       PASS (caught: 17 tests, under IN's floor of 18)
+  control: controls under the floor                    PASS (caught: 18 controls, under IN's floor of 19)
   control: the counts line not just before             PASS (caught: no 'dec-test: T tests, C controls caught' line before it)
-  DEC unit tests                                       PASS (no DEC model yet: sim/dec/run-tests.sh absent)
-  [dec_unit: 1s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  DEC unit tests                                       PASS (dec-test: all passed, 18 tests, 19 controls)
+  [dec_unit: 20s]
 
 == PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22) ==
   PCA stats selftest                                   PASS (5 controls refused)
   PCA stats (L7, STEP 7)                               PASS (48 runs match, 3 controls caught)
-  [pca_stats: 53s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [pca_stats: 78s]
 
 == Stage 4c -- OOE RTL (rtl/ooe/) ==
   pick rcu (30 entries, 5 resources) == model          PASS (200000 issued=288854 lost=144063 multi-issue=80523 fails=0)
@@ -2251,7 +2284,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
     control row-early (decrx, keep_row_settled assertion) caught
     control row-early (decrx, keep_ep_settled assertion) caught
     control no-rel-bypass (decrx, keep_no_stale assertion) caught
-  slot (4 slots) == model, live                        PASS (25 cores=437 (skipped: other slots or a model control=2) cycles=472006 allocs=3962/6341/1123/1122 (free/launch/ralloc/ract, max 4 a cycle) demotes=4226 (max 1) refused=171 held-at-atomic=251 kills=2122 acks=2120 (naming none=372) notices=7185 maps=3860 drained=3828 releases=7088 pc_kept=2405 map-waits=0 (directed held 3) protocol-error cores left=1 mismatches=0 model_failures=0)
+  slot (4 slots) == model, live                        PASS (25 cores=442 (skipped: other slots or a model control=2) cycles=472231 allocs=3962/6346/1123/1122 (free/launch/ralloc/ract, max 4 a cycle) demotes=4226 (max 1) refused=171 held-at-atomic=251 kills=2122 acks=2120 (naming none=372) notices=7185 maps=3860 drained=3828 releases=7088 pc_kept=2405 map-waits=0 (directed held 3) protocol-error cores left=1 mismatches=0 model_failures=0)
     control no-ath (slot)                              caught
     control no-xr (slot)                               caught
     control no-held (slot)                             caught
@@ -2467,7 +2500,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
     control no-room-take (rename_scarce)               caught
     control pool-en-short (rename_scarce)              caught
     control no-tqa (rename_scarce)                     caught
-  rename_sec (go, Rename 1 and 2, free lists) == model, live PASS (25 cores=335 cycles=59733 skipped=67 stopped=143 takes=78046 lanes=77741 nops=305 gpr-names=55891 pred-names=7572 frees=47916 rows=80061 rob-tags=80061 pay-fields=2235268 cells=54621 grp=2868 prv=5272 masked=16214 narrow-lanes=7433 fills=77512 branch-fills=5516 mismatches=0 model_failures=0)
+  rename_sec (go, Rename 1 and 2, free lists) == model, live PASS (25 cores=336 cycles=59785 skipped=67 stopped=143 takes=78050 lanes=77744 nops=306 gpr-names=55892 pred-names=7573 frees=47916 rows=80064 rob-tags=80064 pay-fields=2235352 cells=54624 grp=2869 prv=5274 masked=16213 narrow-lanes=7436 fills=77515 branch-fills=5516 mismatches=0 model_failures=0)
     control drop-free (rename_sec)                     caught
     control no-lead (rename_sec)                       caught
     control no-reads (rename_sec)                      caught
@@ -2520,8 +2553,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   ccv_ooe loops: ahead = lag + offset                  PASS
     control offset-edit (ccv_ooe loops)                caught
     controls writer-drop, writer-swap, writer-lag (several-writer loops) caught
-  [ooe_rtl: 4733s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [ooe_rtl: 6585s]
 
 == RCU RTL benches (RI's test/rcu/run-rtl.sh) ==
   rcu_dec_pkg current with the model's decode          PASS
@@ -2590,13 +2622,13 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rcu_lanes control swlate                             caught
   rcu_lanes control sfusec                             caught
   rcu_lanes control dstout                             caught
-  rcu_mem_c4                                           PASS (322088 values checked)
+  rcu_mem_c4                                           PASS (348028 values checked)
   rcu_mem control align                                caught
   rcu_mem control pstlane                              caught
   rcu_mem control addr-lead                            caught
-  [rcu_rtl: 222s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
-  [miu_rtl: off heavy units (MI-199): 59s waiting for the heavy-unit lock]
+  rcu_mem control nodata-p0                            caught
+  [rcu_rtl: 263s]
+  [miu_rtl: off heavy units (MI-199): 1577s waiting for the heavy-unit lock]
 
 == MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16) ==
   miu_cap                                              PASS (99996 values checked)
@@ -2604,6 +2636,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   miu_pair                                             PASS (304012 values checked)
   miu_pair control arrival                             caught
   miu_pair control lag                                 caught
+  miu_pair control addr-lead                           caught
   miu_mq                                               PASS (33532500 values checked)
   miu_mq control slot                                  caught
   miu_mq control discard                               caught
@@ -2720,8 +2753,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   miu_a2_s64 control lofold                            caught
   miu_a2 control align                                 caught
   miu_a2 control passbank                              caught
-  [miu_rtl: 610s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [miu_rtl: 2301s]
 
 == DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27) ==
   dcu_cap                                              PASS (128865 values checked)
@@ -2929,8 +2961,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   dcu_prb_fx control fixed                             caught
   dcu_prb_nf control nofw                              caught
   dcu_prb control untaken                              caught
-  [dcu_rtl: 528s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [dcu_rtl: 774s]
 
 == RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45) ==
   control: RAU RTL with no bench script fails          caught
@@ -3005,14 +3036,13 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   rau_ctx_conc0                                        PASS (7756882 checks)
   rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE           caught by mig_cap
   rau_ctx_conc0 mutant CCV_MUT_CAP_NO_DEMOTE (seeds 3 4 5 6 8) caught by cr_bound
-  [rau_rtl: 1319s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [rau_rtl: 2215s]
 
 == PCA RTL benches (PI's test/pca/run-rtl.sh; PI-20) ==
   control: PCA RTL with no bench script fails          caught
   pca-test --row-trace restore                         40 traces
   pca-test --row-trace kill                            88 traces
-  pca_eng traces                                       PASS (128 traces, 5882212 checks; with_cmd 5, sends 27417, states 8175, ce 14, ue 8, wakes 39693, lapses 2584, dones 4077, restore_dones 1611, ue_errs 8, alert_errs 16, kills 68, acks 63, dropped 144, kill_acks_checked 63, killed_rows_home 10, kill_preempts 4, rf_writes 2482, div_drops 1, div_cuts 7, div_ins 2480)
+  pca_eng traces                                       PASS (128 traces, 5881850 checks; with_cmd 5, sends 27417, states 8175, ce 14, ue 8, wakes 39693, lapses 2606, dones 4077, restore_dones 1611, ue_errs 8, alert_errs 16, kills 68, acks 63, dropped 144, kill_acks_checked 63, killed_rows_home 10, kill_preempts 4, rf_writes 2482, div_drops 1, div_cuts 7, div_ins 2480)
   pca_eng control ahead                                caught (eng_div_e14)
   pca_eng mutant CCV_MUT_ENG_NO_BUSY                   caught (done_order)
   pca_eng mutant CCV_MUT_ENG_Q2_LATE                   caught (before_cmd_1)
@@ -3022,8 +3052,8 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   pca_eng mutant CCV_MUT_ENG_ECC_FIX_LATE              caught (rr_ce)
   pca_eng mutant CCV_MUT_ENG_WAKE_LATE                 caught (done_order)
   pca_eng mutant CCV_MUT_ENG_WAKE_NO_SKID              caught (rand10_c)
-  pca_eng mutant CCV_MUT_ENG_DIV_LATE                  caught (done_order)
-  pca_eng mutant CCV_MUT_ENG_DONE_ORDER                caught (rand1_n)
+  pca_eng mutant CCV_MUT_ENG_DIV_LATE                  caught (done_two_lo)
+  pca_eng mutant CCV_MUT_ENG_DONE_ORDER                caught (done_order)
   pca_eng mutant CCV_MUT_ENG_ERR_NO_UE                 caught (rr_rinj_ue)
   pca_eng mutant CCV_MUT_ENG_ALERT_STALE               caught (rr_ce)
   pca_eng mutant CCV_MUT_ENG_KILL_LATE_STOP            caught (k2_close)
@@ -3051,14 +3081,60 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   pca_csr mutant CCV_MUT_CSR_PASS                      caught (own_err)
   pca_csr mutant CCV_MUT_CSR_NO_CLEAR                  caught (cnt 1)
   pca_csr mutant CCV_MUT_CSR_QSC_LATE                  caught (quiesced)
-  [pca_rtl: 1049s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [pca_rtl: 1558s]
+
+== SYU RTL benches (SI's test/syu/run-rtl.sh; SI-10) ==
+  control: SYU RTL with no bench script fails          caught
+syu_ctx_tb: 51 traces, 1512 cycles, 48384 checks, 0 mismatches, 0 coverage points missed: PASS
+syu-rtl: bench control stale-slot caught: syu_ctx_tb: cycle 36: op 0 at O1: front's slot 0 table 0000000f, the model's valid contexts 0000000c
+syu-rtl: mutant CCV_MUT_NOPARITY caught: syu_ctx_tb: cycle 15: context 0 pending ffffffff, the model 0000ffff
+syu-rtl: mutant CCV_MUT_NOP5 caught: [0] %Error: syu_ctx.sv:530: Assertion failed in TOP.syu_ctx_tb.g[1].u.syu_ctx_p5_quiet: CCV syu_ctx_p5_quiet failed
+syu-rtl: mutant CCV_MUT_FFINVERT caught: syu_ctx_tb: cycle 12: context 0 pending ffffffff, the model 00000000
+syu-rtl: mutant CCV_MUT_KILLOP2 caught: syu_ctx_tb: cycle 21: context 0 flags 141, the model 103 (valid res held armed wp tl rp cp killed; slot<<9)
+syu_ans_tb: 70 traces, 2157 cycles, 69024 checks, 0 mismatches, 0 coverage points missed: PASS
+syu-rtl: bench control hold caught: syu_ans_tb: cycle 32: kill_ack 0 epoch 1, the model 1 epoch 1
+syu-rtl: mutant CCV_MUT_ANS_SELSWAP caught: [0] %Error: syu_ans.sv:631: Assertion failed in TOP.syu_ans_tb.a.syu_ans_one_winner: CCV syu_ans_one_winner failed
+syu-rtl: mutant CCV_MUT_ANS_FETSLICE caught: syu_ans_tb: 70 traces, 2157 cycles, 69024 checks, 123 mismatches, 0 coverage points missed: FAIL
+syu-rtl: mutant CCV_MUT_ANS_CX0LATE caught: syu_ans_tb: cycle 31: the cru FIFO's entry 0 (slot 1): context 0 count 100, the model 0 0
+syu-rtl: mutant CCV_MUT_ANS_KILLKEEP caught: syu_ans_tb: cycle 32: the cru FIFO's valid 003, the model 0 entries
+syu-rtl: mutant CCV_MUT_ANS_KILLPOP caught: syu_ans_tb: cycle 33: cru_wait: ans sends, the model does not
+syu-rtl: mutant CCV_MUT_ANS_ACKSTAYS caught: syu_ans_tb: cycle 22: kill_ack 1 epoch 2, the model 0 epoch 2
+syu-rtl: mutant CCV_MUT_ANS_NOLAG caught: syu_ans_tb: cycle 32: cfree 2, the model's 0 with D's reservation this cycle 0 back
+syu_front_tb: 54 traces, 1762 cycles, 23701 checks, 0 mismatches, 0 coverage points missed: PASS
+syu-rtl: mutant CCV_MUT_FRONT_OPFIRST caught: syu_front_tb: front-queue.syft cycle 6: o1k 1, the model's 0
+syu-rtl: mutant CCV_MUT_FRONT_NOLA caught: syu_front_tb: check-drain-rearrive.syft cycle 14: fx valid 1, the model's 0
+syu-rtl: mutant CCV_MUT_FRONT_NOFRSV caught: syu_front_tb: front-cru-back-to-back.syft cycle 5: fx valid 1, the model's 0
+syu-rtl: mutant CCV_MUT_FRONT_KILLKEEP caught: syu_front_tb: front-kill-queue.syft cycle 8: queue non-empty 1, the model's 0
+syu-rtl: mutant CCV_MUT_FRONT_LATE caught: syu_front_tb: basic.syft cycle 0: o1hit 0, the model's 3
+syu-rtl: mutant CCV_MUT_FRONT_NODROP caught: syu_front_tb: front-kill-queue.syft cycle 13: fx valid 1, the model's 0
+syu_bar_tb: 51 traces, 1679 cycles, 193246 checks, 0 mismatches, 0 coverage points missed: PASS
+syu-rtl: mutant CCV_MUT_ROW_NOFWD caught: syu_bar_tb: 51 traces, 1679 cycles, 193246 checks, 658 mismatches, 0 coverage points missed: FAIL
+syu-rtl: mutant CCV_MUT_ROW_OWNKEEP caught: syu_bar_tb: 51 traces, 1679 cycles, 193246 checks, 2133 mismatches, 0 coverage points missed: FAIL
+syu-rtl: mutant CCV_MUT_ROW_NOEXFIN caught: [0] %Error: syu_bar_row.sv:511: Assertion failed in TOP.syu_bar_row_tb.u.syu_bar_row_lead: CCV syu_bar_row_lead failed
+syu-rtl: mutant CCV_MUT_ROW_NOTHERM caught: syu_bar_tb: 51 traces, 1679 cycles, 193246 checks, 13 mismatches, 0 coverage points missed: FAIL
+syu-rtl: mutant CCV_MUT_ROW_OPCOV caught: [0] %Error: syu_bar_row.sv:497: Assertion failed in TOP.syu_bar_row_tb.u.syu_bar_row_cov_rv: CCV syu_bar_row_cov_rv failed
+syu_bar_cnt_tb: 51 traces, 1679 cycles, 434265 checks, 0 mismatches, 0 coverage points missed: PASS
+syu-rtl: mutant CCV_MUT_CNT_NOFWD caught: [0] %Error: syu_bar_cnt.sv:1122: Assertion failed in TOP.syu_bar_cnt_tb.u.syu_bar_cnt_more: CCV syu_bar_cnt_more failed
+syu-rtl: mutant CCV_MUT_CNT_NOMORE caught: [0] %Error: syu_bar_cnt.sv:1122: Assertion failed in TOP.syu_bar_cnt_tb.u.syu_bar_cnt_more: CCV syu_bar_cnt_more failed
+syu-rtl: mutant CCV_MUT_CNT_HEADSELF caught: [0] %Error: syu_bar_cnt.sv:1127: Assertion failed in TOP.syu_bar_cnt_tb.u.syu_bar_cnt_dhck: CCV syu_bar_cnt_dhck failed
+syu-rtl: mutant CCV_MUT_CNT_EXITLIVE caught: syu_bar_cnt_tb: 51 traces, 1679 cycles, 434265 checks, 6 mismatches, 0 coverage points missed: FAIL
+syu-rtl: mutant CCV_MUT_CNT_LEADHOLD caught: [0] %Error: syu_bar_cnt.sv:1176: Assertion failed in TOP.syu_bar_cnt_tb.u.syu_bar_cnt_lead: CCV syu_bar_cnt_lead failed
+syu-rtl: all passed
+  [syu_rtl: 2343s]
 
 == DEC RTL benches (EI's test/dec/run-rtl.sh; FA-33) ==
   control: DEC RTL with no bench script fails          caught
-  DEC RTL benches                                      PASS (no DEC RTL yet: rtl/dec/ holds no module, nothing run)
-  [dec_rtl: 0s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  dec_slot seed 1                                      PASS (334625 uops checked)
+  dec_slot seed 2                                      PASS (333266 uops checked)
+  dec_slot seed 3                                      PASS (333398 uops checked)
+  dec_slot control held                                caught
+  dec_slot control killq                               caught
+  dec_slot control crack                               caught
+  dec_slot control sext                                caught
+  dec_slot control credit                              caught
+  dec_slot control lead                                caught
+  dec_slot control upper                               caught
+  [dec_rtl: 70s]
 
 == RCU block -- ccv_rcu in lock-step with the model (RI's test/rcu/run-lockstep.sh) ==
   lockstep addrhigh                                    PASS (218 outputs over 1266 cycles, 14 events)
@@ -3066,7 +3142,11 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   lockstep addrneg                                     PASS (218 outputs over 1264 cycles, 4 events)
   lockstep atom                                        PASS (218 outputs over 10047 cycles, 805 events)
   lockstep atomf                                       PASS (218 outputs over 5858 cycles, 270 events)
+  lockstep atomhold                                    PASS (218 outputs over 3361 cycles, 292 events)
   lockstep atomkill                                    PASS (218 outputs over 12561 cycles, 3950 events)
+  lockstep bankgrp                                     PASS (218 outputs over 1317 cycles, 24 events)
+  lockstep banklose8                                   PASS (218 outputs over 1399 cycles, 26 events)
+  lockstep barinitf                                    PASS (218 outputs over 1268 cycles, 12 events)
   lockstep borrow                                      PASS (218 outputs over 1280 cycles, 26 events)
   lockstep brs                                         PASS (218 outputs over 1280 cycles, 19 events)
   lockstep byp                                         PASS (218 outputs over 1311 cycles, 31 events)
@@ -3135,6 +3215,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   lockstep vaddslow                                    PASS (218 outputs over 1744 cycles, 32 events)
   lockstep wait                                        PASS (218 outputs over 1313 cycles, 28 events)
   lockstep waypred                                     PASS (218 outputs over 1424 cycles, 37 events)
+  lockstep winbank                                     PASS (218 outputs over 1317 cycles, 12 events)
   lockstep stall_demote                                PASS (218 outputs over 1753 cycles, 253 events)
   lockstep vadd4_demote                                PASS (218 outputs over 1759 cycles, 125 events)
   lockstep swap_demote                                 PASS (218 outputs over 2009 cycles, 447 events)
@@ -3183,8 +3264,7 @@ READ-CLASS stream latency=1000+-5: 1.00 B/cycle sustained (target 4.00, missed),
   round trip skips a ue row (RI-87), stream            PASS (1 ue row)
   lockstep control ue-noskip                           caught
 control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
-  [rcu_ls: 1144s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [rcu_ls: 1673s]
 
 == SV top -- rtl/top/ (generated, tracked) ==
   verilator -Wall: top (synthesis view)          PASS
@@ -3199,8 +3279,7 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...and refuses 14 impure copies: top, wrapper, reuse, gate, units, credit on receipt PASS
   SV top wiring == C++ skeleton wiring           PASS (70909 bits)
     ...and rejects a lane swapped in a copy      PASS
-  [top: 183s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [top: 257s]
 
 == Formal proofs -- one credited link, and the block clock gate ==
   safety, N=0: every property, for all time      PASS (proved)
@@ -3297,19 +3376,16 @@ control corrupt-output (vadd.vcd, rcu_ooe_done_s5_valid at cycle 1085): caught
     ...weight-3 columns only, too few for K: single fails PASS (cex 0)
     ...ded on an odd syndrome only: double fails PASS (cex 0)
     ...three flips, past the code: not all ded   PASS (cex 0)
-  [formal: 493s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [formal: 747s]
 
 == PCA formal (test/pca/run-formal.sh; TI-711 (4)) ==
 tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or directory
   PCA formal                                           PASS ()
-  [pca_formal: 2270s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [pca_formal: 3652s]
 
 == DEC formal (EI's test/dec/run-formal.sh; FA-33) ==
-  DEC formal                                           PASS (no DEC RTL yet: rtl/dec/ holds no module, nothing proved)
+  DEC formal                                           PASS (no DEC proofs yet: test/dec/run-formal.sh absent)
   [dec_formal: 0s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == Physical primitives -- sequential repeater ==
   repeater: verilator -Wall, ten shapes          PASS
@@ -3323,8 +3399,7 @@ tail: cannot open 'build/pca-formal/run-formal.log' for reading: No such file or
     ...lead-gated: invisible in sim, refused by netlist PASS
     ...bnd-gated: invisible in sim, refused by netlist PASS
     ...raw-reset: invisible in sim, refused by netlist PASS
-  [phys: 11s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [phys: 21s]
 
 == SV-hosted C++ -- the skeleton's blocks inside the SV top ==
   verilator -Wall: shims, top, testbench         PASS
@@ -3340,8 +3415,16 @@ cycles=0)
 cycles=0)
   atomf: SV-hosted == C++-hosted                 PASS (7084 events, cycles=5850
 cycles=0)
+  atomhold: SV-hosted == C++-hosted              PASS (7320 events, cycles=3353
+cycles=0)
   atomkill: SV-hosted == C++-hosted              PASS (104073 events, cycles=12553
 cycles=10786)
+  bankgrp: SV-hosted == C++-hosted               PASS (527 events, cycles=1309
+cycles=0)
+  banklose8: SV-hosted == C++-hosted             PASS (604 events, cycles=1391
+cycles=0)
+  barinitf: SV-hosted == C++-hosted              PASS (305 events, cycles=1260
+cycles=0)
   borrow: SV-hosted == C++-hosted                PASS (1047 events, cycles=1272
 cycles=0)
   brs: SV-hosted == C++-hosted                   PASS (442 events, cycles=1272
@@ -3478,6 +3561,8 @@ cycles=75)
 cycles=0)
   waypred: SV-hosted == C++-hosted               PASS (1001 events, cycles=1416
 cycles=0)
+  winbank: SV-hosted == C++-hosted               PASS (368 events, cycles=1309
+cycles=0)
   stall swapping: SV-hosted == C++-hosted        PASS (6854 events, restored=1)
   vadd4 swapping: SV-hosted == C++-hosted        PASS (3199 events, restored=0)
   swap swapping: SV-hosted == C++-hosted         PASS (9788 events, restored=1)
@@ -3485,19 +3570,18 @@ cycles=0)
   every kernel control: the same KERNEL line     PASS (47 controls)
   SV top: --break cor-late fails on credit on receipt PASS (cor_late=5)
   SV top: --break cor-drop fails on credit on receipt PASS (cor_late=18862)
-  with OOE's bypass: the same KERNEL line        PASS (75 runs, no-lane-bypass among them)
+  with OOE's bypass: the same KERNEL line        PASS (80 runs, no-lane-bypass among them)
   injected L1 syndromes: the same KERNEL line    PASS (hit, transp4, spinwait clean; ce-close-first fails on both)
   slot_guar level hold: the same KERNEL line     PASS (vadd6 clean, lookups held; miu-ignores-level fails on both)
   machine check: the same KERNEL line            PASS (swap, hit, predswap clean; mce-ignore fails on both)
     ...u_dec one cycle late: caught              PASS (differing_cycles=119)
     ...u_lane_05 one cycle late: caught          PASS (differing_cycles=55)
-  RCU RTL in the SV top: == C++, == model        PASS (74 kernels, rcu=rtl divergences=0)
+  RCU RTL in the SV top: == C++, == model        PASS (79 kernels, rcu=rtl divergences=0)
     ...controls: ev, gate, row, shadow late, flip PASS (each caught)
-  PCA RTL in the SV top: == C++, == model        PASS (80 runs, 336 PCA messages, pca=rtl divergences=0)
+  PCA RTL in the SV top: == C++, == model        PASS (85 runs, 336 PCA messages, pca=rtl divergences=0)
     ...controls: msg, shadow late, flip          PASS (each caught)
   DCU RTL in the SV top                          SKIP (no DCU interim top or test/dcu/ccv_dcu_svh.sv)
-  [svh: 1076s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [svh: 1993s]
 
 == Hardening wrappers -- params/links.json ==
   links.json: malformed configurations refused   PASS (12 cases, each by name)
@@ -3514,23 +3598,20 @@ cycles=0)
   split: wiring traced flop by flop == C++       PASS (85 slot(s) repeated, 181 stages)
   split: every S1 kernel == ccv-sim              PASS (vadd 1389 cycles)
   split: every kernel with OOE's bypass          PASS (CCV_LAT_LANE 11, still forwarded at 4; byp's 3)
-  split: SV repeaters == C++ link model          PASS (74 kernels, 47 controls, skew caught)
-  [links: 1629s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  split: SV repeaters == C++ link model          PASS (79 kernels, 47 controls, skew caught)
+  [links: 2036s]
 
 == Walkthrough -- docs/walkthrough.md ==
   walkthrough current
   [walkthrough: 2s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
 
 == Verilator lint ==
   clean
-  [vlint: 4s]
-  [carried over by --resume: passed in an earlier run of this commit and tree]
+  [vlint: 3s]
 
 == heavy sections apart (SW-7, MI-199) ==
-  heavy sections apart (cg ngd): PASS (cg ran, never side by side)
-  off heavy units (miu_rtl): PASS (none of them held, 18 heavy-unit holds, never beside one)
+  heavy sections apart (cg ngd): PASS (cg ngd ran, never side by side)
+  off heavy units (miu_rtl): PASS (miu_rtl held, 32 heavy-unit holds, never beside one)
 
 == pending stages ==
   Stage 2  partition CLOSED (14 blocks, 45 instances, 48 channels); topology,
@@ -3553,5 +3634,5 @@ cycles=0)
   Stage 4+ per-block cycle                          -- after the skeleton
 
 == result ==
-  RESUMED PASS (38 of 39 sections carried over from an earlier run of this commit and tree)
-  disk: used 1.1 GB at peak, 41.1 GB free at the low point
+  PASS
+  disk: used 13.7 GB at peak, 31.9 GB free at the low point

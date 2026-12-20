@@ -164,6 +164,10 @@ static constexpr uint32_t kWPcaPlace = 5;
 /// decided at the block-level grill-me (ISA v1.8 section 3 (Format E, F-FETCH); DA's response IS-17 (2026-10-21))
 static constexpr uint32_t kWPcWindow = 32;
 
+/// A kernel's code image is at most 2^CCV_W_CODE_IMAGE bytes and lies in one aligned block of that size, so every PC of its warps shares the bits above it, and a ret, indirect or relative target outside the block raises F-FETCH at the target PC (ISA section 12.3). FET's per-lane PC and the parked-PC and migration widths derive from it as FA names them (AR 534); RAU's launch check reads it (WA). It may grow to CCV_W_PC_WINDOW.  Requires: CCV_W_PC_WINDOW >= CCV_W_CODE_IMAGE.
+/// settled by the ISA -- not a knob (IS-29 (Daniel: "Approve both, make the cap width a parameter"; DA .154302), AR 534, AR 584; ISA v1.9 section 12.3 (O-98))
+static constexpr uint32_t kWCodeImage = 24;
+
 /// One lane's PC in FET's divergence state: its bits within the warp's window, less bit 0, which is always 0 (instructions are 16-bit aligned). FET holds one per lane, so a divergent branch never waits for a free group, and groups are the lanes with equal PCs. Replaces CCV_L_PC_GROUPS.  Derived: = CCV_W_PC_WINDOW - 1.
 /// decided at the block-level grill-me (DA's response IS-17 (2026-10-21))
 static constexpr uint32_t kWLanePc = 31;
@@ -439,6 +443,10 @@ static constexpr uint32_t kDrainWait = 3;
 /// Wake latency: round trip plus 2. The sender's side of Q-33: a channel's wake leads valid toward a gated receiver by at least this many cycles (ccv_common_chk_wake). The receiver's side is ccv_common_clk: it registers the wake (Q-49), so a wake in cycle T opens the edge ending T + 1, and holds the gate open through T + this + 2 (WAKE_HOLD = this + 1; AR rev 343, RI-38), so a valid that follows the wake by exactly this much, and its payload a cycle later, are captured while the sleep decision's two-flop lag on quiesced catches up.
 /// decided at the block-level grill-me (ports spec 2026-09-23)
 static constexpr uint32_t kWakeLat = 4;
+
+/// The fewest cycles between two SFU-class issues to one sfu instance's lanes: each SFU op takes CCV_SFU_LANES passes, a cycle apart (RA-240), so OOE issues the next no sooner than this after the last (RA-249 (b)), and RCU checks it (issueSfu). OOE's select reads it (OI-430). 1 today, the machine with one lane per SFU; it becomes derived from CCV_SFU_LANES when the sfu block batch (TI-845, gate-scratch/TI-sfu2's 609d9e66c) lands, landed alone ahead of it for OI-431 (a).
+/// decided at the block-level grill-me (OI-430, OI-431 (TI-874; RA-249 (b)))
+static constexpr uint32_t kSfuIssueInterval = 1;
 
 /// One channel crossing with no repeater stages, from the sender launching a message to the receiver holding its payload: the valid crosses in half the round trip and the payload lands one cycle after its valid. A whole crossing is CCV_LAT_HOP + link_n(channel) + bnd_rx(channel): the repeater stages and, where the receiving end holds the boundary flop, its cycle (AR's revs 300 and 301 (re:RI-16)). Latencies that are linear in their crossings fold this into their base; a max over paths with different numbers of crossings (CCV_LAT_L1_WAKE) cannot, so it is named.  Derived: = CCV_RT_ABUT // 2 + 1.
 /// decided at the block-level grill-me (channel protocol (channel.h); made explicit for A-61)

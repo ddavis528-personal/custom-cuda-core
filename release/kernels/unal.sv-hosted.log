@@ -19,5 +19,5 @@ READ dcu_hold_max=38 dcu_ids_cap=128 dcu_ids_peak=2 first=1066 last=1199 lines=5
 XFER events=287 launched=287 match=yes channels_seen=39
 - test/top/tb_sv_hosted.sv:96: Verilog $finish
 - S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05
-- Verilator: $finish at 13us; walltime 0.478 s; speed 28.236 us/s
-- Verilator: cpu 0.472 s on 1 threads; allocated 11 MB
+- Verilator: $finish at 13us; walltime 1.516 s; speed 8.897 us/s
+- Verilator: cpu 0.681 s on 1 threads; allocated 10 MB

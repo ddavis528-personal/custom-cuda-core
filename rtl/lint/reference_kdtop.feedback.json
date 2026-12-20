@@ -1,0 +1,31 @@
+{
+  "_comment": "bad_conn12.sv: u_rd1 declared twice.",
+  "reads": {
+    "reference_rd[*].l0_cy02h": {
+      "from": "u_wr{i}.l0_cy06h",
+      "ahead": 4,
+      "loop": [
+        "u_rd{i}",
+        "u_wr{i}"
+      ],
+      "assert": "conn_l0_fresh{i}",
+      "control": "conn-l0-dup",
+      "by": "OA",
+      "date": "2026-11-24",
+      "why": "reference_top's L0 refill loop, one per bank (MA 632)"
+    },
+    "u_rd1.l0_cy02h": {
+      "from": "u_wr1.l0_cy06h",
+      "ahead": 4,
+      "loop": [
+        "u_rd1",
+        "u_wr1"
+      ],
+      "assert": "conn_l0_fresh1",
+      "control": "conn-l0-dup",
+      "by": "OA",
+      "date": "2026-11-24",
+      "why": "reference_top's L0 refill loop, one per bank (MA 632)"
+    }
+  }
+}
