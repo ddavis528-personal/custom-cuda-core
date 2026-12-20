@@ -2228,6 +2228,53 @@ void testSquash() {
   EXPECT(e.core.freeGprs() + e.core.heldGprs(0) == c.phys_regs, "register leak");
 }
 
+/// cw_rename_gap (piece (h), OI-469): a slot renames no sooner than 3
+/// cycles after its width table changes, since ccv_ooe carries the change
+/// from ooe_rob_w through ooe_rat to ooe_rename's copy two cycles past what
+/// rename_tb presents. Chwidths, each followed by a reader of its register,
+/// on four warps hold it under cw_hold_lag 2; the control (cw_hold_lag 0)
+/// lifts the hold at the retire, so the reader renames a cycle after the
+/// width changed, and the assertion must name it.
+void testCwRenameGap(bool base_only = false) {
+  for (const bool control : {false, true}) {
+    if (control && base_only) continue;
+    g_test = control ? "width-rename gap (control)" : "width-rename gap";
+    unsigned named = 0, other = 0, changes = 0, lo = ~0u;
+    const int saved = g_fail;
+    for (unsigned seed = 1; seed != 4; ++seed) {
+      Config c = baseConfig();
+      if (control) c.cw_hold_lag = 0;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.core.on_error = [&](const std::string &m) { (m.find("cw_rename_gap") != std::string::npos ? named : other)++; };
+      for (unsigned i = 0; i != 4; ++i) {
+        std::vector<Op> p;
+        for (unsigned k = 0; k != 6; ++k) {
+          Op w; w.k = kChw; w.dst = 1 + rng() % 14; w.chw = rng() % 3; p.push_back(w);
+          Op d; d.k = kLane; d.dst = 1 + rng() % 14; d.src[0] = w.dst; d.nsrc = 1; p.push_back(d);
+        }
+        Op ex; ex.k = kExit; p.push_back(ex);
+        e.launch(i, i, p);
+      }
+      e.finish(20000);
+      // RAU frees each slot, its widths still set (rat_tb's cw-release-kept).
+      for (unsigned i = 0; i != 4; ++i) { Alloc f; f.warp = i; f.slot = i; f.op = kAllocFree; e.core.alloc(f); }
+      for (unsigned k = 0; k != 4; ++k) e.step();
+      for (const auto &[g, n] : e.core.histograms["width.rename_gap"]) { changes += unsigned(n); lo = std::min(lo, unsigned(g)); }
+      if (!control) EXPECT(e.core.counters["errors"] == 0, "errors");
+    }
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s\n", "control cw-hold-0", named ? "caught" : "MISSED");
+      std::printf("    (cw_hold_lag=0: %u named, min gap %u)\n", named, lo);
+      EXPECT(named > 0, "a rename under 3 cycles after its width changed, unnamed");
+      continue;
+    }
+    std::printf("  width-rename gap: %u changes read, min gap %u\n", changes, lo);
+    EXPECT(changes > 0 && lo >= 3 && named == 0 && other == 0, "%u changes, min gap %u, %u named, %u other", changes, lo, named, other);
+  }
+}
+
 /// sq_rename_gap (OA 636, re:OI-351): a slot renames no sooner than 2
 /// cycles after its squash acts, since ooe_rob_w restores the RAT a cycle
 /// after the squash (OA 633 (B)). Random mispredicting programs on four
@@ -3641,7 +3688,9 @@ bool faultOneReg(bool control) {
   Op ld; ld.k = kLoad; ld.dst = 4; ld.nsrc = 1; ld.src[0] = 6; pf.push_back(ld);
   Op ex; ex.k = kExit; pf.push_back(ex);
   std::vector<Op> pe;
-  Op a; a.k = kLane; a.dst = 7; a.src[0] = 1; a.nsrc = 1; pe.push_back(a);
+  // A chain of four, so warp 2 exits after the others' chwidths lift their
+  // holds (cw_hold_lag, OI-469) and their loads fault.
+  for (unsigned k = 0; k != 4; ++k) { Op a; a.k = kLane; a.dst = 7; a.src[0] = k ? 7 : 1; a.nsrc = 1; pe.push_back(a); }
   pe.push_back(ex);
   e.launch(0, 0, pf);
   e.launch(1, 1, pf);
@@ -8958,6 +9007,14 @@ int ooeTestIdleRHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cf
 }
 /// The random programs predict every branch (g_random_predict_all).
 void ooeTestPredictAll(bool on) { g_random_predict_all = on; }
+/// The width-rename gap's warps (chwidths, readers, then exit), hooked:
+/// rat_tb's released slots holding widths (OA 746 (c), cw-release-kept).
+int ooeTestCwHooked(void (*hook)(const Core &)) {
+  g_cycle_hook = hook;
+  testCwRenameGap(true);
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestDirectedHooked(void (*hook)(const Core &)) {
   g_cycle_hook = hook;
   testWakeTimes();
@@ -9401,6 +9458,7 @@ int main(int argc, char **argv) {
   testFloorCeiling();
   testResolveLagRetire();
   testSqRenameGap();
+  testCwRenameGap();
   testObsLag();
   testDemoteHold();
   testRobAllocLag();

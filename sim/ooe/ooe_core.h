@@ -1039,6 +1039,12 @@ struct Config {
   /// queued uops stay and pass rename's epoch check), so rename takes one a
   /// cycle after the act; sq_rename_gap must name it.
   bool inject_sq_keep_decq = false;
+  /// cw_hold_lag (piece (h), OI-469): a chwidth's hold lifts this many
+  /// cycles after the cycle its retire would have lifted it, so its warp's
+  /// next rename comes no sooner than ccv_ooe's committed-width path
+  /// (ooe_rob_w to ooe_rat to ooe_rename) has written the width it set
+  /// (cw_rename_gap). 0 lifts it at the retire (the control).
+  unsigned cw_hold_lag = 2;
   /// TI-36 (b)'s control: a predicate-only masked load (ld.pred) makes no
   /// copy, so its inactive lanes' bits are lost.
   bool inject_pred_copy_lost = false;
@@ -2026,6 +2032,7 @@ private:
     unsigned decq = 0;                        ///< decode-queue entries
     unsigned chwidth = 0;                     ///< committed (serialisation)
     bool chwidth_hold = false, bar_hold = false;
+    uint64_t chwidth_rel = ~uint64_t(0);   ///< cw_hold_lag: the cycle the retired chwidth's hold lifts at
     unsigned bar_count = 0;                   ///< the CTA's barriers, from launch or restore-allocate (IS-16)
     unsigned cta_slot = 0;                    ///< the warp's CTA slot, from launch or restore-allocate (TI-34)
     /// The committed width per architectural GPR (OA's response OI-57): a
@@ -2117,6 +2124,7 @@ private:
   std::vector<int64_t> sq_act_at_;       ///< OA 635 (1): each slot's last branch squash act, until its next rename take (-1: none)
   void sqActNote(unsigned si);
   void sqTakeNote(unsigned si);
+  void cwTakeNote(unsigned si);
   RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
@@ -2383,6 +2391,8 @@ public:
       uint32_t gmask = 0;
       uint64_t pcn = 0, tgt = 0;
       unsigned pchi = 0;          ///< pc[47:32]: a ret's target is {pc[47:32], aux}
+      bool wc = false;            ///< piece (h): a width commit (a chwidth or a sibling)
+      unsigned wv = 0;            ///< the width it commits (imm & 3)
       // Slice 4 (OI-125): what the allocation writes for the fault record,
       // every entry: a rename-time fault and its cause, pc[31:1], pc[47:32]
       // and the group mask (a rename-time fault's lanes).
@@ -2399,6 +2409,8 @@ public:
     struct Ret {
       unsigned slot = 0, idx = 0, dst = 0, gname = 0, gold = 0, gsec = 0, pdst = 0, pname = 0, pold = 0;
       bool gwe = false, pwe = false, pfree = false;
+      bool wc = false;            ///< piece (h): commits its width, wv, to the committed table
+      unsigned wv = 0;
     };
     std::vector<Alloc> alloc;
     /// rob_tags: issues owing RCU a done, RCU's dones, MIU's completions,
@@ -2635,6 +2647,8 @@ private:
   std::vector<unsigned> go_room_;            ///< the ROB room this cycle's take may use, registered last cycle
   std::vector<uint8_t> go_hold_;             ///< each slot's holds as the cycle starts (inactive, fault, chwidth, barrier)
   std::vector<std::array<uint8_t, kArchGprs>> cw_prev_;   ///< each slot's width table after the last cycle (RatLog::cw)
+  std::vector<int64_t> cw_at_;          ///< cw_rename_gap: each slot's last width-table change, until its next rename take (-1: none)
+  uint32_t cw_preset_ = 0;              ///< slots presetWidths set (tests only) or a launch cleared: not a change ooe_rat carries
   /// Which hold it is, for the split counter (TI's rev 188): the first of
   /// not active, chwidth, barrier, other (a fault stop).
   std::vector<const char *> go_hold_why_;
@@ -3011,6 +3025,7 @@ public:
   void presetWidths(unsigned slot, const std::array<uint8_t, 16> &cw) {
     slot_[slot].cw = cw;
     rlog_.preset |= 1u << slot;
+    cw_preset_ |= 1u << slot;
   }
   bool reqQ(unsigned e) const { return req_q_[e]; }
   unsigned nameRow(unsigned n) const { return n / kPos_; }

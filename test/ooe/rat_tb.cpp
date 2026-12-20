@@ -40,11 +40,12 @@
 // commit (a chwidth's or sibling's) and a restore-allocate's parked
 // widths (ooe_ratmap's read, led by slot) reach ooe_rat as the retirements
 // do; after each edge every slot's table is the model's an edge before,
-// zero from a release until the next launch or restore-allocate (the
-// model keeps a freed slot's table until then; nothing reads it), and
-// every change was led by cwl. Controls no-cw-retire (no width commit
-// reaches the RTL) and cw-park-lost (a restore-allocate loads zeros) must
-// be caught.
+// zero from a release (the model's fresh slot) until the next launch or
+// restore-allocate, and every change was led by cwl. Controls no-cw-retire
+// (no width commit reaches the RTL), cw-park-lost (a restore-allocate
+// loads zeros) and cw-release-kept (ooe_rat's release leaves the table,
+// OA 746 (c)) must be caught; the run fails unless some released slot
+// held a width (kept-widths), or the last could not be.
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -67,6 +68,7 @@
 using ccv::ooe::Core;
 
 int ooeTestDirectedHooked(void (*hook)(const Core &));
+int ooeTestCwHooked(void (*hook)(const Core &));
 
 namespace {
 constexpr unsigned S = RAT_S, A = RAT_A, R = RAT_R, C = RAT_C, GW = RAT_GW, PW = RAT_PW;
@@ -117,6 +119,7 @@ void tick() {
 
 void clearInputs() {
   dut->ctl_pkeep = control == "pend-over-event";
+  dut->ctl_cwkeep = control == "cw-release-kept";
   clearAll(dut->ren_v_cq01h, A);
   clearAll(dut->pw_v_cq01h, A);
   clearAll(dut->tk_cq00h, S * A);
@@ -168,6 +171,9 @@ std::vector<std::pair<unsigned, std::array<uint8_t, 16>>> prev_pk;
 std::deque<unsigned> preset_q;
 uint32_t preset_wait = 0;
 uint32_t freed = 0;
+// Releases of a slot whose table held a width the cycle before: what
+// cw-release-kept needs to be caught (OA 746 (c)).
+unsigned long long kept_widths = 0;
 
 Snap take(const Core &c) {
   Snap n;
@@ -310,6 +316,13 @@ void hook(const Core &c) {
     pk.push_back({unsigned(ld), v});
     ++width_loads;
   }
+  if (have_snap)
+    for (unsigned s = 0; s != S; ++s)
+      if ((w.release >> s) & 1u)
+        for (unsigned a = 0; a != NG; ++a) {
+          const unsigned v = snap.cw[s * NG + a];
+          if (v && v != 0xffu) { ++kept_widths; break; }
+        }
   freed = (freed | w.release) & ~w.alloc;
   // This cycle's group: Rename 1's read, and its leads into ooe_rat.
   if (w.ren.size() > A) { fail("more renames than ports", 0, 0, unsigned(w.ren.size()), A); return; }
@@ -443,16 +456,22 @@ int main(int argc, char **argv) {
   // The directed tests first: demotion, kill and restore-allocate, which
   // random traffic never reaches (the ordinary run; a scenario is the
   // random tests').
-  const int model_fails = (cg.on() ? 0 : ooeTestDirectedHooked(hook)) + cg.run(seeds, nullptr, hook);
+  // Then the width-rename gap's warps, whose releases hold widths (OA 746
+  // (c)); g_fail accumulates, so the second count includes the first.
+  int directed = 0;
+  if (!cg.on()) { ooeTestDirectedHooked(hook); directed = ooeTestCwHooked(hook); }
+  const int model_fails = directed + cg.run(seeds, nullptr, hook);
   cg.close();
   dut->final();
   std::printf("rat_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu renames=%llu in-group=%llu "
               "checkpoints=%llu restores=%llu squashes=%llu releases=%llu retires=%llu restore-writes=%llu "
-              "width-commits=%llu width-loads=%llu width-changes=%llu mismatches=%llu model_failures=%d\n",
+              "width-commits=%llu width-loads=%llu width-changes=%llu kept-widths=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, renames, in_group, ckpts,
-              restores, squashes, releases, retires, rst_writes, width_commits, width_loads, width_changes,
+              restores, squashes, releases, retires, rst_writes, width_commits, width_loads, width_changes, kept_widths,
               mismatches, model_fails);
-  const int rc = mismatches || model_fails ? 1 : 0;
+  // cw-release-kept is caught only where a released slot held a width.
+  if (!cg.on() && !kept_widths) std::printf("rat_tb: no released slot held a width (kept-widths 0)\n");
+  const int rc = mismatches || model_fails || (!cg.on() && !kept_widths) ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;

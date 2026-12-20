@@ -135,6 +135,8 @@ module ooe_rat #(
   // Read only by the benches (CCV_CHECK_RAT): the control pend-over-event
   // lets a captured group's writes win over its slot's event.
   input  logic              ctl_pkeep,
+  // cw-release-kept (OA 746 (c)): a release leaves the width table as it is.
+  input  logic              ctl_cwkeep,
 `endif
   // The captured group (OI-83 (b)): rename's register of the group a cycle
   // on, written into the maps at the next edge; the reads' older pending.
@@ -637,9 +639,17 @@ module ooe_rat #(
   `CCV_ASSERT(width_led, ret_wc_cq01h == wc_cq01h)
   `CCV_ASSERT(cw_pk_led, pkw_cq01h == (pk_v_cq01h ? S'(1) << pk_s_cq01h : S'(0)))
   logic [S*NG*2-1:0] cw_nx_cq01h;
+  logic [S-1:0]      rlw_cq01h;                // the releases that zero the table
+`ifdef CCV_CHECK_RAT
+  assign rlw_cq01h = rl_cq01h & {S{!ctl_cwkeep}};
+`else
+  assign rlw_cq01h = rl_cq01h;
+`endif
+  always_comb
+    for (int t = 0; t < S; t++)
+      cwl_cq01h[t] = rl_cq01h[t] || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
   always_comb
     for (int t = 0; t < S; t++) begin
-      cwl_cq01h[t] = rl_cq01h[t] || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
       for (int a = 0; a < NG; a++) begin
         logic       wr;
         logic [1:0] v;
@@ -653,7 +663,7 @@ module ooe_rat #(
         cw_nx_cq01h[(t * NG + a) * 2 +: 2] =
             pkw_cq01h[t] ? pk_w_cq01h[a * 2 +: 2] :
             wr           ? v :
-            rl_cq01h[t]  ? 2'd0 : cw_cq02h[(t * NG + a) * 2 +: 2];
+            rlw_cq01h[t] ? 2'd0 : cw_cq02h[(t * NG + a) * 2 +: 2];
       end
     end
   for (genvar t = 0; t < S; t++) begin : g_cw

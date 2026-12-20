@@ -39,8 +39,6 @@ tp_rename_c_ckpt_cq01h
 tp_rename_c_x_cq01h
 tp_rename_c_wset_cq01h
 tp_rename_c_wnew_cq01h
-tp_rename_cwl_cq00h
-tp_rename_cwd_cq01h
 tp_rename_hold_l_cq00h
 tp_rename_dq_ev_cq01h
 tp_rename_occ_cq01h
@@ -55,7 +53,6 @@ tp_rat_hck_cq00h
 tp_rat_squash_cq00h
 tp_rat_release_cq00h
 tp_ratmap_mq_cq02h
-tp_ratmap_cw_cq02h
 tp_rs_sqf_cq01h
 tp_rs_cmpl_l_cq00h
 tp_rs_cmpl_idx_cq00h

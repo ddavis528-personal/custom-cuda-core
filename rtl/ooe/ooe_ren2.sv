@@ -99,6 +99,7 @@ module ooe_ren2 #(
   input  logic [R*LC-1:0]   ckpt_cq01h,
   input  logic [R*XL-1:0]   x_cq01h,
   input  logic [R*10-1:0]   w_cq01h,
+  input  logic [R-1:0]      ws_cq01h,        // a width commit (a chwidth or a sibling; c_wset), piece (h)
   input  logic [R*NC-1:0]   lc_cq01h,
   // The names, a cycle later, bound from rename's Rename 1 register; and
   // decq's fill read, per candidate.
@@ -148,7 +149,9 @@ module ooe_ren2 #(
   output logic [R*16-1:0]   fl_pchi_cq03h,
   output logic [R*NSB-1:0]  fl_gnsec_cq03h,
   output logic [R-1:0]      fl_palloc_cq03h,
-  output logic [R-1:0]      fl_store_cq03h
+  output logic [R-1:0]      fl_store_cq03h,
+  output logic [R-1:0]      fl_wc_cq03h,     // piece (h): the entry commits its width at retire
+  output logic [R*2-1:0]    fl_wv_cq03h      // that width (the destination's as set)
 `ifdef CCV_CHECK_RENAME
   // A check-build control (test/ooe/rename_tb.cpp's port-steer): the MIU
   // class's first two ports swap payloads, which the bench must catch.
@@ -179,6 +182,7 @@ module ooe_ren2 #(
   logic [R*LC-1:0]   ckpt1_cq02h;
   logic [R*XL-1:0]   x1_cq02h;
   logic [R*10-1:0]   w1_cq02h;
+  logic [R-1:0]      ws1_cq02h;
   logic [R*NC-1:0]   lc1_cq02h;
   logic s1_en_cq01h, v1_en_cq01h;
   assign s1_en_cq01h = sl_q_cq01h != '0;
@@ -207,6 +211,7 @@ module ooe_ren2 #(
       ckpt1_cq02h <= ckpt_cq01h;
       x1_cq02h    <= x_cq01h;
       w1_cq02h    <= w_cq01h;
+      ws1_cq02h   <= ws_cq01h;
       lc1_cq02h   <= lc_cq01h;
     end
 
@@ -317,6 +322,8 @@ module ooe_ren2 #(
       fl_gnsec_cq03h  <= gnsec_cq02h;
       pao_cq03h       <= pwe1_cq02h;
       fl_store_cq03h  <= store_cq02h;
+      fl_wc_cq03h     <= ws1_cq02h;
+      for (int l = 0; l < R; l++) fl_wv_cq03h[l * 2 +: 2] <= w1_cq02h[l * 10 + 6 +: 2];
     end
 
   // -- Stage 2: the RS payload (piece (a), OA 642) -----------------------------
@@ -610,6 +617,7 @@ module ooe_ren2 #(
         e.imm_used = 1'b1;
         e.opcode   = OPC;
         e.imm      = '0;
+        e.chwidth  = '0;   // the copy's chwidth is 0 (Core::allocIssue), as stage 2's e_r
         if (!grd_cq03h[l]) begin
           e.guard_pred = PZ;
           e.pred_neg   = 1'b1;

@@ -103,6 +103,7 @@ module ooe_rename_tb #(
   input  logic              ctl_rlst,
   input  logic              ctl_pwl,           // the bench's wire to ooe_rat loses lane 0 every 8th group (pw-lost, pw_conserve)
   input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event (CCV_CHECK_RAT)
+  input  logic              ctl_cwkeep,        // ooe_rat's control cw-release-kept (CCV_CHECK_RAT)
   input  logic              gfree_l_cq00h,
   input  logic [NG-1:0]     gfree_cq01h,
   input  logic [NG*NSB-1:0] gfree_sec_cq01h,
@@ -167,6 +168,8 @@ module ooe_rename_tb #(
   output logic [R*NSB-1:0]  fl_gnsec_cq04h,
   output logic [R-1:0]      fl_palloc_cq04h,
   output logic [R-1:0]      fl_store_cq04h,
+  output logic [R-1:0]      fl_wc_cq04h,
+  output logic [R*2-1:0]    fl_wv_cq04h,
   output logic [R-1:0]      q_v_cq03h,
   output logic [R*LS-1:0]   q_slot_cq03h,
   output logic [R*4-1:0]    q_dst_cq03h,
@@ -241,7 +244,7 @@ module ooe_rename_tb #(
     .pw_pwe_cq01h(q_pwe_cq03h), .pw_pname_cq01h(q_pname_cq03h), .pw_br_cq01h(q_br_cq03h),
     .pw_ckpt_cq01h(q_ckpt_cq03h), .rgl_cq00h, .rpl_cq00h, .ret_gwe_cq01h, .ret_dst_cq01h, .ret_gname_cq01h,
     .ret_pwe_cq01h, .ret_pdst_cq01h, .ret_pname_cq01h, .restore_cq00h, .restore_ckpt_cq00h, .squash_cq00h,
-    .release_cq00h, .ctl_pkeep, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
+    .release_cq00h, .ctl_pkeep, .ctl_cwkeep, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
     .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .rat_cq02h, .crat_cq02h, .ckpt_cq02h,
     // The committed width table (piece (h)) is rat_tb's: idle here.
     .rwl_cq00h('0), .ret_wc_cq01h('0), .ret_wv_cq01h('0), .pkl_cq00h('0), .pk_v_cq01h(1'b0), .pk_s_cq01h('0),
@@ -259,7 +262,7 @@ module ooe_rename_tb #(
     .fl_mem_cq04h, .fl_rs_cq04h, .fl_gwe_cq04h, .fl_dst_cq04h, .fl_gname_cq04h, .fl_gold_cq04h, .fl_gsec_cq04h, .fl_pwe_cq04h,
     .fl_pdst_cq04h, .fl_pname_cq04h, .fl_pold_cq04h, .fl_pfree_cq04h, .fl_br_cq04h, .fl_ckpt_cq04h, .fl_ptaken_cq04h,
     .fl_ret_cq04h, .fl_gmask_cq04h, .fl_pcn_cq05h, .fl_tgt_cq05h, .fl_pchi_cq04h, .fl_gnsec_cq04h, .fl_palloc_cq04h,
-    .fl_store_cq04h, .q_v_cq03h, .q_slot_cq03h, .q_dst_cq03h, .q_gwe_cq03h, .q_gname_cq03h,
+    .fl_store_cq04h, .fl_wc_cq04h, .fl_wv_cq04h, .q_v_cq03h, .q_slot_cq03h, .q_dst_cq03h, .q_gwe_cq03h, .q_gname_cq03h,
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
     .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
