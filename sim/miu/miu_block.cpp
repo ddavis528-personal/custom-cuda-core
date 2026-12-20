@@ -61,7 +61,7 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
+                          "miu_memop_rec_full", "pass_merged", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
@@ -2601,6 +2601,21 @@ private:
     j.xsigned = get(mo.msg, c.ooe_miu, "xfer_signed") != 0;
     j.addr_slot = a->second.slot;
     j.tid = a->second.tid;
+    // MA 642 (RI-119, OA 730): a load's, an atomic's or a GPR store's address
+    // rides rcu_miu_addr on its data's lowest pipe, ctz(pipes). RTL miu_pair
+    // pairs by that slot, so a wrong one mispairs there, while this model,
+    // pairing by rob tag, would stay silent. A predicate transfer's and a
+    // fence's ride the issue slot, which MIU does not see: left unchecked.
+    if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite) {
+      // Control addr-slot takes the lead a pipe up (mod 4), which every
+      // checked memop must then fail.
+      const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes"));
+      const unsigned lead = pp ? (unsigned(__builtin_ctz(pp)) + (ctl("addr-slot") ? 1u : 0u)) % 4u : 0u;
+      if (pp != 0 && j.addr_slot != lead)
+        k_.fail("miu: rob tag %u (mem_op %u) has its address on slot %u, but its pipes %x put it on slot %u "
+                "(MA 642)",
+                robOf(tag), mop, j.addr_slot, pp, lead);
+    }
     // The L1 contract (A-46, A-61): a hit's completion reaches OOE at its
     // issue + CCV_LAT_L1_CMPL. The memop's arrival says when OOE issued it,
     // since it left on that cycle and the link is fixed, so the completion
@@ -3358,7 +3373,9 @@ private:
   /// hit-takes-late-turn (an on-time hit passes a late completion held by
   /// the threshold on its slot; MA re:MI-175), split-blind (eligibility
   /// misses a two-page load) and first-late (first passes a cycle past
-  /// H + 1), the never-happens controls of MA rev 606.
+  /// H + 1), the never-happens controls of MA rev 606, merge-overlap (a
+  /// merged pass write's masks overlap; MA 620) and addr-slot (the lead
+  /// pipe the address check expects taken one up; MA 642).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -3615,11 +3632,40 @@ private:
     for (auto &[jp, i] : cand) {
       Job &j = *jp;
       LineReq &lr = j.lines[i];
-      const Bits d = dataMsg(j, lanesOn(j, lr.line));
+      if (lr.dsent) continue;   // merged into an earlier write this cycle
+      // Shape A (MA 620, MI-229): a record's passes ready this cycle write
+      // once, masks ORed, on the one slot RA-28 (a) gives the load; RCU
+      // sees one write (0 RCU cost, RA 263/264; AR 576: merged within a
+      // cycle only, no hold buffer). Each lane sits on one line, so the
+      // masks are disjoint; a merged write whose masks overlap is a CHECK.
+      // Control merge-overlap folds the first line's lanes into its first
+      // mate's, which the check must catch.
+      std::vector<unsigned> mates;
+      uint32_t mlanes = lanesOn(j, lr.line);
+      for (auto &[jq, k] : cand)
+        if (jq == jp && k != i && !j.lines[k].dsent && j.lines[k].answered) {
+          uint32_t ml = lanesOn(j, j.lines[k].line);
+          if (mates.empty() && ctl("merge-overlap")) ml |= lanesOn(j, lr.line);
+          if (ml & mlanes)
+            k_.fail("miu: rob tag %u: a merged pass write's masks overlap on lanes %08x (lines %llx and %llx; "
+                    "MA 620)",
+                    robOf(j.tag), ml & mlanes, (unsigned long long)lr.line,
+                    (unsigned long long)j.lines[k].line);
+          mates.push_back(k);
+          mlanes |= ml;
+        }
+      const Bits d = dataMsg(j, mlanes);
       const auto sent = [&] {
         lr.dsent = true;
         ++j.dsent;
         j.last_data = now_;
+        for (unsigned k : mates) {
+          LineReq &m = j.lines[k];
+          m.dsent = true;
+          ++j.dsent;
+          m.reask = m.yielded = false;
+          pbin("pass_merged");
+        }
       };
       if (j.moot) {   // a kill supplied it: no data to hold to anything
         to_rcu_.push_back({j.addr_slot, d, j.tid});
