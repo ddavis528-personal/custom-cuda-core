@@ -174,7 +174,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   SI-21 (rev 41): default-rule new-lane count too deep at X (~38). Ruled (b) = P9 (S14): pending count
   lands a cycle after M; every init n!=0 takes 2 cycles in M (X holds 1); bin init_m2 + control; M0 with
   P7/P8; refine to same-entry hold if cost > noise. FYIs (prefix counts at X, msnz/mown, re-read) ok.
-  re:SI-21 at SA rev 61; SYU tab rev 130.
+  re:SI-21 at SA rev 61; SYU tab rev 131 (S18 intro names P8 and P9).
   Next from SA: ccv_syu top (clock, CSR responder, inbound wakes) when SI nears it.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);

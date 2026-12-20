@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=130 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 130 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=SYU rev=131 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *SYU*, at revision 131 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # SYU — barrier synchronisation unit
 
@@ -523,7 +523,7 @@ The ungated flops are `vb`, `vo`, `kv`, the reset, and the copies NGD-7 needs: w
 
 ### S18. syu\_bar, stages X, M and C (SI-18)
 
-syu\_bar is split by the state each part owns. It is three units, each its own check-cg and check-ngd unit, under a parent of wires only, with one lock-step bench against a per-cycle bar trace (front’s FrontRec style). Every signal between parts is a flop (NGD-5). A same-cycle decision that crosses parts is either recomputed by each owner from M and C flops it reads at arrival 3.0, or precomputed a stage early into a flop. Each delay is a model change: P8 is the only one.
+syu\_bar is split by the state each part owns. It is three units, each its own check-cg and check-ngd unit, under a parent of wires only, with one lock-step bench against a per-cycle bar trace (front’s FrontRec style). Every signal between parts is a flop (NGD-5). A same-cycle decision that crosses parts is either recomputed by each owner from M and C flops it reads at arrival 3.0, or precomputed a stage early into a flop. Each delay is a model change: P8 and P9 (SI-21).
 
 | Unit | Holds | Flops (about) |
 | --- | --- | --- |
