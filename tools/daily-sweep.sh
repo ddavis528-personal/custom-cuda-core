@@ -161,7 +161,9 @@ regen_commit
 [ "$PUSH" = 1 ] && ancestry
 RLOG="$LOGDIR/release-$STAMP.log"
 PUSH_SHA=$(git rev-parse HEAD)
-if git log -1 --format=%B origin/release 2>/dev/null | grep -q "source tree at $PUSH_SHA"; then
+# grep reads the whole message (no pipe): grep -q exiting at its match must
+# not SIGPIPE git under pipefail (MA, rev 615).
+if grep -q "source tree at $PUSH_SHA" <<<"$(git log -1 --format=%B origin/release 2>/dev/null)"; then
   say "release's latest snapshot is already of $(git rev-parse --short HEAD), and its gate passed: no new snapshot"
   [ "$PUSH" = 1 ] && { ancestry; push_all; }
   [ "$INTEGRATOR" = 1 ] && { summary "release: none new (already of $(git rev-parse --short HEAD))"; say "summary: $SUMMARY"; }

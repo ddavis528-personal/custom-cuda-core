@@ -51,7 +51,9 @@
 #                   controls align (operands not right-aligned), pstlane
 #                   (a predicate store's word in lane 1) and addr-lead (the
 #                   address on the issue slot, not the data's lowest pipe;
-#                   RA-268), each of which must fail
+#                   RA-268) and nodata-p0 (a memop with no GPR data issued
+#                   above P0, which mem_nodata_p0 stops; MA 653), each of
+#                   which must fail
 #   dec_check:      test/rcu/dec_check.cpp, a release arrive decodes as a
 #                   fence (AR-505, RA 208-209), and its control norel
 #   rcu_dec_pkg:    rtl/rcu/rcu_dec_pkg.sv is what test/rcu/gen_dec.cpp prints
@@ -224,13 +226,14 @@ done
 for m in lanes mem; do
   us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane addr-lead" ;; esac
+  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane addr-lead nodata-p0" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.
     want="control $c: .* [1-9][0-9]* mismatches: FAIL$"
     [ "$c" = sfusec ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_lockstep"
     [ "$c" = dstout ] && want="Assertion failed in TOP\.rcu_lanes\.lanes_dst_in_foot"
+    [ "$c" = nodata-p0 ] && want="Assertion failed in TOP\.rcu_mem\.mem_nodata_p0"
     if [ -x "$B/rcu_${m}_c4/tb" ] && ! "$B/rcu_${m}_c4/tb" --control "$c" >"$B/rcu_$m.$c.log" 2>&1 &&
        grep -q "$want" "$B/rcu_$m.$c.log"; then
       say "rcu_$m control $c" "caught"

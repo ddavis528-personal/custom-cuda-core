@@ -1,0 +1,23 @@
+{
+ "_comment": "Clock-gating and logic-depth units for EI's DEC RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md; DEC tab D13). dec_slot is one tier-1 slot's receivers, decoders and queue (D13 (1), step 1: pop_i stands for the selection copy). Its bench is test/dec/dec_slot_tb.cpp in its --cg mode, built by test/dec/cg-build.sh: idle is reset and then no work, medium arrivals and pops on about a third of the cycles, high every cycle.",
+ "units": [
+  {
+   "name": "dec_slot",
+   "module": "dec_slot",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_ops_pkg.sv",
+    "rtl/common/ccv_common_cr_dst.sv",
+    "rtl/dec/dec_slot.sv"
+   ],
+   "params": {},
+   "clock": "dec_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dec/cg-build.sh dec_slot {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dec_slot_tbtop.u_slot"
+   }
+  }
+ ]
+}

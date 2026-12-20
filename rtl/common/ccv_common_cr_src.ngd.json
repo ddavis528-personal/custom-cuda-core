@@ -13,6 +13,12 @@
       "date": "2026-11-28",
       "why": "AR 434 (2): at FLOPPED 1 lead_o = lead_d & go, the same channel's lead under the sending exception, timed as the pair of port budgets: lead_d from the block's flops at 10, one AND to lead_o, required at 12; credit_in and stall reach lead_o at 0."
     },
+    "pay_d": {
+      "arrival": 16.0,
+      "by": "TI",
+      "date": "2026-12-19",
+      "why": "TI-933 (re:EI-24 (c); FA re:EI-24, DEC D15 (4)): pay_d's one use is the no_flop form's payload register, loaded under valid_q's enable (if (pay_en) pay_q <= pay_d), so a parent may deliver it at 16 and leave that mux the rest of the 25; DEC's dec_emit forms its sibling uop into pay_d at 14.1 from its own flops."
+    },
     "thr_q": [
       {
         "when": {

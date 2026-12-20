@@ -594,7 +594,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=4
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -624,6 +624,9 @@ miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+miu=model bankgrp drop_bank>0
+miu=model banklose8 l1_first_pass=4
+miu=model winbank window_fill_bank_wait>0
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1029,6 +1032,16 @@ fi
 # vadd's UE (CCV_DCU_UE_INJECT=1) to an access whose L1 answer comes late
 # (l1_late=4), so nothing recovers there (0, as under MIU's model), and
 # ldpar's second recovery away (1): hit and ldpar keep ue_recover covered.
+# bankgrp, atomhold and banklose8 (MI-219, TI-898) reach MIU's bins no other
+# kernel does: bankgrp a memop's group leaders on one L1 bank (drop_bank,
+# the MIU model's eligibility; the stub never drops one), atomhold a load
+# held behind an atomic to its line (atomic_hold_wait), and banklose8 four
+# 8-bit loads, one a bank, each the first pass of its line (l1_first_pass
+# under the model): l1_bank_loser stays 0 there until OOE packs two memops
+# a cycle (V-60), so it is pinned 0, not reached. winbank (MI, MA-75; TI-904)
+# meets a launch-slot load's window fill with an older load's first pass on
+# its DCU bank, which the fill yields to under MIU's model
+# (window_fill_bank_wait).
 cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
 # ok: a run ended clean (field checks) and each named cover bin holds its
 # value; it prints why not, or nothing. Defined before its first use, the
@@ -1150,6 +1163,7 @@ wait   split=0 redirect=0
 addrhigh addr_fault=1 fault=1 kill=1
 addrneg addr_fault=1 fault=1 kill=1
 addrlimit addr_fault=0 fault=0
+barinitf fault=1 kill=1 addr_fault=0
 ropediv local_form=30 frame_lookups=0 split=2 groups_peak=2
 narrowadd narrow_arith>0 partial_line>0 chw_converged=7 chw_diverged=0
 sized partial_line>0
@@ -1164,6 +1178,10 @@ borrow credit_borrow=1 credit_wait>0 chw_converged=2
 atom   atomic_pair=7 atomic=7 atomic_write=193 atomic_repass=186 atomic_lane>0 spm_pass>0
 atomf  atomic_pair=2 atomic=2 atomic_write=64 atomic_repass=62 spm_pass>0
 cas    atomic_pair=6 atomic=6 atomic_write=130 atomic_repass=124 cas_lane>0 cas_lane_off>0 spm_pass>0
+bankgrp drop_bank=0
+atomhold atomic_hold_wait>0
+banklose8 l1_first_pass=0 l1_bank_loser=0
+winbank window_fill=1
 KERNELS
 # O-80's sized loads and stores (DA tab rev 90): the transfer from DEC's
 # xfer_size, never rdata's width, and a signed load sign-filled to rdata.
@@ -2021,6 +2039,41 @@ else
     say "a machine check's kill completes under the RAU model" "PASS (9 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
   else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
+  fi
+fi
+# SI's SYU model (makeSyu; sim/syu/, SA-28, TI-872): CCV_SYU_IMPL=stub is the
+# default's stub, and =model, with no sim/syu/ file in blocks.list, stops the
+# run with its reason instead of running the stub in its place. Linked, the
+# model sends wait's NANOWAITs to CRU (CCV_SYU_CRU=1, its default; PF-63). The
+# stub RAU demotes the parked waiter and SYU drops its timed lanes (S7 op 2);
+# CRU's deadline wakes it, RAU restores it (TI-888) and FET re-runs the wait
+# (FA-13 (3), TI-892). twake-no-restore (TI-899): RAU ignores the wake, the
+# demoted waiter is never restored, and the run stops at the cycle cap.
+CCV_SYU_IMPL=stub "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-stub.log" 2>&1
+if ! grep -q '^sim/syu/' sim/skel/blocks.list; then
+  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-model.log" 2>&1
+  st=$?
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] && [ $st != 0 ] &&
+     grep -q "^CCV_SYU_IMPL=model: no model is linked" "$B/kernel_syu-impl-model.log"; then
+    say "CCV_SYU_IMPL: stub the default, no model yet" "PASS (=model stops: no sim/syu/ in blocks.list)"
+  else
+    bad "CCV_SYU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
+  fi
+else
+  # The RAU stub's own defaults (DA rev 139): the pins above turn demotion
+  # off, and the waiter must be demoted for the wake to matter.
+  L="$B/kernel_wait-syu-model.log"
+  sw() { env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX \
+         CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl "$@"; }
+  sw >"$L" 2>&1
+  sw --break twake-no-restore >"$L.brk" 2>&1
+  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] &&
+     grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     [ "$(field "$L" demote)" -gt 0 ] 2>/dev/null && [ "$(field "$L" rau_twake_restore)" -gt 0 ] 2>/dev/null &&
+     grep -q "^kernel wait: stopped at the cycle cap" "$L.brk" && [ "$(field "$L.brk" finished)" = 0 ]; then
+    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles, $(field "$L" rau_twake_restore) wake restore; twake-no-restore stops at the cap)"
+  else
+    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L") demote=$(field "$L" demote) rau_twake_restore=$(field "$L" rau_twake_restore); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
@@ -3168,9 +3221,15 @@ fi
 # replays); kill-hold-ack holds kill_ack past
 # CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
 # 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
+# MA rev 606's never-happens checks (MI-220, TI-900): split-blind hides the
+# page test from eligibility, so a two-page load reaches A2's split
+# (pgcross, cold TLB; warm it never does); first-late takes first passes a
+# cycle past H + 1 (hit).
 for spec in "replay-late|swap|CCV_RAU_DEMOTE=mlc|past the discard bound|" \
             "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
-            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
+            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan" \
+            "split-blind|pgcross|CCV_MIU_TLB=cold|past eligibility's drop_split|" \
+            "first-late|hit||not at H + 1|"; do
   IFS='|' read -r brk k envs pat bin <<<"$spec"
   log="$B/kernel_${k}_miu_${brk}_clean.log"; clog="$B/kernel_${k}_miu_${brk}.log"
   env CCV_MIU_IMPL=model $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
