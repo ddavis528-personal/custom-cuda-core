@@ -202,6 +202,11 @@ struct Model {
   bool ccc = false, kvq = false;
   unsigned cci = 0;
   std::array<unsigned, kNCr> cr{};
+  // the kill at the send stage (WA re:WI-113 (4); PI-7 (3)): last cycle's
+  // restore-allocate or trio for a warp in the kill now does not go; its
+  // credit, counted spent for this cycle's decisions, comes back after them
+  Sends lo{};
+  bool dao = false, dmg = false;
   // outputs held in flops
   bool sfv = false, rf = false;
   unsigned sfs = 0, fsel = 0, fw = 0;
@@ -307,6 +312,10 @@ struct Model {
       kin |= uint32_t(k) << w;
     }
     auto inkill = [&](unsigned w) { return (kin >> w) & 1u; };
+    dao = lo.ao && lo.ao_op == 2 && inkill(lo.ao_w);
+    dmg = lo.mg && inkill(lo.mg_w);
+    if (dao) hit("restore_alloc_in_kill");
+    if (dmg) hit(lo.mg_d ? "dir1_in_kill" : "dir0_in_kill");
     const Rows V = pvv ? pv : Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
     const bool fbr0 = fbr;
     const unsigned fbrw0 = fbrw, fbrt0 = fbrt;
@@ -910,10 +919,12 @@ struct Model {
     if (in.st) fw = in.stw, fwv = true;
     // credits: a send spends now; a credit returned now counts next cycle
     const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
+    const bool back[kNCr] = {dao, false, false, false, false, dmg, dmg, dmg};
     for (unsigned ch = 0; ch < kNCr; ++ch) {
       if (sent[ch] && cr[ch] == 0) std::fprintf(stderr, "ctx_tb model: channel %u sends with no credit\n", ch);
-      cr[ch] = cr[ch] - sent[ch] + in.cr[ch];
+      cr[ch] = cr[ch] - sent[ch] + in.cr[ch] + back[ch];
     }
+    lo = o;
     (void)ag0;
     if (prs > pfc()) std::fprintf(stderr, "ctx_tb model: reserved %u > free %u\n", prs, pfc());
     {   // the reservation and the migrations, recounted (the model's own check)
@@ -1149,7 +1160,11 @@ struct Bench {
       std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
         unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
-    if (!rst) st = m.step(in);
+    if (!rst) {
+      st = m.step(in);
+      if (m.dao) d1.ao = false;   // the send stage's kill (WA re:WI-113 (4))
+      if (m.dmg) d1.mg = false;
+    }
     static const char *tr = std::getenv("CTX_TB_TRACE");
     static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;
     if (tr && !rst && cyc >= uint64_t(std::atoll(tr)) && cyc < uint64_t(std::atoll(tr)) + trn) {

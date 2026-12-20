@@ -2971,6 +2971,30 @@ module rau_ctx #(
   logic [2:0] rmthr_ca02h, fmthr_ca02h, pmthr_ca02h;
   logic mcv_q_ca02h;
   always_ff @(posedge rau_core_clk) mcv_q_ca02h <= mcw_ca02h;
+  // the kill at the send stage (WA re:WI-113 (4); PI-7 (3), the model's
+  // checkPcaGuarantees): a send decided before the kill leaves a cycle later,
+  // after kill_valid, so a restore-allocate (op 2) or a migration trio for a
+  // warp in the kill (kin: the kill's own mask at kv, kmask_c through kwait
+  // and kend) does not go. The forced direction-1 trio, its want a cycle
+  // before kv, leaves with kill_valid as before. The decisions' credit views
+  // (aocr_q, rmcr_q, fmcr_q, pmcr_q) count a dropped send as spent for its
+  // cycle: a cycle's decline, never an overdraw.
+  logic          aok_ca02h;   // ooe_alloc's restore-allocate is for a warp in the kill
+  logic          mgk_ca02h;   // the trio is for a warp in the kill
+`ifdef CCV_MUT_MIG_IN_KILL   // run-rtl.sh's mutant: the sends decided before the kill leave after kill_valid
+  assign aok_ca02h = 1'b0;
+  assign mgk_ca02h = 1'b0;
+`else
+  assign aok_ca02h = |(hpk_q_ca02h & ~qsq0_ca02h & kin_ca02h);
+  assign mgk_ca02h = |((d1oh_q_ca02h | hd0_q_ca02h) & kin_ca02h);
+`endif
+  logic          eaos_ca02h;   // ooe_alloc's want
+  assign eaos_ca02h = eaov_s_ca02h & !aok_ca02h;
+  logic          emgs_ca02h;   // the trio's want
+  assign emgs_ca02h = emgv_q_ca02h & !mgk_ca02h;
+  `CCV_ASSERT(mig_in_kill, rst_r02h || !killing_ca01h ||
+                           !((eaos_ca02h & (|(hpk_q_ca02h & ~qsq0_ca02h & kin_ca02h))) |
+                             (emgs_ca02h & (|((d1oh_q_ca02h | hd0_q_ca02h) & kin_ca02h)))))
   assign aocr_q_ca02h = eaov_s_ca02h ? {1'b0, aothr_ca02h[1]} : aothr_ca02h;
   assign dmcr_q_ca02h = edmv_q_ca02h ? {1'b0, dmthr_ca02h[1]} : dmthr_ca02h;
   assign sycr_q_ca02h = esyv_q_ca02h ? {1'b0, sythr_ca02h[1]} : sythr_ca02h;
@@ -3015,7 +3039,7 @@ module rau_ctx #(
   logic [CRW-1:0] crq_ca02h [8];   // ao, dm, sy, mc, fl, rm, fm, pm
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21)) u_ao (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaos_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0),
     .pay_d(pdq_u_ao_ca02h),
     .go(), .valid_o(aov_ca02h), .lead_o(),
@@ -3052,7 +3076,7 @@ module rau_ctx #(
     .count_q(crq_ca02h[4]), .thr_q(flthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_rm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
     .go(), .valid_o(rmv_ca02h), .lead_o(), .pay_o({rmd_ca03h, rmw_ca03h}), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
   // fet_mig's code_bounds: rau_intake's fclo/fchi at pay_d's sample, the cycle
@@ -3063,14 +3087,14 @@ module rau_ctx #(
   assign fmcbd_ca02h = {64{fmdq_ca02h}} & {fchi_ca01h[47:16], fclo_ca01h[47:16]};
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WAS + 1 + WT1 + WW + 64),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_fm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
     .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmas_ca03h, fmd_ca03h, fmt_ca03h, fmw_ca03h, fmcb_ca03h}),
     .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
   logic pmvi_ca02h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_pm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
     .go(), .valid_o(pmvi_ca02h), .lead_o(), .pay_o({pmp_ca03h, pmd_ca03h, pmw_ca03h}),
     .count_q(crq_ca02h[7]), .thr_q(pmthr_ca02h));

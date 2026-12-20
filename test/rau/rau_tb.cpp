@@ -317,7 +317,7 @@ struct Bench {
   bool killing = false;
   uint64_t kvAt = 0;
   uint32_t kmask = 0;                            // the kill's warp mask, from kvAt + 1
-  uint64_t migInKill = 0;                        // trio commands for a masked warp after kill_valid (open with WA)
+  uint64_t migInKill = 0;                        // restore-allocates and trios for a masked warp after kill_valid (mig_in_kill)
   std::array<int64_t, 8> ackAt{};
   int ackLong = 0;                              // mc_slow: acks this many cycles on
   std::map<uint64_t, unsigned> wkid;             // c_live: a wake by id at a cycle (warp | 32 for DCU's mwake)
@@ -566,6 +566,13 @@ struct Bench {
     if (o == AO) {
       const uint64_t pl = a.rau_ooe_alloc_payload;
       const unsigned op = unsigned(bits(pl, 45, 2)), w = unsigned(bits(pl, 49, 5));
+      // WA re:WI-113 (4) (PI-7 (3)): no restore-allocate for a warp in the
+      // kill's mask once kill_valid has gone (payloads here are a cycle after
+      // their valid, so t > kvAt + 1 is a valid after kill_valid's cycle)
+      if (op == 2 && killing && t > kvAt + 1 && ((kmask >> w) & 1u)) {
+        ++migInKill;
+        fail("mig_in_kill", "ooe_alloc restore-allocate for warp " + std::to_string(w) + ", in the kill's mask, after kill_valid (at " + std::to_string(kvAt) + ")");
+      }
       if (op == 1 || op == 3) active[w] = true;
       if (op == 1) exited[w] = false;
       if (op == 0) active[w] = false;
@@ -625,9 +632,15 @@ struct Bench {
       if (o == RM) w = unsigned(bits(a.rau_rcu_mig_payload, 1, 5)), dir = unsigned(bits(a.rau_rcu_mig_payload, 0, 1));
       else if (o == PM) w = unsigned(bits(a.rau_pca_mig_payload, 6, 5)), dir = unsigned(bits(a.rau_pca_mig_payload, 5, 1));
       else w = (a.rau_fet_mig_payload[2] >> 11) & 31u, dir = (a.rau_fet_mig_payload[2] >> 8) & 1u;
-      // PCA sends no done for a killed lifetime (PI-7 (3)(f)): a command for
-      // a warp in the kill's mask, sent once the mask is known, arms none
-      if (killing && t > kvAt && ((kmask >> w) & 1u)) { ++migInKill; return; }
+      // PCA sends no done for a killed lifetime (PI-7 (3)(f)). WA re:WI-113
+      // (4): no command for a warp in the kill's mask leaves after kill_valid
+      // (the forced direction-1 trio leaves with it, its payload at kvAt + 1)
+      if (killing && t > kvAt + 1 && ((kmask >> w) & 1u)) {
+        ++migInKill;
+        fail("mig_in_kill", std::string(o == RM ? "rcu_mig" : o == PM ? "pca_mig" : "fet_mig") + " direction " + std::to_string(dir) +
+                                " for warp " + std::to_string(w) + ", in the kill's mask, after kill_valid (at " + std::to_string(kvAt) + ")");
+        return;
+      }
       (o == RM ? rmig : o == PM ? pmig : fmig)[w] = true;
       if (rmig[w] && pmig[w] && fmig[w]) {
         rmig[w] = pmig[w] = fmig[w] = false;
@@ -1303,7 +1316,7 @@ int main(int argc, char **argv) {
   static const char *rn[10] = {"status", "drained", "mig_done", "miu_ready", "syu_ready", "cfg", "grid", "zero_done", "csr", "reset"};
   for (unsigned k = 0; k < 10; ++k) std::printf(" %s:%llu", rn[k], (unsigned long long)b.reopen[k]);
   std::printf(" other:%llu; credits landing closed: %llu\n", (unsigned long long)b.reopenOther, (unsigned long long)b.crClosed);
-  std::printf("rau_tb: mig commands for a masked warp after kill_valid: %llu (no done armed; open with WA)\n", (unsigned long long)b.migInKill);
+  std::printf("rau_tb: mig commands for a masked warp after kill_valid: %llu (each a mig_in_kill failure; WA re:WI-113 (4))\n", (unsigned long long)b.migInKill);
   std::printf("rau_tb: lead lag (capture to taker level): max %u over %llu leads taken over, %llu with no taker in %u;",
               b.maxLag, (unsigned long long)b.leadsCaught, (unsigned long long)b.noTake, kLagWin);
   for (auto &[k, v] : b.lagHist) std::printf(" %u:%llu", k, (unsigned long long)v);

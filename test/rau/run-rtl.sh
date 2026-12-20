@@ -49,6 +49,9 @@
 #     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
 #     pca_mig_order must catch (re:PI-14 (2)); a mutant CCV_MUT_NO_RESERVE
 #     (a demotion reserves no place), which assertion rsv_rows must catch;
+#     a mutant CCV_MUT_MIG_IN_KILL (a restore-allocate or a migration trio
+#     decided before a kill leaving after kill_valid for a warp in its mask),
+#     which assertion mig_in_kill must catch (WA re:WI-113 (4), PI-7 (3));
 #     and a second build at CONC = 0 and PLACES = 4, which holds the
 #     migration cap's decline and the place decline, with a mutant
 #     CCV_MUT_CAP_NO_DEMOTE (a restore not counting the same cycle's
@@ -180,6 +183,7 @@ mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
+mutant_assert rau_ctx CCV_MUT_MIG_IN_KILL mig_in_kill   # WA re:WI-113 (4): no restore-allocate or trio for a warp in the kill leaves after kill_valid
 # PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
 mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "ooe_demote valid"   # control wait-no-competitor-demotes
 mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
