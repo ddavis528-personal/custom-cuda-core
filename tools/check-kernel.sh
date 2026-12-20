@@ -1150,6 +1150,7 @@ wait   split=0 redirect=0
 addrhigh addr_fault=1 fault=1 kill=1
 addrneg addr_fault=1 fault=1 kill=1
 addrlimit addr_fault=0 fault=0
+barinitf fault=1 kill=1 addr_fault=0
 ropediv local_form=30 frame_lookups=0 split=2 groups_peak=2
 narrowadd narrow_arith>0 partial_line>0 chw_converged=7 chw_diverged=0
 sized partial_line>0
