@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=84 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 84 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=85 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 85 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -574,6 +574,12 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 - **Fixes inside the rules:** the row bit’s fanout to 16 or less, and retiming the row select across the pop copies (D computed from the pop’s next state, checked against the loop).
 - **The bar is the rule:** 25.0 or less flop to flop and at inputs, on three consecutive check-ngd runs of the same source. This replaces rev 83’s 24.5.
 - **If both fixes miss,** the residual goes to AR for Daniel, with FA recommending a declared exception over (β).
+
+**(a) built; residual to AR (EI-39, FA-38; FA, 2026-12-20).** Flop to flop is closed in both units: dec\_slot is at 24.8 and dec\_emit at 23.1, and no cycle moved. (b) is withdrawn, because the pop’s next state lands at 23.9 and leaves no room. The residual is dec\_slot’s input path, 25.4 at sl\_sm. It is a cross-unit flop-to-flop path in the (γ) selection loop, ending in the receivers’ pop copies (fanout 11) and their enable.
+
+- **One last try, (c).** Write the latest pop copies every cycle, with no enable on D, inside dec\_slot’s allowance of flops outside the rules.
+- **If (c) misses,** FA recommends to AR, for Daniel, a declared exception of 0.5 NGD or less on that input path, over (β).
+- **Landing.** (i), (γ), step 1 and (a) land once CG, lint and run-rtl pass and IN’s EI-36 fix is in a SWEEP. No budget or waiver is added before Daniel answers.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

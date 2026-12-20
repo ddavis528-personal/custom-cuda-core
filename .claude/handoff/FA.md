@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 84) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 85) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -42,7 +42,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 594, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 162, FI 69, EI 71, OI 613, IN 128. Others as
+AR 594, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 164, FI 69, EI 72, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -110,7 +110,14 @@ source a1c70b703 (merged 83e12b252).
   25.0-25.5 (candidate-map next state, off the loop): beta REFUSED for it
   (+3% multi-warp for 0.5 NGD). EI does (a) row bit fo17->16, (b) retime
   row select across pop copies. Bar = rule: <=25.0 on 3 consecutive runs
-  (replaces 24.5). Miss -> AR/Daniel, FA recommends exception over beta. dec_slot sl_en 74% medium returns if still <75%.
+  (replaces 24.5). Miss -> AR/Daniel, FA recommends exception over beta.
+  EI-39 (FA rev 163-164, DEC rev 85): (a) built; flop-to-flop CLOSED both
+  units (dec_slot 24.8, dec_emit 23.1/23.7). (b) withdrawn (no tail room).
+  Residual: dec_slot input sl_sm 25.4 (cross-unit gamma selection loop,
+  fo11 + enable). EI tries (c) enable-free latest pop copies within the
+  2% allowance. FA-38 SENT TO AR (rev 164): if (c) misses, FA recommends
+  Daniel grant a declared exception <=0.5 NGD on that input path over beta.
+  EI lands (i)+gamma+step1+(a) after CG/lint/run-rtl + EI-36's SWEEP. dec_slot sl_en 74% medium returns if still <75%.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
   RAU_STATS, FB_RESV_LAT=1, TB 1000, --cycles 100000) contend 30672 at
   81dfc317d -> 34022 after FA-8's ti-mig merges (+10.9%: decline_P 203->302,
