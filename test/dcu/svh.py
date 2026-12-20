@@ -567,6 +567,16 @@ def compare(a):
     if len(obs) < len(snaps) - 1:
         print("%s: the RTL's record stops at cycle %d of %d" % (base, len(obs), len(snaps)))
         ndiv = max(ndiv, 1)
+    # A tp-idle assertion stops the RTL and the shadow on the same cycle, so the
+    # records end together; the run left the L1-hit path the RTL holds, which
+    # the C++ model handled. That is a divergence, not an identical run.
+    try:
+        idle = [l.rstrip() for l in open(base + ".log") if l.startswith("tp-idle:")]
+    except OSError:
+        idle = []
+    if idle:
+        print("%s: %s" % (base, idle[0]))
+        ndiv = max(ndiv, 1)
     if first is None:
         if not ndiv:
             print("%s: IDENTICAL, %d outputs over %d cycles, %d messages" % (base, len(outs), len(snaps), nmsg))
