@@ -121,7 +121,7 @@
 // it again). nr keeps the registers reserved until the result: a spare
 // one taken at the read for any pick (the pair flag is too deep to count
 // there), given back a cycle on (rel) if the pick read no pair. The two
-// registers of a pair know each other (pw, py), and the
+// registers of a pair know each other (pm), and the
 // A1 gate among candidates exempts the pair, whose writes shape A merges
 // (MA 620): one footprint, taken in one cycle.
 //
@@ -330,11 +330,12 @@ module miu_pass #(
   end
 
   // ---- the state's registers (02) ------------------------------------------
-  logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
+  (* keep *) logic [NE-1:0] pk_q_cm02h;     // last cycle's pick, one-hot (kept: pkr and pkp are its copies)
   // Its copy for the reads of the picked entry (line, tag, kind,
   // footprint): those are most of its loads, and kept apart they leave the
   // pick's own masks and bb a short net (OI-362).
   (* keep *) logic [NE-1:0] pkr_q_cm02h;
+  (* keep *) logic [NE-1:0] pkp_q_cm02h;     // and the pair's reads' (cap 2)
   logic           bb_q_cm02h;                // and the entry's pick the cycle before too
   (* keep *) logic pv_q_cm02h;               // and its valid
   logic [EW-1:0]  pe_q_cm02h;                // its entry
@@ -370,8 +371,7 @@ module miu_pass #(
   logic [NS*IW-1:0] ci_q_cm02h;
   logic [NS*NS-1:0] cp_q_cm02h;              // a later pass's footprint (MA rev 497)
   logic [NS*(NS-1)/2-1:0] co_q_cm02h;        // (j, k), j < k: j loaded first
-  logic [NS-1:0]    py_q_cm02h;              // loaded from a pair's hit,
-  logic [NS*SB-1:0] pw_q_cm02h;              //   its partner register
+  logic [NS*NS-1:0] pm_q_cm02h;              // loaded from a pair's hit: its partner, one-hot ([k*NS + j])
 
   // Room: the held candidates, the registers the picks at the TLB reserve
   // and last cycle's pick leave one free, for a pick or the walker's read.
@@ -382,9 +382,25 @@ module miu_pass #(
     oc_cm02h = '0;
     for (int k = 0; k < NS; k++) oc_cm02h = CW'(oc_cm02h + CW'(cv_q_cm02h[k]));
   end
-  logic room_cm02h, spare_cm02h;
-  assign room_cm02h  = (CW + 2)'(oc_cm02h) + (CW + 2)'(nr_q_cm02h) + (CW + 2)'(pv_q_cm02h) < (CW + 2)'(NS);
-  assign spare_cm02h = (CW + 2)'(oc_cm02h) + (CW + 2)'(nr_q_cm02h) + (CW + 2)'(3) <= (CW + 2)'(NS);
+  // Each as a decode of the reserved count against the free count's
+  // thresholds (constants), not an adder and a compare: fg[m], at least m
+  // registers free; rv[n], n reserved (nr, and the read pick's one).
+  logic [NS+1:0] fg_cm02h;
+  always_comb
+    for (int m = 0; m <= NS + 1; m++) fg_cm02h[m] = (CW + 1)'(NS) - (CW + 1)'(oc_cm02h) >= (CW + 1)'(m);
+  logic room_cm02h, spare_cm02h, rmo_cm02h;
+  always_comb begin
+    room_cm02h = 1'b0;
+    spare_cm02h = 1'b0;
+    rmo_cm02h = 1'b0;
+    for (int n = 0; n <= NS; n++) begin
+      // room: free > nr + pv; rmo: free > nr; spare: free >= nr + 3.
+      room_cm02h  |= nr_q_cm02h == CW'(n) && (pv_q_cm02h ? (n + 2 <= NS + 1 && fg_cm02h[n + 2 > NS + 1 ? NS + 1 : n + 2])
+                                                          : fg_cm02h[n + 1 > NS + 1 ? NS + 1 : n + 1]);
+      rmo_cm02h   |= nr_q_cm02h == CW'(n) && fg_cm02h[n + 1 > NS + 1 ? NS + 1 : n + 1];
+      spare_cm02h |= nr_q_cm02h == CW'(n) && n + 3 <= NS && fg_cm02h[n + 3 > NS + 1 ? NS + 1 : n + 3];
+    end
+  end
 
   // ---- the pick (D side of the 02 registers) -------------------------------
   // older(j, e): j is older than e.
@@ -443,13 +459,13 @@ module miu_pass #(
   // enables the gate by itself; the held candidates and the picks at the
   // TLB stay in, since a candidate may wait several cycles for its take
   // (MI-91 (5)), a free register alone keeping the gate on (CG-3).
-  logic rmo_cm02h;
-  assign rmo_cm02h = (CW + 2)'(oc_cm02h) + (CW + 2)'(nr_q_cm02h) < (CW + 2)'(NS);
+
   assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && rmo_cm02h) || pv_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
       pkr_q_cm02h <= rst_r01h ? '0 : pn_cm02h;
+      pkp_q_cm02h <= rst_r01h ? '0 : pn_cm02h;
       px_q_cm02h  <= rst_r01h ? '0 : xn_cm02h;
       xgo_q_cm02h <= rst_r01h ? '0 : xn_cm02h;
       bb_q_cm02h  <= !rst_r01h && (|(pn_cm02h & pk_q_cm02h));
@@ -490,7 +506,7 @@ module miu_pass #(
     pa_cm02h  = bb_q_cm02h ? n : a;
     ptg_cm02h = bb_q_cm02h ? m : g;
   end
-  // The pair beside it (a re-ask's never: pkr is an entry's pick alone).
+  // The pair beside it (a re-ask's never: pkp is an entry's pick alone).
   logic          py_cm02h;                   // way 1 stands
   logic [OW-1:0] po1_cm02h;                  //   its line in page
   logic [TW-1:0] pt1_cm02h;                  //   and tag
@@ -500,12 +516,12 @@ module miu_pass #(
     logic [TW-1:0] g, m;
     y = 1'b0; z = 1'b0; o = '0; w = '0; g = '0; m = '0;
     for (int e = 0; e < NE; e++) begin
-      y |= pkr_q_cm02h[e] && p1_cm01h[e];
-      z |= pkr_q_cm02h[e] && pn1_cm01h[e];
-      o |= {OW{pkr_q_cm02h[e]}} & va1_cm01h[e*OW +: OW];
-      w |= {OW{pkr_q_cm02h[e]}} & vn1_cm01h[e*OW +: OW];
-      g |= {TW{pkr_q_cm02h[e]}} & rt1_cm01h[e*TW +: TW];
-      m |= {TW{pkr_q_cm02h[e]}} & tn1_cm01h[e*TW +: TW];
+      y |= pkp_q_cm02h[e] && p1_cm01h[e];
+      z |= pkp_q_cm02h[e] && pn1_cm01h[e];
+      o |= {OW{pkp_q_cm02h[e]}} & va1_cm01h[e*OW +: OW];
+      w |= {OW{pkp_q_cm02h[e]}} & vn1_cm01h[e*OW +: OW];
+      g |= {TW{pkp_q_cm02h[e]}} & rt1_cm01h[e*TW +: TW];
+      m |= {TW{pkp_q_cm02h[e]}} & tn1_cm01h[e*TW +: TW];
     end
     py_cm02h  = bb_q_cm02h ? z : y;
     po1_cm02h = bb_q_cm02h ? w : o;
@@ -703,18 +719,21 @@ module miu_pass #(
 
   // ---- the candidates --------------------------------------------------------
   // The walker's read takes the lowest free register, a TLB hit the next,
-  // and a pair's way 1 the next again.
-  logic [NS-1:0] f0_cm02h, f1_cm02h, f2_cm02h;   // the three lowest free
+  // and a pair's way 1 the highest (above both: it loads only with a
+  // register spare past them, so the lower loads first, as the age bits
+  // take it; and it needs no third-lowest).
+  logic [NS-1:0] f0_cm02h, f1_cm02h, hf_cm02h;   // the two lowest free, the highest
   always_comb begin
     f0_cm02h = '0;
     f1_cm02h = '0;
-    f2_cm02h = '0;
+    hf_cm02h = '0;
     for (int k = NS - 1; k >= 0; k--)
       if (!cv_q_cm02h[k]) begin
-        f2_cm02h = f1_cm02h;
         f1_cm02h = f0_cm02h;
         f0_cm02h = NS'(1) << k;
       end
+    for (int k = 0; k < NS; k++)
+      if (!cv_q_cm02h[k]) hf_cm02h = NS'(1) << k;
   end
   logic rl_cm02h;                            // a TLB hit loads now
   assign rl_cm02h = pg_q_cm02h && ph_cm01h;
@@ -723,18 +742,16 @@ module miu_pass #(
   logic [NS-1:0] lg_cm02h;                   // the register a grant's result loads
   assign lg_cm02h = !pg_q_cm02h ? '0 : wl_cm02h ? f1_cm02h : f0_cm02h;
   assign lr_cm02h = rl_cm02h ? lg_cm02h : '0;
+  // Way 1's data goes to the highest free register unless it is way 0's
+  // (flops alone: no hit, no head pair); cv says whether it loaded, and a
+  // free register's contents are unread.
+  logic [NS-1:0] s1_cm02h;
+  assign s1_cm02h = hf_cm02h & ~(wl_cm02h ? f1_cm02h : f0_cm02h);
+  logic [NS-1:0] sy_cm02h, sx_cm02h;         // the data selects: way 1's, way 0's (the walker's lw)
+  assign sy_cm02h = s1_cm02h & ~lw_cm02h;
+  assign sx_cm02h = ~s1_cm02h & ~lw_cm02h;
   logic [NS-1:0] l1_cm02h;                   // a pair's way 1
-  assign l1_cm02h = !(rl_cm02h && hy_cm02h) ? '0 : wl_cm02h ? f2_cm02h : f1_cm02h;
-  // Each one's register number, the other's partner.
-  logic [SB-1:0] nr0_cm02h, nr1_cm02h;
-  always_comb begin
-    nr0_cm02h = '0;
-    nr1_cm02h = '0;
-    for (int k = 0; k < NS; k++) begin
-      if (lr_cm02h[k]) nr0_cm02h |= SB'(k);
-      if (l1_cm02h[k]) nr1_cm02h |= SB'(k);
-    end
-  end
+  assign l1_cm02h = (rl_cm02h && hy_cm02h) ? hf_cm02h : '0;
   // Eligible: slot k free of a first pass, its footprint clear of every
   // first pass's, and its bank's credit gate passes.
   logic [NS-1:0] el_cm02h;
@@ -754,8 +771,7 @@ module miu_pass #(
   always_comb
     for (int k = 0; k < NS; k++)
       for (int j = 0; j < NS; j++)
-        pr_cm02h[k*NS + j] = j != k && py_q_cm02h[j] && py_q_cm02h[k] &&
-                             pw_q_cm02h[j*SB +: SB] == SB'(k) && pw_q_cm02h[k*SB +: SB] == SB'(j);
+        pr_cm02h[k*NS + j] = pm_q_cm02h[k*NS + j] && pm_q_cm02h[j*NS + k];
   logic [NS*NS-1:0] cx_cm02h;                // [k*NS + j]: j older, overlapping, not k's pair
   always_comb begin
     cx_cm02h = '0;
@@ -826,17 +842,21 @@ module miu_pass #(
     assign c_en_cm02h = !cv_q_cm02h[k] && (pg_q_cm02h || ws_q_cm02h);
     always_ff @(posedge miu_core_clk) begin
       if (c_en_cm02h) begin
-        ca_q_cm02h[k*LW +: LW] <= lw_cm02h[k] ? wa_q_cm02h : l1_cm02h[k] ? hpa1_cm02h : hpa_cm02h;
-        cb_q_cm02h[k*BW +: BW] <= lw_cm02h[k] ? wa_q_cm02h[BW-1:0] : l1_cm02h[k] ? ho1_cm02h[BW-1:0] : ho_cm02h[BW-1:0];
-        cf_q_cm02h[k*FW +: FW] <= lw_cm02h[k] ? wf_q_cm02h : l1_cm02h[k] ? hpf1_cm02h : hpf_cm02h;
+        // One-hot AND-OR (the walker's, way 1's, way 0's), the three
+        // selects' fanout trees side by side.
+        ca_q_cm02h[k*LW +: LW] <= ({LW{lw_cm02h[k]}} & wa_q_cm02h) | ({LW{sy_cm02h[k]}} & hpa1_cm02h) |
+                                  ({LW{sx_cm02h[k]}} & hpa_cm02h);
+        cb_q_cm02h[k*BW +: BW] <= ({BW{lw_cm02h[k]}} & wa_q_cm02h[BW-1:0]) | ({BW{sy_cm02h[k]}} & ho1_cm02h[BW-1:0]) |
+                                  ({BW{sx_cm02h[k]}} & ho_cm02h[BW-1:0]);
+        cf_q_cm02h[k*FW +: FW] <= ({FW{lw_cm02h[k]}} & wf_q_cm02h) | ({FW{sy_cm02h[k]}} & hpf1_cm02h) |
+                                  ({FW{sx_cm02h[k]}} & hpf_cm02h);
         ck_q_cm02h[k*KW +: KW] <= lw_cm02h[k] ? KWALK : hk_cm02h;
-        ct_q_cm02h[k*TW +: TW] <= lw_cm02h[k] ? '0 : l1_cm02h[k] ? ht1_cm02h : ht_cm02h;
+        ct_q_cm02h[k*TW +: TW] <= ({TW{sy_cm02h[k]}} & ht1_cm02h) | ({TW{sx_cm02h[k]}} & ht_cm02h);
         ce_q_cm02h[k*EW +: EW] <= lw_cm02h[k] ? '0 : he_cm02h;
         cr_q_cm02h[k]          <= !lw_cm02h[k] && hx_cm02h;
         ci_q_cm02h[k*IW +: IW] <= hi_cm02h;
         cp_q_cm02h[k*NS +: NS] <= lw_cm02h[k] ? '0 : hp_cm02h;
-        py_q_cm02h[k]          <= !lw_cm02h[k] && hy_cm02h;
-        pw_q_cm02h[k*SB +: SB] <= l1_cm02h[k] ? nr0_cm02h : nr1_cm02h;
+        pm_q_cm02h[k*NS +: NS] <= lw_cm02h[k] ? '0 : l1_cm02h[k] ? lr_cm02h : l1_cm02h;
       end
     end
   end
@@ -854,7 +874,7 @@ module miu_pass #(
   // A hit always finds a register (the reservation), and the TLB's queue
   // never holds more than NS (its credits).
   `CCV_ASSERT(hit_room, !(rl_cm02h && (wl_cm02h ? f1_cm02h : f0_cm02h) == '0))
-  `CCV_ASSERT(pair_room, !(rl_cm02h && hy_cm02h && l1_cm02h == '0))
+  `CCV_ASSERT(pair_room, !(rl_cm02h && hy_cm02h && (l1_cm02h == '0 || (l1_cm02h & (lw_cm02h | lr_cm02h)) != '0)))
   `CCV_ASSERT(ni_bound, ni_q_cm02h <= CW'(NS) && nr_q_cm02h <= CW'(NS) && ni_q_cm02h <= nr_q_cm02h)
   // A pair only on a pick of an entry, never a re-ask's.
   `CCV_ASSERT(pair_entry, !(pv_q_cm02h && py_cm02h && (|px_q_cm02h)))

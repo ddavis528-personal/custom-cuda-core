@@ -66,7 +66,7 @@
 // second for way 1 when one is spare past a pick or walker's load beside it
 // (else way 1 is dropped, its tag back on tx1 with the result), keeps the
 // count (nr), sends one VPN, queues way 1's offset and tag, loads way 1
-// after way 0 on a hit (the third-lowest free beside the walker's), returns
+// after way 0 on a hit (the highest free register), returns
 // both tags on a miss (tx1, tt1; tv1, tt1 a cycle on), and exempts the pair
 // from each other in the A1 gate. The bench must see a pair loaded, three
 // loads in a cycle, a pair taken together over one footprint, a pair's miss
@@ -416,14 +416,14 @@ struct Bench {
     if (o.wlq || o.ws) n.ws = o.wlq || (o.ws && !wl);
     if (o.wlq) { n.wa = in.wpa; n.wf = in.wf; }
     // The candidates: the walker the lowest free register, a hit the next.
-    int f0 = -1, f1 = -1, f2 = -1;
+    int f0 = -1, f1 = -1, hf = -1;   // the two lowest free, and the highest (a pair's way 1)
     for (unsigned k = 0; k < kNS; ++k)
-      if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); else if (f2 < 0) f2 = int(k); }
+      if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); hf = int(k); }
     const bool rl = o.pgq && in.ph;
     const int lw = wl ? f0 : -1;
     const int lr = !rl ? -1 : wl ? f1 : f0;
-    const int l1 = !(rl && head.y) ? -1 : wl ? f2 : f1;
-    if (rl && head.y && l1 < 0 && ++fails <= 20)
+    const int l1 = !(rl && head.y) ? -1 : hf;
+    if (rl && head.y && (l1 < 0 || l1 == lw || l1 == lr) && ++fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: a pair's hit finds no second register\n", (unsigned long long)cyc);
     cov_two += lw >= 0 && lr >= 0;
     cov_pair += l1 >= 0;
