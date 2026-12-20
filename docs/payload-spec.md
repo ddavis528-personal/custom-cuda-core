@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 27 | 61 |
-| ⚠️ Some provisional | 29 | 159 |
+| All decided | 29 | 67 |
+| ⚠️ Some provisional | 27 | 147 |
 | ⛔ Some preliminary | 14 | 159 |
-| **Total** | **70** | **379** |
+| **Total** | **70** | **373** |
 
 ## What still has to be decided
 
@@ -260,6 +260,32 @@ pca → rcu · rate 1 · control
 | `mig_row` | `CCV_W_MIG_ROW` | 5 | CCV_W_MIG_ROW (arch) |
 | `row_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | **total** | | **1034** | |
+
+### `ccv_fet_pca_mig`
+
+A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window, the PC bits above the window that every lane shares, the fairness rule's lane pointer and pick counter (DA's response IS-17), and live_mask, the lanes that have not exited (AR's response TI-27 (b)). FET's live mask is speculative: fetching an exit clears its group's lanes, every lane a rewind beat names is live again, and a mispredict restores the mask from the branch's checkpoint. After the demotion's beats it is exact, so FET sends it then. The fairness state is not the boundary's, which FET cannot know (TI-27 (c)): FET keeps its pointer, moved on to the next live lane if it names none, and sets the counter to CCV_FAIR_N, so lane r's group takes the first pick after the restore. Groups are the lanes with equal PCs; nothing else of FET's needs to move. FET owns the PCs, so they migrate from FET directly, not through RCU, which would cross two blocks and hold state it has no other reason to touch. FET sends it once OOE's rewind beats have set the PCs to the retirement boundary (TI-24 (3)). RAU sequences this and the RCU to PCA transfer; PCA acks both halves at once on ccv_pca_rau_mig_done. Checkpoints never migrate: demotion squashes to the retirement boundary, so a demoted warp has no unresolved branch. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI). In beats (FA-8; AR 529 (2), WA rev 199, TI-917): the state packs, from bit 0, lane_pcs (each lane's PC within the warp's window, CCV_W_LANE_PC bits, lane 0 at the LSBs), pc_upper, fair_ptr, fair_cnt and live_mask, CCV_W_FET_MIG_STATE bits, zero-padded to CCV_FET_MIG_BEATS x CCV_W_MIG_BEAT; beat b's mig_beat carries bits 212b+211:212b. The beats go in order, mig_beat_idx 0 to CCV_FET_MIG_BEATS - 1, one credit each, each with the warp's warp_id; the receiver checks both, never steering by them. A killed warp's beats drop with its rows (PI-31), and the demotion's ack waits for every row and beat. Five beats today, four once TI-840's narrowing lands, as the count is derived. They fit in CCV_MIGRATION_CYCLES, a PCA rf row a beat.
+
+fet → pca · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `mig_beat_idx` | `CCV_W_FET_MIG_BEAT_IDX` | 3 | CCV_W_FET_MIG_BEAT_IDX (arch) |
+| `mig_beat` | `CCV_W_MIG_BEAT` | 212 | CCV_W_MIG_BEAT (arch) |
+| **total** | | **220** | |
+
+### `ccv_pca_fet_mig`
+
+A restored warp's divergence state back to FET, in ccv_fet_pca_mig's beats and layout: per-lane PCs, the shared upper bits, the fairness pointer and counter, and the live lanes. FET resumes fetch from them. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI). Beats as ccv_fet_pca_mig's (TI-917); FET fetches after the last.
+
+pca → fet · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `mig_beat_idx` | `CCV_W_FET_MIG_BEAT_IDX` | 3 | CCV_W_FET_MIG_BEAT_IDX (arch) |
+| `mig_beat` | `CCV_W_MIG_BEAT` | 212 | CCV_W_MIG_BEAT (arch) |
+| **total** | | **220** | |
 
 ### `ccv_rau_fet_mig`
 
@@ -514,7 +540,7 @@ dcu → miu · rate 1 · memory
 
 ### `ccv_fet_dec_instr`
 
-Fetched, length-decoded, aligned instruction words, two per warp across all four tier-1 warps. Fetch faults ride here rather than a separate path. On a branch, checkpoint_id names the PC-group checkpoint FET took for it and pred_taken FET's predicted direction (uniform-only first; A-42); both are don't-care on other instructions. A predicted mask replaces pred_taken when divergent prediction lands. GROUP MASK AND EPOCH (A-69, A-70): group_mask is the lanes of the PC group the instruction was fetched for, set by FET, which owns the groups, and carried through DEC to OOE, which needs it at rename (merge elision: is the mask full?) and sends it as issue_mask. fetch_epoch is the warp's epoch when it was fetched: FET takes a new one from every redirect, and DEC and OOE drop any uop whose epoch is not the warp's current one, which is how wrong-path uops still in this channel, in DEC or in the decode queue are discarded after a redirect. FINAL EXIT (AR's and OA's responses TI-27): final_exit marks the exit whose fetch clears the warp's last live lanes; on a wait, with all_waiting, it is the parked idle mark instead (ALL_WAITING; FA-30). Exit is never predicated, so fetching one exits exactly its group's lanes. A squash that discards an earlier exit discards the mark with it, and the refetched final exit is marked again once FET's mask is restored. ALL_WAITING (TI-40, AR's revs 161-164): On a chwidth it is the chwidth's convergence instead (O-81; ccv_dec_ooe_uop says how OOE takes it): set when the chwidth's group is every live lane, the converged wait's test. Otherwise FET sets it on the instruction whose fetch leaves every live lane of the warp waiting at a barrier: a wait whose group is every live lane (a converged wait, which FET does not park and marks no waiting bits for; OOE holds rename behind it), or an exit by the last group not waiting. A wait FET parks (a diverged barrier wait, or a timed or monitored wait, which always park) whose park leaves every live lane waiting carries all_waiting and final_exit both, the parked idle mark (FA-30, OA 711; FET F15 (21)): idle, with no hold. OOE starts CCV_DEMOTION_THRESHOLD_BARRIER's timer when the marked uop retires with nothing younger in its warp. DEC passes it through.
+Fetched, length-decoded, aligned instruction words, two per warp across all four tier-1 warps. Fetch faults ride here rather than a separate path. INSTR PADDING (EI-22 (2)): instr's bytes past length are zero, on every path, the wrong path's included; DEC asserts it (dec_slot_instr_len) and its predecode of an illegal word (ccv_op_slots) relies on it. On a branch, checkpoint_id names the PC-group checkpoint FET took for it and pred_taken FET's predicted direction (uniform-only first; A-42); both are don't-care on other instructions. A predicted mask replaces pred_taken when divergent prediction lands. GROUP MASK AND EPOCH (A-69, A-70): group_mask is the lanes of the PC group the instruction was fetched for, set by FET, which owns the groups, and carried through DEC to OOE, which needs it at rename (merge elision: is the mask full?) and sends it as issue_mask. fetch_epoch is the warp's epoch when it was fetched: FET takes a new one from every redirect, and DEC and OOE drop any uop whose epoch is not the warp's current one, which is how wrong-path uops still in this channel, in DEC or in the decode queue are discarded after a redirect. FINAL EXIT (AR's and OA's responses TI-27): final_exit marks the exit whose fetch clears the warp's last live lanes; on a wait, with all_waiting, it is the parked idle mark instead (ALL_WAITING; FA-30). Exit is never predicated, so fetching one exits exactly its group's lanes. A squash that discards an earlier exit discards the mark with it, and the refetched final exit is marked again once FET's mask is restored. ALL_WAITING (TI-40, AR's revs 161-164): On a chwidth it is the chwidth's convergence instead (O-81; ccv_dec_ooe_uop says how OOE takes it): set when the chwidth's group is every live lane, the converged wait's test. Otherwise FET sets it on the instruction whose fetch leaves every live lane of the warp waiting at a barrier: a wait whose group is every live lane (a converged wait, which FET does not park and marks no waiting bits for; OOE holds rename behind it), or an exit by the last group not waiting. A wait FET parks (a diverged barrier wait, or a timed or monitored wait, which always park) whose park leaves every live lane waiting carries all_waiting and final_exit both, the parked idle mark (FA-30, OA 711; FET F15 (21)): idle, with no hold. OOE starts CCV_DEMOTION_THRESHOLD_BARRIER's timer when the marked uop retires with nothing younger in its warp. DEC passes it through.
 
 fet → dec · rate 8 · instruction
 
@@ -533,6 +559,8 @@ fet → dec · rate 8 · instruction
 | `final_exit` | `1` | 1 | literal |
 | `all_waiting` | `1` | 1 | literal |
 | **total** | | **162** | ⚠️ 5 provisional |
+
+Lead fields (driven with valid, a cycle ahead of the rest): `warp_id`.
 
 ### `ccv_ooe_fet_decq_credit`
 
@@ -839,38 +867,6 @@ ooe → rcu · rate 1 · control
 | `pred_map` | `CCV_PREDS*CCV_P_W_PHYS_PRED` | 24 ⚠️ | CCV_PREDS (isa_provisional); CCV_P_W_PHYS_PRED (provisional) |
 | **total** | | **222** | ⚠️ 152 provisional |
 
-### `ccv_fet_pca_mig`
-
-A demoted warp's divergence state, out to the parked array: each lane's PC within the warp's window (CCV_W_LANE_PC bits, lane 0 at the LSBs), the PC bits above the window that every lane shares, the fairness rule's lane pointer and pick counter (DA's response IS-17), and live_mask, the lanes that have not exited (AR's response TI-27 (b)). FET's live mask is speculative: fetching an exit clears its group's lanes, every lane a rewind beat names is live again, and a mispredict restores the mask from the branch's checkpoint. After the demotion's beats it is exact, so FET sends it then. The fairness state is not the boundary's, which FET cannot know (TI-27 (c)): FET keeps its pointer, moved on to the next live lane if it names none, and sets the counter to CCV_FAIR_N, so lane r's group takes the first pick after the restore. Groups are the lanes with equal PCs; nothing else of FET's needs to move. FET owns the PCs, so they migrate from FET directly, not through RCU, which would cross two blocks and hold state it has no other reason to touch. FET sends it once OOE's rewind beats have set the PCs to the retirement boundary (TI-24 (3)). RAU sequences this and the RCU to PCA transfer; PCA acks both halves at once on ccv_pca_rau_mig_done. Checkpoints never migrate: demotion squashes to the retirement boundary, so a demoted warp has no unresolved branch. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI).
-
-fet → pca · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `lane_pcs` | `CCV_WARP_LANES*CCV_W_LANE_PC` | 992 | CCV_WARP_LANES (isa); CCV_W_LANE_PC (arch) |
-| `pc_upper` | `CCV_W_PC_UPPER` | 16 | CCV_W_PC_UPPER (arch) |
-| `fair_ptr` | `CCV_W_FAIR_PTR` | 5 | CCV_W_FAIR_PTR (arch) |
-| `fair_cnt` | `CCV_W_FAIR_CNT` | 6 ⚠️ | CCV_W_FAIR_CNT (provisional) |
-| `live_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **1056** | ⚠️ 6 provisional |
-
-### `ccv_pca_fet_mig`
-
-A restored warp's divergence state back to FET, in ccv_fet_pca_mig's layout: per-lane PCs, the shared upper bits, the fairness pointer and counter, and the live lanes. FET resumes fetch from them. Its trace identity, trace-only like every channel's, is the instruction the warp resumes at, its retirement boundary (class instr, not none like the other migration channels): a trace-driven FET resumes there in the oracle's order, and the trace shows where each restored warp picked up (TI).
-
-pca → fet · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `lane_pcs` | `CCV_WARP_LANES*CCV_W_LANE_PC` | 992 | CCV_WARP_LANES (isa); CCV_W_LANE_PC (arch) |
-| `pc_upper` | `CCV_W_PC_UPPER` | 16 | CCV_W_PC_UPPER (arch) |
-| `fair_ptr` | `CCV_W_FAIR_PTR` | 5 | CCV_W_FAIR_PTR (arch) |
-| `fair_cnt` | `CCV_W_FAIR_CNT` | 6 ⚠️ | CCV_W_FAIR_CNT (provisional) |
-| `live_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **1056** | ⚠️ 6 provisional |
-
 ### `ccv_rau_miu_cta`
 
 Per-CTA scratchpad bounds and the launch block address, so MIU can check F-SHARED and service launch-block reads. The CTA's .shared region is SPM bytes spm_base to spm_limit, both included, so a region may end at SPM's last byte within CCV_W_SPM_ADDR. A .shared address is the CTA-relative offset, modulo 2^32 (CP-33). MIU raises F-SHARED, cause 7, on any active lane whose bytes do not all lie within offset 0 to spm_limit - spm_base. It ranks after F-ADDR, which no .shared access can raise, and before F-RO, which only .global can raise (section 12.5). SPM's byte address is spm_base plus the offset (TI's rev 230). F-RO (O-51, O-61; AR's responses TI-26, revs 124-126): const_base and const_limit are the module's .const range, flat addresses (O-54), half-open [const_base, const_limit); equal, the range is empty. They come from the grid's descriptor (Q-50), set by its module, so they are per CTA. MIU raises F-RO, cause 8, on any lane in active_mask of a store or atomic any byte of which lies in that range or in the launch window, window 2 (address bits [47:16] equal to 2; the whole window is read-only, ISA section 5.2), compared on the effective address before MIU maps it. Loads are unaffected. F-RO is last among the execute causes (section 12.5). The instruction then has no effect on any lane: a store puts nothing committable in the store buffer, and an atomic sends no exclusive request. The completion's lane_mask is the faulting lanes, and its address the lowest such lane's. LOCAL_BASE (TI-47; AR's rev 253, MIU spec rev 44, RAU spec rev 33): the context's local_base, launch-block word 24, a window index, sent at dispatch from the launch descriptor. MIU forms from it, at the CTA's arrival, both O-69's spill-space base (local_base + CCV_LANE_CONTEXTS) and O-83's run base W = local_base + %privoff, so O-83's decision on a .global memop's rbase never waits for the launch block's line, and a local-form access no longer fills it. MA-55 (b)(c), MA-59 (d): spm_limit < spm_base is an empty region, on which every SPM access faults F-SHARED; and a CTA slot's miu_cta lands at least one cycle before that CTA's first ccv_rau_fet_launch, which the RAU stub asserts.
@@ -890,7 +886,7 @@ rau → miu · rate 1 · control
 
 ### `ccv_ooe_syu_bar`
 
-Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.
+Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97), 6 a monitor arm (monitor, serial 8) and 7 a barrier init (bar.init, serial 9; TI-862 (9), OI-424, OI-425): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). A barrier init sets barrier_id's count at once (O-74): its phase completes on the init_count-th arrival, arrivals past it the next phase's, and 0 restores the every-live-lane rule; issue_mask and guard_mask are don't-care on it, as on a monitor arm, which tells SYU the warp has a monitor armed. held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.
 
 ooe → syu · rate 1 · control
 

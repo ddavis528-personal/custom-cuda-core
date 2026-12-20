@@ -5,18 +5,16 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
--7a. TI-808 SPLIT: oi-ti808 (wt-ti808, cc39b937e) went red on 3 oa655-merge findings, not TI-808: ooe_rs NGD-1 29.04
-   (IN's 8ac3c9bbc/d57aac3c4 are NOT on origin yet: IN-63 says 'from IN's push now gating'; my watcher false-fired),
-   ooe_rs CG-3 ps_en 48% medium, rcu_ls stream_at300 diverges at 1391 (+ RI-87 ue rows 0), both from oi-ti786 (ad223e111
-   red the same; oi-ti786a cd2ed3a3d passed). Also sdep_cq03h ooe_sched NGD-3 'now meets the rule' (remove on that push).
-   TI-808 alone: wt-ti808b branch oi-ti808b = origin tip 2491b2f74 + TI's doowtf (0627f82d5) + eddfbe689 + f29e8aff5
-   (control count 105). check-ooe-unit PASS. Gate-push job /root/ccv-logs/job-gate-push-20261216-055210-10413.log.
-   oi-ti808b gate (verify-f29e8aff5-20261216-0552) red ONLY on TI's SYU stub failing bar_kind 4/5 (wait kernel).
-   Patch committed separately on oi-ti808b (drop it if TI lands its own). OI-388 (rev 584, TI rung): may OI carry it?
-   On TI's yes: gate-push oi-ti808b, then answer TI-808/TI-820 in the OI tab. Next OI id OI-389, tab rev 584.
-   rcu_ls on oi-ti786 (for RI later): stream_at300 RTL sends warp 3's demotion row where model sends warp 1 (cycle 1391);
-   RI-87 ue test: stream under RAU model now demotes nothing (demote=0), so no ue row. Both from oa655 timing.
-   Repro of rcu_ls on wt-ti808: bg-run rlsw ($S/rls.sh, logs $S/rls-*.log).
+-7a. TI-808 DONE: pushed b2868bdbf (oi-ti808b, RESUMED SCOPED PASS 34/34), SYU stub 4/5 no-op carried (TI-824).
+   OI-389 (rev 585) closes TI-808/820/824. Next OI id OI-391, tab rev 586.
+   IN-70 UNIT CAP 300k cells (no waiver): ooe_rs 296,807, ooe_decq 285,640 on IN's tree. OI-390 (rev 586, OA rung):
+   candidates (A) ooe_rspay payload unit per class, (B) class sections, (C) ooe_decq_pay; await OA. Count oi-ti808's
+   ooe_rs cells before its push (must be <= 300k once IN's cap lands). NEXT: FET park on serial 6/7 (TI-820).
+   oi-ti808 (wt-ti808; oa655 merge fixes) still red: ooe_rs NGD-1 29.04 (IN's 8ac3c9bbc/d57aac3c4 NOT on origin yet:
+   check `git rev-parse -q --verify d57aac3c4^{commit}` after fetch, not cat-file -e), ooe_rs CG-3 ps_en 48% medium,
+   rcu_ls stream_at300 (RTL sends warp 3's demotion row where model sends warp 1, cycle 1391) and RI-87 ue test
+   (stream under RAU model demotes nothing) -> row to RI; ooe_sched sdep_cq03h ratchet entry to drop.
+   Merge origin/ccr-57eff422-5tdecg (b2868bdbf) into oi-ti808 before its next push.
 -7. TI-808 (DA: "Go ahead"): wt $S/wt-ti808, branch oi-ti808 = oi-ti786 (814b4eb68) + TI's ccr-183cc441-doowtf
    merge (3753c77db, clean) + cccb2206b: model serial 6/7 -> bar_kind 4/5 (phase_mask = done aux), wait bit,
    WAIT trigger (demote_wait, stalled+waiting), testWaitReport + controls wait-count-zero/wait-bit-stuck

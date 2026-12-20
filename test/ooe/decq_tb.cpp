@@ -36,7 +36,8 @@
 // fire; OA 622), and k-skew (a take's one-hot with bit 0 set too:
 // deq_onehot must fire), and fill-late (the fill read an edge after the
 // take's, OA-624 (b): by then the take popped), and hw-late (held_walk read an
-// edge late, OI-354 (4): a slot's first uops show with it clear). The dropped bits ride
+// edge late, OI-354 (4): a slot's first uops show with it clear), and
+// fx-raw (the fill's final_exit expected unfolded, OI-437: the fold shows). The dropped bits ride
 // enq_px as {pc[63:48], pc[0]}.
 //
 // The fill (OA-624, DQ_PF > 0): the payload's top PF bits leave the heads
@@ -64,7 +65,7 @@
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: decq_tb [seeds] | decq_tb --cg <scenario> <vcd>
 //===----------------------------------------------------------------------===//
-#include "Vooe_decq.h"
+#include "Vooe_decq_tb.h"
 #include "verilated.h"
 #include "cg_trace.h"
 #include "ooe_core.h"
@@ -91,7 +92,7 @@ constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w;
 constexpr unsigned LS = bits(S), LC = bits(DQ_D + 1);
 
 std::unique_ptr<VerilatedContext> ctx;
-std::unique_ptr<Vooe_decq> dut;
+std::unique_ptr<Vooe_decq_tb> dut;
 std::string control;
 uint64_t current = 0;    // the serial of the core being followed
 std::vector<std::vector<uint64_t>> was;   // each slot's queue, oldest first
@@ -154,6 +155,32 @@ template <typename T> void setPay(T &w, unsigned lsb, uint64_t id) {
 template <typename T> bool payMatches(const T &w, unsigned lsb, uint64_t id, unsigned lo = 0, unsigned n = P) {
   for (unsigned b = 0; b < n; ++b)
     if (getField(w, lsb + b, 1) != ((payWord(id, (lo + b) / 32) >> ((lo + b) % 32)) & 1u)) return false;
+  return true;
+}
+
+// The final_exit fold (OI-437, OA 713): with DQ_FXB >= 0 the fill
+// slice's bit DQ_FXB (the payload's P - PF + DQ_FXB) is kept only when
+// the payload's serial, bits [DQ_SRB, DQ_SRB + 3), is 3 (an exit). The
+// control fx-raw expects it unfolded: a parked-idle wait's final_exit
+// reaching the fill must be caught.
+#ifndef DQ_FXB
+#define DQ_FXB -1
+#endif
+#ifndef DQ_SRB
+#define DQ_SRB 0
+#endif
+unsigned long long fx_folded = 0;
+bool payBit(uint64_t id, unsigned b) { return (payWord(id, b / 32) >> (b % 32)) & 1u; }
+template <typename T> bool fillMatches(const T &w, unsigned lsb, uint64_t id, bool raw) {
+  for (unsigned b = 0; b < PF; ++b) {
+    bool want = payBit(id, P - PF + b);
+    if (int(b) == DQ_FXB && want) {
+      unsigned ser = 0;
+      for (unsigned i = 0; i != 3; ++i) ser |= unsigned(payBit(id, DQ_SRB + i)) << i;
+      if (ser != 3u) { ++fx_folded; if (!raw) want = false; }
+    }
+    if (getField(w, lsb + b, 1) != unsigned(want)) return false;
+  }
   return true;
 }
 
@@ -348,7 +375,7 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
     for (unsigned s = 0; s != S; ++s)
       for (unsigned l = 0; l != fw[s].size(); ++l) {
         ++fills;
-        if (!payMatches(dut->fill_cq02h, (s * R + l) * PF, fw[s][l], P - PF, PF))
+        if (!fillMatches(dut->fill_cq02h, (s * R + l) * PF, fw[s][l], control == "fx-raw"))
           fail("fill differs", s, getField(dut->fill_cq02h, (s * R + l) * PF, 16),
                unsigned(payWord(fw[s][l], (P - PF) / 32) & 0xffffu));
       }
@@ -419,7 +446,7 @@ int main(int argc, char **argv) {
   ctx->commandArgs(argc, argv);
   std::string vcd;
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
-  dut = std::make_unique<Vooe_decq>(ctx.get());
+  dut = std::make_unique<Vooe_decq_tb>(ctx.get());
   if (cg.on()) cg.open(*dut, vcd);
   const int model_fails = cg.run(seeds, hook, nullptr);
   cg.close();
@@ -428,6 +455,11 @@ int main(int argc, char **argv) {
               "heads=%llu pool-full=%llu stale-dropped=%llu fills=%llu bypass-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, arrivals, taken, flushes, heads, full,
               stale, fills, bypass_fills, mismatches, model_fails);
+  if (DQ_FXB >= 0) std::printf("decq_tb fill: %llu final_exit bits folded (not an exit)\n", fx_folded);
+  if (DQ_FXB >= 0 && PF && !cg.on() && fills && !fx_folded) {
+    std::fprintf(stderr, "decq_tb: no final_exit fold checked\n");
+    return 1;
+  }
   std::printf("decq_tb fill: fewest edges from arrival to take %llu (%llu takes)\n", min_wait, at_min);
   if (PF && !cg.on() && !fills) {
     std::fprintf(stderr, "decq_tb: no fill checked\n");

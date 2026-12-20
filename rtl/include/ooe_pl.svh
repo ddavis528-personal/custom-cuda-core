@@ -17,6 +17,9 @@
 `ifndef OOE_PL_SVH
 `define OOE_PL_SVH
 `include "ccv_interfaces.svh"
+// Each user reads some of these: none is unused everywhere (as
+// ccv_interfaces.svh).
+/* verilator lint_off UNUSEDPARAM */
 
 // Yosys 0.33 takes no package that reads another's parameters, so these
 // are compilation-unit typedefs, as ccv_interfaces.svh's are. Nor does it
@@ -128,4 +131,5 @@ localparam int OOE_PL_OW = OOE_PL_WT + 2 + ccv_prov_pkg::CCV_P_W_RS_IDX + OOE_PL
     OOE_PL_WPP + OOE_PL_WL + OOE_PL_WW + ccv_prov_pkg::CCV_P_W_CTA_SLOT + ccv_prelim_pkg::CCV_L_W_MEM_OP +
     OOE_PL_WCW + ccv_params_pkg::CCV_MIU_PIPES + ccv_params_pkg::CCV_W_DISP + 1 +
     ccv_params_pkg::CCV_L_W_SPACE + ccv_params_pkg::CCV_L_W_ORDERING + 1 + 4 + 1 + 2 + 1;
+/* verilator lint_on UNUSEDPARAM */
 `endif
