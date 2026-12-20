@@ -25,15 +25,19 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   check-kernel). Before it 0a0f813b1 (TI-942, MI-228 done: MIU stub
   per-warp st->ld bypass, control stld-blocks-all).
   ti-mig = /home/user/ti-mig on branch ti-wa40 at that tip.
-- Waiting on WA (TI-943): "ccv_links refuses a stall wire" not done;
-  proposal = tie sender stall to 0 in the generated top on no_stall
-  channels + check-top refusal. Do it when WA agrees.
+- no_stall tie: WA agreed (RAU rev 242). Built on gate-scratch/TI-nstie
+  9512a4f45 (branch ti-nstie in ti-mig; gen-top tie, check-top-wiring
+  accepts/refuses + --mutate-nostall, not yet run: needs ccv-skel
+  --dump-wiring, and check-top.sh needs the mutate line). check-top-pure
+  R2 (tied u_rau stall) and R4 (receivers' stall unread, synthesis view)
+  refuse it. Asked AR in TI-944 (rev 931): (a) exception owned by schema
+  no_stall + 2 mutants, or (b) no tie. Land per AR's answer.
 - SA-30 withdrawn; ti-codeimg branch deleted.
 - WA re:WI-101 (b): ANSWERED TI-939 (rev 926).
 - Queued: TI-884 controls; DI-276 (2); FA-34; ti-ops SFU batch (TI-845,
   then CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-943 at rev 930. Next TI-944.
+- Register: TI tab's last row TI-944 at rev 931. Next TI-945.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
