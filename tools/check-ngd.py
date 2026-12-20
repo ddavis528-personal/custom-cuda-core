@@ -145,7 +145,8 @@ rtl/ngd-ratchet.json, awaiting budgets or a redesign; the list only
 shrinks.
 
   tools/check-ngd.py              every unit, the ratchet and the blocks
-  tools/check-ngd.py --unit NAME  one unit, with its ports
+  tools/check-ngd.py --unit NAME  one unit, with its ports, and the block read
+                                  (check-cg.py block_reads; EI, re TI-913)
   tools/check-ngd.py --selftest   the negative controls
 """
 import argparse
@@ -1327,7 +1328,22 @@ class Budgets:
     without "when", last, is the fallback. A list read at parameters no
     entry matches, with no fallback, or whose "when" names a parameter the
     module lacks, is refused (NGD-4). A per-field entry ("<port>.<field>",
-    or one that "carries" a field) is never a list."""
+    or one that "carries" a field) is never a list.
+
+    A strap (Daniel, 2026-12-19) is an input that every instance's parent
+    ties to a constant, a per-instance ID, bank or section that would
+    otherwise be a parameter with a unit per value:
+
+      "bank_i": {"strap": true, "by": ..., "date": ..., "why": ...}
+
+    A tied constant launches nothing, so a strap is no start point: no
+    NGD-3, NGD-5 or NGD-8 from it, and no parent's convergence into or out
+    of it; the logic it feeds is timed from the module's other start points
+    as ever. strap_ties() proves the tie at every instance, a constant or
+    the parent's own strap, wire only, and strap_cover() fails a strap that
+    no assembled block ties at any instance (the unit alone cannot see its
+    driver). Never parameter-keyed, never a lead field's, and on an input
+    only."""
 
     def __init__(self, files=(), extra=None, inner=None):
         self.e, self.files, self.inner, self.bad = {}, {}, {}, []
@@ -1421,6 +1437,15 @@ class Budgets:
         b = self.entry(mod, port, params)
         return float(b["arrival"]) if b and "arrival" in b else STAGE - PORT
 
+    def strap(self, mod, port):
+        """Whether `port` is one of `mod`'s straps (Daniel, 2026-12-19): a
+        whole input's entry, never a list, with "strap": true."""
+        b = self.e.get((mod, port))
+        return isinstance(b, dict) and b.get("strap") is True
+
+    def straps(self, mod):
+        return {p for (m, p) in self.e if m == mod and self.strap(m, p)}
+
     def check(self, units, modules, leads=None):
         """NGD-4: each file for a design module, an inner helper's with no
         ports, each entry well formed and on a port its module has, of the
@@ -1465,6 +1490,10 @@ class Budgets:
                 fails.append("NGD-4 %s: a parameter-keyed budget is a non-empty list of "
                              "entries, on a whole port (never a lead field's)" % where)
                 continue
+            if any("strap" in x for x in raw):
+                fails.append("NGD-4 %s: a strap is never parameter-keyed: the port is a "
+                             "tied constant at every instance or it is not" % where)
+                continue
             falls = [i for i, x in enumerate(raw) if not x.get("when")]
             if len(falls) > 1 or falls and falls[0] != len(raw) - 1:
                 fails.append("NGD-4 %s: one fallback at most (an entry without \"when\"), "
@@ -1492,14 +1521,14 @@ class Budgets:
             for k in ("by", "date", "why"):
                 if not b.get(k):
                     fails.append("NGD-4 %s: no %s" % (where, k))
-            kind = [k for k in ("arrival", "required", "observation") if k in b]
+            kind = [k for k in ("arrival", "required", "observation", "strap") if k in b]
             if len(kind) != 1:
-                fails.append("NGD-4 %s: names not exactly one of arrival, required and "
-                             "observation" % where)
+                fails.append("NGD-4 %s: names not exactly one of arrival, required, "
+                             "observation and strap" % where)
                 continue
-            if kind[0] == "observation":
-                if b["observation"] is not True:
-                    fails.append("NGD-4 %s: observation is true or absent" % where)
+            if kind[0] in ("observation", "strap"):
+                if b[kind[0]] is not True:
+                    fails.append("NGD-4 %s: %s is true or absent" % (where, kind[0]))
             else:
                 v = float(b[kind[0]])
                 if not 0 <= v <= STAGE:
@@ -1510,14 +1539,14 @@ class Budgets:
                 if isinstance(k, str):
                     fails.append("NGD-4 %s: %s" % (where, k))
                     continue
-                if kind[0] == "observation":
+                if kind[0] in ("observation", "strap"):
                     fails.append("NGD-4 %s: a lead field's budget is an arrival or a required "
                                  "time" % where)
                     continue
                 if "." in port:
                     pname = k[3]
             if mod in ports:
-                inp = kind[0] == "arrival"
+                inp = kind[0] in ("arrival", "strap")
                 if pname not in (ports[mod][0] if inp else ports[mod][1]):
                     fails.append("NGD-4 %s: %s has no %s port %s"
                                  % (where, mod, "input" if inp else "output", pname))
@@ -1552,6 +1581,12 @@ class BoundBudgets:
 
     def arrival(self, mod, port, params=None):
         return self.base.arrival(mod, port, self._at(mod, params))
+
+    def strap(self, mod, port):
+        return self.base.strap(mod, port)
+
+    def straps(self, mod):
+        return self.base.straps(mod)
 
 
 def param_value(v):
@@ -1629,8 +1664,8 @@ def findings(u, budgets, parents=frozenset()):
             out.append(("NGD-2 %s" % o, "NGD-2 %s (unit %s): output %s ready %.1f NGD after its "
                         "flops, required at %g" % (mod, u.name, o, t.ro[o], req)))
     for i in t.ins:
-        if i in t.cut or t.ir[i] == NEG:
-            continue
+        if i in t.cut or t.ir[i] == NEG or budgets.strap(mod, i):
+            continue        # a strap is a tied constant: no start point (Daniel, 2026-12-19)
         arr = budgets.arrival(mod, i)
         if arr + t.ir[i] > STAGE + EPS:
             out.append(("NGD-3 %s" % i, "NGD-3 %s (unit %s): input %s, arriving at %g, reaches "
@@ -1638,7 +1673,8 @@ def findings(u, budgets, parents=frozenset()):
                         % (mod, u.name, i, arr, t.ir[i], arr + t.ir[i], STAGE)))
     out += shared_flops(u, budgets)
     for (i, o), d in sorted(t.io.items()):
-        if i in t.cut or o in t.cut or is_clock(i) or budgets.observation(mod, o):
+        if i in t.cut or o in t.cut or is_clock(i) or budgets.observation(mod, o) or \
+                budgets.strap(mod, i):
             continue
         kind = getattr(u, "cr", {}).get((i, o))
         if kind is None and o in getattr(u, "cr_ret", ()) and \
@@ -2264,7 +2300,8 @@ def macro_findings(u, budgets):
         setup, how = times[p]
         worst = (t.ro.get(p, NEG), "its flops")
         for (i, o), d in t.io.items():
-            if o != p or is_clock(i) or (i in t.cut and i not in pins_out):
+            if o != p or is_clock(i) or (i in t.cut and i not in pins_out) or \
+                    budgets.strap(mod, i):
                 continue
             a = times[i][0] if i in pins_out else budgets.arrival(mod, i)
             what = ("macro output %s, launched at %.1f," % (pins_out[i], a)) if i in pins_out \
@@ -2654,13 +2691,15 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
                 c = pin(p)
                 return (budgets.required(c[0], c[1], c[3]), c[2], True) if c else \
                     (None, None, True)
-            if is_clock(p):
-                return None, None, False
+            if is_clock(p) or budgets.strap(own, p):
+                return None, None, False      # a strap launches nothing (Daniel, 2026-12-19)
             return (0.0 if edge else budgets.arrival(own, p, ownp)), p, False
 
         def end(p):
             if p in t.cut:
                 c = pin(p)
+                if c and budgets.strap(c[0], c[1]):
+                    return None, None, True   # a child's strap: tied, strap_ties() holds it
                 return (budgets.arrival(c[0], c[1], c[3]), c[2], True) if c else \
                     (None, None, True)
             if edge:
@@ -2684,9 +2723,10 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
             if (kid or not unit) and r is not None and t.ro[p] > r + EPS:
                 out.append(("budgets flops>%s" % nm, "%s: %s, required at %g, is reached from "
                             "a flop at %.1f" % (where, nm, r, t.ro[p])))
+        out += [(k, "%s: %s" % (where, m)) for k, m in strap_ties(st, mn, budgets)]
         for (p, q), dl in sorted(t.io.items()):
             (a, na, ka), (r, nr, kr) = start_(p), end(q)
-            if not (ka or kr) or (ka and na is None) or (kr and nr is None) or is_clock(p):
+            if not (ka or kr) or na is None or (kr and nr is None) or is_clock(p):
                 continue
             lg = t.p_io[(p, q)]
             if lg > EPS:
@@ -2700,6 +2740,114 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
                             "starting at %g%s, reaches %s, required at %g"
                             % (where, na, a, fan, nr, r)))
     return out
+
+
+def strap_ties(st, mn, budgets):
+    """Each strap of each child of level `mn` (Daniel, 2026-12-19) tied by a
+    wire to a constant, or to a strap of `mn`'s own: no logic, no flop and
+    no other port, so it launches nothing and one unit stands for every
+    value. [(key, message)]."""
+    m = st.mods[mn]
+    own = src_name(mn)
+    mine = set()
+    for p in budgets.straps(own):
+        mine.update(b for b in m.get("ports", {}).get(p, {}).get("bits", ())
+                    if isinstance(b, int))
+    # A named wire (assign w = 3'd5; assign w = pid;) reads as a $buf: a
+    # wire, followed back to its source. Nothing else is: any other cell is
+    # logic, and is refused.
+    wire = {}
+    for c in m.get("cells", {}).values():
+        if c["type"] == "$buf":
+            wire.update(zip(c["connections"]["Y"], c["connections"]["A"]))
+
+    def source(b):
+        hop = set()
+        while isinstance(b, int) and b in wire and b not in hop:
+            hop.add(b)
+            b = wire[b]
+        return b
+    out = []
+    for cn, c in sorted(m.get("cells", {}).items()):
+        typ = c["type"]
+        if typ not in st.mods or typ in st.lib:
+            continue
+        kid, inst = src_name(typ), cn.lstrip("\\")
+        for sp in sorted(budgets.straps(kid)):
+            if STRAP_SEEN is not None:
+                STRAP_SEEN.add((kid, sp))
+            bits = c.get("connections", {}).get(sp)
+            if not bits:
+                out.append(("strap %s.%s" % (inst, sp), "strap %s of instance %s (%s) is not "
+                            "connected: tie it to a constant" % (sp, inst, kid)))
+                continue
+            bits = [source(b) for b in bits]
+            bad = [i for i, b in enumerate(bits)
+                   if not (b in ("0", "1") or isinstance(b, int) and b in mine)]
+            if bad:
+                out.append(("strap %s.%s" % (inst, sp), "strap %s of instance %s (%s) is "
+                            "driven by logic, not tied (bit%s %s): a strap is a constant or "
+                            "its parent's own strap, by a wire" % (
+                                sp, inst, kid, "s" if len(bad) > 1 else "",
+                                ",".join(map(str, bad[:8])))))
+    return out
+
+
+# The straps strap_ties() has checked at an instance, as (module, port), while
+# main_check reads the assembled blocks; None when nothing records.
+STRAP_SEEN = None
+
+
+def strap_cover(budgets, modules, assembled, seen, block_of=None):
+    """Every declared strap proved tied in an assembled block (Daniel,
+    2026-12-19: "it isn't obvious from inside the module that an input will
+    be tied. We need to validate that once top level construction is
+    done"). A module's unit sees only its own side of the port, so its
+    declaration is a claim until a block read (block_check, its converge
+    and strap_ties) has checked an instance of it. `seen` is what the block
+    reads checked; `assembled` the blocks main_check read. A strap no
+    assembled block checked fails once its block is assembled (a common
+    module's, once every block is); before, it is listed as pending.
+    (lines, failures)."""
+    if block_of is None:
+        _, by_letter = cg.lint.load_blocks()
+        names = {b["name"] for b in by_letter.values()}
+        block_of = lambda m: cg.lint.classify(m, names).block
+        every = names
+    else:
+        every = None
+    proven, pending, fails = 0, [], []
+    for m, p in sorted(k for k in budgets.e if budgets.strap(*k)):
+        if m not in modules:
+            continue
+        if (m, p) in seen:
+            proven += 1
+            continue
+        b = block_of(m)
+        if b is None and (every is None or not set(every) <= set(assembled)):
+            pending.append("%s.%s (a common module, until every block is assembled)" % (m, p))
+        elif b is not None and b not in assembled:
+            pending.append("%s.%s (until ccv_%s is assembled)" % (m, p, b))
+        else:
+            fails.append(
+                "NGD-4 strap %s.%s: %s, and no instance in it ties this strap. A module's "
+                "unit cannot see who drives its input: a strap is held a constant only "
+                "where an assembled block proves the tie (strap_ties); instantiate %s "
+                "with the strap tied, or keep it a parameter" % (
+                    m, p, "block ccv_%s is assembled" % b if b else "every block is assembled",
+                    m))
+    lines = ["straps (Daniel, 2026-12-19): %d proven tied in an assembled block, %d pending "
+             "their block's assembly%s" % (proven, len(pending),
+                                            ": " + ", ".join(pending) if pending else "")]
+    return lines, fails
+
+
+def block_straps(name, want, budgets):
+    """A block's own ports are rtl/top's to tie, and rtl/top ties none: a
+    strap declared on one has nothing to prove its tie (block_check (g))."""
+    return ["block %s: %s.%s is declared a strap, but a block's own port is tied by "
+            "rtl/top, which ties none: a strap is a port of a module inside the block"
+            % (name, want, p) for p in sorted(budgets.straps(want))]
 
 
 def ngd_keyed(units):
@@ -2943,6 +3091,9 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           given), is a wake source, not a data port: held to PORT (12) NGD
           into a flop, wiring, glue and fanout term included, not straight
           in. A tap's other loads are held straight in, as (c).
+      (g) straps (Daniel, 2026-12-19): every child's strap is tied, by a
+          wire, to a constant or to its parent's own strap (strap_ties, in
+          each level's converge), and the block's own ports are none.
 
     The fanout term at the boundary: an input wired to more than 4 pins on
     a level's net is a buffer tree before its flops, so it is not straight
@@ -2968,6 +3119,10 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     timings = {}
     fails = [msg for _, msg in converge(name, top, files, bbs, budgets, lib, st=st,
                                         start=start, timings=timings)]
+    # (g) straps (Daniel, 2026-12-19): each child's tied in its parent
+    # (converge, strap_ties). The block's own ports are rtl/top's, which no
+    # schema channel ties: a strap there has nothing to prove its tie.
+    fails += block_straps(name, want, budgets)
     budgets = budgets.bound(want, dict(st.key(start)[2]))
     if st.top != start:
         timings[st.top] = time_level(name, st, st.top, level_kids(st, st.top, budgets), lib)
@@ -3288,7 +3443,15 @@ def main_check(only=None, seed=False):
     if only:
         for _, msg in findings(units[0], budgets, parents):
             print("    " + msg)
-        return 0
+        # The block read the full run makes (EI, re TI-913): every design
+        # file read together for each assembled block, which a unit's own
+        # file list can pass while one of its files breaks it.
+        blines, bfails = cg.block_reads(cg.design_modules())
+        for l in blines:
+            print("  " + l)
+        for f in bfails:
+            print("    " + f)
+        return 1 if bfails else 0
     ratchet = load(RATCHET, "modules", {})
     fan = load(RATCHET, "fanout", {})
     fails = policy(units, budgets, ratchet, modules, fan=fan,
@@ -3342,10 +3505,20 @@ def main_check(only=None, seed=False):
             "%s inside its parent" % m if m in parents else
             "%s alone, within %g (no module instantiates it yet)" % (m, INNER) for m in inner))
     parts = cg.partitions(cg.design_modules())
-    for name, top, files, bbs in parts:
-        line, more = block_check(name, top, files, bbs, budgets, units, block="ccv_%s" % name)
-        print("  " + line)
-        fails += more
+    global STRAP_SEEN
+    STRAP_SEEN = set()   # the block reads alone: a unit's own read proves no tie
+    try:
+        for name, top, files, bbs in parts:
+            line, more = block_check(name, top, files, bbs, budgets, units, block="ccv_%s" % name)
+            print("  " + line)
+            fails += more
+        seen = STRAP_SEEN
+    finally:
+        STRAP_SEEN = None
+    lines, more = strap_cover(budgets, modules, {p[0] for p in parts}, seen)
+    for l in lines:
+        print("  " + l)
+    fails += more
     if not parts:
         print("  blocks: none assembled yet (every block top is a generated stub)")
     lines, more = lead_cross(budgets)
@@ -4039,6 +4212,79 @@ def selftest():
     f = msgs(converge("fx_asm_cut", "ngd_fx_asm_inner", files, [], fb))
     expect(any("do not converge" in x and "u_inn.a" in x for x in f),
            "a helper not declared inner was not cut out at its ports: %s" % f)
+    #    Straps (Daniel, 2026-12-19): a tied constant is no start point.
+    #    Declared a strap, ngd_fx_in's deep a is no NGD-3 and ngd_fx_thru's a
+    #    no NGD-5, where b, undeclared, still is; each undeclared (sections 3
+    #    and 4) is found. A strap is a whole input's entry alone: on an
+    #    output, beside an arrival, parameter-keyed or not true, refused.
+    ssig = {"by": "selftest", "date": "2026-12-19", "why": "the strap control"}
+    sk = dict(ssig, strap=True)
+    expect("NGD-3 a" not in keys(fx["ngd_fx_in"], Budgets(extra={("ngd_fx_in", "a"): sk})),
+           "a strap was a start point for NGD-3")
+    ks = keys(thru, Budgets(extra={("ngd_fx_thru", "a"): sk}))
+    expect("NGD-5 a>y" not in ks and "NGD-5 b>y" in ks,
+           "a strap straight through was NGD-5's, or it excused another input: %s" % ks)
+    sb = Budgets(extra={("ngd_fx_thru", "a"): sk})
+    expect(not sb.check([thru], thru_mods), "a strap on an input was refused: %s"
+           % sb.check([thru], thru_mods))
+    for ent, why in ((("y", sk), "has no input port y"),
+                     (("a", dict(sk, arrival=0.0)), "not exactly one of"),
+                     (("a", [dict(sk, when={"N": 1})]), "never parameter-keyed"),
+                     (("a", dict(ssig, strap="yes")), "strap is true or absent")):
+        got = Budgets(extra={("ngd_fx_thru", ent[0]): ent[1]}).check([thru], thru_mods)
+        expect(any(why in x for x in got), "strap control (%s): %s" % (why, got))
+    expect(block_straps("b", "ngd_fx_thru", sb) and not block_straps("b", "ngd_fx_thru", none),
+           "strap control: a strap on a block's own port passed, or a port that is none failed")
+    #    The tie (strap_ties, in each level's converge): constants and the
+    #    parent's own strap pass, and pid launches nothing; a strap from the
+    #    parent's flops, or from a plain input, is refused per instance.
+    #    Undeclared, the same parents raise nothing (the declaration is what
+    #    is proved).
+    sfiles = ["%s/ngd_fx_strap.sv" % FIX]
+    st2 = Budgets(extra={("ngd_fx_skid", "id"): sk, ("ngd_fx_strap_ok", "pid"): sk})
+    f = msgs(converge("fx_strap_ok", "ngd_fx_strap_ok", sfiles, [], st2))
+    expect(not f, "straps tied to constants and to the parent's own strap were refused: %s" % f)
+    f = msgs(converge("fx_strap_bad", "ngd_fx_strap_bad", sfiles, [], st2))
+    expect(any("strap id of instance u0" in x and "driven by logic" in x for x in f) and
+           any("strap id of instance u1" in x and "bits 0,1" in x for x in f),
+           "strap control: a strap driven by the parent's flops or input passed: %s" % f)
+    #    Through named wires and a level that hands its own strap on
+    #    (ngd_fx_strap_wire): a constant by a wire, and a level's strap by a
+    #    wire to its child, pass; logic before the tie (an xor with 0), and
+    #    a live input handed down a level, are refused.
+    st3 = Budgets(extra={("ngd_fx_skid", "id"): sk, ("ngd_fx_strap_mid", "mid"): sk})
+    f = msgs(converge("fx_strap_wire", "ngd_fx_strap_wire", sfiles, [], st3))
+    expect(not any("instance w0 " in x or "instance w1 " in x for x in f) and
+           any("instance w2 " in x and "driven by logic" in x for x in f) and
+           any("instance w3 " in x and "driven by logic" in x for x in f),
+           "strap control: a tie by a wire or a level was refused, or logic before a tie, "
+           "or a live input down a level, passed: %s" % f)
+    f = msgs(converge("fx_strap_none", "ngd_fx_strap_bad", sfiles, [], none))
+    expect(not any("strap" in x for x in f), "an undeclared port was held as a strap: %s" % f)
+    #    The cover (strap_cover, Daniel's "validate once top level
+    #    construction is done"): a block read records each strap it checked
+    #    at an instance; the parent's own pid is no instance's, so it is
+    #    unproven: pending while its block is unassembled, a failure once it
+    #    is, proven once seen.
+    global STRAP_SEEN
+    STRAP_SEEN = set()
+    try:
+        converge("fx_strap_cov", "ngd_fx_strap_ok", sfiles, [], st2)
+        seen = STRAP_SEEN
+    finally:
+        STRAP_SEEN = None
+    expect(seen == {("ngd_fx_skid", "id")}, "strap cover: the instances checked were %s" % seen)
+    smods = {"ngd_fx_skid": "x", "ngd_fx_strap_ok": "x"}
+    bo = lambda m: "fx"
+    l, f = strap_cover(st2, smods, {"fx"}, seen, block_of=bo)
+    expect(len(f) == 1 and "ngd_fx_strap_ok.pid" in f[0] and "no instance" in f[0]
+           and "1 proven" in l[0],
+           "strap control: a strap no assembled block ties passed: %s %s" % (l, f))
+    l, f = strap_cover(st2, smods, set(), seen, block_of=bo)
+    expect(not f and "1 pending" in l[0] and "until ccv_fx is assembled" in l[0],
+           "strap cover: a strap of an unassembled block was not pending: %s %s" % (l, f))
+    l, f = strap_cover(st2, smods, {"fx"}, seen | {("ngd_fx_strap_ok", "pid")}, block_of=bo)
+    expect(not f and "2 proven" in l[0], "strap cover: proven straps failed: %s %s" % (l, f))
     #    Parameter-keyed budgets (RI-86, TI-702): a port's entry a list,
     #    the first whose "when" matches the instance's (or the unit's)
     #    parameters, else the fallback. ngd_fx_psrc's y at F 0 is a flop,

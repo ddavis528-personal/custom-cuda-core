@@ -192,25 +192,26 @@ private:
     g.fill_ids = 1u << field(c.fet_mlc, "req_id").width;
     g.warps = 32;
     g.vpn_bits = ccv::kAddrBits - ccv::kLPageShift;   // code_bounds' halves (FA-31 (2))
-    // The I-cache, ITLB and queue sizes are the params (F15 (12)); a line
-    // takes one access of the banks or two, by CCV_MACRO_SRAM_MIN_BYTES
-    // (F16 (11) (7)). CCV_FET_ICACHE_SETS is the sets knob, 32 to 256
-    // against the param (F16 (13) (4): 128 sets, 64 KiB, until TI lands
-    // it); a reported figure names the setting it ran under. A way stays
-    // inside the page offset (no alias, FA-36 (3)).
+    // The I-cache, ITLB and queue sizes are the params (F15 (12)), and a
+    // line's accesses are CCV_FET_ICACHE_LINE_ACCESSES (F16 (11) (7),
+    // FA-36). CCV_FET_ICACHE_SETS is the sets knob, 32 to 256 (F16 (13)
+    // (4)); under it the accesses follow from CCV_MACRO_SRAM_MIN_BYTES at
+    // the knob's sets, and a reported figure names the setting it ran
+    // under. A way stays inside the page offset (no alias, FA-36 (3)).
     g.icache_sets = ccv::prov::kFetIcacheSets;
     g.icache_ways = ccv::prov::kFetIcacheWays;
     g.itlb_entries = ccv::prov::kFetItlbEntries;
     g.chunk = ccv::prov::kFetChunkBytes;
     g.byteq = ccv::prov::kFetByteqBytes;
     g.sram_min = ccv::kMacroSramMinBytes;
+    g.line_accesses = ccv::prov::kFetIcacheLineAccesses;
     if (const char *v = getenv("CCV_FET_ICACHE_SETS")) {
       const unsigned n = unsigned(std::strtoul(v, nullptr, 0));
       if (n != 32 && n != 64 && n != 128 && n != 256)
         k.fail("fet model: CCV_FET_ICACHE_SETS=%s: 32, 64, 128 or 256", v);
       else if (uint64_t(n) * g.line > (uint64_t(1) << g.page_shift))
         k.fail("fet model: CCV_FET_ICACHE_SETS=%s: a way past the page offset aliases", v);
-      else if (n != g.icache_sets) { g.icache_sets = n; k.hit("fet_icache_sets_knob"); }
+      else if (n != g.icache_sets) { g.icache_sets = n; g.line_accesses = 0; k.hit("fet_icache_sets_knob"); }
     }
     mode_ = envs("CCV_FET_HOLD", "0");
     if (mode_ != "1" && mode_ != "rows" && mode_ != "0")
@@ -227,7 +228,7 @@ private:
       k.fail("fet model: CCV_FET_ICACHE_BANKS is not in the model yet");
     // Model-only knobs (fet-impl.md section 4), out of every reported run
     // but their own experiment: CCV_FET_PERFECT (F17 (2)) and
-    // CCV_FET_PRED=btfn (F17 (3), FA-37).
+    // CCV_FET_PRED=nt|btfn (F17 (4), FA-37), over the predictor's param.
     if (envs("CCV_FET_PERFECT", "0") != "0") {
       for (const auto &o : k.orcs)
         for (size_t i = 0; i != o.code.size(); ++i) img_.emplace(o.code_base + i, o.code[i]);
@@ -243,10 +244,17 @@ private:
       };
       k.hit("fet_perfect_knob");
     }
-    const std::string pred = envs("CCV_FET_PRED", "nt");
-    if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (3))", pred.c_str());
-    g.pred_btfn = pred == "btfn";
-    if (g.pred_btfn) k.hit("fet_pred_btfn_knob");
+    // FET's v1 predictor is the param CCV_FET_PRED_BTFN (F17 (4), FA-37,
+    // TI-920): 1, backward taken, forward not taken. CCV_FET_PRED=nt|btfn
+    // overrides it for a comparison run only, and says so in a bin.
+    g.pred_btfn = ccv::prov::kFetPredBtfn != 0;
+    const std::string pred = envs("CCV_FET_PRED", "");
+    if (!pred.empty()) {
+      if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (4))", pred.c_str());
+      if ((pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
+      g.pred_btfn = pred == "btfn";
+    }
+    if (g.pred_btfn) k.hit("fet_pred_btfn");
     return g;
   }
 
@@ -293,6 +301,14 @@ private:
   }
 
   bool busy() const override { return core_.busy() || !itlbs_.empty() || !fills_.empty() || migBusy(); }
+
+  /// The end-of-run hook (FI-25): F13's conservation over the core, and
+  /// nothing of the wrapper's own left in flight.
+  void atEnd(bool finished) override {
+    core_.endCheck(finished);
+    if (finished && (!itlbs_.empty() || !fills_.empty()))
+      k_.fail("fet model: at the end of the run %zu ITLB walks and %zu fills are still out", itlbs_.size(), fills_.size());
+  }
 
   /// The record FET's instruction must be, and its uid. Fails, naming the
   /// difference, when FET fetched something ccv-sim never issued there.

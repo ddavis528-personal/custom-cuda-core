@@ -6,7 +6,9 @@
 #            control early (the payload taken with its valid), which must fail
 #   miu_pair: test/miu/pair_tb.cpp, each address paired with its memop by
 #            arrival cycle and lead pipe, and its controls arrival (paired on
-#            the arrival slot) and lag (a cycle late), each of which must fail
+#            the arrival slot), lag (a cycle late) and addr-lead (each address
+#            on its arrival slot: the addr_lead assertion, MA 642), each of
+#            which must fail
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
 #     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
@@ -134,11 +136,21 @@ control() {   # unit, control: the bench must fail with mismatches
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+assert_control() {   # unit, control, assertion label: the module's assertion must fire
+  local u=$1 c=$2 a=$3
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -q "Assertion failed in TOP.$u.$a" "$B/$u.$c.log"; then
+    say "$u control $c" "caught"
+  else
+    say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
+  fi
+}
 bench miu_cap test/miu/cg-build.sh miu_cap "$B/miu_cap" -- "$B/miu_cap/tb"
 control miu_cap early
 bench miu_pair test/miu/cg-build.sh miu_pair "$B/miu_pair" -- "$B/miu_pair/tb"
 control miu_pair arrival
 control miu_pair lag
+assert_control miu_pair addr-lead addr_lead
 bench miu_mq test/miu/cg-build.sh miu_mq "$B/miu_mq" -- "$B/miu_mq/tb"
 control miu_mq slot
 control miu_mq discard

@@ -650,6 +650,15 @@
       "doc": "Every PC of a warp lies in one aligned window of 2^CCV_W_PC_WINDOW bytes, so a warp's lanes share the PC's bits above it and FET holds only the bits below per lane (IS-17's per-lane PCs)."
     },
     {
+      "name": "CCV_W_CODE_IMAGE",
+      "value": 24,
+      "status": "isa",
+      "isa": {"doc": "isa-v1.9-operation-map-and-encoding.md", "quote": "The block's width, 2^24\nhere, is an implementation parameter, which may grow to the window's 2^32", "value": "q[1]"},
+      "require": "CCV_W_PC_WINDOW >= CCV_W_CODE_IMAGE",
+      "source": "IS-29 (Daniel: \"Approve both, make the cap width a parameter\"; DA .154302), AR 534, AR 584; ISA v1.9 section 12.3 (O-98)",
+      "doc": "A kernel's code image is at most 2^CCV_W_CODE_IMAGE bytes and lies in one aligned block of that size, so every PC of its warps shares the bits above it, and a ret, indirect or relative target outside the block raises F-FETCH at the target PC (ISA section 12.3). FET's per-lane PC and the parked-PC and migration widths derive from it as FA names them (AR 534); RAU's launch check reads it (WA). It may grow to CCV_W_PC_WINDOW."
+    },
+    {
       "name": "CCV_W_LANE_PC",
       "value": 31,
       "status": "arch",
@@ -1689,6 +1698,14 @@
       "source": "Daniel's responses OA-4 (2026-10-08), a placeholder; 12 to 13 at AR's rev 287 (re:RI-11); derived from CCV_LAT_SFU_BASE at AR's revs 300 and 301 (re:RI-16)",
       "doc": "Full latency of lat_class 4, the SFU (rcp, rsqrt, sqrt, ex2, lg2, sin, cos, rcp.u32): issue to the result readable in the PRF, counted as CCV_LAT_LANE is: base plus each lane crossing's repeater stages and bnd_rx (AR's revs 300 and 301 (re:RI-16)). 12 at the defaults (RA's rev 95: ccv_lane_rcu_res's end at RCU zero-cycle). RCU's kill drain follows it (2 + the issue link's stages and bnd_rx + this + 1 + the done link's: 16 at the defaults, its issue end flopped; 17 before RA's rev 95), derived, never written as a number (AR's rev 288).",
       "derive": "CCV_LAT_SFU_BASE + link_n('rcu_lane_ops') + bnd_rx('rcu_lane_ops') + link_n('lane_rcu_res') + bnd_rx('lane_rcu_res')"
+    },
+    {
+      "name": "CCV_SFU_ISSUE_INTERVAL",
+      "value": 1,
+      "status": "arch",
+      "decided_at": "preliminary: CCV_SFU_LANES once the sfu block batch lands (TI-845)",
+      "source": "OI-430, OI-431 (TI-874; RA-249 (b))",
+      "doc": "The fewest cycles between two SFU-class issues to one sfu instance's lanes: each SFU op takes CCV_SFU_LANES passes, a cycle apart (RA-240), so OOE issues the next no sooner than this after the last (RA-249 (b)), and RCU checks it (issueSfu). OOE's select reads it (OI-430). 1 today, the machine with one lane per SFU; it becomes derived from CCV_SFU_LANES when the sfu block batch (TI-845, gate-scratch/TI-sfu2's 609d9e66c) lands, landed alone ahead of it for OI-431 (a)."
     },
     {
       "name": "CCV_LAT_RCU_KILL_DRAIN",
