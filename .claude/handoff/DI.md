@@ -42,7 +42,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): branch tip 0fce21583 (on gate-scratch/DI-top), NOT pushed (origin still ee9962058).
+NOW (newest): tip 72fff3b9d (bctl tpf-late fix) on e9c1fafe0 (IN rzr9cy merged), on gate-scratch/DI-top,
+   NOT pushed (origin ee9962058): the gate stays red on ccv_dcu's boundary fanout until it is settled.
+   DI-295 (rev 343, .529903): per-field counts (valid/lsi k9, rid/fold/drop k3, mlc valid/rid k3, 432 flops).
+   AR 590: (2) flopped ends default; zero-cycle needs DA-114's run; if approved, (1) preferred.
+   DI-296 (rev 344, row .532237) to MA, AR, TI: DA-114 run S1 +1.30% (170158->172361, 78 kernels;
+   cm32 -1.7%, cm128 +1.5% retired in 45k) = over 0.5%: MA's to approve zero-cycle -> option (1);
+   option (2) check: all clear after 72fff3b9d (bctl lsb_cc01h 24.74 -> 22.8 <= 23.6).
+   Waiting: MA/AR confirm, TI's fanout_copies (option 1: rewire banks to copies) or links.json/params
+   (option 2: budgets at fanout-term arrivals, $S/opt2-overlay.json). Worktrees $S/da114 (experiment,
+   never push), $S/bfix (done; remove). $S/s1.sh <repo> <out> runs S1+cm.
+EARLIER: branch tip 0fce21583 (on gate-scratch/DI-top), NOT pushed (origin still ee9962058).
    25f4e9166's gate was red on logic depth (block sums) + SV-hosted; SV-hosted fixed by 6a9704019
    (svh.py: a tp-idle stop is a divergence; check-sv-hosted svh=0). Block sums: Daniel allows DI to set
    budgets whose two ends are DCU child ports; 0fce21583 sets 158 from measurements ($S/ngdopt.py
@@ -423,7 +433,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 
 ## Register bookmarks
 Now: MI 256, MA 646, AR 589, OA 726, TI 922, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 339, SW 59. DI tab last row DI-291 (rev 339, m8yvbw8rqgz.524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
+WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-296 (rev 344, m8yvbw8rqgz.532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
 DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
