@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=82 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 82 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=83 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 83 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -552,6 +552,20 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **(α) withdrawn:** m2 is already composed beside w1, so a flopped m2 removes no level.
 - **(β) recorded:** S1 0.0%, the 74 kernels +0.591%, single-warp +0.354%, multi-warp +2.978%, contend +6.23%, RTL 24.4/24.6. It is the fallback, not the choice, because +3% on multi-warp is a black eye that S1 does not show.
 - **(γ) next:** the residual’s back half (ptr, pon/nfo/hold, pop) is what rev 81’s Shannon expansion removes. EI builds it on the fanout work. If it reaches 25, it lands with no cycle moved. If not, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**(γ) built (EI-37; FA, 2026-12-20).** The Shannon-expanded back end is built and cycle-exact, and CG passes. dec\_slot’s selection loop and part placement are now under 25. Two flop-to-flop paths remain, both fanout:
+
+- **dec\_slot at 26.0:** the candidate-map next state (a pop copy, then the rows past the pop, then dec\_map, then the cmi/cmp flops), whose row pair bits fan out 20–34 plus 22. ABC moves it by up to 1.6 between runs.
+- **dec\_emit at 25.4:** the picks’ composition after the receiver select, where one selected em bit fans out to 60.
+
+The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
+
+- **Copies of the em select in dec\_emit,** the fewest that leave margin, split by consumer. Up to about 800 flops is accepted.
+- **Per-output-group pair bits in dec\_map** in dec\_slot, with each pair bit driving 16 or fewer.
+- **The bar:** 24.5 or less flop to flop in both units, on two consecutive check-ngd runs, to absorb ABC’s variation.
+- **Area:** dec\_emit’s cells grew by 47% with (γ). EI reports what grew and shares terms where it costs no depth.
+
+(β) remains the recorded fallback. If the fixes miss, (γ)’s residual and (β)’s price go to AR for Daniel.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
