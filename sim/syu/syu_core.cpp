@@ -655,7 +655,11 @@ void Core::mInit(Stage &s) {
   const unsigned sl = s.r.slot, id = s.r.id, e = entryOf(sl, id);
   Entry &en = ent_[e];
   s.phases = s.phases_done = 1;
-  if (!(s.r.issue & s.r.guard)) return;
+  // issue_mask and guard_mask are don't-care on kind 7 (the ccv_ooe_syu_bar
+  // contract; OOE's sender, OI-424, sends them as it likes): an init always
+  // applies. The control ignores one whose masks are empty, as the model did
+  // before syu_initover ran on OOE's sender (SI-12).
+  if (brk("syu-init-needs-lanes") && !(s.r.issue & s.r.guard)) return;
   en.n = s.r.aux & kCountMax;
   hit("syu_init");
   if (en.n != 0) counted_[sl] |= uint16_t(1u << id);

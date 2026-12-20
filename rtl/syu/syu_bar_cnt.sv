@@ -263,6 +263,9 @@ module syu_bar_cnt #(
   (* keep *) logic [PW-1:0] mrem_q_cb01h, mrem_k_cb01h;   // mrem_k: mrem_o's copy (NGD-7)
   logic [CW-1:0]    mn_q_cb01h, mc_q_cb01h, minn_q_cb01h;
   logic             mph_q_cb01h, mfst_q_cb01h, mnl_q_cb01h, minz_q_cb01h, minn0_q_cb01h;
+  // minw: minn's copy for the init's need after its write (wndp's fanout
+  // to every entry follows it), so minn's other loads do not slow it.
+  (* keep *) logic [CW-1:0] minw_q_cb01h;
   logic [NW-1:0]    msmk_q_cb01h, msmko_q_cb01h;
   logic [NI-1:0]    mpre_q_cb01h;
   logic [NS-1:0]    msoh_q_cb01h, mlow_q_cb01h;  // M's slot one-hot, and the slots below it
@@ -641,12 +644,12 @@ module syu_bar_cnt #(
     g2  = mclr_q_cb01h ? minn_q_cb01h != '0 : !kge(AW'(mc_q_cb01h), AW'(minn_q_cb01h));
     s0  = sat6((CW+1)'(k0), g0);  s02 = sat6(k02, g0);
     s1  = sat6((CW+1)'(k1), 1'b1); s12 = sat6(k12, 1'b1);
-    s2  = mclr_q_cb01h ? sat6((CW+1)'(minn_q_cb01h), minn_q_cb01h != '0) :
-                         sat6((CW+1)'(CW'(ksadd(AW'(minn_q_cb01h), ~AW'(mc_q_cb01h), 1'b1))),
-                              !kge(AW'(mc_q_cb01h), AW'(minn_q_cb01h)));
-    s22 = mclr_q_cb01h ? sat6({minn_q_cb01h, 1'b0}, minn_q_cb01h != '0) :
-                         sat6((CW+1)'(ksadd(AW'({minn_q_cb01h, 1'b0}), ~AW'(mc_q_cb01h), 1'b1)),
-                              !kge(AW'(mc_q_cb01h), AW'(minn_q_cb01h)));
+    s2  = mclr_q_cb01h ? sat6((CW+1)'(minw_q_cb01h), minw_q_cb01h != '0) :
+                         sat6((CW+1)'(CW'(ksadd(AW'(minw_q_cb01h), ~AW'(mc_q_cb01h), 1'b1))),
+                              !kge(AW'(mc_q_cb01h), AW'(minw_q_cb01h)));
+    s22 = mclr_q_cb01h ? sat6({minw_q_cb01h, 1'b0}, minw_q_cb01h != '0) :
+                         sat6((CW+1)'(ksadd(AW'({minw_q_cb01h, 1'b0}), ~AW'(mc_q_cb01h), 1'b1)),
+                              !kge(AW'(mc_q_cb01h), AW'(minw_q_cb01h)));
     s3  = sat6((CW+1)'(mn_q_cb01h), mn_q_cb01h != '0); s32 = sat6({mn_q_cb01h, 1'b0}, mn_q_cb01h != '0);
     // A phase: 0 < need <= p, as counter < n and counter + p >= n; another:
     // counter + p >= 2n (one carry chain each).
@@ -701,7 +704,8 @@ module syu_bar_cnt #(
   assign xmo_cb01h  = fwd_cb01h ? fmo_cb01h : xmos_cb01h;
   assign xge_cb01h  = fwd_cb01h ? fge_cb01h : xges_cb01h;
   // The kind, an exit's lanes leaving its context no live lane (M's exit
-  // of the same context this cycle forwarded), an init's lanes.
+  // of the same context this cycle forwarded), an init that applies
+  // (xinz, with M's copy minz: every init, whatever its masks; SI-12).
   logic [LM-1:0] xln_cb00h, xlive_cb00h;
   logic          xar_cb00h, xex_cb00h, xin_cb00h, xnl_cb00h, xinz_cb00h, xic_cb01h;
   always_comb begin
@@ -714,7 +718,7 @@ module syu_bar_cnt #(
       xlive_cb00h = xlive_cb00h | (live_cb00h[LM*v +: LM] & {LM{fxw_cb00h == WW'(v)}});
     xlive_cb00h = xlive_cb00h & ~(mln_cb00h & {LM{mv_cb00h && mex_cb00h && mw_cb00h == fxw_cb00h}});
     xnl_cb00h  = !(|(xlive_cb00h & ~xln_cb00h));
-    xinz_cb00h = fxp_cb00h != '0;
+    xinz_cb00h = xin_cb00h;   // an init that applies: every init (its masks are don't-care)
   end
   assign xic_cb01h = xinz_cb00h && fxax_cb00h != '0 && xge_cb01h;
   // An exit's slot (the slot copy after this cycle's op) and candidates.
@@ -722,12 +726,18 @@ module syu_bar_cnt #(
   logic [NI-1:0] xpre_cb01h;
   logic [NW-1:0] xwoh_cb00h;
   logic [NS-1:0] xsoh_cb00h, xslw_cb00h;
+  logic [NW-1:0] xsmq_cb01h;
   logic [NI-1:0] xioh_cb00h;
   always_comb begin
-    xsmk_cb01h = '0;
+    // (X's slot's contexts: smk's row selected first, then O2's write to
+    // it, so smk_q's own path stays short (NGD-7: it drives smk_o).)
+    xsmq_cb01h = '0;
     xpre_cb01h = '0;
+    for (int s = 0; s < NS; s++)
+      xsmq_cb01h = xsmq_cb01h | (smk_q_cb01h[NW*s +: NW] & {NW{fxsl_cb00h == SW'(s)}});
+    xsmk_cb01h = (xsmq_cb01h & {NW{!os_cb00h[fxsl_cb00h]}}) |
+                 (o2mk_cb00h & {NW{o2a_cb00h && o2sl_cb00h == fxsl_cb00h}});
     for (int s = 0; s < NS; s++) begin
-      xsmk_cb01h = xsmk_cb01h | (smk_n_cb01h[NW*s +: NW] & {NW{fxsl_cb00h == SW'(s)}});
       for (int i = 0; i < NI; i++)
         xpre_cb01h[i] = xpre_cb01h[i] || (fxsl_cb00h == SW'(s) && BCW'(i) < sct_n_cb01h[BCW*s +: BCW] &&
                                           z_n_cb01h[NI*s + i]);
@@ -940,6 +950,7 @@ module syu_bar_cnt #(
       mnl_q_cb01h   <= 1'b0;
       minz_q_cb01h  <= 1'b0;
       minn_q_cb01h  <= '0;
+      minw_q_cb01h  <= '0;
       minn0_q_cb01h <= 1'b0;
       msmk_q_cb01h  <= '0;
       msmko_q_cb01h <= '0;
@@ -958,6 +969,7 @@ module syu_bar_cnt #(
       mnl_q_cb01h   <= hold_cb01h ? mnl_q_cb01h : xnl_cb00h;
       minz_q_cb01h  <= hold_cb01h ? minz_q_cb01h : xinz_cb00h;
       minn_q_cb01h  <= hold_cb01h ? minn_q_cb01h : fxax_cb00h;
+      minw_q_cb01h  <= hold_cb01h ? minw_q_cb01h : fxax_cb00h;
       minn0_q_cb01h <= hold_cb01h ? minn0_q_cb01h : fxax_cb00h == '0;
       msmk_q_cb01h  <= hold_cb01h ? msmk_q_cb01h : xsmk_cb01h;
       msmko_q_cb01h <= hold_cb01h ? msmko_q_cb01h : xsmk_cb01h & ~xwoh_cb00h;
@@ -1101,7 +1113,8 @@ module syu_bar_cnt #(
 
   // ---- Assertions ----
   // The outputs' copies agree with cnt's own.
-  `CCV_ASSERT(syu_bar_cnt_copies, mrem_k_cb01h == mrem_q_cb01h && par_k_cb01h == par_q_cb01h)
+  `CCV_ASSERT(syu_bar_cnt_copies, mrem_k_cb01h == mrem_q_cb01h && par_k_cb01h == par_q_cb01h &&
+                                    minw_q_cb01h == minn_q_cb01h)
   // The drain never applies to X's slot, nor to M's entry (P7: D's check hold).
   `CCV_ASSERT(syu_bar_cnt_apply_x, !(dac_cb01h && fxv_cb00h && fxsl_cb00h == dtsl_q_cb01h))
   `CCV_ASSERT(syu_bar_cnt_apply_m, !(dac_cb01h && mew_cb01h && ment_cb00h == dei_q_cb01h))

@@ -457,7 +457,7 @@ void tInitOver(Rig &t, Result &res) {
   t.report(1, kArrive, 3, ~0u); t.step();      // #3 completes: warp 0 goes on
   t.report(1, kWait, 2, ~0u); t.step(8);       // parked: warp 0 never arrives in phase 0
   EXPECT(t.core.waitingLanes(1) == ~0u);
-  t.report(0, kInit, 2, ~0u, ~0u, 24); t.step(8);   // 32 meet 24: phase 0, all 32
+  t.report(0, kInit, 2, 0u, 0u, 24); t.step(8);     // 32 meet 24: phase 0, all 32 (masks don't-care: 0, as OOE sends)
   const auto r1 = t.on(kFetRel, 1);
   EXPECT(r1.size() == 1 && r1[0].s.value == ~0u);
   t.report(0, kArrive, 4, ~0u); t.step();
@@ -466,7 +466,7 @@ void tInitOver(Rig &t, Result &res) {
   t.report(1, kExit, 0, ~0u); t.step(8);
   t.report(0, kArrive, 2, ~0u); t.step(4);     // count 24: phase 1 with 0-23, 24-31 carry
   EXPECT(t.core.counter(2) == 8);
-  t.report(0, kInit, 2, ~0u, ~0u, 4); t.step(4);    // 8 meet 4: phase 2, all 8
+  t.report(0, kInit, 2, 0x5u, 0xau, 4); t.step(4);  // 8 meet 4: phase 2, all 8 (issue & guard empty)
   t.report(0, kExit, 0, ~0u); t.step(12);
   const unsigned want[5] = {0, 0, 3, 1, 1};
   for (unsigned id = 0; id != 5; ++id) EXPECT(t.core.completionsAt(0, id) == want[id]);
@@ -1136,6 +1136,7 @@ const char *const kControls[] = {
     "syu-no-void-lag",                                            // SI-14 (2)
     "syu-take-late", "syu-check-hold-no-lookahead",               // S17 (P6, P7)
     "syu-drain-stale",                                            // S14 (P8)
+    "syu-init-needs-lanes",                                       // kind 7's masks (SI-12)
 };
 
 /// Runs the suite; returns the failures.
