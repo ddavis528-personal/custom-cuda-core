@@ -2542,9 +2542,37 @@ private:
         return;
       }
     if (order_.empty()) return;
-    const unsigned tag = order_.front();
+    // Memops are ordered within a warp only (OI-15). The oldest goes first;
+    // but when it is a load held by an older store of its own warp that
+    // has not committed (st_ld_wait), each other warp's oldest memop may
+    // start instead, one a cycle. Otherwise that warp's wait would hold
+    // every warp's memops and their credits, and a demotion's bulk discard,
+    // the store's only way out once its warp is demoted, would find no
+    // credit to come on (MI-228: coremark128 under the MIU and DCU stubs).
+    // stld-blocks-all: the head holds every warp, as before.
+    const unsigned head = order_.front();
+    if (startMemop(head) != Start::kStLd || k_.brk == "stld-blocks-all") return;
+    k_.hit("st_ld_bypass_try");
+    std::set<unsigned> warps{warpOf(head)};
+    for (unsigned t : std::vector<unsigned>(order_.begin(), order_.end()))
+      if (warps.insert(warpOf(t)).second && startMemop(t) == Start::kActed) {
+        k_.hit("st_ld_bypass");
+        return;
+      }
+  }
+
+  unsigned warpOf(unsigned tag) {
+    return unsigned(get(memop_[tag].msg, ch().ooe_miu, "warp_id"));
+  }
+
+  /// What starting memop `tag` did: started or otherwise acted on it, or
+  /// waited, or waited on an older store of its warp (st_ld_wait).
+  enum class Start { kActed, kWait, kStLd };
+  Start startMemop(const unsigned tag) {
+    const Ch &c = ch();
+
     auto a = addr_.find(tag);
-    if (a == addr_.end()) return;
+    if (a == addr_.end()) return Start::kWait;
     const Memop &mo = memop_[tag];
     // The launch-slot form (TI-31): its window must be in the table. If not,
     // the memop waits, and every one behind it, while its line is read: an
@@ -2561,7 +2589,7 @@ private:
       win_miss_.insert(tag);
       for (const auto &f : fills_)
         if (f.second.cta == cta && f.second.line == line && f.second.gen == win_[cta].gen)
-          return;                                               // on its way
+          return Start::kWait;                                               // on its way
       for (unsigned s = 0; s != kChans[c.miu_dcu].rate; ++s) {
         if (!free(c.miu_dcu, s) || !ids_.any()) continue;
         if (lookupHeld()) break;                                // slot_guar (MI-141)
@@ -2582,7 +2610,7 @@ private:
         k_.hit("dcu_lookups");
         break;
       }
-      return;
+      return Start::kActed;
     }
     // A fence (IS-11): every older store of its warp written to DCU before
     // it completes, so what follows it, a barrier arrive among them (TI-40),
@@ -2597,7 +2625,7 @@ private:
       for (const auto &st : stores_) pending = pending || st.second.warp == w;
       for (const Job &cj : committed_) pending = pending || cj.warp == w;
       for (const Job &f : jobs_) pending = pending || (f.store && f.warp == w);
-      if (pending) { k_.hit("fence_wait"); return; }
+      if (pending) { k_.hit("fence_wait"); return Start::kWait; }
       Job f;
       f.tag = tag;
       f.warp = w;
@@ -2605,11 +2633,11 @@ private:
       f.rs_idx = unsigned(get(mo.msg, c.ooe_miu, "rs_idx"));
       f.tid = a->second.tid;
       to_ooe_.push_back({f.memop_slot, cmpl(f), f.tid});
-      order_.pop_front();
+      order_.erase(std::find(order_.begin(), order_.end(), tag));
       memop_.erase(tag);
       addr_.erase(a);
       k_.hit("fence");
-      return;
+      return Start::kActed;
     }
     Job j;
     j.tag = tag;
@@ -2788,7 +2816,7 @@ private:
     }
     // A load waits, and every memop behind it, while a store's write to one
     // of its lines is in flight: DCU would answer it from the line as it was.
-    if (!j.store && inFlight(j, true)) return;
+    if (!j.store && inFlight(j, true)) return Start::kWait;
     // It also waits while an OLDER store of its warp to one of its lines
     // has not committed (MIU's disambiguation, MIU spec): this MIU forwards
     // nothing, so the load reads the line once the store's write has
@@ -2798,10 +2826,10 @@ private:
     // 1's store; AR's response TI-27 (d)).
     // no-st-wait: the load reads past the older store, and sees the flag
     // still clear.
-    if (!j.store && k_.brk != "no-st-wait" && olderStore(j)) { k_.hit("st_ld_wait"); return; }
+    if (!j.store && k_.brk != "no-st-wait" && olderStore(j)) { k_.hit("st_ld_wait"); return Start::kStLd; }
     // And while an atomic's pass holds one of its lines (V-72). A store
     // waits at its drain.
-    if (!j.store && held(j)) { k_.hit("atomic_hold_wait"); return; }
+    if (!j.store && held(j)) { k_.hit("atomic_hold_wait"); return Start::kWait; }
     if (j.active & ~issue)
       k_.fail("miu: rob tag %u has active lanes %08x outside its issue group",
               tag, j.active & ~issue);
@@ -2842,7 +2870,7 @@ private:
     }
     const uint32_t fl = bad ? bad : sbad;
     const uint32_t ro = fl ? 0u : roLanes(j, unsigned(get(mo.msg, c.ooe_miu, "cta_slot")));
-    order_.pop_front();
+    order_.erase(std::find(order_.begin(), order_.end(), tag));
     memop_.erase(tag);
     win_miss_.erase(tag);
     addr_.erase(a);
@@ -2860,7 +2888,7 @@ private:
       if (!j.store && j.due > now_) late_faults_.push_back({j.due, {j.memop_slot, m, j.tid}});
       else to_ooe_.push_back({j.memop_slot, m, j.tid});
       k_.hit(bad ? "addr_fault" : "shared_fault");
-      return;
+      return Start::kActed;
     }
     if (ro) {
       // F-RO: the store has no effect on any lane, so nothing waits for
@@ -2873,9 +2901,9 @@ private:
       put(m, c.miu_ooe, "address", j.addr[__builtin_ctz(ro)]);
       to_ooe_.push_back({j.memop_slot, m, j.tid});
       k_.hit("ro_fault");
-      return;
+      return Start::kActed;
     }
-    if (j.atom) { atomRead(j, am); return; }
+    if (j.atom) { atomRead(j, am); return Start::kActed; }
     if (j.store) {
       // Translated and checked; the write waits for retirement. A killed
       // warp's store that was already past killFree when the kill came (its
@@ -2889,11 +2917,12 @@ private:
         stores_[tag] = j;
       }
       to_ooe_.push_back({j.memop_slot, cmpl(j), j.tid});
-      return;
+      return Start::kActed;
     }
     if (j.global && j.active) eligibility(j, mo);
     if (safe_on_ && j.global && j.active) safe_.insert(j.tag);
     launch(j);
+    return Start::kActed;
   }
 
   /// MA-4's eligibility for the L1-hit contract (MIU tab, MA's Phase 1
