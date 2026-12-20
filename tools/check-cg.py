@@ -111,6 +111,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -612,23 +613,49 @@ def as_unit(name, heavy=None, lock=None):
         _TLS.unit = prev
 
 
-def build_jobs(avail=None):
+# g++'s memory per byte of the largest generated C++ file it compiles, with
+# margin (IN, 2026-12-20): ooe_decq_pay_fill's harness, its largest file
+# 9.75 MB, peaked at 4952 MiB at -j1 (about 510x); RI-10's 19 MB rcu file took
+# g++ past 13.6 GB at -O0 (over 715x). At -j4 on 15 GB free, four of
+# ooe_decq_pay_fill's 9 MB files were killed for memory, alone and in the gate,
+# twice. clang++ built the same harness in 735 MiB, and RI-10's in 610 MiB, so
+# a clang++ build stays at light_rss_max_mib a job.
+GXX_BYTES_PER_SRC_BYTE = 1000
+
+
+def cxx_job_mem(hd, cxx="g++"):
+    """The memory one parallel C++ job of the harness in `hd` may take: the
+    light limit, or for g++ GXX_BYTES_PER_SRC_BYTE times its largest .cpp,
+    whichever is more."""
+    if cxx != "g++":
+        return LIGHT_RSS_MAX
+    try:
+        big = max((os.path.getsize(os.path.join(hd, f)) for f in os.listdir(hd)
+                   if f.endswith(".cpp")), default=0)
+    except OSError:
+        big = 0
+    return max(LIGHT_RSS_MAX, GXX_BYTES_PER_SRC_BYTE * big)
+
+
+def build_jobs(avail=None, per_job=None):
     """Parallel C++ jobs for a replay harness's build: jobs() while this
     thread's unit holds the heavy lock exclusive, so nothing runs beside it,
     else 1, as every other unit shares the cores with jobs() - 1 more. Capped
-    at one job per light_rss_max_mib of MemAvailable, the most one light
-    unit's command may take (IN, task 29: ooe_rs's harness, 74 files, took
-    227 s of g++ at -j1 and 73 s at -j4, its tree peaking at 3242 MiB; the
-    heavy units ran one core of four for most of check-cg's wall time)."""
+    at one job per `per_job` of MemAvailable (cxx_job_mem: the light limit,
+    the most one light unit's command may take, or more for g++ on a large
+    file; IN, task 29: ooe_rs's harness, 74 files, took 227 s of g++ at -j1
+    and 73 s at -j4, its tree peaking at 3242 MiB; the heavy units ran one
+    core of four for most of check-cg's wall time)."""
     if not getattr(_TLS, "alone", False):
         return 1
+    per_job = max(LIGHT_RSS_MAX, per_job or 0)
     if avail is None:
         try:
             avail = next(int(l.split()[1]) << 10 for l in open("/proc/meminfo")
                          if l.startswith("MemAvailable:"))
         except (OSError, StopIteration, ValueError):
             return 1
-    return max(1, min(jobs(), avail // LIGHT_RSS_MAX))
+    return max(1, min(jobs(), avail // per_job))
 
 
 def time_lines(top=6):
@@ -2184,7 +2211,7 @@ endmodule
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
-        bj = build_jobs()
+        bj = build_jobs(per_job=cxx_job_mem(hd, self.spec.get("replay_cxx", "g++")))
         r = run(["make", "-C", hd, "-f", "Vcg_tb.mk", "-j", str(bj)] + self.replay_make())
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
@@ -4576,6 +4603,10 @@ def heavy_selftest(expect):
             with as_unit("fx_h1", heavy, lock):
                 got["heavy"] = build_jobs(big)
                 got["short"] = build_jobs(2 * LIGHT_RSS_MAX + 1)
+                # A g++ job on a large file takes more than the light limit.
+                got["wide"] = build_jobs(big, per_job=32 * LIGHT_RSS_MAX)
+                got["huge"] = build_jobs(big, per_job=128 * LIGHT_RSS_MAX)
+                got["small"] = build_jobs(big, per_job=1)
             got["after"] = build_jobs(big)
             with as_unit("fx_l1", heavy, lock):
                 got["light"] = build_jobs(big)
@@ -4589,9 +4620,24 @@ def heavy_selftest(expect):
                 os.environ.pop("CCV_JOBS", None)
             else:
                 os.environ["CCV_JOBS"] = saved_jobs
-        expect(got == {"heavy": 3, "short": 2, "after": 1, "light": 1, "outside": 1, "unlocked": 1},
+        expect(got == {"heavy": 3, "short": 2, "wide": 2, "huge": 1, "small": 3,
+                       "after": 1, "light": 1, "outside": 1, "unlocked": 1},
                "harness build jobs %r: want every job for a heavy unit holding the lock "
                "alone, as memory allows, and one otherwise" % got)
+        # The per-job memory follows g++'s largest .cpp, never clang++'s
+        # (IN, 2026-12-20: ooe_decq_pay_fill's 9 MB files, four at once).
+        with tempfile.TemporaryDirectory() as td:
+            for f, n in (("a.cpp", 3 << 20), ("b.cpp", 9 << 20), ("c.h", 64 << 20)):
+                with open(os.path.join(td, f), "wb") as fh:
+                    fh.truncate(n)
+            mem = {"gxx": cxx_job_mem(td), "clang": cxx_job_mem(td, "clang++"),
+                   "none": cxx_job_mem(os.path.join(td, "missing"))}
+        expect(mem == {"gxx": max(LIGHT_RSS_MAX, GXX_BYTES_PER_SRC_BYTE * (9 << 20)),
+                       "clang": LIGHT_RSS_MAX, "none": LIGHT_RSS_MAX},
+               "harness job memory %r: want g++'s from its largest .cpp, the light "
+               "limit for clang++ and for no harness" % mem)
+        expect(GXX_BYTES_PER_SRC_BYTE * (9 << 20) > 4 * LIGHT_RSS_MAX,
+               "a 9 MB g++ file must count past four light jobs (ooe_decq_pay_fill)")
         saved_peak = dict(PEAK)
         with as_unit("fx_light", set(), lock):
             run([sys.executable, "-c", "b = bytearray(96 << 20); b[::4096] = b'x' * len(b[::4096])"])
