@@ -167,6 +167,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   variant' withdrawn; cap 25.1 replaces 25.4, sl_* inputs only; FA keeps
   xhl one-hot BEFORE landing (ops.json cone; no flops). Closed for AR;
   watch EI's DEC landing (after SWEEP with EI-36 fix 332ab4021).
+- DI-293 (DI rev 341): DCU internal budgets set (158, 0fce21583); 274
+  boundary findings left: miu_dcu_req s0..3 / mlc_dcu_rsp nets fan out >4
+  (26/25/9 pins). Options (1) copies, (2) capture flop +1 L1-hit, (3) AR
+  excusal. AR 590 (.957196, rev 600; DI, MA notified; cites FA rev 173):
+  (3) declined; (2) is the default when DCU's RTL top leaves the DPI
+  no_flop list (findings should clear: fanout term is the arrival); a
+  zero-cycle end goes by DA-114 measurement; if approved, (1) with the
+  copies as the crossing's receiving register and flops quoted (payload
+  1230/slot x4, rsp 1033). Watch DI/MA's S1 run.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
