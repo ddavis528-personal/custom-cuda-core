@@ -102,6 +102,11 @@ History and older register notes: .claude/handoff/EI/history.md.
   elsewhere (e.g. an ops.json append) comes to EI, not its maker; start
   from ei-xhl-oh. The named path over 25.1 with no in-rules fix goes to FA
   then AR; the cap is not raised in advance.
+- BACKUPS (Daniel, 2026-12-20; ungated, nothing merges them):
+  gate-scratch/EI = ei-dec-emit 9e8d4a169, gate-scratch/EI-xhl =
+  ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
+  there (same refspec) after new scratch commits; landing is only via
+  gate-push to ccr-f0003c42-ae1cos.
 - Bookmarks: FA 176, AR 599, EI 75, IN 131, DEC 91.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
