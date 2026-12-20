@@ -272,6 +272,12 @@ job_iface() {
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
   run "heavy sections never side by side; overlap caught" python3 tools/gate-apart.py --selftest
+  # Where the gate's time goes (Daniel, 2026-12-19): a report, never a
+  # verdict; its parser, charges, records and flush hold on a fixture with
+  # five controls. Every agent's gate-push records its gates in
+  # docs/gate-times/<PREFIX>.jsonl: each line a record, in its own file.
+  run "gate time report reads sections, scope and charges" python3 tools/gate-times.py --selftest
+  run "gate time records each in its own agent's file" python3 tools/gate-times.py check
   run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
@@ -366,8 +372,8 @@ job_rcu_unit() {
 
 job_miu_unit() {
   section "MIU model unit tests (sim/miu/; MI-1)"
-  # MI's own harness; CCV_MIU_IMPL=model selects the model in both hosts,
-  # the stub staying the kernels' default until MI's M0.
+  # MI's own harness; the model is the kernels' default in both hosts since
+  # MI's M0 (the makeMiu flip, TI-911), and CCV_MIU_IMPL=stub selects the stub.
   run "MIU unit tests" ./tools/check-miu-unit.sh
 }
 
@@ -420,6 +426,16 @@ job_dec_rtl() {
   # holds a module its line says 'no DEC RTL yet', and RTL without its bench
   # script fails (a control holds that rule every run).
   run "DEC RTL benches" ./tools/check-dec-rtl.sh
+}
+
+job_syu_rtl() {
+  section "SYU RTL benches (SI's test/syu/run-rtl.sh; SI-10)"
+  # Each SYU RTL module under Verilator, assertions on, replayed over the
+  # SYU model's own traces, the bench's control and its mutants caught;
+  # until rtl/syu/ holds a module its line says 'no SYU RTL yet', and RTL
+  # without its bench script fails (a control holds that rule every run).
+  # Its build root is build/syu-rtl, never syu_unit's build/syu.
+  run "SYU RTL benches" ./tools/check-syu-rtl.sh
 }
 
 job_dec_formal() {
@@ -626,9 +642,9 @@ JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
 ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit pca_stats ooe_rtl
-       rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl dec_rtl rcu_ls top formal pca_formal dec_formal phys svh links walkthrough vlint"
+       rcu_rtl miu_rtl dcu_rtl rau_rtl pca_rtl syu_rtl dec_rtl rcu_ls top formal pca_formal dec_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
-START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl pca_rtl iface xprop s1c s1b
+START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl pca_rtl syu_rtl iface xprop s1c s1b
        s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit syu_unit fet_unit dec_unit dec_rtl pca_formal dec_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
@@ -655,6 +671,7 @@ declare -A owns=(
   [dcu_rtl]="build/dcu-rtl"
   [rau_rtl]="build/rau-rtl"
   [pca_rtl]="build/pca-rtl"
+  [syu_rtl]="build/syu-rtl"
   [dec_rtl]="build/dec-rtl"
   [rcu_ls]="build/rcu-ls"
   [links]="build/links_split"   # the split tree check-links copies
