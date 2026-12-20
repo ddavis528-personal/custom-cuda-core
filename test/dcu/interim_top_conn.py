@@ -81,12 +81,12 @@ CONN = {
     "rarb.fhq_cc05h":   ("bctl.fhq_cc04h", "rarb: bctl fhq"),
 
     # ---- dcu_bctl x8 (i = bank) -------------------------------------------
-    "bctl.rv_cc01h":   ("cats:top:miu_dcu_req_s{s}_valid", "bctl: every slot's valid, raw (bank match on lsb)"),
-    "bctl.lsb_cc01h":  ("cats:" + P + ".lead_set_index[2:0]", "bctl: lsb_cc01h[s*NB +: NB] == bank_cr00h, the lsi's bank bits"),
+    "bctl.rv_cc01h":   ("cats:" + P + ".valid_k{k}", "bctl: every slot's valid, raw (bank match on lsb) (its copy _k<i+1>, fanout_copies)"),
+    "bctl.lsb_cc01h":  ("cats:" + P + ".lead_set_index_k{k}[2:0]", "bctl: lsb_cc01h[s*NB +: NB] == bank_cr00h, the lsi's bank bits (its copy _k<i+1>, fanout_copies)"),
     "bctl.lsi_cc02h":  ("cap.lsi_cc02h", "bctl: every slot's lsi from dcu_cap"),
-    "bctl.rid_cc02h":  ("cats:" + P + ".req_id", "bctl: payload wires at arrival 0 (DI-26)"),
-    "bctl.fold_cc02h": ("cats:" + P + ".pa_fold", "bctl: payload pa_fold at arrival 0"),
-    "bctl.drop_cc02h": ("cats:" + P + ".drop", "bctl: payload drop at arrival 0"),
+    "bctl.rid_cc02h":  ("cats:" + P + ".req_id_k{h}", "bctl: payload wires at arrival 0 (DI-26) (copy _k1 for banks 0-3, _k2 for 4-7, fanout_copies)"),
+    "bctl.fold_cc02h": ("cats:" + P + ".pa_fold_k{h}", "bctl: payload pa_fold at arrival 0 (copy _k1 for banks 0-3, _k2 for 4-7, fanout_copies)"),
+    "bctl.drop_cc02h": ("cats:" + P + ".drop_k{h}", "bctl: payload drop at arrival 0 (copy _k1 for banks 0-3, _k2 for 4-7, fanout_copies)"),
     "bctl.pa_cc03h":   ("cap.pa_cc03h", "bctl: dcu_cap's held payload"),
     "bctl.fold_cc03h": ("cap.fold_cc03h", "bctl: dcu_cap"),
     "bctl.coh_cc03h":  ("cap.coh_cc03h", "bctl: dcu_cap"),
@@ -147,8 +147,8 @@ CONN = {
     "bctl.wof_cc04h":  ("wb.wof_cc05h", "wb: the offer to bank i (bit i)"),
 
     # ---- dcu_btag x8 ------------------------------------------------------
-    "btag.rv_cc01h":  ("cats:top:miu_dcu_req_s{s}_valid", "btag: every slot's valid"),
-    "btag.lsb_cc01h": ("cats:" + P + ".lead_set_index[2:0]", "btag: every slot's bank bits"),
+    "btag.rv_cc01h":  ("cats:" + P + ".valid_k{k}", "btag: every slot's valid (its copy _k<i+1>, fanout_copies)"),
+    "btag.lsb_cc01h": ("cats:" + P + ".lead_set_index_k{k}[2:0]", "btag: every slot's bank bits (its copy _k<i+1>, fanout_copies)"),
     "btag.lsi_cc02h": ("cap.lsi_cc02h", "btag: dcu_cap's lsi"),
     "btag.pa_cc03h":  ("cap.pa_cc03h", "btag: dcu_cap's line"),
     "btag.xv_cc01h":  ("bctl.xv_cc04h", "btag: the bank's dcu_bctl state change"),
@@ -185,8 +185,8 @@ CONN = {
     "bord.rs_cc05h":  ("bctl.rvs_cc04h", "bord: dcu_bctl"),
 
     # ---- dcu_bstd x8 ------------------------------------------------------
-    "bstd.rv_cc01h":  ("cats:top:miu_dcu_req_s{s}_valid", "bstd: every slot's valid"),
-    "bstd.lsb_cc01h": ("cats:" + P + ".lead_set_index[2:0]", "bstd: lead_set_index's bank bits"),
+    "bstd.rv_cc01h":  ("cats:" + P + ".valid_k{k}", "bstd: every slot's valid (its copy _k<i+1>, fanout_copies)"),
+    "bstd.lsb_cc01h": ("cats:" + P + ".lead_set_index_k{k}[2:0]", "bstd: lead_set_index's bank bits (its copy _k<i+1>, fanout_copies)"),
     "bstd.coh_cc03h": ("cap.coh_cc03h", "bstd: the payload's coh_op, held by dcu_cap"),
     "bstd.drop_cc03h": ("cap.drop_cc03h", "bstd: drop, held by dcu_cap"),
     "bstd.wd_cc03h":  ("tp", "bstd: write_data at H+3 with coh; the channel carries it at H+2 and dcu_cap holds no copy yet: tp until one of them carries it"),
@@ -232,8 +232,8 @@ CONN = {
     "mshr.prom_cc04h": ("pfcfg.prom_cc04h", "mshr: dcu_pfcfg promote"),
     "mshr.snv_cc05h":  ("fill.mv_cc05h", "mshr: dcu_fill's send, sbk under mv"),
     "mshr.sbk_cc05h":  ("fill.sbk_cc05h", "mshr: dcu_fill bank sent from"),
-    "mshr.fv_cc03h":   ("top:mlc_dcu_rsp_valid", "mshr: ccv_mlc_dcu_rsp from the channel port, not through fill"),
-    "mshr.frid_cc04h": ("top:mlc_dcu_rsp_payload.req_id", "mshr: the response's req_id"),
+    "mshr.fv_cc03h":   ("top:mlc_dcu_rsp_payload.valid_k{h}", "mshr: ccv_mlc_dcu_rsp from the channel port, not through fill (copy _k1 for mshr 0-3, _k2 for 4-7, fanout_copies)"),
+    "mshr.frid_cc04h": ("top:mlc_dcu_rsp_payload.req_id_k{h}", "mshr: the response's req_id (copy _k1 for mshr 0-3, _k2 for 4-7, fanout_copies)"),
     "mshr.xv_cc04h":   ("fill.xv_cc06h", "mshr: dcu_fill's free of an entry"),
     "mshr.xid_cc04h":  ("fill.xid_cc06h", "mshr: dcu_fill entry"),
 

@@ -192,7 +192,11 @@ class Gen:
             self.tps.append((tn, n))
             return tn, n
         if e.startswith("top:"):
-            return e[4:].replace("{i}", str(i)), None
+            # {k} is the sink's copy of a fanout_copies field, j = i + 1 (one
+            # a bank), {h} the copy of a 2-copy field, j = i // 4 + 1 (banks
+            # 0-3, 4-7; mshr 0-3, 4-7) (schema fanout_copies_why, DI-294).
+            return (e[4:].replace("{i}", str(i)).replace("{k}", str(i + 1))
+                    .replace("{h}", str(i // 4 + 1))), None
         for pre, var, n in (("cats:", "{s}", 4), ("catb:", "{b}", 8)):
             if e.startswith(pre):
                 parts = [self.resolve(e[len(pre):].replace(var, str(k)), sink, i, None, what)
