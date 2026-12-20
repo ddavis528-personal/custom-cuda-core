@@ -7,7 +7,7 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Who and what
 - WA is the RAU and PCA architect (DA tab revs 139-140). WA owns the
   *CCV RAU Architecture* doc (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y,
-  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 210)
+  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 211)
   and the PCA tab (body 94b3a0ea-7224, rev 100) of *Per-block specs*
   (DJeg9Hh8rkPDecq4hrAz35). Both tabs carry WA's owner line.
 - WA writes only its own register tab (node c7e32865-f040; opens table
@@ -34,7 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 739, IS 250,  OI 648, CP 169, RA 214, RI 184, MA 552, MI 221,
-DI 275, Conv 24, WA 250, WI 176, PI 87, SW 60, IN 75, TI 932, FA 147, SA 64 (12-20). RAU tab 210, PCA tab 100.
+DI 275, Conv 24, WA 251, WI 178, PI 87, SW 60, IN 75, TI 932, FA 147, SA 64 (12-20). RAU tab 211, PCA tab 100.
+WI-116 RULED at re:WI-116 (WA rev 251; WI rung): WI built re:WI-114 at w2 261a6c0e9 (unpushed; NWAKE 9, lag<=1, dropkeep control, mutants caught); told to push. Medium need not close parent rau_clk gate (block-quiesce, open while contexts live); WI runs check-cg on ccv_rau/rau_clk/rau_hdr and reports parent gate's direct flops + DCGE idle/medium/high; shortfall -> block 2% (DA 218) or CG-3 waiver 2 pts under. Folded RAU tab rev 211 (para .216223). Await WI's figures.
 WI-114 RULED at re:WI-114 (WA rev 250; WI rung): own term removed (NWAKE 9), stretch removed, HOLD kept, lead unstretched (busy_q hold covers lag 1), reset term removed under require CCV_CG_HYST_QUIESCE > 3 (WA-41, TI rung), NO_C is legal stimulus via twake/mwake at a dead RAU, kill migration gated on kin[w] (assert mig_in_kill, mutant CCV_MUT_MIG_IN_KILL); mutants NO_I/A/C/K/CR/LEAD/HOLD. Folded RAU tab rev 210 (para .241526, cell .107014). Await WI's build; WA-41 OPEN for TI (highest WA-n 41).
 WI-113 RULED at re:WI-113 (WA rev 246, row m8yvbw8rqgz.501354; WI rung): mask depth 3 as localparam from crd/cfree lag (X2), csr_valid in wake (F1), rau_tb reset-only mask permanent + post-reset wake==B assertion (c1 still fails), RTL migration gate on kmask_c[w] in kwait|kend + mutant, directed cases for NO_C/NO_OWN/NO_STRETCH/NO_HOLD/NO_RST, one gate of 8. Folded RAU tab rev 202 (paras .241526, dir-1 cell .107014). Awaiting WI: which 10 wakes NWAKE counts, whether own stays. Earlier: WI-112 (Q1 built, WI w2 197327bbf, unpushed) RULED at re:WI-112 (WA rev 245, row m8yvbw8rqgz.500431; WI rung): R5 stretch/busy_q/qsc_q ungated in rau_kill allowance; CR folded into I/A (confirm NO_CR case + REG-credit assertion); wake-id capture in rau_ctx; back edges acc_ld/stend approved (WI writes ccv_rau.feedback.json); asid/code_bounds on rau_fet_mig is WI's. Asked WI: kmask_a's reader in rau_admit (or drop it), counter wiring vs CSR word order with a CSR bench case. RAU tab rev 200. Next: rau_tb and those answers. Earlier: WI-110/111 ruled at re:WI-111 (WA rev 244). TI part (TI-811) is TI's.
 TI-943 ANSWERED at re:TI-943 (WA rev 242, row .498025; TI+WI rung): WA-40 landed by TI (c06dc86f8, no_stall on 10 outbound, bank NO_STALL, Sender::stalled(), --break nostall-stall). Adopted TI's tie: generated top ties sender stall input 0 on no_stall channels, check-top refuses untied; receiver stall still feeds bank; WI builds no stall logic (port declared, unread, lint-noted). Dropping the port = TI's call. Folded RAU tab rev 195 (para .249424). Wait on TI's check-top/top tie landing.
