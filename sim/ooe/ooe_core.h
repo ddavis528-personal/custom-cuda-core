@@ -1203,6 +1203,9 @@ inline bool parkedIdle(const Uop &u) { return isParkSer(u.attr.serial) && u.all_
 inline bool barNop(const Uop &u, bool ignore_miu = false) {
   // A barrier init (OI-424, SI-12) reads nothing and has no lanes: always so.
   if (u.attr.serial == kSerBarInit) return true;
+  // A monitor arm (OI-425, TI-946 (a)) completes here too until it carries
+  // rs_miu, its arm's memop (mem_op 6), which then issues to MIU.
+  if (u.attr.serial == kSerMonitor) return !u.attr.rs_miu;
   return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata && (ignore_miu || !u.attr.rs_miu);
 }
 /// serial 5 (RA-16 (f), OA's rev 393): C_RECONV, which DEC sends with

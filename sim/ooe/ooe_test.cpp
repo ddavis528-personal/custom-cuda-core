@@ -4874,7 +4874,8 @@ void testBarInit() {
   EXPECT(e.core.counters["errors"] == 0, "errors");
 }
 
-/// A monitor arm (OI-425, OA 704): serial 8 is reported at retire as kind
+/// A monitor arm (OI-425, OA 704): serial 8 completes in OOE without issue
+/// (TI-946 (a)), as a barrier init does, and is reported at retire as kind
 /// 6, barrier_id and phase_mask 0, before the younger mwait's kind 5 and the
 /// exit's, in program order. The control holds the monitor's report past
 /// the mwait's; the per-warp program-order check on ccv_ooe_syu_bar
@@ -4907,6 +4908,7 @@ bool monitorReport(bool control) {
     EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
     EXPECT(v[0].tid < v[1].tid && v[1].tid < v[2].tid, "reports out of program order");
   }
+  EXPECT(issueCount(e, 2) == 0, "a monitor arm issued (%u); it completes in OOE (TI-946 (a))", issueCount(e, 2));
   EXPECT(e.core.counters["bar.report.monitor"] == 1, "bar.report.monitor %llu",
          (unsigned long long)e.core.counters["bar.report.monitor"]);
   EXPECT(!named && e.core.counters["errors"] == 0, "errors");
