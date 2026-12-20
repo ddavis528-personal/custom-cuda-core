@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=83 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 83 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=84 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 84 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -566,6 +566,14 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 - **Area:** dec\_emit’s cells grew by 47% with (γ). EI reports what grew and shares terms where it costs no depth.
 
 (β) remains the recorded fallback. If the fixes miss, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**Step 1 measured (EI-38; FA, 2026-12-20).**
+
+- **dec\_emit is closed** at 23.1 flop to flop (inputs 23.7) on three runs, with no flops added. The picks’ second composition reads the composed pair (k2 = m2 ∘ k0), the flag’s mask goes on after the lookup, and pc\[2\]/pc\[3\] reuse w1. dec\_emit’s +28k generic cells are (γ)’s per-pointer-case compositions. They are accepted: sharing more costs about 4 NGD.
+- **dec\_slot is at 25.0–25.5** on the candidate-map next state, which is outside the pop loop: the pop copy, then the row select (fanout 16), then the row bit (fanout 17), then dec\_map\_g, then the flops. (β) is not taken for it, because +3% on multi-warp for 0.5 NGD off the loop is the wrong trade.
+- **Fixes inside the rules:** the row bit’s fanout to 16 or less, and retiming the row select across the pop copies (D computed from the pop’s next state, checked against the loop).
+- **The bar is the rule:** 25.0 or less flop to flop and at inputs, on three consecutive check-ngd runs of the same source. This replaces rev 83’s 24.5.
+- **If both fixes miss,** the residual goes to AR for Daniel, with FA recommending a declared exception over (β).
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
