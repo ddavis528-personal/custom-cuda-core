@@ -27,7 +27,7 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 737, IS 217, CP 169, OI 636, RA 249, RI 182, MA 653, FA 86, SA 32,
+Conventions 24, OA 737, IS 217, CP 169, OI 646, RA 249, RI 182, MA 654, FA 86, SA 32,
 DA 156, MI 257, WA 180, DI 337, TI 922, AR 585, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
@@ -123,7 +123,8 @@ Full detail of every item, word for word: `MA/open-work.md`.
   MI): MIU pairs every address on ctz(pipes); RI moves no-GPR-data ops'
   address to P0 (RI-130 agrees); OI widens their reservation to all four
   and reports the S1 cost; MI then checks every memop, with a directed
-  ld.pred case. Wait: RI, OI, MI.
+  ld.pred case. OI done: OI-458, 7a54b3564, S1 cost zero; MA 654
+  accepted (control pxfer-narrow is OA's to permit). Wait: RI, MI.
   MI-234 (MI 257): address-slot check pushed (9d13a0ebe). MA 652 (rung MI;
   MA 651 unused): a fence is slot 0 in RCU (footprint 0xF), MIU (ctz of
   pipes 0xF) and the schema alike; MI extends the check to fences and
