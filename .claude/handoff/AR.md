@@ -198,7 +198,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (bounded). Flopped block check clears 263/264 + bctl fix 72fff3b9d.
   AR 592 (.961373, rev 602; DI, MA, TI notified; cites EI-42): condition
   met, MA's band; option (1) confirmed; TI lands fanout_copies; DCU no_flop
-  entry cites DI-296 + MA + AR 592. Closed for AR unless MA declines.
+  entry cites DI-296 + MA + AR 592. MA 666 (MA rev 661; crossed AR 592,
+  cite in next AR ref): MA approved zero-cycle under DA-114. Closed for AR.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
