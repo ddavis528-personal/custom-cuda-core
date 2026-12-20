@@ -106,7 +106,7 @@ struct Bench {
   }
   // Every input but row's state, which holds between records (its flops).
   void zero() {
-    m->kin_cb00h = 0; m->kinm_cb00h = 0; m->vb_cb00h = 0; m->qne_cb00h = 0;
+    m->kin_cb00h = 0; m->kinm_cb00h = 0; m->frv_cb00h = 0;
     m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0;
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxent_cb00h = 0; m->fxp_cb00h = 0;
     m->fxoh_cb00h = 1;
@@ -172,7 +172,7 @@ unsigned entOf(const BarRec &R, unsigned sl, unsigned id) { return (R.s_base[sl 
 void drive(Bench &b, const BarRec &R, const BarRec *N, const BarRec *P) {
   auto *m = b.m.get();
   m->kin_cb00h = R.kin_v; m->kinm_cb00h = R.kin_mask;
-  m->vb_cb00h = N && N->b_land; m->qne_cb00h = R.e_bqn != 0;
+  m->frv_cb00h = R.r_v;
   m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
   m->fxkd_cb00h = R.fx_kind; m->fxis_cb00h = R.fx_issue; m->fxgu_cb00h = R.fx_guard;
   m->fxax_cb00h = R.fx_aux & 0x3ffu; m->fxent_cb00h = entOf(R, R.fx_slot, R.fx_id);
@@ -200,6 +200,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
   const uint64_t cyc = R.cycle;
   if (R.m_v && R.m_arr) b.eq<unsigned>(cyc, "M default rule", m->mdf_o_cb01h, R.m_dflt);
   if (R.m_v) b.eq<unsigned>(cyc, "M clears", m->mclr_o_cb01h, R.m_clr);
+  if (R.m_v) b.eq<unsigned>(cyc, "M count-rule arrive phase (mcwa)", m->mcwa_o_cb01h, R.m_cw);
   b.eq<unsigned>(cyc, "M final phase next", m->mnxf_o_cb01h, R.m_nxf);
   // A count-rule phase's remainder (pipe's rank select); the parities as
   // the last cycle left them (X's wait.phase).

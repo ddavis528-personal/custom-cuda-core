@@ -479,10 +479,12 @@ module syu_bar_row #(
   assign dtc_o_cb01h  = dtc_k_cb01h;
 
   // ---- Assertions ----
-  // The drain never applies to M's slot (P7: D's check hold), and no op
-  // touches M's context (P1's two-cycle rule).
+  // The drain never applies to M's slot (P7: D's check hold), and no op 1
+  // touches M's context (P1's two-cycle rule). An op 0 may (a report D
+  // took before it, P10's op-behind-report): it applies after M's record,
+  // its clear winning over M's write above.
   `CCV_ASSERT(syu_bar_row_apply_m, !(ap_cb01h && mv_cb00h && msl_cb00h == dtsl_q_cb01h))
-  `CCV_ASSERT(syu_bar_row_op_m, !(mv_cb00h && (mar_cb00h || mex_cb00h) && opc_cb00h[mw_cb00h]))
+  `CCV_ASSERT(syu_bar_row_op_m, !(mv_cb00h && (mar_cb00h || mex_cb00h) && op1_cb00h[mw_cb00h]))
   // live-non-zero is live's OR (the drain's dead test reads it).
   logic [NW-1:0] lnzc_cb01h;
   always_comb

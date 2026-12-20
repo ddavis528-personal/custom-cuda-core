@@ -40,6 +40,8 @@ module syu_front_tb #(
   input  logic                  mla_cb00h,           // M holds an exit or an n = 0 init
   input  logic [SW-1:0]         mlsl_cb00h,          //   its slot
   input  logic                  xhold_cb00h,         // M is busy next cycle: fx and O1 hold
+  input  logic                  mcwa_cb00h,
+  input  logic [WW-1:0]         mw_cb00h,
   // ans's flop and the slices'.
   input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
@@ -57,6 +59,10 @@ module syu_front_tb #(
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
   output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves (ans)
+  // fr, R's register (P10).
+  output logic                  frv_o_cb01h,
+  output logic [WW-1:0]         frw_o_cb01h,
+  output logic [SW-1:0]         frsl_o_cb01h,
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,

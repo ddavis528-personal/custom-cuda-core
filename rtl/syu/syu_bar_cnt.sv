@@ -69,8 +69,7 @@ module syu_bar_cnt #(
   input  logic                 kin_cb00h,
   input  logic [NW-1:0]        kinm_cb00h,
   // front: the D lead (a report lands, or is queued), fx, O1's op and O2's.
-  input  logic                 vb_cb00h,
-  input  logic                 qne_cb00h,
+  input  logic                 frv_cb00h,       // fr, R's register, is valid (P10: fx's lead)
   input  logic                 fxv_cb00h,
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
@@ -128,6 +127,7 @@ module syu_bar_cnt #(
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
+  output logic                 mcwa_o_cb01h,    // M holds a count-rule arrive phase (P10: X holds when its warp is M's)
   // To the slices: C1's lead and C2's completion (S14 P2).
   output logic [NW-1:0]        c1hit_o_cb01h,
   output logic [NW-1:0]        c2hit_o_cb01h,
@@ -273,8 +273,8 @@ module syu_bar_cnt #(
   logic             mnxf_q_cb01h;
   // The outputs' registers are copied, one for cnt and one for the output,
   // each (* keep *) (NGD-7).
-  (* keep *) logic  mdf_q_cb01h, mclr_q_cb01h, xhold_q_cb01h;
-  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h;
+  (* keep *) logic  mdf_q_cb01h, mclr_q_cb01h, xhold_q_cb01h, mcwa_q_cb01h;
+  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h;
   // The drain (P8): the head and its check bit, the test, its entry and bit.
   logic             dhn0_q_cb01h, dhck_q_cb01h, dtv_q_cb01h;
   logic [SW-1:0]    dtsl_q_cb01h;
@@ -295,7 +295,7 @@ module syu_bar_cnt #(
   logic             c2v_q_cb01h, c2par_q_cb01h, c2fst_q_cb01h, c2fin_q_cb01h;
   logic [IW-1:0]    c2id_q_cb01h;
   // Leads.
-  logic             xlq_q_cb01h, xld_q_cb01h, cl_q_cb01h, dra_q_cb01h;
+  logic             xld_q_cb01h, cl_q_cb01h, dra_q_cb01h;
   logic             mel_q_cb01h, all_q_cb01h, alw_q_cb01h;
   logic [EW-1:0]    mei_q_cb01h, dei_q_cb01h, allo_q_cb01h, alhi_q_cb01h;
   logic             msl_l_q_cb01h, osl_l_q_cb01h;
@@ -755,14 +755,17 @@ module syu_bar_cnt #(
   // Each written as AND-OR with the entry's late compare last: the held
   // report's term (gh), X's (gx), and X's compare from the entry (!fwd)
   // or from M's forward.
-  logic gh_cb01h, gx_cb01h, gxa_cb01h, gxi_cb01h;
+  // xmcw (P10): X holds behind M's count-rule arrive phase to its warp's
+  // row, and M takes nothing next cycle.
+  logic gh_cb01h, gx_cb01h, gxa_cb01h, gxi_cb01h, xmcw_cb01h;
   always_comb begin
     hold_cb01h  = xhold_q_cb01h;              // M holds this cycle's report (the kill applied)
-    nv_cb01h    = hold_cb01h ? mv_cb00h : fxv_cb00h;
+    xmcw_cb01h  = mcwa_q_cb01h && mw_cb00h == fxw_cb00h;
+    nv_cb01h    = hold_cb01h ? mv_cb00h : fxv_cb00h && !xmcw_cb01h;
     nw_cb01h    = hold_cb01h ? mw_cb00h : fxw_cb00h;
     nkill_cb01h = kin_cb00h && kinm_cb00h[nw_cb01h];
     gh_cb01h    = hold_cb01h && mv_cb00h && !(kin_cb00h && kinm_cb00h[mw_cb00h]);
-    gx_cb01h    = !hold_cb01h && fxv_cb00h && !(kin_cb00h && kinm_cb00h[fxw_cb00h]);
+    gx_cb01h    = !hold_cb01h && fxv_cb00h && !xmcw_cb01h && !(kin_cb00h && kinm_cb00h[fxw_cb00h]);
     gxa_cb01h   = gx_cb01h && xar_cb00h;
     gxi_cb01h   = gx_cb01h && xin_cb00h && xinz_cb00h && fxax_cb00h != '0;
     xtwo_cb01h  = xar_cb00h && xph_cb01h && xmo_cb01h;   // X's arrive takes two phases or more (mo: a phase too)
@@ -785,6 +788,9 @@ module syu_bar_cnt #(
                         (gx_cb01h && ((xar_cb00h && ((!fwd_cb01h && xphs_cb01h) || (fwd_cb01h && fph_cb01h))) ||
                                       (xiz_cb00h && ((!fwd_cb01h && xges_cb01h) || (fwd_cb01h && fge_cb01h)))));
   assign mph_n_cb01h  = hold_cb01h || (!fwd_cb01h && xphs_cb01h) || (fwd_cb01h && fph_cb01h);
+  // mcwa: M's next is a count-rule arrive phase (a held report is one).
+  logic mcwa_n_cb01h;
+  assign mcwa_n_cb01h = mclr_n_cb01h && (hold_cb01h || xar_cb00h);
   logic mclr_r_cb01h;   // the same, as the rule reads (the assertion's)
   assign mclr_r_cb01h = nv_cb01h && !nkill_cb01h &&
                         (hold_cb01h || (xar_cb00h && xph_cb01h) || (xin_cb00h && xic_cb01h));
@@ -830,7 +836,6 @@ module syu_bar_cnt #(
   // Ungated: the leads, M's flags and their copies.
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
-      xlq_q_cb01h   <= 1'b0;
       xld_q_cb01h   <= 1'b0;
       cl_q_cb01h    <= 1'b0;
       dra_q_cb01h   <= 1'b0;
@@ -841,10 +846,9 @@ module syu_bar_cnt #(
       osl_l_q_cb01h <= 1'b0;
       osli_q_cb01h  <= '0;
     end else begin
-      // fx is valid next cycle only if it holds now, or D takes this cycle
-      // (a report landed: vb last cycle; or was queued: qne last cycle).
-      xlq_q_cb01h   <= vb_cb00h || qne_cb00h;
-      xld_q_cb01h   <= xlq_q_cb01h || (fxv_cb00h && xhold_q_cb01h);
+      // fx is valid next cycle only if fr moves to it, or it holds now
+      // (behind M's next phase, or P10's row write).
+      xld_q_cb01h   <= frv_cb00h || (fxv_cb00h && (xhold_q_cb01h || xmcw_cb01h));
       cl_q_cb01h    <= cl_n_cb01h;
       dra_q_cb01h   <= dra_n_cb01h;
       all_q_cb01h   <= all_n_cb00h;
@@ -871,9 +875,11 @@ module syu_bar_cnt #(
       mclr_q_cb01h  <= 1'b0;
       mnxf_q_cb01h  <= 1'b0;
       xhold_q_cb01h <= 1'b0;
+      mcwa_q_cb01h  <= 1'b0;
       mdf_k_cb01h   <= 1'b0;
       mclr_k_cb01h  <= 1'b0;
       xhold_k_cb01h <= 1'b0;
+      mcwa_k_cb01h  <= 1'b0;
     end else if (mf_en_cb01h) begin
       mel_q_cb01h   <= mel_n_cb01h;
       mei_q_cb01h   <= mei_n_cb01h;
@@ -883,9 +889,11 @@ module syu_bar_cnt #(
       mclr_q_cb01h  <= mclr_n_cb01h;
       mnxf_q_cb01h  <= nnxf_cb01h;
       xhold_q_cb01h <= nmore_cb01h;
+      mcwa_q_cb01h  <= mcwa_n_cb01h;
       mdf_k_cb01h   <= mdf_n_cb01h;
       mclr_k_cb01h  <= mclr_n_cb01h;
       xhold_k_cb01h <= nmore_cb01h;
+      mcwa_k_cb01h  <= mcwa_n_cb01h;
     end
   end
 
@@ -1104,6 +1112,7 @@ module syu_bar_cnt #(
   assign dtok_o_cb01h    = dtok_k_cb01h;
   assign chk_o_cb01h     = chka_q_cb01h;
   assign xhold_o_cb01h   = xhold_k_cb01h;
+  assign mcwa_o_cb01h    = mcwa_k_cb01h;
   assign c1hit_o_cb01h   = c1hit_q_cb01h;
   assign c2hit_o_cb01h   = c2hit_q_cb01h;
   assign c2id_o_cb01h    = c2id_q_cb01h;
@@ -1150,7 +1159,8 @@ module syu_bar_cnt #(
   `CCV_ASSERT(syu_bar_cnt_mph, mph_n_cb01h == (hold_cb01h || xph_cb01h))
   // The copies agree.
   `CCV_ASSERT(syu_bar_cnt_copy, mdf_k_cb01h == mdf_q_cb01h && mclr_k_cb01h == mclr_q_cb01h &&
-                                xhold_k_cb01h == xhold_q_cb01h && dhv_k_cb01h == dhv_q_cb01h &&
+                                xhold_k_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
+                                dhv_k_cb01h == dhv_q_cb01h &&
                                 dhsl_k_cb01h == dhsl_q_cb01h && dhid_k_cb01h == dhid_q_cb01h &&
                                 dtok_k_cb01h == dtok_q_cb01h)
   // No entry, n = 0 bit, check bit, slot or drain flop changes under a closed gate.

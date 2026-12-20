@@ -97,6 +97,8 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   };
   fx0_ = ahead(x_);
   m0_ = ahead(m_);
+  r0_ = ahead(r_);
+  mcw_ = -1;
   wr_ = Wr();
   std::vector<Send> out;
   // S14 (P4): the kill acts the cycle after its mask lands in front's
@@ -132,6 +134,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   stageM();
   stageC();
   stageX();
+  if (kn_.p10 && r_.valid && !x_.valid) { x_ = r_; r_ = Stage(); }
   wakes(in);
   stageOp();
   stageD(in);
@@ -143,6 +146,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
     // A report X holds while M is busy captures the write to its row, as
     // its read would have returned it (the hold's capture; SI/model.md).
     if (x_.valid && x_.r.warp == wr_.row) x_.rd[wr_.arr] = wr_.data;
+    if (r_.valid && r_.r.warp == wr_.row) r_.rd[wr_.arr] = wr_.data;
   }
   if (in.ends) {
     std::array<bool, kChans> go{};
@@ -179,7 +183,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
 }
 
 bool Core::busy() const {
-  if (!barq_.empty() || !opq_.empty() || x_.valid || m_.valid || c1_.valid || c2_.valid ||
+  if (!barq_.empty() || !opq_.empty() || x_.valid || r_.valid || m_.valid || c1_.valid || c2_.valid ||
       o1_.valid || o2_.valid || !cru_q_.empty() || kq_.v)
     return true;
   if (twake_mask_ || mwake_mask_) return true;
@@ -196,7 +200,7 @@ bool Core::busy() const {
 }
 
 bool Core::holdsCtx(uint32_t mask) const {
-  return (x_.valid && (mask >> x_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
+  return (x_.valid && (mask >> x_.r.warp & 1u)) || (r_.valid && (mask >> r_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
 }
 
 // S14 (P5): the slices this cycle's leads clock next cycle (syu_ctx's
@@ -395,6 +399,10 @@ void Core::writeRow(const Stage &s) {
 void Core::stageM() {
   if (!m_.valid) return;
   Stage &s = m_;
+  // P1: an op 0 applies at M after every report D took before it, so M
+  // never holds a report of a freed context.
+  if (!ctx_[s.r.warp].valid && !ctx_[s.r.warp].killed)
+    fail("M holds a report (kind %u) of context %u, which an op 0 freed ahead of it", s.r.kind, s.r.warp);
   switch (s.r.kind) {
   case kArrive: mArrive(s); break;
   case kWait:
@@ -469,6 +477,7 @@ void Core::mArrive(Stage &s) {
   const bool first = s.phases_done == 1, final = s.phases_done == s.phases;
   br_.m_clr = 1;
   br_.m_wr = final;
+  mcw_ = int(c);
   complete(sl, id, c, true);
   en.counter = 0;
   if (first && s.phases > 1) hit("syu_report_multiphase");
@@ -905,7 +914,12 @@ void Core::setCheck(unsigned sl, unsigned id) {
 // -------------------------------------------------------------------- X --
 
 void Core::stageX() {
-  fr_.xhold = m_.valid;   // bar's xhold: M busy as X would move (front's bench)
+  // bar's xhold (front's bench): M busy as X would move. P10's hold, M's
+  // count-rule arrive phase writing X's warp's row this cycle, front
+  // finds from M's flag and warp (cnt's mcwa, pipe's warp).
+  fr_.xhold = m_.valid;
+  fr_.mcw_v = kn_.p10 && mcw_ >= 0;
+  fr_.mcw_w = uint8_t(mcw_ >= 0 ? mcw_ : 0);
   if (x_.valid && m_.valid) {   // M holds a counted report: X, D and R hold too (S4)
     held_ = true;
     ++st_.d_hold_counted;
@@ -914,6 +928,12 @@ void Core::stageX() {
     return;
   }
   if (!x_.valid) return;
+  if (kn_.p10 && mcw_ == int(x_.r.warp)) {   // P10: X holds behind M's write to its row
+    held_ = true;
+    ++st_.x_hold_mcw;
+    hit("syu_x_hold_row_write");
+    return;
+  }
   Stage &s = x_;
   const unsigned c = s.r.warp, id = s.r.id;
   auto rowOf = [&](unsigned a) {
@@ -1195,7 +1215,7 @@ void Core::dIssue(const Report &r) {
   s.rd[1] = arr_[1][c];
   s.rv_at_d = row_valid_[c];
   if (cruNeeds(r)) { ++cru_reserved_; tr_.rsv_inc = 1; d_rsv_now_ = true; }
-  x_ = s;
+  (kn_.p10 ? r_ : x_) = s;
 }
 
 // S5a (j): D holds every report of a CTA slot while that slot has a check
@@ -1219,11 +1239,11 @@ bool Core::checkHold(const Report &r) const {
   }
   if (chk0_ >> sl & 1u) return true;
   if (brk("syu-check-hold-no-lookahead")) return false;
-  return (fx0_.v && fx0_.slot == sl) || (m0_.v && m0_.slot == sl);
+  return (fx0_.v && fx0_.slot == sl) || (m0_.v && m0_.slot == sl) || (r0_.v && r0_.slot == sl);
 }
 
 void Core::stageD(const Inputs &) {
-  if (x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
+  if (kn_.p10 ? r_.valid : x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
   bool took_op = false, took_rpt = false, cru_block = false, check_block = false;
   for (;;) {
     // S17 (P6): a message is taken from arrived + 1 - bnd_rx, at landing
@@ -1251,6 +1271,11 @@ void Core::stageD(const Inputs &) {
       dIssue(rr);
     } else {
       if (took_op) break;
+      // P10: an op goes with X, not R. Taken behind a report, it would
+      // reach M a cycle ahead of that report (P1: the op applies after it),
+      // so it waits for the next take; and none is taken while X holds,
+      // since O1 holds with it.
+      if (kn_.p10 && ((took_rpt && !brk("syu-p10-op-with-report")) || held_)) break;
       const AllocOp o = opq_.front();
       opq_.pop_front();
       ++op_taken_;
@@ -1332,6 +1357,10 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   if (x_.valid && (mask >> x_.r.warp & 1u)) {
     if (cruNeeds(x_.r)) ++rsv_kdec_;
     x_ = Stage();
+  }
+  if (r_.valid && (mask >> r_.r.warp & 1u)) {
+    if (cruNeeds(r_.r)) ++rsv_kdec_;
+    r_ = Stage();
   }
   if (m_.valid && (mask >> m_.r.warp & 1u)) {
     if (m_.phases > 1) hit("syu_kill_multiphase");
@@ -1500,6 +1529,12 @@ void Core::frontEnd() {
     t.x_kind = uint8_t(r.kind); t.x_held = r.held; t.x_ent = uint8_t(entryOf(r.slot % kSlots, r.id));
     t.x_issue = r.issue; t.x_guard = r.guard; t.x_aux = r.aux;
   }
+  if (r_.valid) {   // P10's R (front's fr)
+    const Report &r = r_.r;
+    t.r_v = 1; t.r_warp = uint8_t(r.warp); t.r_slot = uint8_t(r.slot); t.r_id = uint8_t(r.id);
+    t.r_kind = uint8_t(r.kind); t.r_held = r.held; t.r_ent = uint8_t(entryOf(r.slot % kSlots, r.id));
+    t.r_issue = r.issue; t.r_guard = r.guard; t.r_aux = r.aux;
+  }
   t.rsv_inc = d_rsv_now_;
   auto op = [](const OpStage &o, uint8_t &v, uint8_t &k, uint8_t &w, uint8_t &sl, uint32_t &m) {
     if (!o.valid) return;
@@ -1514,7 +1549,7 @@ void Core::frontEnd() {
   t.bar_rel = uint8_t(bar_taken_ - fr_bar0_);
   t.op_rel = uint8_t(op_taken_ - fr_op0_);
   t.kill_pend = kill_pending_;
-  t.fhold = x_.valid && (kill_mask_ >> x_.r.warp & 1u);
+  t.fhold = (x_.valid && (kill_mask_ >> x_.r.warp & 1u)) || (r_.valid && (kill_mask_ >> r_.r.warp & 1u));
   for (unsigned s = 0; s != kSlots; ++s) {
     t.s_valid[s] = slot_[s].valid; t.s_base[s] = uint8_t(slot_[s].base); t.s_count[s] = uint8_t(slot_[s].count);
   }
@@ -1542,7 +1577,11 @@ unsigned Core::flopCount() {
   const unsigned slots = kSlots * 44;
   const unsigned check = kSlots * kIds;
   const unsigned pipe = 1020;                     // S2's provisional pipeline and send flops
-  return row_valid + covered + context + lane_wait + pending + entries + slots + check + pipe;
+  // P10's R: both arrays' read data (2 x 256), rv[w] and live[w] (16 + 32)
+  // and the four forward compares (pipe's, provisional until pipe carries
+  // them), and front's fr as built (308 flops with its copies).
+  const unsigned r_stage = 2 * 256 + 16 + 32 + 4 + 308;
+  return row_valid + covered + context + lane_wait + pending + entries + slots + check + pipe + r_stage;
 }
 
 unsigned Core::areaRfBits() {
@@ -1565,6 +1604,7 @@ void Core::barStart() {
   BarRec &t = br_;
   t = BarRec();
   t.cycle = now_;
+  t.r_v = r_.valid;
   if (x_.valid) {
     t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
     t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);
@@ -1661,6 +1701,7 @@ void Core::barEnd() {
     t.live[c] = ctx_[c].live;
   }
   t.e_xhold = fr_.xhold;
+  t.m_cw = fr_.mcw_v;
   for (unsigned e = 0; e != kEntries; ++e) {
     t.n[e] = uint16_t(ent_[e].n); t.counter[e] = uint16_t(ent_[e].counter); t.parity[e] = uint8_t(ent_[e].parity);
   }

@@ -22,8 +22,7 @@ module syu_bar_cnt_tb #(
   input  logic                 kin_cb00h,
   input  logic [NW-1:0]        kinm_cb00h,
   // front: the D lead (a report lands, or is queued), fx, O1's op and O2's.
-  input  logic                 vb_cb00h,
-  input  logic                 qne_cb00h,
+  input  logic                 frv_cb00h,
   input  logic                 fxv_cb00h,
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
@@ -81,6 +80,7 @@ module syu_bar_cnt_tb #(
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
+  output logic                 mcwa_o_cb01h,
   // To the slices: C1's lead and C2's completion (S14 P2).
   output logic [NW-1:0]        c1hit_o_cb01h,
   output logic [NW-1:0]        c2hit_o_cb01h,

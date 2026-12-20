@@ -22,14 +22,19 @@
 // report then the op behind it may both go, and an op ends the take. A
 // report goes only if the cru test (a nanowait with a count, or an mwait,
 // needs cfree - frsv >= 1) and the check hold (P7: bar's check set as the
-// cycle starts, or an exit or an n = 0 init in fx or in bar's M for the
-// same slot) let it; a blocked report blocks the ops behind it. Nothing is
-// taken while fx holds (xhold, bar's: M busy with a counted report). A
-// report of a killed context (the slices' flop, unless an op 1 for it is
-// in O1 or O2) is taken and dropped; the rest load fx, the D/X register.
+// cycle starts, or an exit or an n = 0 init in fr, fx or bar's M for the
+// same slot) let it; a blocked report blocks the ops behind it. A report
+// of a killed context (the slices' flop, unless an op 1 for it is in O1 or
+// O2) is taken and dropped; the rest load fr, R's register (P10, re:SI-22:
+// pipe reads the arrays at D and flops their data at R), and fr moves to
+// fx, X's register, as X moves on. X holds while bar's xhold says so (M
+// busy with a counted report, or M's count-rule phase writing X's warp's
+// row); R holds while X holds, and D takes no report while R holds.
 //
 // The op pipe (P1): O1 holds the op D took, O2 the op that applies at M.
-// O1 moves to O2 as X moves to M and holds while X holds. Each stage's
+// O1 moves to O2 as X moves to M and holds while X holds. An op goes with
+// X, not R: D takes none while X holds, and none behind a report (P10;
+// taken with one, it would reach M a cycle ahead of it). Each stage's
 // contexts are decoded at source (R1): o1hit is syu_ctx's lead (op 1 its
 // warp mask, op 0 its slot's contexts and an op 1 to the slot in O2, ops 2
 // and 3 the warp), o2hit the contexts O2's op applies to. The slot table
@@ -39,7 +44,7 @@
 // The kill (P4): kill_valid's flop kv loads the mask and epoch (kmask,
 // kep), and the kill acts the cycle after, from those flops: it voids the
 // bar queue's and the port's reports of masked contexts (never an op) and
-// a masked fx. fhold: fx holds a context of the kill's mask.
+// a masked fr or fx. fhold: fr or fx holds a context of the kill's mask.
 //
 // The credits: each a ccv_common_cr_dst (FLOPPED 1, PULSE 0, RET_MAX 1):
 // land_rel a message taken (or voided) at landing, land_hold one queued,
@@ -53,8 +58,8 @@
 // feedback declarations (SI's row to SA).
 //
 // Gates: each queue entry (vb/vo and its free entry), the queues' valid
-// bits, the age matrix (vb, vo), fx's data (vb, a queued report) and its
-// control (and fx valid), O1 (vo, a queued op, O1 valid), O2, each slot
+// bits, the age matrix (vb, vo), fr's data (vb, a queued report), fx's
+// data (fr valid), their control (and fr or fx valid), O1 (vo, a queued op, O1 valid), O2, each slot
 // row (O2's write), the kill's mask (kv). Ungated: vb, vo, kv, the kill's
 // act, the reset, and the ends' owed counts.
 //===----------------------------------------------------------------------===//
@@ -98,7 +103,9 @@ module syu_front #(
   input  logic [NS-1:0]         chk_cb00h,           // a slot's check bits: any set
   input  logic                  mla_cb00h,           // M holds an exit or an n = 0 init
   input  logic [SW-1:0]         mlsl_cb00h,          //   its slot
-  input  logic                  xhold_cb00h,         // M is busy next cycle: fx and O1 hold
+  input  logic                  xhold_cb00h,         // M is busy next cycle: fx, fr and O1 hold
+  input  logic                  mcwa_cb00h,          // M holds a count-rule arrive phase (cnt's; P10)
+  input  logic [WW-1:0]         mw_cb00h,            //   M's warp (pipe's): X holds when it is X's
   // ans's flop and the slices'.
   input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
@@ -116,6 +123,11 @@ module syu_front #(
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot (cnt's select)
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
   output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves a cru credit (ans; S18)
+  // fr, R's register (P10): pipe's array address while R holds, and its
+  // R-stage compares.
+  output logic                  frv_o_cb01h,
+  output logic [WW-1:0]         frw_o_cb01h,
+  output logic [SW-1:0]         frsl_o_cb01h,
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,
@@ -353,6 +365,10 @@ module syu_front #(
   logic          fla_q_cb01h;
   (* keep *) logic [WW-1:0] fxw_i_cb01h;    // fx's warp and slot, D's copies (NGD-7)
   (* keep *) logic [SW-1:0] fxsl_i_cb01h;
+  (* keep *) logic          frv_q_cb01h;    // fr's valid, D's
+  logic          frla_q_cb01h;
+  (* keep *) logic [WW-1:0] frw_i_cb01h;    // fr's warp and slot, D's copies (NGD-7)
+  (* keep *) logic [SW-1:0] frsl_i_cb01h;
   logic          o1v_q_cb01h;
   logic [3:0]    o1oh_q_cb01h;
   logic [SW-1:0] o1sl_q_cb01h;
@@ -388,9 +404,9 @@ module syu_front #(
   assign oc_cb01h = {vo_q_cb01h && !M_LATE, ov_q_cb01h};
 
   // rb: the oldest report; ob: the oldest op. nb (op j at [NB*j +: NB]):
-  // the reports older than op j. The oldest op goes first with no report
-  // older (opf), or behind the report D takes with exactly one (ops).
-  logic [NB-1:0]    rb_cb01h, ob_cb01h, z_cb01h, one_cb01h;
+  // the reports older than op j. The oldest op goes only with no report
+  // older (opf; P10: never behind a report D takes).
+  logic [NB-1:0]    rb_cb01h, ob_cb01h, z_cb01h;
   logic [NB*NB-1:0] nb_cb01h;
   always_comb
     for (int i = 0; i < NB; i++) begin
@@ -403,14 +419,9 @@ module syu_front #(
         end
       for (int k = 0; k < NB; k++) nb_cb01h[NB*i + k] = bc_cb01h[k] && bop(ag_q_cb01h, k, i);
       z_cb01h[i]   = !(|nb_cb01h[NB*i +: NB]);
-      one_cb01h[i] = !z_cb01h[i];
-      for (int a = 0; a < NB; a++)
-        for (int k = a + 1; k < NB; k++)
-          if (nb_cb01h[NB*i + a] && nb_cb01h[NB*i + k]) one_cb01h[i] = 1'b0;
     end
-  logic opf_cb01h, ops_cb01h, rf_cb01h;
+  logic opf_cb01h, rf_cb01h;
   assign opf_cb01h = |(ob_cb01h & z_cb01h);
-  assign ops_cb01h = |(ob_cb01h & one_cb01h);
   assign rf_cb01h  = (|bc_cb01h) && !opf_cb01h;
 
   // The cru test: cfree less D's reservation last cycle (frsv), >= 1.
@@ -434,6 +445,7 @@ module syu_front #(
       cru_cb01h[i] = (bk_cb01h[3*i +: 3] == 3'd4 && (|bx_cb01h[LM*i +: LM])) || bk_cb01h[3*i +: 3] == 3'd5;
       chk_cb01h[i] = chk_cb00h[bs_cb01h[SW*i +: SW]] ||
                      (!M_NOLA && fla_q_cb01h && fxsl_i_cb01h == bs_cb01h[SW*i +: SW]) ||
+                     (!M_NOLA && frla_q_cb01h && frsl_i_cb01h == bs_cb01h[SW*i +: SW]) ||
                      (!M_NOLA && mla_cb00h && mlsl_cb00h == bs_cb01h[SW*i +: SW]);
       blk_cb01h[i]  = (cru_cb01h[i] && !cfok_cb01h) || chk_cb01h[i];
       drop_cb01h[i] = !M_NODROP && killed_cb00h[bw_cb01h[WW*i +: WW]];
@@ -447,17 +459,28 @@ module syu_front #(
     end
 
   // ---- The take ----
-  // kfx: fx's bit of the kill's mask, a flop kept as the queue's kq are.
-  // hold_d is the same hold for the data registers' muxes (fx's, O1's,
-  // about 200 loads), from (* keep *) copies of its flops, so the take's
-  // own hold drives only the control (depth).
-  logic hold_cb01h, hold_d_cb01h, tkr_cb01h, tko_cb01h, iss_cb01h;
+  // kfx, kfr: fx's and fr's bits of the kill's mask, flops kept as the
+  // queue's kq are. hold (X holds) and rhold (R holds) drive the control;
+  // hold_d and rhold_d are the same holds for the data registers' muxes
+  // (fx's, fr's, O1's), from (* keep *) copies of their flops (depth).
+  // frmv: fr moves to fx (valid, not killed, X not holding).
+  logic hold_cb01h, hold_d_cb01h, rhold_cb01h, rhold_d_cb01h, frmv_cb01h, tkr_cb01h, tko_cb01h, iss_cb01h;
   (* keep *) logic kfx_q_cb01h, kfx_h_cb01h, fxv_h_cb01h;
+  (* keep *) logic kfr_q_cb01h, kfr_h_cb01h, frv_h_cb01h;
   logic [NB-1:0] tr_cb01h, to_cb01h;
-  assign hold_cb01h   = fxv_q_cb01h && xhold_cb00h && !(kact_q_cb01h && kfx_q_cb01h);
-  assign hold_d_cb01h = fxv_h_cb01h && xhold_cb00h && !(kact_h_cb01h && kfx_h_cb01h);
-  // tko: the oldest op goes first (opf), or behind the oldest report when
-  // D takes that (ops implies a report, so rf; written flat for depth).
+  // xh: X holds (if valid): M busy next cycle, or (P10) M's count-rule
+  // arrive phase writes X's warp's row this cycle, which X then reads
+  // from W.
+  logic xh_cb01h;
+  assign xh_cb01h      = xhold_cb00h || (mcwa_cb00h && mw_cb00h == fxw_i_cb01h);
+  assign hold_cb01h    = fxv_q_cb01h && xh_cb01h && !(kact_q_cb01h && kfx_q_cb01h);
+  assign hold_d_cb01h  = fxv_h_cb01h && xh_cb01h && !(kact_h_cb01h && kfx_h_cb01h);
+  assign rhold_cb01h   = frv_q_cb01h && hold_cb01h && !(kact_q_cb01h && kfr_q_cb01h);
+  assign rhold_d_cb01h = frv_h_cb01h && hold_d_cb01h && !(kact_h_cb01h && kfr_h_cb01h);
+  assign frmv_cb01h    = frv_q_cb01h && !hold_cb01h && !(kact_q_cb01h && kfr_q_cb01h);
+  // tko: the oldest op goes first (opf), never behind a report (P10), and
+  // not while X holds (O1 holds with it). The mutant OPFIRST lets any op
+  // overtake.
   // sd: rb without the port report's void, for everything D reads only
   // with a take (a voided port report is never taken; with any report
   // taken, sd is rb): the port's kill lookup stays off the fields' select.
@@ -465,8 +488,8 @@ module syu_front #(
   assign sd_cb01h = {!(|bc_cb01h[CD-1:0]), rb_cb01h[CD-1:0]};
   logic rbk_cb01h;   // the oldest report is blocked
   assign rbk_cb01h  = |(sd_cb01h & blk_cb01h);
-  assign tkr_cb01h  = !hold_cb01h && rf_cb01h && !rbk_cb01h;
-  assign tko_cb01h  = !hold_cb01h && (M_OPFIRST ? (|oc_cb01h) : (opf_cb01h || (ops_cb01h && !rbk_cb01h)));
+  assign tkr_cb01h  = !rhold_cb01h && rf_cb01h && !rbk_cb01h;
+  assign tko_cb01h  = !hold_cb01h && (M_OPFIRST ? (|oc_cb01h) : opf_cb01h);
   assign tr_cb01h   = rb_cb01h & {NB{tkr_cb01h}};
   assign to_cb01h   = ob_cb01h & {NB{tko_cb01h}};
   assign iss_cb01h  = tkr_cb01h && !(|(sd_cb01h & drop_cb01h));
@@ -547,10 +570,49 @@ module syu_front #(
     qhw_n_cb01h = (tkr_cb01h && (|rb_cb01h[CD-1:0])) ? qw2_cb01h : qw1_cb01h;
   end
 
-  // ---- fx, the D/X register ----
-  // Its data loads the oldest report under vb or a queued one, and keeps
-  // its own value while it holds; its control (valid, the slices' lead,
-  // the look-ahead, frsv, fhold, the queue's head) under the same or fx.
+  // ---- fr, R's register, and fx, X's (P10) ----
+  // fr's data loads the oldest report under vb or a queued one and keeps
+  // its own value while R holds; fx's loads fr's under fr valid and keeps
+  // its own while X holds. Their control (valid, the slices' leads, the
+  // look-ahead, frsv, fhold, the queue's head) under any of these.
+  logic [WW-1:0]  frw_q_cb01h;
+  logic [SW-1:0]  frsl_q_cb01h;
+  logic [IW-1:0]  frid_q_cb01h;
+  logic [2:0]     frkd_q_cb01h;
+  logic [LM-1:0]  fris_q_cb01h, frgu_q_cb01h, frax_q_cb01h;
+  logic           frhd_q_cb01h;
+  logic [EW-1:0]  frent_q_cb01h;
+  logic           frd_en_cb01h;
+  assign frd_en_cb01h = vb_q_cb01h || (|bv_q_cb01h);
+  always_ff @(posedge syu_core_clk) begin
+    if (rst_r01h) begin
+      frw_q_cb01h   <= '0;
+      frw_i_cb01h   <= '0;
+      frsl_q_cb01h  <= '0;
+      frsl_i_cb01h  <= '0;
+      frid_q_cb01h  <= '0;
+      frkd_q_cb01h  <= '0;
+      fris_q_cb01h  <= '0;
+      frgu_q_cb01h  <= '0;
+      frax_q_cb01h  <= '0;
+      frhd_q_cb01h  <= 1'b0;
+      frent_q_cb01h <= '0;
+    end else if (frd_en_cb01h) begin
+      // A held fr takes its own value back (AND-OR).
+      frw_q_cb01h   <= (frw_q_cb01h & {WW{rhold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!rhold_d_cb01h}});
+      frw_i_cb01h   <= (frw_i_cb01h & {WW{rhold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!rhold_d_cb01h}});
+      frsl_q_cb01h  <= (frsl_q_cb01h & {SW{rhold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!rhold_d_cb01h}});
+      frsl_i_cb01h  <= (frsl_i_cb01h & {SW{rhold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!rhold_d_cb01h}});
+      frid_q_cb01h  <= (frid_q_cb01h & {IW{rhold_d_cb01h}})  | (sb_cb01h[B_ID +: IW] & {IW{!rhold_d_cb01h}});
+      frkd_q_cb01h  <= (frkd_q_cb01h & {3{rhold_d_cb01h}})   | (sb_cb01h[B_KD +: 3] & {3{!rhold_d_cb01h}});
+      fris_q_cb01h  <= (fris_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_IS +: LM] & {LM{!rhold_d_cb01h}});
+      frgu_q_cb01h  <= (frgu_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_GU +: LM] & {LM{!rhold_d_cb01h}});
+      frax_q_cb01h  <= (frax_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!rhold_d_cb01h}});
+      frhd_q_cb01h  <= (frhd_q_cb01h && rhold_d_cb01h)        || (sb_cb01h[0] && !rhold_d_cb01h);
+      frent_q_cb01h <= (frent_q_cb01h & {EW{rhold_d_cb01h}}) | (se_cb01h & {EW{!rhold_d_cb01h}});
+    end
+  end
+
   logic [WW-1:0]  fxw_q_cb01h;
   logic [SW-1:0]  fxsl_q_cb01h;
   logic [IW-1:0]  fxid_q_cb01h;
@@ -558,9 +620,10 @@ module syu_front #(
   logic [LM-1:0]  fxis_q_cb01h, fxgu_q_cb01h, fxax_q_cb01h;
   logic           fxhd_q_cb01h;
   logic [EW-1:0]  fxent_q_cb01h;
-  logic [NBE-1:0] fxoh_q_cb01h;
+  logic [NBE-1:0] fxoh_q_cb01h, froh_cb01h;
   logic           fxd_en_cb01h;
-  assign fxd_en_cb01h = vb_q_cb01h || (|bv_q_cb01h);
+  assign froh_cb01h   = NBE'(1) << frent_q_cb01h;   // fr's entry, decoded as it moves
+  assign fxd_en_cb01h = frv_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       fxw_q_cb01h   <= '0;
@@ -577,27 +640,28 @@ module syu_front #(
       fxoh_q_cb01h  <= NBE'(1);
     end else if (fxd_en_cb01h) begin
       // A held fx takes its own value back (AND-OR).
-      fxw_q_cb01h   <= (fxw_q_cb01h & {WW{hold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!hold_d_cb01h}});
-      fxw_i_cb01h   <= (fxw_i_cb01h & {WW{hold_d_cb01h}})   | (sb_cb01h[B_WP +: WW] & {WW{!hold_d_cb01h}});
-      fxsl_q_cb01h  <= (fxsl_q_cb01h & {SW{hold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!hold_d_cb01h}});
-      fxsl_i_cb01h  <= (fxsl_i_cb01h & {SW{hold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!hold_d_cb01h}});
-      fxid_q_cb01h  <= (fxid_q_cb01h & {IW{hold_d_cb01h}})  | (sb_cb01h[B_ID +: IW] & {IW{!hold_d_cb01h}});
-      fxkd_q_cb01h  <= (fxkd_q_cb01h & {3{hold_d_cb01h}})   | (sb_cb01h[B_KD +: 3] & {3{!hold_d_cb01h}});
-      fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_IS +: LM] & {LM{!hold_d_cb01h}});
-      fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_GU +: LM] & {LM{!hold_d_cb01h}});
-      fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!hold_d_cb01h}});
-      fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (sb_cb01h[0] && !hold_d_cb01h);
-      fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (se_cb01h & {EW{!hold_d_cb01h}});
-      fxoh_q_cb01h  <= (fxoh_q_cb01h & {NBE{hold_d_cb01h}}) | (seoh_cb01h & {NBE{!hold_d_cb01h}});
+      fxw_q_cb01h   <= (fxw_q_cb01h & {WW{hold_d_cb01h}})   | (frw_q_cb01h & {WW{!hold_d_cb01h}});
+      fxw_i_cb01h   <= (fxw_i_cb01h & {WW{hold_d_cb01h}})   | (frw_q_cb01h & {WW{!hold_d_cb01h}});
+      fxsl_q_cb01h  <= (fxsl_q_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
+      fxsl_i_cb01h  <= (fxsl_i_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
+      fxid_q_cb01h  <= (fxid_q_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
+      fxkd_q_cb01h  <= (fxkd_q_cb01h & {3{hold_d_cb01h}})   | (frkd_q_cb01h & {3{!hold_d_cb01h}});
+      fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (fris_q_cb01h & {LM{!hold_d_cb01h}});
+      fxgu_q_cb01h  <= (fxgu_q_cb01h & {LM{hold_d_cb01h}})  | (frgu_q_cb01h & {LM{!hold_d_cb01h}});
+      fxax_q_cb01h  <= (fxax_q_cb01h & {LM{hold_d_cb01h}})  | (frax_q_cb01h & {LM{!hold_d_cb01h}});
+      fxhd_q_cb01h  <= (fxhd_q_cb01h && hold_d_cb01h)        || (frhd_q_cb01h && !hold_d_cb01h);
+      fxent_q_cb01h <= (fxent_q_cb01h & {EW{hold_d_cb01h}}) | (frent_q_cb01h & {EW{!hold_d_cb01h}});
+      fxoh_q_cb01h  <= (fxoh_q_cb01h & {NBE{hold_d_cb01h}}) | (froh_cb01h & {NBE{!hold_d_cb01h}});
     end
   end
 
-  (* keep *) logic fxv_k_cb01h, frsv_k_cb01h;   // fxv_o's and frsv_o's copies (NGD-7)
-  logic [NW-1:0] xhit_q_cb01h, xdec_cb01h;
+  (* keep *) logic fxv_k_cb01h, frsv_k_cb01h, frv_k_cb01h;   // fxv_o's, frsv_o's and frv_o's copies (NGD-7)
+  logic [NW-1:0] xhit_q_cb01h, xdec_cb01h, frhit_q_cb01h;
   // xr: X holds a reserving report (nanowait aux != 0, mwait), its context
   // one-hot, for ans's reservation (S16). Front drives it, since X's
-  // register is fx (S18, re:SI-18 (5)).
-  logic [NW-1:0] xr_q_cb01h, xrd_cb01h;
+  // register is fx (S18, re:SI-18 (5)). frhit and frr are R's, moving
+  // with fr.
+  logic [NW-1:0] xr_q_cb01h, xrd_cb01h, frr_q_cb01h;
   logic          fhold_q_cb01h;
   logic [WW-1:0] qhw_q_cb01h;
   logic          fxc_en_cb01h;
@@ -607,9 +671,17 @@ module syu_front #(
     xrd_cb01h = '0;
     xrd_cb01h[sb_cb01h[B_WP +: WW]] = scru_cb01h;
   end
-  assign fxc_en_cb01h = vb_q_cb01h || (|bv_q_cb01h) || fxv_q_cb01h;
+  assign fxc_en_cb01h = vb_q_cb01h || (|bv_q_cb01h) || fxv_q_cb01h || frv_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
+      frv_q_cb01h   <= 1'b0;
+      frv_k_cb01h   <= 1'b0;
+      frv_h_cb01h   <= 1'b0;
+      frhit_q_cb01h <= '0;
+      frr_q_cb01h   <= '0;
+      frla_q_cb01h  <= 1'b0;
+      kfr_q_cb01h   <= 1'b0;
+      kfr_h_cb01h   <= 1'b0;
       fxv_q_cb01h   <= 1'b0;
       fxv_k_cb01h   <= 1'b0;
       xhit_q_cb01h  <= '0;
@@ -623,17 +695,27 @@ module syu_front #(
       fxv_h_cb01h   <= 1'b0;
       qhw_q_cb01h   <= '0;
     end else if (fxc_en_cb01h) begin
-      fxv_q_cb01h   <= iss_cb01h || hold_cb01h;
-      fxv_k_cb01h   <= iss_cb01h || hold_cb01h;
-      xhit_q_cb01h  <= (xdec_cb01h & {NW{iss_cb01h}}) | (xhit_q_cb01h & {NW{hold_d_cb01h}});
-      xr_q_cb01h    <= (xrd_cb01h & {NW{iss_cb01h}}) | (xr_q_cb01h & {NW{hold_d_cb01h}});
-      fla_q_cb01h   <= (iss_cb01h && sla_cb01h) || (hold_cb01h && fla_q_cb01h);
+      frv_q_cb01h   <= iss_cb01h || rhold_cb01h;
+      frv_k_cb01h   <= iss_cb01h || rhold_cb01h;
+      frv_h_cb01h   <= iss_cb01h || rhold_cb01h;
+      frhit_q_cb01h <= (xdec_cb01h & {NW{iss_cb01h}}) | (frhit_q_cb01h & {NW{rhold_d_cb01h}});
+      frr_q_cb01h   <= (xrd_cb01h & {NW{iss_cb01h}}) | (frr_q_cb01h & {NW{rhold_d_cb01h}});
+      frla_q_cb01h  <= (iss_cb01h && sla_cb01h) || (rhold_cb01h && frla_q_cb01h);
+      kfr_q_cb01h   <= rhold_cb01h ? kmn_cb01h[frw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
+      kfr_h_cb01h   <= rhold_cb01h ? kmn_cb01h[frw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
+      fxv_q_cb01h   <= frmv_cb01h || hold_cb01h;
+      fxv_k_cb01h   <= frmv_cb01h || hold_cb01h;
+      fxv_h_cb01h   <= frmv_cb01h || hold_cb01h;
+      xhit_q_cb01h  <= (frhit_q_cb01h & {NW{frmv_cb01h}}) | (xhit_q_cb01h & {NW{hold_d_cb01h}});
+      xr_q_cb01h    <= (frr_q_cb01h & {NW{frmv_cb01h}}) | (xr_q_cb01h & {NW{hold_d_cb01h}});
+      fla_q_cb01h   <= (frmv_cb01h && frla_q_cb01h) || (hold_cb01h && fla_q_cb01h);
       frsv_q_cb01h  <= iss_cb01h && scru_cb01h;
       frsv_k_cb01h  <= iss_cb01h && scru_cb01h;
-      fhold_q_cb01h <= (iss_cb01h && skm_cb01h) || (hold_cb01h && kfx_q_cb01h);
-      kfx_q_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
-      kfx_h_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : (|(sd_cb01h & kmc_cb01h));
-      fxv_h_cb01h   <= iss_cb01h || hold_cb01h;
+      // fr or fx holds a context of the kill's mask after the cycle.
+      fhold_q_cb01h <= (iss_cb01h && skm_cb01h) || (hold_cb01h && kfx_q_cb01h) ||
+                       (frv_q_cb01h && kfr_q_cb01h && !kact_q_cb01h);
+      kfx_q_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : kmn_cb01h[frw_i_cb01h];
+      kfx_h_cb01h   <= hold_cb01h ? kmn_cb01h[fxw_i_cb01h] : kmn_cb01h[frw_i_cb01h];
       qhw_q_cb01h   <= qhw_n_cb01h;
     end
   end
@@ -863,6 +945,9 @@ module syu_front #(
   assign fxoh_o_cb01h  = fxoh_q_cb01h;
   assign xhit_o_cb01h  = xhit_q_cb01h;
   assign xr_o_cb01h    = xr_q_cb01h;
+  assign frv_o_cb01h   = frv_k_cb01h;
+  assign frw_o_cb01h   = frw_q_cb01h;
+  assign frsl_o_cb01h  = frsl_q_cb01h;
   assign qne_o_cb01h   = qne_k_cb01h;
   assign qhw_o_cb01h   = qhw_q_cb01h;
   assign vb_o_cb01h    = vb_k_cb01h;
