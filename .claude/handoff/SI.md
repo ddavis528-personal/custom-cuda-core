@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 42 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 43 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-22.
 - Open with SA:
   - SI-20: fxp, the 32-lane popcount, does not fit; front's fxp is off.
@@ -34,7 +34,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Nit for IN: gate-scope.py's sim/syu/ comment predates rtl/syu/.
 - Bookmarks: AR 589, OA 709, IS 248, TI 918, SA 56, IN 117, OI 639, CP 191,
   RA 240, RI 166, MA 595, MI 236, DA 155, WA 210, WI 146, PI 83, SW 50,
-  FA 79, SI 42, SYU 126, Conventions 24.
+  FA 79, SI 43, SYU 126, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
@@ -45,11 +45,16 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
    - On PASS: post the re:SI-4 counts to IN and ring it (50 tests,
      35 controls, census 58/58 + 22/22; units syu_ctx, syu_ans, syu_front,
      syu_bar_row).
-   - Then merge si-p6 (ce5481a82: cnt, front's fxoh, fxp removed) into the
+   - Then merge si-p6 (5aae0ebcc: cnt, front's fxoh, fxp removed, the M
+     write rule) into the
      main tree, run notice.py fresh, and gate-push. Add cnt to the counts.
 0. syu_bar (S18): row and cnt done on si-p6 (SI/bar-row.md,
    SI/bar-cnt.md). Pipe is blocked on SI-22 and SI-21 (SI/bar-pipe.md).
-   - Meanwhile: cnt's thr/mrz/par outputs and row's mwr from xhold.
+   - Done on si-p6 (5aae0ebcc, re:SI-22 rev 43): cnt's mrem_o and par_o;
+     row writes from xhold, with a phase's segment flags from mrem. Pipe
+     ranks the top mrem lanes, so it needs no thr or mrz.
+   - Still open: cnt's fxp input has no source (SI-20). With SI-22 (1), R
+     computes it.
    - Then the syu_bar parent, and a bench asserting complete's three
      copies agree.
 1. cm32/cm128 under the model (cm128 ~7 GB, never beside check-cg); report

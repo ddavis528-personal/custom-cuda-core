@@ -63,8 +63,10 @@ CCV_SYU_RSTAGE). Run it with rst/run.sh on the clean p2 skeleton.
   valid. Front should give bar one.
 - row: mwr = mv && mar && !xhold (needs xhold); a phase's msnz from cnt's
   mrz; a phase's mown is 0.
-- cnt: new outputs:
-  - thr: need, then + n each phase.
-  - mrz: the phase leaves lanes over.
-  - par: the 64 entry parities, for X's wait.phase.
-  - cnt's mnew input changes per SI-21.
+- cnt: mrem_o and par_o are done (5aae0ebcc). Pipe's rank select counts
+  from above: rs[l] = mln[l] && (the lanes above l) < mrem. Its xgc counts
+  above each group, and pipe's mset for a phase is !xhold && |mrem.
+  cnt's mnew input changes per SI-21.
+- row (5aae0ebcc): mwr = mar && !xhold. For a phase (mclr), msnz is
+  |mrem and mown is 0. Its inputs are msnzi and mowni (pipe's), plus
+  xhold and mrem.
