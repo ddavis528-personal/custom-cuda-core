@@ -31,12 +31,17 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 165, last minted WI-103, next WI-104 (bookmarks WA 232,
-  FA 147, TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). Step 173
-  (884fb64a2) accepted (WA 227); fb_gap_occ induction + CCV_MUT_FB_KILLING
-  formal failure owed with #25. Gate-push of 758ce7db0 (steps 172+173, SWEEP
-  64be2e6ad merge) running: job log job-gate-push-20261219-233116-14234.log.
-  Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
+- Register: WI tab rev 166, last minted WI-104, next WI-105 (bookmarks WA 232,
+  FA 147, TI 923, IN 125, RAU 189, PI 65, SW 60, SI 15, OA 733). Steps 172+173
+  PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
+  formal failure owed with #25.
+- rau_ctx MOVE committed in w2, UNPUSHED: 21cae6d7f (rtl/rau/rau_ctx.sv +
+  .ngd.json, cg-units entry, 22 waivers appended by $S/waivers_ctx.py, now
+  indent 1 + append-only). check-cg --unit rau_ctx exit 0, check-ngd 24.6,
+  lint 0, bench default 114184/8256493 PASS. Blocked on WI-104 (rev 166, IN
+  notified): gate-scope.py selftest (534-540) wants RAU bench RTL under
+  sim/rau/. When IN lands it: merge IN's commit, gate-push, then report RAU
+  block 2% to WA (DA rev 218). Next: task #5 (parent ccv_rau), then #25.
 - WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
   (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
   warps waiting on memory, the fallback demotes instead at a median 426
