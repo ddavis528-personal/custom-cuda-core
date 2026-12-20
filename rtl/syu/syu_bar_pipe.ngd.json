@@ -177,7 +177,7 @@
   },
   "live_cb00h": {
    "arrival": 9.0,
-   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "row's live_q, required at 9 (rtl/syu/syu_bar_row.ngd.json: its own uses run 8.1, and a copy would be 1024 flops); pipe's path from it is 10.8, 19.8 in all."
   },
@@ -195,97 +195,97 @@
   },
   "mar_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mcv_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "ment_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mex_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mid_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "min_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mln_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mown_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "msl_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "msnz_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mv_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "mw_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "pe_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "pnh_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "pnl_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   },
   "pv_o_cb01h": {
    "required": 3.0,
-   "by": "SI (proposed; SA rules on SI-25)",
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   }
