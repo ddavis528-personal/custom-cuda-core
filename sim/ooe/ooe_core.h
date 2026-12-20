@@ -615,7 +615,9 @@ struct Config {
   /// RA-239 (a price): SFU sharing, one SFU per k lanes, as an SFU-class
   /// issue interval of k: an SFU op (lat_class 4) is granted no sooner than
   /// k cycles after the last. 1: every cycle. The sectioned select only.
-  unsigned sfu_interval = 1;
+  /// Its default is CCV_SFU_ISSUE_INTERVAL (OI-430, OI-431; TI-874), which
+  /// CCV_OOE_CONFIG still overrides.
+  unsigned sfu_interval = ccv::kSfuIssueInterval;
   /// sfu_interval's control: the select ignores it (the bench's check must fail).
   bool inject_sfu_interval_off = false;
   /// OI-427 (top piece (f)): cycles from a restore-allocate to its first
