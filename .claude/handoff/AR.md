@@ -110,7 +110,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   merged write; ~290k cells, 9k flops, cm32 -23.6% vs base; units <=220k.
   Daniel approved in MA's chat if cm128 no worse than cap 1 and S1 within
   0.2% of cap 1 (MA 628). AR appended a correction citing MA 628 to the DA
-  row (DA rev 157), as MA 629 asked; no AR row. Watch MI's cm128/S1 at cap 2.
+  row (DA rev 157), as MA 629 asked; no AR row. MI-237 (MI rev 259, FYI,
+  no AR row; cite it in the next AR row's ref): cap-2 model default at
+  fa73753a4; cm128 -29.0% vs cap 1, cm32 -23.6%, S1 +0.147% vs cap 1 (within
+  0.2%). RTL next (miu_snd split S1, miu_pass pair, rec_rg marks, merged
+  write): watch miu_pass NGD/flops/cells against ~290k and units <=220k.
 - FA-37 (FA rev 129): FET v1 predictor now BTFN (F17 (4); S1 -15.3%, 63
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
