@@ -88,6 +88,9 @@ struct Cfg {
   /// this; below it a line takes two accesses (F16 (11) (7):
   /// CCV_FET_ICACHE_LINE_ACCESSES, derived here until TI lands it).
   unsigned sram_min = 4096;
+  /// I-cache accesses a line (CCV_FET_ICACHE_LINE_ACCESSES); 0 derives it
+  /// from the sets, ways and chunk against sram_min (the tests, the sets knob).
+  unsigned line_accesses = 0;
   unsigned warps = 32;           ///< warp contexts (epochs are per warp_id)
   /// The fairness count, ruled ccv-sim's (FET F15 (19), FI-15): the pick
   /// that would bring the counter to N is r's group, after N - 1 picks
@@ -108,8 +111,9 @@ struct Cfg {
   /// VA, as CCV_MLC_WARM loads it) at an uncontended hit's timeline, c0 at
   /// once and the chunk at c4; false (outside the image) takes the built path.
   std::function<bool(uint64_t va_line, std::vector<uint8_t> &line)> perfect_line;
-  /// CCV_FET_PRED=btfn (F17 (3), FA-37): a backward guarded branch predicted
-  /// taken; off, every guarded branch not taken (F5, A-42).
+  /// CCV_FET_PRED_BTFN (F17 (4), FA-37): a backward guarded branch predicted
+  /// taken; off, every guarded branch not taken (F5, A-42). The block sets
+  /// it from the param (CCV_FET_PRED overrides); the unit tests choose it.
   bool pred_btfn = false;
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
   // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
@@ -228,6 +232,11 @@ public:
   /// Every direction-0 command taken has its ccv_fet_pca_mig sent, or a
   /// kill cancelled it (the wrapper's end-of-run check, AR 490).
   bool migsOwed() const;
+  /// F13's conservation at the end of a run that finished (FI-25, the
+  /// skeleton's end-of-run hook): every slot's credits home, no checkpoint
+  /// live, nothing queued for U, no migration owed or queued, no fill, walk,
+  /// kill or invalidate outstanding. Bin end_conserved when it holds.
+  void endCheck(bool finished);
   int credits(unsigned slot) const { return slot_[slot].credits; }
   uint32_t ckptLive(unsigned slot) const;
   uint64_t stalls(Stall s) const { return stall_count_[unsigned(s)]; }
