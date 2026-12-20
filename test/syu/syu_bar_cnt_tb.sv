@@ -94,6 +94,7 @@ module syu_bar_cnt_tb #(
   output logic                 c2par_o_cb01h,   //   the parity after the flip
   output logic                 c2first_o_cb01h,
   output logic                 c2final_o_cb01h,
+  output logic                 busy_o_cb01h,    // ans's quiesced (S19)
   output logic [NE*CW-1:0]     n_tb,
   output logic [NE*CW-1:0]     cnt_tb,
   output logic [NE-1:0]        par_tb,

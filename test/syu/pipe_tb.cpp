@@ -107,7 +107,7 @@ struct Bench {
   }
   // Every input but row's state, which holds between records (its flops).
   void zero() {
-    m->vb_cb00h = 0; m->qne_cb00h = 0; m->qhw_cb00h = 0; m->frv_cb00h = 0; m->frw_cb00h = 0; m->frsl_cb00h = 0;
+    m->vb_cb00h = 0; m->qne_cb00h = 0; m->qhw_cb00h = 0; m->bvl_cb00h = 0; m->bpw_cb00h = 0; m->frv_cb00h = 0; m->frw_cb00h = 0; m->frsl_cb00h = 0;
     m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0;
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxc_cb00h = 0; m->fxhd_cb00h = 0; m->fxent_cb00h = 0;
     m->fxoh_cb00h = 1;
@@ -172,9 +172,12 @@ unsigned g_stopped_fail = 0;
 unsigned entOf(const BarRec &R, unsigned sl, unsigned id) { return (R.s_base[sl & 7u] + id) & 63u; }
 
 // R's inputs; P the last record (row's and cnt's state as this cycle starts).
-void drive(Bench &b, const BarRec &R, const BarRec *P) {
+void drive(Bench &b, const BarRec &R, const BarRec *P, const BarRec *N) {
   auto *m = b.m.get();
   m->vb_cb00h = R.b_land; m->qne_cb00h = R.q_ne; m->qhw_cb00h = R.q_hw;
+  // SYU's bar port (S17 (1)): the valid a cycle ahead of landing, the
+  // payload's warp as it lands.
+  m->bvl_cb00h = N && N->b_land; m->bpw_cb00h = R.b_land ? R.b_warp : 0;
   m->frv_cb00h = R.r_v; m->frw_cb00h = R.r_warp; m->frsl_cb00h = R.r_slot;
   m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
   m->fxkd_cb00h = R.fx_kind; m->fxis_cb00h = R.fx_issue; m->fxgu_cb00h = R.fx_guard;
@@ -222,6 +225,7 @@ void checkStart(Bench &b, const BarRec &R) {
   b.eq<unsigned>(cyc, "M warp (front's copy)", m->mwf_o_cb01h, R.m_warp);
   b.eq<unsigned>(cyc, "M slot", m->msl_o_cb01h, R.m_slot);
   b.eq<unsigned>(cyc, "M id", m->mid_o_cb01h, R.m_id);
+  b.eq<unsigned>(cyc, "M id (the slices' copy)", m->mic_o_cb01h, R.m_id);
   b.eq<unsigned>(cyc, "M entry", m->ment_o_cb01h, entOf(R, R.m_slot, R.m_id));
   b.eq<uint32_t>(cyc, "M lanes", m->mln_o_cb01h, R.m_issue & R.m_guard);
   if (R.m_arr && !R.m_clr) {
@@ -279,7 +283,7 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     const BarRec *P = n ? &recs[n - 1] : nullptr;
     checkStart(b, R);
     b.zero();
-    drive(b, R, P);
+    drive(b, R, P, n + 1 < recs.size() ? &recs[n + 1] : nullptr);
     b.half(0);
     const unsigned cov = b.m->cov_tb;
     b.half(1);

@@ -56,9 +56,11 @@ module syu_bar #(
   input  logic [NW-1:0]        kinm_cb00h,      //   its mask (SYU's input, beside kv)
   input  logic [NW-1:0]        kmask_cb00h,     // front's kmask flop: the last kill's mask
   // front: D's read (S17 (1), P10), R, fx (X) and the ops.
-  input  logic                 vb_cb00h,        // a report landed last cycle (the queue's next)
-  input  logic                 qne_cb00h,       // the bar queue holds a report D may take
+  input  logic                 vb_cb00h,        // front's vb: a report lands this cycle
+  input  logic                 qne_cb00h,       // front's queue holds a report (landed before this cycle)
   input  logic [WW-1:0]        qhw_cb00h,       //   its head's warp
+  input  logic                 bvl_cb00h,       // SYU's bar valid port: a report lands next cycle
+  input  logic [WW-1:0]        bpw_cb00h,       // SYU's bar payload's warp, as it lands (D's read, S17 (1))
   input  logic                 frv_cb00h,       // fr (R) holds a report
   input  logic [WW-1:0]        frw_cb00h,
   input  logic [SW-1:0]        frsl_cb00h,
@@ -108,6 +110,7 @@ module syu_bar #(
   output logic                 mkn_o_cb01h,     //   nanowait
   output logic                 mkm_o_cb01h,     //   mwait
   output logic                 mka_o_cb01h,     //   arm
+  output logic [IW-1:0]        mid_o_cb01h,     // its id (pipe's slices' copy, mic_o; S19)
   output logic                 mheld_o_cb01h,
   output logic                 mpar_o_cb01h,    // the entry's parity as X read it (P2)
   output logic                 maxz_o_cb01h,    // aux is not 0
@@ -123,7 +126,9 @@ module syu_bar #(
   output logic [IW-1:0]        c2id_o_cb01h,
   output logic                 c2par_o_cb01h,   // the parity after the flip
   output logic                 c2first_o_cb01h,
-  output logic                 c2final_o_cb01h
+  output logic                 c2final_o_cb01h,
+  // To ans: busy, the clock gate's quiesced (cnt's flop; S19).
+  output logic                 busy_o_cb01h
 );
   // pipe's M register, to row and cnt.
   logic             mv_cb01h, mar_cb01h, mex_cb01h, min_cb01h, mown_cb01h, msnz_cb01h;
@@ -153,7 +158,7 @@ module syu_bar #(
 
   syu_bar_pipe u_pipe (
     .syu_core_clk, .rst_n,
-    .vb_cb00h, .qne_cb00h, .qhw_cb00h, .frv_cb00h, .frw_cb00h, .frsl_cb00h,
+    .vb_cb00h, .qne_cb00h, .qhw_cb00h, .bvl_cb00h, .bpw_cb00h, .frv_cb00h, .frw_cb00h, .frsl_cb00h,
     .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h,
     .fxis_cb00h, .fxgu_cb00h, .fxax_cb00h, .fxc_cb00h, .fxhd_cb00h, .fxent_cb00h, .fxoh_cb00h,
     .kin_cb00h, .kinm_cb00h, .kmask_cb00h,
@@ -161,7 +166,7 @@ module syu_bar #(
     .mclr_cb00h(mclr_cb01h), .mrem_cb00h(mrem_cb01h), .par_cb00h(par_cb01h), .smk_cb00h(smk_cb01h),
     .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h), .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h),
     .mv_o_cb01h(mv_cb01h), .mar_o_cb01h(mar_cb01h), .mex_o_cb01h(mex_cb01h), .min_o_cb01h(min_cb01h),
-    .mw_o_cb01h(mw_cb01h), .msl_o_cb01h(msl_cb01h), .mid_o_cb01h(mid_cb01h), .ment_o_cb01h(ment_cb01h),
+    .mw_o_cb01h(mw_cb01h), .msl_o_cb01h(msl_cb01h), .mid_o_cb01h(mid_cb01h), .mic_o_cb01h(mid_o_cb01h), .ment_o_cb01h(ment_cb01h),
     .mown_o_cb01h(mown_cb01h), .msnz_o_cb01h(msnz_cb01h), .mln_o_cb01h(mln_cb01h), .mcv_o_cb01h(mcv_cb01h),
     .pv_o_cb01h(pv_cb01h), .pe_o_cb01h(pe_cb01h), .pnl_o_cb01h(pnl_cb01h), .pnh_o_cb01h(pnh_cb01h),
     .mwf_o_cb01h(mw_o_cb01h), .mhit_o_cb01h, .mkw_o_cb01h, .mkp_o_cb01h, .mkn_o_cb01h, .mkm_o_cb01h, .mka_o_cb01h,
@@ -185,7 +190,8 @@ module syu_bar #(
     .mrem_o_cb01h(mrem_cb01h), .par_o_cb01h(par_cb01h), .sv_o_cb01h(sv_cb01h), .smk_o_cb01h(smk_cb01h),
     .dhv_o_cb01h(dhv_cb01h), .dhsl_o_cb01h(dhsl_cb01h), .dhid_o_cb01h(dhid_cb01h), .dhn0_o_cb01h(dhn0_cb01h),
     .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
-    .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h);
+    .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h,
+    .busy_o_cb01h);
 
   /* verilator lint_off PINCONNECTEMPTY */
   syu_bar_row u_row (

@@ -1,6 +1,7 @@
 // syu_front's bench top (test/syu/front_tb.cpp): syu_front alone, its
 // ports as the module's, so check-cg replays the bench's VCD at scope f.
-// The bench plays the wrapper's boundary flops, syu_bar's, syu_ans's and
+// The bench plays the wrapper's boundary flops, ccv_syu's kill capture
+// flops, syu_bar's, syu_ans's and
 // the slices' flops from the model's front trace (FrontRec).
 module syu_front_tb #(
   localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS,    // 32
@@ -33,9 +34,9 @@ module syu_front_tb #(
   input  logic [BPW-1:0]        bar_payload_cb00h,   // ccv_ooe_syu_bar_t
   input  logic                  op_valid_cb00h,
   input  logic [OPW-1:0]        op_payload_cb00h,    // ccv_rau_syu_alloc_t
-  input  logic                  kill_valid_cb00h,
+  input  logic                  kv_cb00h,            // ccv_syu's kill capture flops (S19)
+  input  logic [NW-1:0]         kmask_cb00h,
   input  logic [NW-1:0]         kill_warp_mask_cb00h,
-  input  logic [1:0]            kill_epoch_cb00h,
   // bar's flops, as the cycle starts.
   input  logic [NS-1:0]         chk_cb00h,           // a slot's check bits: any set
   input  logic                  mla_cb00h,           // M holds an exit or an n = 0 init
@@ -91,12 +92,10 @@ module syu_front_tb #(
   output logic [EW-1:0]         o2bs_o_cb01h,
   output logic [BCW-1:0]        o2ct_o_cb01h,
   output logic [LIW-1:0]        o2ll_o_cb01h,
-  // The kill's boundary flops, D's reservation, the kill's hold.
-  output logic                  kv_o_cb01h,
-  output logic [NW-1:0]         kmask_o_cb01h,
-  output logic [1:0]            kep_o_cb01h,
+  // D's reservation, the kill's hold, busy (ans's quiesced, S19).
   output logic                  frsv_o_cb01h,
   output logic                  fhold_o_cb01h,
+  output logic                  busy_o_cb01h,
   // The credits, into the wrapper's credit flops.
   output logic                  bar_credit_o,
   output logic                  op_credit_o

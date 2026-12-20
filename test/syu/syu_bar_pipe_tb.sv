@@ -25,6 +25,8 @@ module syu_bar_pipe_tb #(
   input  logic                 vb_cb00h,          // a report landed last cycle (the queue's next)
   input  logic                 qne_cb00h,         // the bar queue holds a report D may take
   input  logic [WW-1:0]        qhw_cb00h,         //   its head's warp
+  input  logic                 bvl_cb00h,
+  input  logic [WW-1:0]        bpw_cb00h,
   input  logic                 frv_cb00h,         // fr (R) holds a report
   input  logic [WW-1:0]        frw_cb00h,
   input  logic [SW-1:0]        frsl_cb00h,
@@ -67,6 +69,7 @@ module syu_bar_pipe_tb #(
   output logic [WW-1:0]        mwf_o_cb01h,
   output logic [SW-1:0]        msl_o_cb01h,
   output logic [IW-1:0]        mid_o_cb01h,
+  output logic [IW-1:0]        mic_o_cb01h,
   output logic [EW-1:0]        ment_o_cb01h,
   output logic                 mown_o_cb01h,      // the arrive's segment covers its context's live lanes
   output logic                 msnz_o_cb01h,      //   and is not 0

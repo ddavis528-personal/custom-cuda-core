@@ -17,7 +17,10 @@
 // model's order within a cycle (P10, SA rev 132):
 //
 // - D: the arrays read the row of fr's warp while R holds, else the bar
-//   queue's head's (front's flops only, never the port). The macro reads
+//   queue's head's while front's queue holds one, else the warp of the
+//   report landing (S17 (1): D takes at landing, P6; the payload is the
+//   wrapper's boundary flop, by wire). re is pipe's flop, on the lead below
+//   or the port's valid (a report lands next cycle). The macro reads
 //   before it writes: the row comes back next cycle without the write
 //   presented this cycle (W) and next (W then).
 // - R: X's data register (xd) takes the read's rows, with W2 (the write
@@ -80,9 +83,15 @@ module syu_bar_pipe #(
   input  logic                 syu_core_clk,
   input  logic                 rst_n,
   // front: D's read (S17 (1), P10) and X's lead.
-  input  logic                 vb_cb00h,          // a report landed last cycle (the queue's next)
-  input  logic                 qne_cb00h,         // the bar queue holds a report D may take
+  input  logic                 vb_cb00h,          // front's vb: a report lands this cycle
+  input  logic                 qne_cb00h,         // front's queue holds a report (landed before this cycle)
   input  logic [WW-1:0]        qhw_cb00h,         //   its head's warp
+  // The bar channel at SYU's port (S17 (1), P6; a wire through the parents):
+  // the valid (a report lands next cycle: re's lead) and, in the landing
+  // cycle, the payload's warp (the wrapper's boundary flop), which D reads
+  // when front's queue is empty.
+  input  logic                 bvl_cb00h,
+  input  logic [WW-1:0]        bpw_cb00h,
   input  logic                 frv_cb00h,         // fr (R) holds a report
   input  logic [WW-1:0]        frw_cb00h,
   input  logic [SW-1:0]        frsl_cb00h,
@@ -124,6 +133,7 @@ module syu_bar_pipe #(
   output logic [WW-1:0]        mw_o_cb01h,
   output logic [SW-1:0]        msl_o_cb01h,
   output logic [IW-1:0]        mid_o_cb01h,
+  output logic [IW-1:0]        mic_o_cb01h,       // M's id, the slices' copy (NGD-7; S19)
   output logic [EW-1:0]        ment_o_cb01h,
   output logic                 mown_o_cb01h,      // the arrive's segment covers its context's live lanes
   output logic                 msnz_o_cb01h,      //   and is not 0
@@ -179,6 +189,16 @@ module syu_bar_pipe #(
 `else
   localparam bit M_PENDKEEP = 1'b0;
 `endif
+`ifdef CCV_MUT_PIPE_NOPORTW
+  localparam bit M_NOPORTW = 1'b1;   // D reads the queue head's row at landing, never the port's warp
+`else
+  localparam bit M_NOPORTW = 1'b0;
+`endif
+`ifdef CCV_MUT_PIPE_NOBVL
+  localparam bit M_NOBVL = 1'b1;     // the arrays' re leaves out the port valid's lead
+`else
+  localparam bit M_NOBVL = 1'b0;
+`endif
 `ifdef CCV_MUT_PIPE_RANKLO
   localparam bit M_RANKLO = 1'b1;    // the count rule's final writes its lowest lanes
 `else
@@ -201,7 +221,7 @@ module syu_bar_pipe #(
   (* keep *) logic  mva_k_cb01h, mar_k_cb01h, mex_k_cb01h, min_k_cb01h;
   (* keep *) logic [WW-1:0] mw_q_cb01h, mw_k_cb01h, mwf_k_cb01h;
   (* keep *) logic [SW-1:0] msl_q_cb01h, msl_k_cb01h;
-  (* keep *) logic [IW-1:0] mid_q_cb01h, mid_k_cb01h;
+  (* keep *) logic [IW-1:0] mid_q_cb01h, mid_k_cb01h, mic_k_cb01h;
   (* keep *) logic [EW-1:0] ment_q_cb01h, ment_k_cb01h;
   (* keep *) logic  mown_q_cb01h, msnz_q_cb01h, mown_k_cb01h, msnz_k_cb01h;
   (* keep *) logic [LM-1:0] mln_q_cb01h, mln_k_cb01h;
@@ -252,8 +272,12 @@ module syu_bar_pipe #(
   logic [WW-1:0] rap_cb01h, ram_cb01h;
   assign rpr_cb01h = fra_cb01h && fxa_cb01h;
   assign rpm_cb01h = rpr_cb01h && xmcw_cb01h;
-  assign rap_cb01h = rpr_cb01h ? frw_cb00h : qhw_cb00h;
-  assign ram_cb01h = rpm_cb01h ? frw_cb00h : qhw_cb00h;
+  // D's report: the queue head's while front's queue holds one, else the
+  // one landing (S17 (1): taken at landing, P6).
+  logic [WW-1:0] dw_cb00h;
+  assign dw_cb00h  = (qne_cb00h || M_NOPORTW) ? qhw_cb00h : bpw_cb00h;
+  assign rap_cb01h = rpr_cb01h ? frw_cb00h : dw_cb00h;
+  assign ram_cb01h = rpm_cb01h ? frw_cb00h : dw_cb00h;
   assign ra_cb01h  = xhold_cb00h ? rap_cb01h : ram_cb01h;
   logic [2*RW-1:0] rd_cb01h;
   logic acg_en_cb01h, rf_clk;
@@ -365,7 +389,7 @@ module syu_bar_pipe #(
   // queue head's), M's next (M's own or fx's).
   logic kfx_n_cb01h, kfr_n_cb01h, kmn_cb01h;
   assign kfx_n_cb01h = kin_cb00h && (xh_cb01h ? kinm_cb00h[fxw_cb00h] : kinm_cb00h[frw_cb00h]);
-  assign kfr_n_cb01h = kin_cb00h && (rh_cb01h ? kinm_cb00h[frw_cb00h] : kinm_cb00h[qhw_cb00h]);
+  assign kfr_n_cb01h = kin_cb00h && (rh_cb01h ? kinm_cb00h[frw_cb00h] : kinm_cb00h[dw_cb00h]);
   // xmw's next: X's warp next cycle is M's next cycle.
   logic xmw_n_cb01h, xms_n_cb01h;
 
@@ -515,7 +539,7 @@ module syu_bar_pipe #(
       fl_q_cb01h <= 1'b0;
     end else begin
       xl_q_cb01h <= xl_n_cb00h;
-      re_q_cb01h <= xl_n_cb00h;
+      re_q_cb01h <= xl_n_cb00h || (bvl_cb00h && !M_NOBVL);
       fl_q_cb01h <= frv_cb00h || fxv_cb00h;
     end
   end
@@ -600,6 +624,7 @@ module syu_bar_pipe #(
       msl_k_cb01h   <= '0;
       mid_q_cb01h   <= '0;
       mid_k_cb01h   <= '0;
+      mic_k_cb01h   <= '0;
       ment_q_cb01h  <= '0;
       ment_k_cb01h  <= '0;
       mown_q_cb01h  <= 1'b0;
@@ -638,6 +663,7 @@ module syu_bar_pipe #(
       msl_k_cb01h   <= nsl_cb01h;
       mid_q_cb01h   <= (mid_q_cb01h & {IW{h_cb00h}})   | (fxid_cb00h & {IW{x_cb00h}});
       mid_k_cb01h   <= (mid_q_cb01h & {IW{h_cb00h}})   | (fxid_cb00h & {IW{x_cb00h}});
+      mic_k_cb01h   <= (mid_q_cb01h & {IW{h_cb00h}})   | (fxid_cb00h & {IW{x_cb00h}});
       ment_q_cb01h  <= (ment_q_cb01h & {EW{h_cb00h}})  | (fxent_cb00h & {EW{x_cb00h}});
       ment_k_cb01h  <= (ment_q_cb01h & {EW{h_cb00h}})  | (fxent_cb00h & {EW{x_cb00h}});
       mown_q_cb01h  <= (mown_q_cb01h && h_cb00h)  || (xown_cb01h && x_cb00h);
@@ -727,6 +753,7 @@ module syu_bar_pipe #(
   assign mwf_o_cb01h    = mwf_k_cb01h;
   assign msl_o_cb01h    = msl_k_cb01h;
   assign mid_o_cb01h    = mid_k_cb01h;
+  assign mic_o_cb01h    = mic_k_cb01h;
   assign ment_o_cb01h   = ment_k_cb01h;
   assign mown_o_cb01h   = mown_k_cb01h;
   assign msnz_o_cb01h   = msnz_k_cb01h;
@@ -774,7 +801,7 @@ module syu_bar_pipe #(
   `CCV_ASSERT(syu_bar_pipe_lanes, !(tx_cb01h && xar_cb00h) || (xln_cb00h & ~lvn_cb01h) == '0)
   // The two copies of M agree.
   `CCV_ASSERT(syu_bar_pipe_copy, mva_k_cb01h == mva_q_cb01h && mw_k_cb01h == mw_q_cb01h && mwf_k_cb01h == mw_q_cb01h &&
-                                 mid_k_cb01h == mid_q_cb01h && mln_k_cb01h == mln_q_cb01h &&
+                                 mid_k_cb01h == mid_q_cb01h && mic_k_cb01h == mid_q_cb01h && mln_k_cb01h == mln_q_cb01h &&
                                  pv_k_cb01h == pv_q_cb01h)
   // M after the kill is M as the cycle starts, or empty.
   `CCV_ASSERT(syu_bar_pipe_mva, !mva_q_cb01h || mvb_q_cb01h)

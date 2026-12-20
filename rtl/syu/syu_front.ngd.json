@@ -25,19 +25,19 @@
    "date": "2026-12-19",
    "why": "S17 (2): the receiving end is flopped, and the input is the wrapper's boundary flop by wire through ccv_syu (docs/rtl-coding-style.md, Convergence: a block's own inputs arrive at 0, straight from the interface module's flop in its wrapper); ccv_syu's net carries front and bar's array address (the port's warp), two pins, no fanout term. The input side may take 25."
   },
-  "kill_valid_cb00h": {
+  "kv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "S17: the kill's inputs from the block's kill boundary, with 3 NGD for its keep-copy tree (front, ans and the slices read it), so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "S19: from ccv_syu's core_clk kill capture flops (kill_valid's, and the mask it loads), which replace front's own (they must take a kill while SYU sleeps); 3 NGD for their keep-copy tree (front, ans, bar and the slices read them), so the input side may take up to 22."
+  },
+  "kmask_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "S19: from ccv_syu's core_clk kill capture flops (kill_valid's, and the mask it loads), which replace front's own (they must take a kill while SYU sleeps); 3 NGD for their keep-copy tree (front, ans, bar and the slices read them), so the input side may take up to 22."
   },
   "kill_warp_mask_cb00h": {
-   "arrival": 3.0,
-   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "S17: the kill's inputs from the block's kill boundary, with 3 NGD for its keep-copy tree (front, ans and the slices read it), so the input side may take up to 22."
-  },
-  "kill_epoch_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
    "date": "2026-12-19",

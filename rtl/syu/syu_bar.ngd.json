@@ -37,6 +37,18 @@
    "date": "2026-12-20",
    "why": "front's flops (fx, fr, D's lead, O1, O2, the kill's kv and kmask, each with its keep copy) and SYU's kill mask input, arriving at 3.0 (S17's convention for bar's inputs from front), as each unit's own budget for the pin it reaches by a wire (rtl/syu/syu_bar_{row,cnt,pipe}.ngd.json); syu_bar is wiring only, so the input side is its children's."
   },
+  "bvl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "SYU's bar channel at the port (S17 (1), P6), by wire to pipe: the valid (re's lead) and the payload's warp in the landing cycle (D's read when front's queue is empty), from the wrapper's boundary flop (S17: they arrive at 0). Budgeted at 3.0, as bar's other inputs."
+  },
+  "bpw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "SYU's bar channel at the port (S17 (1), P6), by wire to pipe: the valid (re's lead) and the payload's warp in the landing cycle (D's read when front's queue is empty), from the wrapper's boundary flop (S17: they arrive at 0). Budgeted at 3.0, as bar's other inputs."
+  },
   "frv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",

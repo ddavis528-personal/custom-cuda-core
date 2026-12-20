@@ -26,6 +26,7 @@ namespace {
 bool g_ends = false;   ///< --trace-ends: the rig models S16's sending ends (Rig::step)
 bool g_bar = false;    ///< --trace-bar: syu_bar's trace (S18)
 bool g_front = false;  ///< --trace-front: D takes at landing (P6, the flopped ends), syu_front's trace
+bool g_top = false;    ///< --trace-top: ccv_syu's (S19): the ends and D at landing, both traces
 
 struct Rig {
   std::map<std::string, uint64_t> bins;
@@ -1216,6 +1217,55 @@ const std::vector<std::pair<std::string, Test>> kFrontTests{{"front-queue", tFro
                                                             {"front-kill-queue", tFrontKillQueue},
                                                             {"front-cru-back-to-back", tFrontCruBackToBack}};
 
+// S19: what lands on a sleeping SYU. Each test idles g cycles after the
+// cycle's last work before the wake, so that, swept over g, the twake, the
+// mwake, the kill and the bar report land at every phase of the gate's close (ccv_syu's
+// bench, test/syu/top_tb.cpp, runs them with the gate closing whenever it
+// can, and bins each wake by the cycles since quiesced rose).
+void tTopTwake(Rig &t, Result &res, unsigned g) {
+  t.cta(1);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step(6);
+  EXPECT(t.on(kCruWait, 0).size() == 1 && t.on(kFetRel, 0).empty());
+  t.step(g);
+  t.in.twake = true; t.in.twake_id = 0; t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+}
+void tTopMwake(Rig &t, Result &res, unsigned g) {
+  t.cta(1);
+  t.report(0, kArm, 0, ~0u); t.step();
+  t.report(0, kMwait, 0, ~0u, ~0u, 0); t.step(6);
+  EXPECT(t.on(kCruWait, 0).size() == 1 && t.on(kFetRel, 0).empty());
+  t.step(g);
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+}
+void tTopBar(Rig &t, Result &res, unsigned g) {
+  t.cta(1);
+  t.step(4 + g);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(8);
+  EXPECT(t.on(kFetRel, 0).size() == 1);
+}
+void tTopKill(Rig &t, Result &res, unsigned g) {
+  t.cta(2);
+  t.report(0, kArrive, 0, ~0u); t.step();
+  t.report(0, kWait, 0, ~0u); t.step(6);   // parked: warp 1 has not arrived
+  EXPECT(t.on(kFetRel, 0).empty());
+  t.step(g);
+  t.in.kill = true; t.in.kill_mask = 0x3; t.in.kill_epoch = 1; t.step(16);
+  EXPECT(t.core.killAcked() && t.core.killAckEpoch() == 1);
+}
+const std::vector<std::pair<std::string, Test>> kTopTests = [] {
+  std::vector<std::pair<std::string, Test>> v;
+  for (unsigned g = 0; g != 12; ++g) {
+    v.push_back({"top-twake-" + std::to_string(g), [g](Rig &t, Result &r) { tTopTwake(t, r, g); }});
+    v.push_back({"top-mwake-" + std::to_string(g), [g](Rig &t, Result &r) { tTopMwake(t, r, g); }});
+    v.push_back({"top-bar-" + std::to_string(g), [g](Rig &t, Result &r) { tTopBar(t, r, g); }});
+    v.push_back({"top-kill-" + std::to_string(g), [g](Rig &t, Result &r) { tTopKill(t, r, g); }});
+  }
+  return v;
+}();
+
 const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
   std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
                                               {"ends-kill-twice", tEndsKillTwice}};
@@ -1264,10 +1314,22 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
   std::vector<std::pair<std::string, Test>> all(kTests.begin(), kTests.end());
   if (g_ends) all.insert(all.end(), kEndsTests.begin(), kEndsTests.end());
   if (g_front) all.insert(all.end(), kFrontTests.begin(), kFrontTests.end());
+  if (g_top || g_trace_dir.empty()) all.insert(all.end(), kTopTests.begin(), kTopTests.end());
   for (const auto &tc : all) {
     Rig r(brk);
-    std::FILE *tf = nullptr;
-    if (!g_trace_dir.empty()) {
+    std::FILE *tf = nullptr, *tf2 = nullptr, *tf3 = nullptr;
+    if (!g_trace_dir.empty() && g_top) {
+      // ccv_syu's bench (S19): the syu_ctx trace (the ends, the slices, the
+      // sends) and the front trace (the landings, the kill, the credits
+      // released) of one run, each message taken at landing.
+      tf = std::fopen((g_trace_dir + "/" + tc.first + ".syct").c_str(), "wb");
+      tf2 = std::fopen((g_trace_dir + "/" + tc.first + ".syft").c_str(), "wb");
+      r.core.setBndRx(1, 1);
+      if (tf) r.core.setTrace(tf);
+      if (tf2) r.core.setFrontTrace(tf2);
+      tf3 = std::fopen((g_trace_dir + "/" + tc.first + ".sybr").c_str(), "wb");
+      if (tf3) r.core.setBarTrace(tf3);
+    } else if (!g_trace_dir.empty()) {
       tf = std::fopen((g_trace_dir + "/" + tc.first + (g_front ? ".syft" : g_bar ? ".sybr" : ".syct")).c_str(), "wb");
       if (tf && g_bar) {
         r.core.setBarTrace(tf);
@@ -1285,6 +1347,8 @@ unsigned runAll(const std::string &brk, bool verbose, Census *cs = nullptr) {
       cs->fired.insert(cs->fired.end(), r.all_fails.begin(), r.all_fails.end());
     }
     if (tf) { r.core.setTrace(nullptr); r.core.setFrontTrace(nullptr); r.core.setBarTrace(nullptr); std::fclose(tf); }
+    if (tf2) { r.core.setFrontTrace(nullptr); std::fclose(tf2); }
+    if (tf3) { r.core.setBarTrace(nullptr); std::fclose(tf3); }
     if (res.ok && !r.fails.empty()) { res.ok = false; res.why = r.fails.front(); }
     if (!res.ok) {
       ++bad;
@@ -1389,6 +1453,18 @@ int main(int argc, char **argv) {
                 bad);
     return 0;
   }
+  if (argc > 2 && !std::strcmp(argv[1], "--trace-top")) {
+    // ccv_syu's bench's stimulus (S19): every test with the ends modelled
+    // and each message taken at landing, as the block's ports see it. A
+    // test's own verdict assumes the model's default timing, so it is
+    // reported, not required.
+    g_ends = g_front = g_top = true;
+    g_trace_dir = argv[2];
+    const unsigned bad = runAll("", true);
+    std::printf("syu-test --trace-top: %zu trace pairs in %s (%u tests differ)\n",
+                kTests.size() + kEndsTests.size() + kFrontTests.size() + kTopTests.size(), argv[2], bad);
+    return 0;
+  }
   if (argc > 2 && !std::strcmp(argv[1], "--trace-bar")) {
     // syu_bar's bench's stimulus (S18): every test at the model's own timing.
     g_bar = true;
@@ -1410,7 +1486,7 @@ int main(int argc, char **argv) {
     return 0;
   }
   const unsigned bad = runAll("", true);
-  if (bad) { std::printf("syu-test: %u of %zu failed\n", bad, kTests.size()); return 1; }
-  std::printf("syu-test: PASS %zu tests\n", kTests.size());
+  if (bad) { std::printf("syu-test: %u of %zu failed\n", bad, kTests.size() + kTopTests.size()); return 1; }
+  std::printf("syu-test: PASS %zu tests\n", kTests.size() + kTopTests.size());
   return 0;
 }
