@@ -31,7 +31,13 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 177, last minted WI-115 (IN: optional RAU_RTL scope), next WI-116 (bookmarks WA 244, RAU tab 198,
+- NOW: gate bgz1qhgl5 on 5fc1248e6 (job-gate-push-20261220-180828-593). On
+  pass: gate-push w2 261a6c0e9 (re:WI-114 done: qsc trimmed, NWAKE 9, ctx_tb
+  credit-count check + control dropkeep, NO_HOLD caught; parent cg units
+  ccv_rau/rau_clk/rau_hdr + rau_tb --cg from tC, ported). After that gate:
+  report kin's NGD (49ef082d3) to WA. Then run check-cg on the 3 parent units,
+  ccv_rau.ngd.json (budgets from WA), the SVH bench, then #25.
+- Register: WI tab rev 178, last minted WI-116 (re:WI-114 done; asks WA if cg medium must close), next WI-117 (bookmarks WA 250, RAU tab 198,
   FA 147, TI 932, IN 130, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
