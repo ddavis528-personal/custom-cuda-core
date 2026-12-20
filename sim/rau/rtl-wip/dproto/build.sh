@@ -4,6 +4,13 @@
 # CCV-L30's (hoist.py: each declaration before its first use). Run from
 # anywhere; writes rtl/rau/rau_ctx.sv.
 set -euo pipefail
+# RETIRED at 258d870b8 (WA re:WI-108): from 197327bbf (WA rev 244) on,
+# rtl/rau/rau_ctx.sv and its split-out checks are edited by hand, and this
+# pipeline no longer reproduces them. Running it would drop those edits.
+# CCV_DPROTO_FORCE=1 runs it anyway, for history only.
+if [ "${CCV_DPROTO_FORCE:-}" != 1 ]; then
+  echo "dproto/build.sh: retired; rtl/rau/rau_ctx.sv is edited by hand (see ../README.md)" >&2; exit 2
+fi
 cd "$(dirname "$0")"
 t=$(mktemp -d)
 python3 mkp.py base.sv "$t/p.sv" >/dev/null

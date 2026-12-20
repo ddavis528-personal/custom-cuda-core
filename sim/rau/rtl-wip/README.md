@@ -8,3 +8,10 @@ generator, never the outputs), with its formal harness
 it met the gate's RTL rules (lint, clock gating, logic depth). Run
 `dproto/build.sh` after any change under `dproto/`, and commit its outputs
 with the change.
+
+**Retired.** The generator stopped at 258d870b8 (WA re:WI-108, the last
+step, `wake.py`). From 197327bbf (WA rev 244, the quiesced flop) on,
+`rtl/rau/rau_ctx.sv`, `test/rau/rau_ctx_fv.svh` and
+`test/rau/rau_ctx_in_chk.sv` are edited by hand, like the other RAU
+modules, and `dproto/build.sh` refuses to run (it would drop those edits).
+`dproto/` stays as the record of how steps 1-173 were made.
