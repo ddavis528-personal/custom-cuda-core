@@ -412,12 +412,18 @@ module miu_snd #(
     if (sn_en_cm02h) snt_q_cm02h <= wr_en_cm01h ? '0 : snt_d_cm02h;
   end
 
+  // nx's lanes load only when the found set holds one: with none S1b finds
+  // nothing, nx goes empty, and its lanes are read only while it holds one.
+  logic nx_en_cm02h;
+  logic fa_q_cm02h;   // the found set holds a lane (S1b may load nx)
+  assign nx_en_cm02h = mx_cm02h && fa_q_cm02h;
+
   // ---- S1a's found set ---------------------------------------------------------
   logic fs_en_cm02h;
   // It is S1a of last cycle's state, so it moves only a cycle after what S1a
   // reads moved (ch, a flop): A2's write (a cycle on it is found from the
   // new lines, before S1b first reads it at tr2), a failure (lanes unsent),
-  // nx moving or loading (its hashes, vn's lines, way 1 dropped for its
+  // nx moving or loading lanes (its hashes, vn's lines, way 1 dropped for its
   // page). Nothing zeroes it but the reset: an entry frees done, every lane
   // sent, so its set is empty then (fs_free), and a write recomputes it. A pick and vn's move into rq
   // change nothing S1a finds: the lanes a pick marks are on rq's lines,
@@ -426,9 +432,8 @@ module miu_snd #(
   logic ch_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) ch_q_cm02h <= 1'b0;
-    else          ch_q_cm02h <= wr_en_cm01h || fe_q_cm02h || mn_cm02h || mx_cm02h;
+    else          ch_q_cm02h <= wr_en_cm01h || fe_q_cm02h || mn_cm02h || nx_en_cm02h;
   end
-  logic fa_q_cm02h;   // the found set holds a lane (S1b may load nx)
   always_ff @(posedge miu_core_clk) begin
     if (fs_en_cm02h) fa_q_cm02h <= !rst_r01h && (|fv_d_cm02h);
   end
@@ -441,10 +446,6 @@ module miu_snd #(
   end
 
   // ---- The stages: S1b into nx (lanes), nx's lines into vn, vn into rq --------
-  // nx's lanes load only when the found set holds one: with none S1b finds
-  // nothing, nx goes empty, and its lanes are read only while it holds one.
-  logic nx_en_cm02h;
-  assign nx_en_cm02h = mx_cm02h && fa_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (nx_en_cm02h) begin
       nx_q_cm02h  <= s1n_cm02h;

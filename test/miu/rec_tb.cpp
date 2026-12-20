@@ -680,7 +680,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       // At 80 records miu_snd's input activity saturates by a 10% spend rate
       // (medium 0.087 against high 0.084 toggles a bit a cycle), so medium
       // spends less there: check-cg orders the scenarios by input activity.
-      pload = kNR > 8 ? PLOAD_MED80 : 10; pleave = 40; ppick = 60; pstep = 50;
+      pload = kNR > 8 ? PLOAD_MED80 : 8; pleave = 40; ppick = 60; pstep = 50;
     }
     else if (scenario == "high") { pload = 60; pleave = 60; ppick = 95; pstep = 80; }
     else {
