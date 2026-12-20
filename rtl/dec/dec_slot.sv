@@ -505,7 +505,7 @@ module dec_slot
   end
 
   logic [NQ*WE-1:0] q_cd02h;           // entry k at [k*WE +: WE]
-  logic [NQ*6-1:0] pn_cd02h;           // entry k's {pair, uops} after this cycle, at [6*k +: 6]
+  logic [NQ*6-1:0] qpv_cd02h;          // entry k's {pair, uops}, its own register, at [6*k +: 6]
   logic [11:0] xpn_cd01h;              // X1's {pair, uops}, decoder j at [6*j +: 6]
   logic [NQ-1:0] qch_cd02h;            // the entry's channel slot (0: 2s)
   logic [NQ-1:0] qchw_cd02h;           // the entry is written this cycle
@@ -531,17 +531,7 @@ module dec_slot
     assign qch_cd02h[k] = ch_cd02h;
     assign qchw_cd02h[k] = q_en_cd02h;
     assign qchd_cd02h[k] = !w0_cd02h;
-    // The entry's pair bit and uops after this cycle's write (the
-    // selection's head state reads them), from their own copies of the
-    // write pointer (one-hot) and X1's valids, off the entries' selects.
-    logic wh0_cd02h, wh1_cd02h;
-    assign wh0_cd02h = x1vh_cd01h[0] && wph_cd02h[k];
-    assign wh1_cd02h = x1vh_cd01h[1] && (x1vh_cd01h[0] ? wph_cd02h[(k + NQ - 1) % NQ] : wph_cd02h[k]);
-    // An XOR form, not the register's own hold mux, so synthesis keeps qp's
-    // enable (the mux merged with the hold leaves qp ungated, CG-4).
-    logic [5:0] nv_cd02h;
-    assign nv_cd02h = wh0_cd02h ? xpn_cd01h[0 +: 6] : xpn_cd01h[6 +: 6];
-    assign pn_cd02h[k*6 +: 6] = qp_cd02h ^ ({6{wh0_cd02h | wh1_cd02h}} & (nv_cd02h ^ qp_cd02h));
+    assign qpv_cd02h[k*6 +: 6] = qp_cd02h;
   end
 
   // ---- x_new (D13 (6), (12)): X1's instructions, for the selection ----
@@ -988,16 +978,50 @@ module dec_slot
   assign scntn_cd02h = kall_cd02h ? '0 :
       scnt_cd02h + (QW + 1)'(nw_cd01h) - (QW + 1)'({pso_cd02h[2], pso_cd02h[1]});
   // The entries from rdi, r = 0 .. NQ-1, after this cycle's writes; row i
-  // past the pop p is the entry at rdi + p + i.
+  // past the pop p is the entry at rdi + p + i. The entries' registers
+  // (qp) and the write pointer (its own copy, wph) each rotate by rdi,
+  // flops alone, and X1's {pair, uops} land in the rows the rotated write
+  // pointer names (word 0 at wp, word 1 past it, or at it alone), after
+  // the rotation, not before it (dec_slot_prw holds them to the entries
+  // after the writes).
   localparam int NR = NH + 6;        // the rows the head state reads: pop + six
-  logic [NR*6-1:0] pr_cd02h;         // the entry at rdi + r, at [6*r +: 6]
-  for (genvar r = 0; r < NR; r++) begin : g_pr
+  logic [NQ-1:0] rwh_cd02h;          // row r is the write pointer's entry
+  for (genvar r = 0; r < NQ; r++) begin : g_rwh
     always_comb begin
-      pr_cd02h[6*r +: 6] = '0;
+      rwh_cd02h[r] = 1'b0;
       for (int k = 0; k < NQ; k++)
-        pr_cd02h[6*r +: 6] = pr_cd02h[6*r +: 6] | ({6{rdi_cd02h[k]}} & pn_cd02h[6*((k + r) % NQ) +: 6]);
+        rwh_cd02h[r] = rwh_cd02h[r] | (rdi_cd02h[k] & wph_cd02h[(k + r) % NQ]);
     end
   end
+  logic [NR*6-1:0] pr_cd02h;         // the entry at rdi + r, at [6*r +: 6]
+  for (genvar r = 0; r < NR; r++) begin : g_pr
+    logic [5:0] qpr_cd02h;            // the entry's register, rotated
+    logic rh0_cd02h, rh1_cd02h;      // X1's word 0 or 1 lands in the row
+    always_comb begin
+      qpr_cd02h = '0;
+      for (int k = 0; k < NQ; k++)
+        qpr_cd02h = qpr_cd02h | ({6{rdi_cd02h[k]}} & qpv_cd02h[6*((k + r) % NQ) +: 6]);
+    end
+    assign rh0_cd02h = x1vh_cd01h[0] && rwh_cd02h[r % NQ];
+    assign rh1_cd02h = x1vh_cd01h[1] && (x1vh_cd01h[0] ? rwh_cd02h[(r + NQ - 1) % NQ] : rwh_cd02h[r % NQ]);
+    assign pr_cd02h[6*r +: 6] = rh0_cd02h ? xpn_cd01h[0 +: 6] : rh1_cd02h ? xpn_cd01h[6 +: 6] : qpr_cd02h;
+  end
+  // The rows as the entries after this cycle's writes, rotated.
+  logic [NR*6-1:0] prr_cd02h;
+  always_comb begin
+    logic [NQ*6-1:0] pn;
+    logic wh0, wh1;
+    for (int k = 0; k < NQ; k++) begin
+      wh0 = x1vh_cd01h[0] && wph_cd02h[k];
+      wh1 = x1vh_cd01h[1] && (x1vh_cd01h[0] ? wph_cd02h[(k + NQ - 1) % NQ] : wph_cd02h[k]);
+      pn[6*k +: 6] = wh0 ? xpn_cd01h[0 +: 6] : wh1 ? xpn_cd01h[6 +: 6] : qpv_cd02h[6*k +: 6];
+    end
+    prr_cd02h = '0;
+    for (int r = 0; r < NR; r++)
+      for (int k = 0; k < NQ; k++)
+        prr_cd02h[6*r +: 6] = prr_cd02h[6*r +: 6] | ({6{rdi_cd02h[k]}} & pn[6*((k + r) % NQ) +: 6]);
+  end
+  `CCV_ASSERT(dec_slot_prw, prr_cd02h == pr_cd02h)
   dec_hd_t rh_cd02h [NR];            // each row as a head, its uops whole
   for (genvar r = 0; r < NR; r++) begin : g_rh
     assign rh_cd02h[r] = dec_hd_of(pr_cd02h[6*r + 5], pr_cd02h[6*r +: 5]);
