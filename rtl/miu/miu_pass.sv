@@ -387,18 +387,18 @@ module miu_pass #(
   // registers free; rv[n], n reserved (nr, and the read pick's one).
   logic [NS+1:0] fg_cm02h;
   always_comb
-    for (int m = 0; m <= NS + 1; m++) fg_cm02h[m] = (CW + 1)'(NS) - (CW + 1)'(oc_cm02h) >= (CW + 1)'(m);
+    for (int m = 0; m < NS + 2; m++) fg_cm02h[m] = (CW + 1)'(NS) - (CW + 1)'(oc_cm02h) >= (CW + 1)'(m);
   logic room_cm02h, spare_cm02h, rmo_cm02h;
   always_comb begin
     room_cm02h = 1'b0;
     spare_cm02h = 1'b0;
     rmo_cm02h = 1'b0;
-    for (int n = 0; n <= NS; n++) begin
+    for (int n = 0; n < NS + 1; n++) begin
       // room: free > nr + pv; rmo: free > nr; spare: free >= nr + 3.
-      room_cm02h  |= nr_q_cm02h == CW'(n) && (pv_q_cm02h ? (n + 2 <= NS + 1 && fg_cm02h[n + 2 > NS + 1 ? NS + 1 : n + 2])
+      room_cm02h  |= nr_q_cm02h == CW'(n) && (pv_q_cm02h ? (NS + 1 >= n + 2 && fg_cm02h[n + 2 > NS + 1 ? NS + 1 : n + 2])
                                                           : fg_cm02h[n + 1 > NS + 1 ? NS + 1 : n + 1]);
       rmo_cm02h   |= nr_q_cm02h == CW'(n) && fg_cm02h[n + 1 > NS + 1 ? NS + 1 : n + 1];
-      spare_cm02h |= nr_q_cm02h == CW'(n) && n + 3 <= NS && fg_cm02h[n + 3 > NS + 1 ? NS + 1 : n + 3];
+      spare_cm02h |= nr_q_cm02h == CW'(n) && NS >= n + 3 && fg_cm02h[n + 3 > NS + 1 ? NS + 1 : n + 3];
     end
   end
 
