@@ -128,6 +128,7 @@ module syu_front #(
   output logic                  frv_o_cb01h,
   output logic [WW-1:0]         frw_o_cb01h,
   output logic [SW-1:0]         frsl_o_cb01h,
+  output logic                  frc_o_cb01h,         // fr's kind is one cnt counts (arrive, exit, init): its M lead
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,
@@ -579,6 +580,7 @@ module syu_front #(
   logic [SW-1:0]  frsl_q_cb01h;
   logic [IW-1:0]  frid_q_cb01h;
   logic [2:0]     frkd_q_cb01h;
+  (* keep *) logic frc_k_cb01h;   // frc_o's: fr's kind is an arrive (0), exit (3) or init (7)
   logic [LM-1:0]  fris_q_cb01h, frgu_q_cb01h, frax_q_cb01h;
   logic           frhd_q_cb01h;
   logic [EW-1:0]  frent_q_cb01h;
@@ -592,6 +594,7 @@ module syu_front #(
       frsl_i_cb01h  <= '0;
       frid_q_cb01h  <= '0;
       frkd_q_cb01h  <= '0;
+      frc_k_cb01h   <= 1'b0;
       fris_q_cb01h  <= '0;
       frgu_q_cb01h  <= '0;
       frax_q_cb01h  <= '0;
@@ -605,6 +608,9 @@ module syu_front #(
       frsl_i_cb01h  <= (frsl_i_cb01h & {SW{rhold_d_cb01h}})  | (sb_cb01h[B_SL +: SW] & {SW{!rhold_d_cb01h}});
       frid_q_cb01h  <= (frid_q_cb01h & {IW{rhold_d_cb01h}})  | (sb_cb01h[B_ID +: IW] & {IW{!rhold_d_cb01h}});
       frkd_q_cb01h  <= (frkd_q_cb01h & {3{rhold_d_cb01h}})   | (sb_cb01h[B_KD +: 3] & {3{!rhold_d_cb01h}});
+      frc_k_cb01h   <= (frc_k_cb01h && rhold_d_cb01h) ||
+                       (!rhold_d_cb01h && (sb_cb01h[B_KD +: 3] == 3'd0 || sb_cb01h[B_KD +: 3] == 3'd3 ||
+                                           sb_cb01h[B_KD +: 3] == 3'd7));
       fris_q_cb01h  <= (fris_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_IS +: LM] & {LM{!rhold_d_cb01h}});
       frgu_q_cb01h  <= (frgu_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_GU +: LM] & {LM{!rhold_d_cb01h}});
       frax_q_cb01h  <= (frax_q_cb01h & {LM{rhold_d_cb01h}})  | (sb_cb01h[B_PH +: LM] & {LM{!rhold_d_cb01h}});
@@ -948,6 +954,7 @@ module syu_front #(
   assign frv_o_cb01h   = frv_k_cb01h;
   assign frw_o_cb01h   = frw_q_cb01h;
   assign frsl_o_cb01h  = frsl_q_cb01h;
+  assign frc_o_cb01h   = frc_k_cb01h;
   assign qne_o_cb01h   = qne_k_cb01h;
   assign qhw_o_cb01h   = qhw_q_cb01h;
   assign vb_o_cb01h    = vb_k_cb01h;
@@ -976,6 +983,8 @@ module syu_front #(
   `CCV_ASSERT(syu_front_o1_copy, o1sl_k_cb01h == o1sl_q_cb01h && o1bs_k_cb01h == o1bs_q_cb01h &&
                                  o1ct_k_cb01h == o1ct_q_cb01h)
   `CCV_ASSERT(syu_front_fxoh, fxoh_q_cb01h == NBE'(1) << fxent_q_cb01h)
+  // frc_o's copy is a valid fr's kind, counted.
+  `CCV_ASSERT(syu_front_frc, !frv_q_cb01h || frc_k_cb01h == (frkd_q_cb01h == 3'd0 || frkd_q_cb01h == 3'd3 || frkd_q_cb01h == 3'd7))
   `CCV_ASSERT(syu_front_bar_room, !vb_q_cb01h || !(&bv_q_cb01h))
   `CCV_ASSERT(syu_front_youngest, yq_q_cb01h == yg_cb01h)
   `CCV_ASSERT(syu_front_op_room, !vo_q_cb01h || !(&ov_q_cb01h))

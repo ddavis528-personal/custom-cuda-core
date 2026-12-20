@@ -100,6 +100,8 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   r0_ = ahead(r_);
   mcw_ = -1;
   wr_ = Wr();
+  pend_ = pend_n_;
+  pend_n_ = Pend();
   std::vector<Send> out;
   // S14 (P4): the kill acts the cycle after its mask lands in front's
   // boundary flop, from that flop; the ack is withdrawn as it acts (kill():
@@ -138,6 +140,9 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   wakes(in);
   stageOp();
   stageD(in);
+  // P9: cnt adds the pending-count flop into its entry's counter (a
+  // completion of that entry this cycle dropped it).
+  if (pend_.v) ent_[pend_.e].counter += pend_.n;
   // The array write lands at the cycle's end; W holds it for a cycle.
   w_ = W();
   if (wr_.valid) {
@@ -440,7 +445,8 @@ void Core::mArrive(Stage &s) {
     // Default rule: OR in, recompute covered, and test the CTA (S4). The
     // counter counts the newly arrived lanes, so an init can test it
     // (S5a (h)); a second arrival in a phase changes nothing.
-    en.counter += pop(lanes & ~s.seg_old);
+    if (kn_.p9) pend_n_ = {true, e, pop(lanes & ~s.seg_old)};
+    else en.counter += pop(lanes & ~s.seg_old);
     writeRow(s);
     if (s.seg_new) row_valid_[c] |= uint16_t(1u << id);
     setCovered(c, id, s.seg_new);
@@ -663,20 +669,42 @@ void Core::mTimed(Stage &s) {
 void Core::mInit(Stage &s) {
   const unsigned sl = s.r.slot, id = s.r.id, e = entryOf(sl, id);
   Entry &en = ent_[e];
-  s.phases = s.phases_done = 1;
+  const unsigned n = s.r.aux & kCountMax;
+  // P9 (SI-21): an init with n != 0 spends two cycles in M. The first
+  // tests counter + the pending count (if its entry's) >= n, from flops;
+  // the second applies n and any completion. The control applies in one
+  // cycle from the counter alone, and misses a count M made last cycle.
+  if (kn_.p9 && n != 0 && !brk("syu-init-one-cycle") && s.phases_done == 0) {
+    s.phases = 2;
+    s.phases_done = 1;
+    const unsigned pc = pend_.v && pend_.e == e ? pend_.n : 0;
+    if (pc) hit("syu_init_m2_pend");
+    s.meets = brk("init-at-arrivals-waits") ? en.counter + pc > n : en.counter + pc >= n;
+    br_.m_i1 = 1;
+    hit("syu_init_m2");
+    return;
+  }
+  const bool two = s.phases == 2;
+  s.phases = s.phases_done = two ? 2 : 1;
   // issue_mask and guard_mask are don't-care on kind 7 (the ccv_ooe_syu_bar
   // contract; OOE's sender, OI-424, sends them as it likes): an init always
   // applies. The control ignores one whose masks are empty, as the model did
   // before syu_initover ran on OOE's sender (SI-12).
   if (brk("syu-init-needs-lanes") && !(s.r.issue & s.r.guard)) return;
-  en.n = s.r.aux & kCountMax;
+  en.n = n;
   hit("syu_init");
   if (en.n != 0) counted_[sl] |= uint16_t(1u << id);
   if (en.n == 0) {
     setCheck(sl, id);
     return;
   }
-  const bool meets = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
+  // The second cycle applies the first's test; nothing reaches the counter
+  // between them (M held the init, so no count was made).
+  const bool now = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
+  if (two && now != s.meets)
+    fail("CTA slot %u barrier %u: an init's test changed between its cycles (counter %u, n %u)", sl, id,
+         en.counter, en.n);
+  const bool meets = two ? s.meets : now;
   if (!meets) return;
   // O-102 (S5a (h)): an init at or below the arrivals made completes with
   // all of them and carries none.
@@ -736,7 +764,13 @@ void Core::complete(unsigned sl, unsigned id, unsigned warp, bool clear) {
       row_valid_[v] &= uint16_t(~(1u << id));
       setCovered(v, id, 0);
     }
-  if (clear) ent_[e].counter = 0;
+  if (clear) {
+    ent_[e].counter = 0;
+    // P9: a completion drops its entry's pending count, the one cnt adds
+    // this cycle and the one M wrote this cycle (a default completion's own).
+    if (pend_.v && pend_.e == e) pend_ = Pend();
+    if (pend_n_.v && pend_n_.e == e) pend_n_ = Pend();
+  }
   ent_[e].parity ^= 1u;
   ++done_[sl][id];
   ++st_.completions;
@@ -1108,7 +1142,14 @@ void Core::applyOp(const AllocOp &o) {
       ever_arrived_[v] = {};
       dflt_k_[v] = {};
     }
-    for (unsigned i = 0; i != o.count && i != kIds; ++i) ent_[(o.base + i) % kEntries] = Entry();   // O-88
+    for (unsigned i = 0; i != o.count && i != kIds; ++i) {
+      const unsigned e = (o.base + i) % kEntries;
+      // P9: an op 1's entries were a freed CTA's, whose reports all left M
+      // before its op 0 did (P1), so no pending count is of them.
+      if ((pend_.v && pend_.e == e) || (pend_n_.v && pend_n_.e == e))
+        fail("op 1 resets entry %u while a pending count is of it", e);
+      ent_[e] = Entry();   // O-88
+    }
     hit("syu_op_alloc");
     break;
   }
@@ -1605,6 +1646,8 @@ void Core::barStart() {
   t = BarRec();
   t.cycle = now_;
   t.r_v = r_.valid;
+  t.r_kind = r_.valid ? uint8_t(r_.r.kind) : 0;
+  t.p_v = pend_.v; t.p_e = uint8_t(pend_.e); t.p_n = uint8_t(pend_.n);
   if (x_.valid) {
     t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
     t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);

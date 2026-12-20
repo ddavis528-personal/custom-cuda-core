@@ -412,6 +412,20 @@ void tInitAll(Rig &t, Result &res) {
   EXPECT(t.core.completionsAt(0, 3) == 2);
 }
 
+// P9 (SI-21): the last default arrive reaches M the cycle before the
+// init, so its lanes are still in the pending-count flop as the init's
+// first cycle tests; the test adds them and the init completes with all.
+// The control applies in one cycle from the counter alone and misses them.
+void tInitM2Pend(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kArrive, 6, ~0u); t.step();
+  t.report(1, kInit, 6, ~0u, ~0u, 32); t.step(10);
+  EXPECT(t.bin("syu_init_m2_pend") == 1);
+  EXPECT(t.core.completionsAt(0, 6) == 1);
+  EXPECT(t.core.counter(6) == 0);
+  EXPECT(t.fails.empty());
+}
+
 // O-102: arrivals over several reports, an init exactly at them.
 void tInitAllMulti(Rig &t, Result &res) {
   t.cta(3);
@@ -419,7 +433,7 @@ void tInitAllMulti(Rig &t, Result &res) {
   t.report(1, kArrive, 5, 0xFFFFu); t.step();
   t.report(2, kArrive, 5, 0x3u); t.step(6);
   t.report(1, kWait, 5, 0xFFFFu); t.step(6);
-  t.report(2, kInit, 5, ~0u, ~0u, 34); t.step(8);
+  t.report(2, kInit, 5, ~0u, ~0u, 34); t.step(9);
   EXPECT(t.core.completionsAt(0, 5) == 1);
   EXPECT(t.core.counter(5) == 0);
   for (unsigned v = 0; v != 3; ++v) EXPECT(t.core.arrivedLanes(v, 5) == 0);
@@ -458,7 +472,7 @@ void tInitOver(Rig &t, Result &res) {
   t.report(1, kArrive, 3, ~0u); t.step();      // #3 completes: warp 0 goes on
   t.report(1, kWait, 2, ~0u); t.step(8);       // parked: warp 0 never arrives in phase 0
   EXPECT(t.core.waitingLanes(1) == ~0u);
-  t.report(0, kInit, 2, 0u, 0u, 24); t.step(8);     // 32 meet 24: phase 0, all 32 (masks don't-care: 0, as OOE sends)
+  t.report(0, kInit, 2, 0u, 0u, 24); t.step(9);     // 32 meet 24: phase 0, all 32 (masks don't-care: 0, as OOE sends)
   const auto r1 = t.on(kFetRel, 1);
   EXPECT(r1.size() == 1 && r1[0].s.value == ~0u);
   t.report(0, kArrive, 4, ~0u); t.step();
@@ -982,6 +996,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"last-lanes", tLastLanes}, {"kill-pending", tKillPending}, {"kill-timing", tKillTiming}, {"slot-reuse", tSlotReuse}, {"part-exit", tPartExit}, {"final-exit", tFinalExit},
     {"cta-final-exit", tCtaFinalExit}, {"check-drain", tCheckDrain},
     {"take-at-landing", tTakeAtLanding}, {"check-drain-rearrive", tCheckDrainRearrive}, {"init-all", tInitAll}, {"init-all-multi", tInitAllMulti},
+    {"init-m2-pend", tInitM2Pend},
     {"initover", tInitOver}, {"init-zero", tInitZero},
     {"stale-twake", tStaleTwake}, {"split", tSplit}, {"credit-all", tCreditAll}, {"d-holds", tDHolds},
     {"injected", tInjected}, {"injected-exit", tInjectedExit}, {"injected-alloc", tInjectedAlloc},
@@ -1166,6 +1181,7 @@ const char *const kControls[] = {
     "syu-drain-stale",                                            // S14 (P8)
     "syu-init-needs-lanes",                                       // kind 7's masks (SI-12)
     "syu-p10-op-with-report",                                     // P10 with P1: an op behind a report
+    "syu-init-one-cycle",                                         // P9: init_m2
 };
 
 /// Runs the suite; returns the failures.
@@ -1232,6 +1248,7 @@ const char *const kBins[] = {
     "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
     "syu_report_dead_slot", "syu_drain_yield", "syu_drain_cleared",
     "syu_x_hold_row_write",                                       // P10
+    "syu_init_m2", "syu_init_m2_pend",                            // P9
 };
 
 /// Every never-happens check the core asserts (S12, S13 (2)), by a phrase of

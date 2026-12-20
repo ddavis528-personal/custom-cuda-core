@@ -29,3 +29,6 @@ Bench: 52 traces, 1706 cycles, 19684 checks exact; 6 mutants caught.
 scratchpad/tools/ngdcrit.py <repo> build/ngd/u_syu_front/map.blif [N] [START]: critical
 paths by endpoint (after CCV_KEEP_UNIT_BUILD=1 check-ngd). ngdpath.py is cruder.
 Logs: scratchpad/p7run (cg*.log, ngd*.log, rtl2.log, tests2.log, s1-*).
+- P9: output frc_o_cb01h, a (* keep *) frc_k flop in frd's gate (fr's
+  kind 0, 3 or 7, held under rhold_d); assertion syu_front_frc (with
+  frv_q). Pre-edit copy scratchpad/front.pre-frc.sv.

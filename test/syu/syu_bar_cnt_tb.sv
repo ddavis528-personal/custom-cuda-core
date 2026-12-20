@@ -23,6 +23,7 @@ module syu_bar_cnt_tb #(
   input  logic [NW-1:0]        kinm_cb00h,
   // front: the D lead (a report lands, or is queued), fx, O1's op and O2's.
   input  logic                 frv_cb00h,
+  input  logic                 frc_cb00h,
   input  logic                 fxv_cb00h,
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
@@ -53,7 +54,9 @@ module syu_bar_cnt_tb #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic [EW-1:0]        ment_cb00h,
-  input  logic [PW-1:0]        mnew_cb00h,      // a default arrive's new lanes (lanes & ~seg_old), counted
+  input  logic                 pv_cb00h,        // pipe's pending count (P9)
+  input  logic [EW-1:0]        pe_cb00h,
+  input  logic [PW-1:0]        pn_cb00h,
   input  logic                 mown_cb00h,      // the arrive's segment covers its context's live lanes
   input  logic                 msnz_cb00h,      //   and is not 0
   input  logic [LM-1:0]        mln_cb00h,       // an exit's lanes
@@ -68,6 +71,7 @@ module syu_bar_cnt_tb #(
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
+  output logic                 mi1_o_cb01h,     // M holds an init's first cycle (P9)
   output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it
   output logic [NE-1:0]        par_o_cb01h,     // each entry's parity
   output logic [NS-1:0]        sv_o_cb01h,      // the slot copy: valid
@@ -105,7 +109,8 @@ module syu_bar_cnt_tb #(
   output logic                 c2v_tb,
   output logic                 mmore_tb,
   output logic                 minz_tb,
-  output logic [3:0]           fwdk_tb          // M's forward to X: default, count, final phase, init
+  output logic [3:0]           fwdk_tb,         // M's forward to X: default, count, final phase, init
+  output logic                 pend_tb          // an init's first cycle adds the pending count (P9)
 );
   syu_bar_cnt u (.*);
   assign n_tb     = u.n_q_cb01h;
@@ -125,5 +130,6 @@ module syu_bar_cnt_tb #(
   assign c2v_tb   = u.c2v_q_cb01h;
   assign mmore_tb = u.mcph_cb01h && u.more_cb01h;
   assign minz_tb  = u.mnw_cb01h && u.minn_q_cb01h == '0;   // an init writes n = 0
+  assign pend_tb  = u.mi1_q_cb01h && u.mv_cb00h && u.pnm_cb01h != '0;
   assign fwdk_tb  = {u.mnw_cb01h, u.mfin_cb01h, u.mcn0_cb01h, u.mda_cb01h} & {4{u.fwd_cb01h}};
 endmodule

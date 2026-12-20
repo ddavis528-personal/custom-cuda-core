@@ -155,6 +155,13 @@ struct Knobs {
   /// count-rule phase writes X's warp's row. CCV_SYU_P10=0 runs without R,
   /// for the cycle comparison only.
   bool p10 = true;
+  /// SI-21 (P9): a default arrive's newly arrived lanes are counted at M
+  /// into a pending-count flop with their entry, and cnt adds it into the
+  /// counter the next cycle; an init with n != 0 spends two cycles in M,
+  /// the first testing counter + the pending count (if its entry's) >= n,
+  /// the second applying n and any completion. CCV_SYU_P9=0 counts in
+  /// place, for the cycle comparison only.
+  bool p9 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -300,10 +307,13 @@ struct BarRec {
   // v6 (P10): fr valid as the cycle starts (cnt's fx lead), and M holds a
   // count-rule arrive phase this cycle (cnt's mcwa; X holds behind it
   // when X's warp is M's).
-  uint8_t r_v, m_cw, pad8[2];
+  uint8_t r_v, m_cw, r_kind, pad8;   ///< r_kind (v8): fr's kind (cnt's counted-kind lead)
+  // v7 (P9): the pending-count flop as the cycle starts (valid, entry,
+  // count), and M holds an init's first cycle (it tests, applying next).
+  uint8_t p_v, p_e, p_n, m_i1;
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 6;
+constexpr uint32_t kBarVersion = 8;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
@@ -430,9 +440,15 @@ private:
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};
     bool fwd_m = false, fwd_w = false;
+    bool meets = false;            ///< P9: an init's first cycle's test, flopped for its second
   };
   Stage r_, x_, m_;   ///< the report in R (P10), doing X, and doing M, this cycle
   int mcw_ = -1;      ///< P10: the warp whose row M's count-rule phase writes this cycle
+  /// P9 (SI-21): the pending-count flop, a default arrive's newly arrived
+  /// lanes and their entry; pend_ as the cycle starts, pend_n_ what M
+  /// writes into it this cycle.
+  struct Pend { bool v = false; unsigned e = 0, n = 0; };
+  Pend pend_, pend_n_;
   /// C's input: a completion M applied last cycle.
   struct Completion {
     bool valid = false;

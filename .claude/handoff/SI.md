@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 44 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 47 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-22.
 - SA ruled P10 (SI-22, the R stage) and P9 (SI-21, the count at M):
   SI/p9-p10.md. re:SI-22 (rev 44) answered SA's two measurements: neither
@@ -33,23 +33,30 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
--1. Main tree: bff70cee3 (si-p6 through 73ce6b35a: cnt, the M write rule,
-   the init fix) gating; job log
-   /root/ccv-logs/job-gate-push-20261220-031120-12048.log, waiter in the
-   background. 3df436b48 (row) is pushed. On PASS: re:SI-4 counts to IN,
-   rung (51 tests' traces, 36 controls, census 58/58 + 22/22; units syu_ctx,
-   syu_ans, syu_front, syu_bar_row, syu_bar_cnt).
-0. P10 then P9 in the model on si-p6 (SI/p9-p10.md), with tests, controls,
-   bin init_m2, the kill_ack peak; then front (fr), pipe, cnt. Then M0:
-   S1, cm32, cm128 (cm128 ~7 GB, never beside check-cg).
+-1. Main tree: 65dc9c76b pushed (si-p6 through 73ce6b35a; SCOPED PASS).
+   re:SI-4 counts posted (rev 47) and IN rung.
+0. P9 and P10 on si-p6 (SI/p9-p10.md): P10 committed (4ce62e31e); P9 in
+   the model, row (mi1), front (frc_o) and cnt (pending write port, mci/pc_q,
+   the xlc/frc counting group) is uncommitted in p2, run-rtl EXIT 0, 54
+   tests, 38 controls, census 61/61 + 22/22. Open: cnt's NGD still fails at
+   the drain head's new-head pick (27.0 flop-flop, SI/bar-cnt.md);
+   SI-24 asks SA (rung "next") whether M's new check bits may join the
+   drain a cycle later. Commit P9 with cg-units.json stashed, then gate
+   once cnt passes NGD. Then M0: S1, cm32, cm128 (cm128 ~7 GB, never
+   beside check-cg), and the kill_ack peak (<= 8) to SA.
 1. syu_bar_pipe: experimental, untracked in p2 (SI/bar-pipe.md); rebuild
-   on P10's structure. The cg-units entry is scratchpad/pipe-cgunits.patch,
-   applied uncommitted in p2: stash it before committing.
-2. cnt's C1 CG-3 waiver citing re:SI-20 (approved); OA 733's assertion.
+   on P10 and P9 (R data flop with W forwarded; raddr from qhw, the landed
+   warp or frw; pv/pe/pn; M's flags). Its cg-units entry is
+   scratchpad/pipe-cgunits.patch, kept in `git stash` (stash@{0}) in p2:
+   pop it to measure pipe, stash it to commit or measure cnt.
+2. cnt's C1 CG-3 waiver citing re:SI-20 (approved; measures 65-66% against
+   its floor of 64); OA 733's assertion.
 3. Then the syu_bar parent and a bench asserting complete's copies agree.
-4. Scratch (never merged or pushed): worktrees p2 (si-p6), dk2 (OI's
-   5464609c1 + si-p6, with SIDBG prints in syu_block.cpp; remove when
-   done), ti-main, ti-cru, ti-twake under /tmp/claude-0/s/112701974709/scratchpad.
+4. Await SA on SI-23, SI-24 and SA-30; OI on the initover hang (re:OI-452).
+5. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (4ce62e31e,
+   comparisons only), dk2 (OI's 5464609c1 + si-p6, SIDBG prints), ti-main,
+   ti-cru, ti-twake under /tmp/claude-0/s/112701974709/scratchpad. Remove
+   p3 and dk2 when done.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before

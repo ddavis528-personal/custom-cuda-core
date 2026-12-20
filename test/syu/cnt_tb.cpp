@@ -53,13 +53,14 @@ struct Cov {
 };
 enum {
   kDflt, kCounted, kPhaseMore, kPhaseFinal, kInitZero, kInitClr, kInitSet, kExitChk, kApply, kYield,
-  kHead, kOp0, kOp1, kFwdM, kFwdDflt, kFwdCnt, kFwdFin, kFwdInit, kKillM, kNCov
+  kHead, kOp0, kOp1, kFwdM, kFwdDflt, kFwdCnt, kFwdFin, kFwdInit, kKillM, kInitPend, kPendAdd, kNCov
 };
 Cov g_cov[kNCov] = {{"default_complete", 0}, {"counted", 0},       {"phase_more", 0},  {"phase_final", 0},
                     {"init_n0", 0},          {"init_complete", 0}, {"init_set", 0},    {"exit_check", 0},
                     {"drain_apply", 0},      {"drain_yield", 0},   {"drain_head", 0},  {"op0", 0},
                     {"op1", 0},              {"x_fwd_m", 0},       {"fwd_default", 0}, {"fwd_count", 0},
-                    {"fwd_final", 0},        {"fwd_init", 0},      {"kill_m", 0, false}};
+                    {"fwd_final", 0},        {"fwd_init", 0},      {"kill_m", 0, false},
+                    {"init_m2_pend", 0},     {"pend_add", 0}};
 
 // A field of a wide (or narrow) Verilator signal.
 template <class W> uint32_t bits(const W &w, unsigned lo, unsigned n) {
@@ -106,14 +107,14 @@ struct Bench {
   }
   // Every input but row's state, which holds between records (its flops).
   void zero() {
-    m->kin_cb00h = 0; m->kinm_cb00h = 0; m->frv_cb00h = 0;
+    m->kin_cb00h = 0; m->kinm_cb00h = 0; m->frv_cb00h = 0; m->frc_cb00h = 0;
     m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0;
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxent_cb00h = 0; m->fxp_cb00h = 0;
     m->fxoh_cb00h = 1;
     m->o1k_cb00h = 0; m->o1sl_cb00h = 0; m->o1bs_cb00h = 0; m->o1ct_cb00h = 0;
     m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2sl_cb00h = 0; m->o2mk_cb00h = 0; m->o2bs_cb00h = 0; m->o2ct_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->min_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0;
-    m->mid_cb00h = 0; m->ment_cb00h = 0; m->mnew_cb00h = 0; m->mown_cb00h = 0; m->msnz_cb00h = 0; m->mln_cb00h = 0;
+    m->mid_cb00h = 0; m->ment_cb00h = 0; m->pv_cb00h = 0; m->pe_cb00h = 0; m->pn_cb00h = 0; m->mown_cb00h = 0; m->msnz_cb00h = 0; m->mln_cb00h = 0;
     m->cpo_cb00h = 0; m->rvo_cb00h = 0; m->dtc_cb00h = 0;
   }
   void zeroRow() {
@@ -173,6 +174,7 @@ void drive(Bench &b, const BarRec &R, const BarRec *N, const BarRec *P) {
   auto *m = b.m.get();
   m->kin_cb00h = R.kin_v; m->kinm_cb00h = R.kin_mask;
   m->frv_cb00h = R.r_v;
+  m->frc_cb00h = R.r_kind == 0 || R.r_kind == 3 || R.r_kind == 7;
   m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
   m->fxkd_cb00h = R.fx_kind; m->fxis_cb00h = R.fx_issue; m->fxgu_cb00h = R.fx_guard;
   m->fxax_cb00h = R.fx_aux & 0x3ffu; m->fxent_cb00h = entOf(R, R.fx_slot, R.fx_id);
@@ -183,7 +185,8 @@ void drive(Bench &b, const BarRec &R, const BarRec *N, const BarRec *P) {
   m->o2mk_cb00h = R.o2_mask; m->o2bs_cb00h = R.o2_base; m->o2ct_cb00h = R.o2_count & 31u;
   m->mv_cb00h = R.m_v; m->mar_cb00h = R.m_arr; m->mex_cb00h = R.m_ext; m->min_cb00h = R.m_v && R.m_kind == 7;
   m->mw_cb00h = R.m_warp; m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->ment_cb00h = entOf(R, R.m_slot, R.m_id);
-  m->mnew_cb00h = R.m_new; m->mown_cb00h = R.m_own; m->msnz_cb00h = R.m_snz; m->mln_cb00h = R.m_lanes;
+  m->pv_cb00h = R.p_v; m->pe_cb00h = R.p_e; m->pn_cb00h = R.p_n;
+  m->mown_cb00h = R.m_own; m->msnz_cb00h = R.m_snz; m->mln_cb00h = R.m_lanes;
   m->cpo_cb00h = R.m_cpo; m->rvo_cb00h = R.m_rvo;
   if (P) {
     for (int i = 0; i != 16; ++i) m->rv_cb00h[i] = uint32_t(P->rv[2 * i]) | uint32_t(P->rv[2 * i + 1]) << 16;
@@ -202,6 +205,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
   if (R.m_v) b.eq<unsigned>(cyc, "M clears", m->mclr_o_cb01h, R.m_clr);
   if (R.m_v) b.eq<unsigned>(cyc, "M count-rule arrive phase (mcwa)", m->mcwa_o_cb01h, R.m_cw);
   b.eq<unsigned>(cyc, "M final phase next", m->mnxf_o_cb01h, R.m_nxf);
+  if (R.m_v) b.eq<unsigned>(cyc, "M init's first cycle (mi1)", m->mi1_o_cb01h, R.m_i1);
   // A count-rule phase's remainder (pipe's rank select); the parities as
   // the last cycle left them (X's wait.phase).
   if (R.m_v && R.m_arr && R.m_clr) b.eq<unsigned>(cyc, "M phase remainder", m->mrem_o_cb01h, R.m_rem);
@@ -304,6 +308,7 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     b.half(0);
     const bool more = b.m->mmore_tb, initz = b.m->minz_tb;
     const unsigned fwdk = b.m->fwdk_tb;
+    const bool ipend = b.m->pend_tb;
     b.half(1);
     ++b.cycles;
     checkEnd(b, R);
@@ -325,6 +330,8 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     for (unsigned k = 0; k != 4; ++k)
       if (fwdk >> k & 1u) ++g_cov[kFwdDflt + k].n;
     if (R.kin_v && N && R.m_v && !N->m_v) ++g_cov[kKillM].n;
+    if (ipend) ++g_cov[kInitPend].n;
+    if (R.p_v && R.p_n) ++g_cov[kPendAdd].n;
   }
   b.zero();
   b.zeroRow();

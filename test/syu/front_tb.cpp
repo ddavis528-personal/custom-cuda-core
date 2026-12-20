@@ -265,6 +265,8 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     if (R.r_v) {
       b.eq<unsigned>(cyc, "fr warp", b.m->frw_o_cb01h, R.r_warp);
       b.eq<unsigned>(cyc, "fr slot", b.m->frsl_o_cb01h, R.r_slot);
+      b.eq<unsigned>(cyc, "fr counted", b.m->frc_o_cb01h,
+                     R.r_kind == 0 || R.r_kind == 3 || R.r_kind == 7);
     }
     // xr: the model's x_rsv (X valid and cruNeeds), its context.
     b.eq<uint32_t>(cyc, "xr", b.m->xr_o_cb01h,

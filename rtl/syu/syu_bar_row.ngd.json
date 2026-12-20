@@ -127,6 +127,12 @@
    "date": "2026-12-19",
    "why": "pipe's M register (S18: every signal between syu_bar's parts is a flop), arriving at 3.0 through its keep copy, so the input side may take up to 22."
   },
+  "mi1_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flop (P9: M holds an init's first cycle), arriving at 3.0 through its keep copy, so the input side may take up to 22."
+  },
   "msnzi_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",

@@ -125,6 +125,7 @@ private:
     n.p5 = envu("CCV_SYU_P5", 1) != 0;
     n.p7 = envu("CCV_SYU_P7", 1) != 0;
     n.p10 = envu("CCV_SYU_P10", 1) != 0;
+    n.p9 = envu("CCV_SYU_P9", 1) != 0;
     n.p8 = envu("CCV_SYU_P8", 1) != 0;
     n.bnd_bar = bndRx(chanId("ccv_ooe_syu_bar"));
     n.bnd_op = bndRx(chanId("ccv_rau_syu_alloc"));

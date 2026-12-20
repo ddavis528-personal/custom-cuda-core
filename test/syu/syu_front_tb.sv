@@ -63,6 +63,7 @@ module syu_front_tb #(
   output logic                  frv_o_cb01h,
   output logic [WW-1:0]         frw_o_cb01h,
   output logic [SW-1:0]         frsl_o_cb01h,
+  output logic                  frc_o_cb01h,
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,

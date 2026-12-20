@@ -21,6 +21,7 @@ module syu_bar_row_tb #(
   input  logic [SW-1:0]        fxsl_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
   input  logic [2:0]           fxkd_cb00h,
+  input  logic [9:0]           fxax_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,
   input  logic [LM-1:0]        fxgu_cb00h,
   input  logic [NW-1:0]        o1hit_cb00h,     // O1's contexts (the lead)
@@ -38,6 +39,7 @@ module syu_bar_row_tb #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic                 mnxf_cb00h,
+  input  logic                 mi1_cb00h,
   input  logic                 msnzi_cb00h,     // the arrive's segment is not 0 (pipe's)
   input  logic                 mowni_cb00h,     //   and covers its context's live lanes
   input  logic [LM-1:0]        mln_cb00h,       // the exit's lanes (issue & guard)

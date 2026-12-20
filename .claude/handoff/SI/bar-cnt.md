@@ -60,3 +60,31 @@ touches X's slot, P7).
 - Model test init-zero (S5a: init n = 0 sets the check bit) added for
   cnt's init_set bin: 51 tests. 51 traces, 343,017 checks exact.
 - Mutants: CNT_NOFWD, CNT_NOMORE, CNT_HEADSELF, CNT_EXITLIVE, CNT_LEADHOLD.
+
+## P9 (uncommitted in p2 after 4ce62e31e)
+- Ports pv/pe/pn (pipe's pending count, budget 3.0), frc (front, 3.0),
+  output mi1_o (row); mutant CNT_NOPEND.
+- pc_q: one shared adder (counter + pending if this entry's), csel/csum/
+  tst; mi1_q marks the init's first cycle. mci_cb01h = minn0_q ? mc_q :
+  pc_q feeds fic, mcn's init, k2/k22/g2/s2/s22, fph/fmo's mnw terms, fr2.
+  pc_en = mel_q && (mdf_q || mi1_q). mc_q is back to hold ? mc_q : xc.
+- Pending kept-needs write port (RTL only): wndp/wnd2p under wn_en =
+  mel && (!mdf || msl_l); pnv_n = mew && wn_en && !aclm (aclm: O2's op 1
+  range covers mei). Per-entry pld/pnd flops in each entry's gate (pli_q's
+  fanout of 131 was the cause); ndp_n[e] = (de ? sat6(n) : pne[e] ? wndp :
+  ndp[e]) | aclr[e]. X reads (pne ? wndp : ndp) & xoh.
+- Slot lead msl_l_n = hold ? mi1_q : ((xin && xinz && fxax==0) || xex):
+  the fxax term fixes CG-3 on chk/z during an init's first cycle.
+- M's counting group (mp mn mc mnl minz minn minw minn0 msmk msmko mpre
+  msoh mlow mioh) is its own gate, xmc_en = xlc_q || xhold_q; xlc_q
+  beside xld_q loads (xar||xin||xex) when fx moves, else frv && frc. 74%
+  -> about 91% (CG-3). Assertion syu_bar_cnt_xlc.
+- Drain head: first-slot tree ftd/fti/ftv gives idae, ida, za, fso, fsl;
+  wm = dhnew && winm selects M's last. dhio/dhso stay AND-OR (a mux form
+  made Yosys extract an enable from inputs: CG-5).
+- NGD: flop-flop 27.0, in-flop 22.4. Only the drain head's endpoints
+  (A's find-first, M's win, the select into ~40 flops: 21.5 without
+  fanout, 25.4-27.6 mapped) and mc_q (~25.1) exceed 25. SI-24 asks SA to
+  let M's new check bits join the drain a cycle later (no winm); RTL-only
+  fallback: split A/M head flops with copies of the flopped select.
+- Scratch copies: scratchpad/cnt.p9g-p9o.sv (p9o: before xlc/frc).
