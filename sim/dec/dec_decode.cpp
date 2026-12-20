@@ -133,7 +133,8 @@ Decoded decodeWord(uint64_t word, unsigned len, const std::string &brk) {
       break;
     case kOpndPqual:
     case kOpndPsrc:
-    case kOpndPmask4: d.quals.push_back(unsigned(v)); break;
+    case kOpndPmask4:
+    case kOpndPidx: d.quals.push_back(unsigned(v)); break;   // a bare predicate index (O-27)
     case kOpndImm:
     case kOpndBrTarget:
     case kOpndCallTarget:
@@ -238,6 +239,9 @@ Built buildUops(const Decoded &d, const Bits &f, const Ch &c) {
                                     (unsigned long long)pc));
     else if (!std::strcmp(op->name, "PMOV")) imm = (d.quals[0] & 7) | ((d.quals[0] & 7) << 3);
     else imm = (d.quals[0] & 7) | ((d.quals[1] & 7) << 3);
+  } else if (op->cls == kBarInit) {
+    // bar.init #id, n (TI-862 (9)): id in [5:0], the count in [15:6].
+    imm = (uint32_t(immAt(d, 0)) & 63u) | (uint32_t(immAt(d, 1)) & 1023u) << 6;
   } else if (isBarrier(op)) {
     imm = uint32_t(immAt(d, 0));
   } else if (op->chw) {
