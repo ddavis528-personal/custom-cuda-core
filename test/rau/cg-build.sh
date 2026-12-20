@@ -33,6 +33,6 @@ case "$unit" in
     [ "$unit" = rau_ctx_conc0 ] && g="$g -GCONC=0 -GPLACES=4" && d="-DCTX_CONC=0 -DCTX_PLACES=4"
     d="$d${mut:+ -D$mut}"
     vl rau_ctx "$g" "$d" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \
-      "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/sim/rau/rtl-wip/rau_ctx.sv" "$PWD/test/rau/rau_ctx_in_chk.sv" "$PWD/test/rau/ctx_tb.cpp" ;;
+      "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rau/rau_ctx.sv" "$PWD/test/rau/rau_ctx_in_chk.sv" "$PWD/test/rau/ctx_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

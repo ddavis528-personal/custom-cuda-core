@@ -1,12 +1,12 @@
 //===-- ctx_tb.cpp - rau_ctx against a value model --------------------------===//
 //
-// Drives sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate) and holds its outputs, every cycle, to a value
+// Drives rtl/rau/rau_ctx.sv and holds its outputs, every cycle, to a value
 // model of the RAU tab's contexts in the model's terms (sim/rau/rau_core.cpp:
 // decideDemote(), tryDemote(), decideFallback(), decideAlloc(), decideSlot(),
 // decideMig(), sendFree(), freeContext(), sendActivate(), sendAdmission(),
 // takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
 // and end, flushJoins(), fallbackCount()), at the RTL's documented timing
-// (sim/rau/rtl-wip/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
+// (rtl/rau/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
 // alignments WA ruled: the admission's contexts, its slot's row and
 // unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
 // kill's end applied at the end of kend's cycle, which counts as a kill
