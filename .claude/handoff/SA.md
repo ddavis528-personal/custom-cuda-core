@@ -246,14 +246,15 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   wake hits gated on stage 1; CG-1 lead waivers wake_ooe/wake_rau (RI-15);
   CG-3 waiver kd_ep/kd_km floors 26/26. Order: IN's SI-31 (check-cg reset
   through wiring-only syu_bar), then TI's swap with swap.patch.
-- TI-958: swap failed gate on TI-syutop2 (cg heavy unit; ngd sibling budgets;
-  13 inputs not straight into a flop). SA ruled P15 (SA rev 82; SYU tab rev
-  162): kill acts a cycle later from kd_km/kd_ep (RCU pattern; model moves;
-  kill_ack ~4 <= 8); twake/mwake wake via s1 flops, kill_valid raw
-  (WAKE_TAPS), csr_valid out of wake; senders credit only into cr_cnt, stall
-  into a flop (first-kind stays); sibling outputs req 3.0 keep flops; 2% back
-  to <= 231. BIST one broadcast group OK, SI confirms names.
-  Next from SA: SI's P15 fixes and measurement; TI's re-gate of the swap.
+- TI-958: swap failed gate on TI-syutop2. P15 first ruled at SA rev 82, then
+  REWRITTEN on SI-33's evidence (SA rev 84; SYU tab rev 164): stall out of
+  ans's go (signed); credits second-kind ends arrival 6 (rcu/pca precedent);
+  kill_warp_mask budgeted input arrival 6 (kill timing unchanged; the
+  cycle-later version broke ack bound 8); twake/mwake valids wake taps;
+  csr_valid out, NWAKE 5. SA-33: AR (A1 wake taps, A2 kill mask exception),
+  TI (B links.json second-kind entries), IN (C WAKE_TAPS, kill-mask list,
+  heavy-units ccv_syu).
+  Next from SA: AR's/TI's/IN's SA-33 answers; TI's re-gate of the swap.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -264,7 +265,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 82, SI 61, DA 155, WA 209. 
+  FA 51, SA 84, SI 64, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
