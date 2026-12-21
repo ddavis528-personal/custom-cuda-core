@@ -3627,23 +3627,26 @@ def module_budget(findings, units, waivers=(), arrivals=None):
             continue
         total = len(u.nl.flops)
         allow = max(total * BUDGET_PCT / 100.0, MODULE_FLOPS - 1)
-        items = []
+        groups = {}
         for k, f in enumerate(cand):
             if f.module != u.module or (f.unit is not None and f.unit != u.name):
                 continue
-            n = unit_flops(u, f)
             seen[k].add(u.name)
-            items.append((n, f.rule, sorted(f.regs), k))
+            g = groups.setdefault(charge_key(f), [unit_flops(u, f), f.rule, sorted(f.regs), []])
+            g[3].append(k)
+        # One register's flops are taken once, with every finding on them
+        # (charge_key: a CG-3 gate short in two scenarios; WI-123 (6)).
         used = count = 0
-        for n, _, _, k in sorted(items):
+        for n, _, _, ks in sorted(groups.values()):
             if used + n > allow:
                 break
             used += n
-            count += 1
-            taken[k].add(u.name)
+            count += len(ks)
+            for k in ks:
+                taken[k].add(u.name)
         wrap = sum(unit_flops(u, f) for f in findings if f.status == "wrapper"
                    and f.module == u.module and f.unit in (None, u.name))
-        if items or wrap:
+        if groups or wrap:
             lines.append("module budget: unit %-12s %5d flops, %4.1f allowed, %d auto-waived "
                          "in %d finding(s)%s" % (u.name, total, allow, used, count,
                                                  "; %d control flops to its wrapper's budget"
@@ -3700,6 +3703,18 @@ def took_flops(el, f):
     return n
 
 
+def charge_key(f):
+    """What a budget charges a finding's flops under: a CG-3 finding on a
+    gate is reported in each scenario its DCGE falls short in, but its
+    flops are one register's, so findings on the same unit, register and
+    enable share one charge in the module allowance and the block's 2%
+    (WI-123 (6): rau_admit's 8-flop nolo_q, short in medium and high, was
+    charged 16). Any other finding is its own charge."""
+    if f.rule == "CG-3" and f.scenario is not None:
+        return ("CG-3", f.module, f.unit, frozenset(f.regs), f.enable)
+    return ("f", id(f))
+
+
 def unit_flops(u, f):
     """A finding's flops as its unit's replayed netlist counts them, as the
     module budget took them."""
@@ -3728,8 +3743,12 @@ def block_budget(findings, parts, units):
         fails += cover
         el = {"total": total, "inst": inst}
         budget = el["total"] * BUDGET_PCT / 100.0
-        used, ctl, wvd, items = 0, 0, 0, []
+        used, ctl, wvd, items, charged = 0, 0, 0, [], set()
         for f in took:
+            # A register's flops count once in the block too (charge_key).
+            if charge_key(f) in charged:
+                continue
+            charged.add(charge_key(f))
             n = took_flops(el, f)
             if n:
                 used += n
@@ -4600,6 +4619,57 @@ def charged_budget_selftest(expect):
     expect(fs[-1].status == "open" and any("refused" in x for x in fails)
            and any("kack" in x for x in fails),
            "a refused credit waiver's captures left the module allowance: %s" % fails)
+
+
+def scenario_charge_selftest(expect):
+    """A CG-3 gate short in two scenarios is one register's flops, charged
+    once (charge_key, WI-123 (6)), in pure Python (stand-in units): an
+    8-flop register short in medium and high, in a 400-flop unit (8.0
+    allowed), is taken whole and counts 8 in a 400-flop block (8.0
+    allowed). The controls: two different 8-flop registers, or one
+    register's two gates (two enables), are two charges: one is taken and
+    the other stands, and the block counts 16 when both are taken."""
+    class _NL:
+        flops = range(400)
+
+    class _U:
+        name, module, errors, nl, data = "fx_sc", "cg_fx_sc", [], _NL(), {}
+
+    def cg3(reg, sc, en):
+        f = Finding("CG-3", "cg_fx_sc", [reg], "%s DCGE short in %s" % (reg, sc), "fx_sc", 8, True)
+        f.scenario, f.pct, f.enable = sc, 50.0, en
+        return f
+
+    def block(fs, total):
+        saved = globals()["block_parts"]
+        try:
+            globals()["block_parts"] = lambda *a: (
+                total, [("cg_fx_sc", 1, {}, "fx_sc")], [], type("st", (), {"seconds": 0.0}))
+            return block_budget(fs, [("fx_sc", "cg_fx_sc", [], [])], [_U()])
+        finally:
+            globals()["block_parts"] = saved
+
+    fs = [cg3("nolo_q", "medium", "nolo_en"), cg3("nolo_q", "high", "nolo_en")]
+    lines = module_budget(fs, [_U()])
+    expect(all(f.status == "module" for f in fs)
+           and any("8 auto-waived in 2 finding(s)" in x for x in lines),
+           "one 8-flop register short in two scenarios was not taken once: %s; %s"
+           % ([f.status for f in fs], lines))
+    bl, bf = block(fs, 400)
+    expect(not bf and any("8 auto-waived" in x for x in bl),
+           "one register short in two scenarios was charged twice in the block: %s; %s" % (bl, bf))
+    #     The controls: two registers, or two gates of one, are two charges.
+    for a, b, what in ((("nolo_q", "nolo_en"), ("rdy_q", "rdy_en"), "two registers"),
+                       (("nolo_q", "nolo_en"), ("nolo_q", "nolo_b_en"), "two gates of one register")):
+        fs = [cg3(a[0], "medium", a[1]), cg3(b[0], "high", b[1])]
+        module_budget(fs, [_U()])
+        expect(sorted(f.status for f in fs) == ["module", "open"],
+               "%s, 8 flops each, both fit an 8.0 allowance: %s" % (what, [f.status for f in fs]))
+        for f in fs:
+            f.status = "module"
+        bl, bf = block(fs, 400)
+        expect(bool(bf) and any("16 flops auto-waived" in x for x in bf),
+               "%s taken were not charged 16 in the block: %s; %s" % (what, bl, bf))
 
 
 def bench_selftest(expect):
@@ -5904,6 +5974,7 @@ def selftest():
     heavy_selftest(expect)
     bench_selftest(expect)
     charged_budget_selftest(expect)
+    scenario_charge_selftest(expect)
     reset_or_selftest(expect)
     common_factor_selftest(expect)
     macro_selftest(expect)
