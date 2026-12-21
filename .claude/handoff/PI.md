@@ -19,8 +19,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - Own: sim/pca, test/pca, rtl/pca, `<module>.ngd.json`, PI tab, this
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
-- Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb, pca-rx2, pca-di, pca-rd, pca-kill); never restore rtl/top/g; never
+- Never commit from scratch worktrees (pca-try, pca-m0, pca-dq, pca-comb,
+  pca-rd, pca-acg, pca-base, pca-mig, pca-top; list in PI/open-work.md); never restore rtl/top/g; never
   TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
@@ -28,9 +28,11 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: d92cba2e1 (beats in sim/pca's core), SCOPED PASS.
-  SWEEP-15 source 64be2e6ad merged as e73023b48 (no PCA file touched;
-  its merge commit says SWEEP-14 in error).
+- None. Last push: df900f592, the SWEEP-16 source 352776bde merged (SCOPED
+  PASS). Before it: d92cba2e1 (beats in sim/pca's core); SWEEP-15 source
+  64be2e6ad merged as e73023b48 (its merge commit says SWEEP-14 in error).
+- Nothing waits on PI; next is TI-840 (beats 5 -> 4) when it lands
+  (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
