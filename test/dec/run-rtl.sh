@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # EI's DEC RTL bench under Verilator, assertions on (DEC tab D13, item 11):
-# four dec_slots and dec_emit (test/dec/dec_tbtop.sv) against the DEC model,
+# ccv_dec (four dec_slots, dec_emit, dec_ctl, its gate, CSR header and kill;
+# test/dec/dec_tbtop.sv) against the DEC model,
 # test/dec/dec_tb.cpp: every uop on ccv_dec_ooe_uop, its slot, cycle and
 # fields, every fet_dec credit and the pointer, cycle by cycle, three seeds.
 # One PASS line each; any failure fails the run. Then its controls, each of
@@ -14,7 +15,9 @@
 # takes flipped), which dec_emit_hd, the gated heads' check, must stop;
 # and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop;
 # and copyx, a build (CCV_CTL_DEC_COPYX) with one receiver's copy of a
-# slot's pop and flag wrong (DEC rev 77 (i)), which dec_rx_copy must stop.
+# slot's pop and flag wrong (DEC rev 77 (i)), which dec_rx_copy must stop;
+# and nokw, a build (CCV_MUT_DEC_NO_KILL_WAKE) with kill_valid out of
+# ccv_dec's wake (DEC rev 92 (2)), which dec_kill_wake must stop.
 # Then EI-28's directed run and its controls (no-hold, c1-rem1).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -80,6 +83,18 @@ elif ! "$B/copyx/tb" --cycles 20000 >"$B/dec.copyx.log" 2>&1 &&
   say "dec control copyx" "caught (dec_rx_copy)"
 else
   say "dec control copyx" "NOT CAUGHT ($B/dec.copyx.log)"; fail=1
+fi
+# The gated kill's control (DEC rev 92 (2)): kill_valid out of ccv_dec's
+# wake, a build of its own; a kill that finds the gate shut (the gkill bin)
+# leaves the edge that ends kvq's cycle undelivered.
+if ! DEC_VL_DEFINES="${DEC_VL_DEFINES:-} +define+CCV_MUT_DEC_NO_KILL_WAKE" \
+     test/dec/cg-build.sh dec "$B/nokw" >"$B/nokw.build.log" 2>&1; then
+  say "dec control nokw" "FAIL (build; $B/nokw.build.log)"; fail=1
+elif ! "$B/nokw/tb" --cycles 20000 >"$B/dec.nokw.log" 2>&1 &&
+     grep -q dec_kill_wake "$B/dec.nokw.log"; then
+  say "dec control nokw" "caught (dec_kill_wake)"
+else
+  say "dec control nokw" "NOT CAUGHT ($B/dec.nokw.log)"; fail=1
 fi
 # The marking bin's control: with dec_emit's kill hidden (killx), no head
 # is marked, so the bin is empty (and the full run's coverage, which needs

@@ -1,0 +1,4 @@
+# ccv_dec's test ports (an interim top: tools/ccv_links.py interim_top).
+# tp_ctl selects the bench's controls, built only under CCV_DEC_BENCH_CTL
+# (test/dec/dec_tbtop.sv); without that define it is read by nothing.
+tp_ctl

@@ -1,7 +1,8 @@
 //===-- dec_tb.cpp - DEC's datapath against the DEC model, cycle by cycle --===//
 //
-// Drives four rtl/dec/dec_slot.sv and rtl/dec/dec_emit.sv (through
-// test/dec/dec_tbtop.sv) and holds their ports, every cycle, to the DEC
+// Drives rtl/dec/ccv_dec.sv (four dec_slots, dec_emit, dec_ctl, its gate
+// and kill; through test/dec/dec_tbtop.sv) and holds its ports, every
+// cycle, to the DEC
 // model's core (sim/dec/dec_core.cpp, RR selection) and its decode
 // (dec_block.cpp's decode(): faultUops, decodeWord, buildUops):
 //   - every uop on ccv_dec_ooe_uop: its slot and cycle (the model's E sends
@@ -44,7 +45,7 @@
 //     upper (FET's bytes past the length random: dec_slot_instr_len fires),
 //     hdgate (a bit of each head dec_emit takes flipped: dec_emit_hd fires).
 //     lstx (list entry 0 of each head dec_emit takes flipped: dec_emit_lst fires),
-//     kax (dec_ctl's kvq a cycle late: dec_ctl_ka_copy fires), quietx
+//     kax (ccv_dec's ack counter loaded one more: dec_ctl_ka_copy fires), quietx
 //     (dec_emit's busy hidden from dec_ctl: the quiesced check fires), and
 //     the model's late-ack (the ack a cycle late: the ack check fires).
 //===----------------------------------------------------------------------===//
@@ -281,8 +282,22 @@ struct Bench {
 
   /// One cycle. rate: the chance (in 100) of an arrival on each fet_dec
   /// slot; kill: of a kill; slow: OOE's credit delay; quiet: no arrivals
-  /// and no kills.
+  /// and no kills (but qkill_'s, in 1000, the kills a shut gate must wake
+  /// for). Out of a quiet stretch FET's wake leads the first valid by
+  /// kWakeLead cycles (CCV_WAKE_LAT is the least): that many quiet cycles,
+  /// wake high, come first, so arrivals never find ccv_dec's gate shut.
   void cycle(unsigned rate, unsigned kill, unsigned slow, bool quiet) {
+    if (!quiet && was_quiet_)
+      for (unsigned i = 0; i < kWakeLead; ++i) step(0, 0, slow, true, true);
+    was_quiet_ = quiet;
+    step(rate, kill, slow, quiet, !quiet);
+  }
+  static constexpr unsigned kWakeLead = ccv::kWakeLat + 2;
+  bool was_quiet_ = false;
+  unsigned qkill_ = 0;
+  uint64_t gkills = 0, gated_cycles = 0;
+
+  void step(unsigned rate, unsigned kill, unsigned slow, bool quiet, bool fwake) {
     // ---- this cycle's inputs ----------------------------------------------
     // Landing payloads (last cycle's valids), the next ones' valids, warps
     // leading (FA-35 (1)).
@@ -300,7 +315,7 @@ struct Bench {
     // kill_valid now, its mask next cycle.
     D::In in;
     m->kill_valid = 0;
-    m->fwake = !quiet;
+    m->fwake = fwake;
     if (!g_cg) m->kill_warp_mask = uint32_t(rng());
     if (kill_next) {
       m->kill_warp_mask = kill_next->mask;
@@ -308,7 +323,7 @@ struct Bench {
       in.kill = kill_next;
       kill_next.reset();
     }
-    if (!quiet && r(1000) < kill && mt >= kill_block) {
+    if (r(1000) < (quiet ? qkill_ : kill) && mt >= kill_block) {
       m->kill_valid = 1;
       in.kill_valid = true;
       const unsigned k = unsigned(r(kNT));
@@ -391,6 +406,8 @@ struct Bench {
     m->eval();
     if (m->kheld)
       fail("t=%llu: dec_emit_kill_held: E sends a warp in the held mask", (unsigned long long)mt);
+    gkills += m->gkill;
+    gated_cycles += m->gated;
     kmarks += m->kmark;
     for (unsigned c = 0; c < 4; ++c) rxc[c] += (m->rxc >> c) & 1;
     if (m->ptr != core->pointer())
@@ -420,13 +437,11 @@ struct Bench {
     // leads every valid; low through a quiet stretch.
     const bool idle_before = core->idle();
     const D::Out o = core->cycle(mt, in);
-    // dec_ctl's ack against the model's: equal, but for the two cycles
-    // after a kill_valid, where the RTL's stale level (the old epoch)
-    // may stand until its clear.
+    // ccv_dec's ack against the model's, every cycle (DEC rev 96 (P): the
+    // ack drops at kill_valid + 1, as the model's does).
     {
       const bool ra = m->kill_ack, ma = o.ack;
-      const bool stale = ra && !ma && (mt == kv_t + 1 || mt == kv_t + 2);
-      if (!stale && (ra != ma || (ma && unsigned(m->kill_ack_epoch) != o.ack_epoch)))
+      if (ra != ma || (ma && unsigned(m->kill_ack_epoch) != o.ack_epoch))
         fail("t=%llu: kill_ack %u epoch %u, the model's %u epoch %u", (unsigned long long)mt,
              unsigned(ra), unsigned(m->kill_ack_epoch), unsigned(ma), unsigned(o.ack_epoch));
       acks += ra && !ack_last;
@@ -629,7 +644,10 @@ int main(int argc, char **argv) {
     // Phases: light, full rate with fast credits, full rate with slow
     // credits (pairs wait, cracks split), and kills often. The last 40
     // cycles of every 1000 are quiet (no arrivals, no kills, FET's wake
-    // low), so dec_ctl's quiesced rises and is checked as the work drains.
+    // low), so dec_ctl's quiesced rises and is checked as the work drains,
+    // ccv_dec's gate shuts, and a kill may come while it is shut (qkill_:
+    // the gkill bin).
+    b.qkill_ = 40;
     for (uint64_t i = 0; i < cycles; ++i) {
       const unsigned ph = unsigned((i / 2000) % 4);
       b.slow_ = ph == 2 ? 12 : 2;
@@ -650,7 +668,7 @@ int main(int argc, char **argv) {
               "kill_mid_crack %llu, c1_bypass_defer %llu, c1_rem_defer %llu, c1_cred_held %llu, "
               "c1_rem2 %llu; "
               "dec_emit: kmark %llu, rx candidates %llu %llu %llu %llu; "
-              "dec_ctl: acks %llu, quiesced %llu%s\n",
+              "dec_ctl: acks %llu, quiesced %llu; ccv_dec: gated %llu, gkill %llu%s\n",
               (unsigned long long)b.mt, (unsigned long long)b.landed, (unsigned long long)b.sends,
               (unsigned long long)b.pairs, (unsigned long long)b.cracks,
               (unsigned long long)b.illegal, (unsigned long long)b.kills,
@@ -662,7 +680,8 @@ int main(int argc, char **argv) {
               (unsigned long long)st.c1_cred_held, (unsigned long long)st.c1_rem2,
               (unsigned long long)b.kmarks, (unsigned long long)b.rxc[0], (unsigned long long)b.rxc[1],
               (unsigned long long)b.rxc[2], (unsigned long long)b.rxc[3], (unsigned long long)b.acks,
-              (unsigned long long)b.quiesced_cycles, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
+              (unsigned long long)b.quiesced_cycles, (unsigned long long)b.gated_cycles,
+              (unsigned long long)b.gkills, g_ctl.empty() ? "" : (" (control " + g_ctl + ")").c_str());
   if (g_mfail) std::printf("dec_tb: the model's assertions failed %u times\n", g_mfail);
   if (g_fail) {
     std::printf("dec_tb: FAIL (%u)\n", g_fail);
@@ -677,7 +696,7 @@ int main(int argc, char **argv) {
                      b.kmarks == 0 || st.c1_bypass_defer == 0 || st.c1_rem_defer == 0 ||
                      st.c1_cred_held == 0 || st.c1_rem2 == 0 ||
                      b.rxc[0] == 0 || b.rxc[1] == 0 || b.rxc[2] == 0 || b.rxc[3] == 0 ||
-                     b.acks == 0 || b.quiesced_cycles == 0)) {
+                     b.acks == 0 || b.quiesced_cycles == 0 || b.gkills == 0)) {
     std::printf("dec_tb: FAIL coverage: a bin is empty\n");
     return 1;
   }

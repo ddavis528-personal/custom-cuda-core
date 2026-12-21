@@ -1,6 +1,33 @@
 {
- "_comment": "Clock-gating and logic-depth units for EI's DEC RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md; DEC tab D13). dec_slot is one tier-1 slot's receivers, decoders, queue and its selection copy (D13 (1), (6)); dec_emit the selection, its flops and the six uop senders. Their bench is test/dec/dec_tb.cpp in its --cg mode (four dec_slots and dec_emit, test/dec/dec_tbtop.sv), built by test/dec/cg-build.sh: idle is reset and then no work, medium arrivals on about a third of the cycles, high every cycle.",
+ "_comment": "Clock-gating and logic-depth units for EI's DEC RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md; DEC tab D13). dec_slot is one tier-1 slot's receivers, decoders, queue and its selection copy (D13 (1), (6)); dec_emit the selection, its flops and the six uop senders; dec_ctl the outbound wake and quiesced; ccv_dec the block top's own flops (the kill detector, the ack and its counter, the inbound wake flop, on the ungated clock: DEC rev 92, rev 96 (P)), its children black boxes; csr_hdr_dec TI's CSR header at ccv_dec's parameters (CSR_TYPE_DEC, INST 0, CG_LIVE 1, OWN 0), its bench test/dec/tb_cg_dec_csr_hdr.sv. ccv_dec's gate is TI's unit clk (test/cg/cg-units.json, NWAKE 2). Their bench is test/dec/dec_tb.cpp in its --cg mode (ccv_dec, test/dec/dec_tbtop.sv), built by test/dec/cg-build.sh: idle is reset and then no work, medium arrivals on about a third of the cycles, high every cycle.",
  "units": [
+  {
+   "name": "ccv_dec",
+   "module": "ccv_dec",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/dec/ccv_dec.sv"
+   ],
+   "blackbox": {
+    "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+    "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+    "ccv_params_pkg": "rtl/generated/ccv_params_pkg.sv",
+    "ccv_ops_pkg": "rtl/generated/ccv_ops_pkg.sv",
+    "dec_slot": "rtl/dec/dec_slot.sv",
+    "dec_emit": "rtl/dec/dec_emit.sv",
+    "dec_ctl": "rtl/dec/dec_ctl.sv"
+   },
+   "params": {},
+   "clock": "core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dec/cg-build.sh dec {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dec_tbtop.u_dec"
+   }
+  },
   {
    "name": "dec_slot",
    "module": "dec_slot",
@@ -16,7 +43,7 @@
    "bench": {
     "build": "test/dec/cg-build.sh dec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "dec_tbtop.g_s[0].u_slot"
+    "scope": "dec_tbtop.u_dec.g_s[0].u_slot"
    }
   },
   {
@@ -36,7 +63,7 @@
    "bench": {
     "build": "test/dec/cg-build.sh dec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "dec_tbtop.u_emit"
+    "scope": "dec_tbtop.u_dec.u_emit"
    }
   },
   {
@@ -52,7 +79,29 @@
    "bench": {
     "build": "test/dec/cg-build.sh dec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "dec_tbtop.u_ctl"
+    "scope": "dec_tbtop.u_dec.u_ctl"
+   }
+  },
+  {
+   "name": "csr_hdr_dec",
+   "module": "ccv_common_csr_hdr",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/common/ccv_common_csr_hdr.sv"
+   ],
+   "params": {
+    "BLK_TYPE": 1,
+    "INST": 0,
+    "CG_LIVE": 1,
+    "OWN": 0
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_dec_csr_hdr --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/generated/ccv_params_pkg.sv rtl/generated/ccv_csr_pkg.sv rtl/common/ccv_common_csr_hdr.sv test/dec/tb_cg_dec_csr_hdr.sv",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_dec_csr_hdr.dut"
    }
   }
  ]

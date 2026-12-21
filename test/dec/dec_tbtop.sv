@@ -1,9 +1,10 @@
-//===-- dec_tbtop.sv - DEC's datapath bench top: four dec_slots, dec_emit ---===//
+//===-- dec_tbtop.sv - DEC's bench top: ccv_dec, its ports flat, the checks -===//
 //
-// Wraps rtl/dec/dec_slot.sv (one per tier-1 slot) and rtl/dec/dec_emit.sv,
-// wired as ccv_dec will wire them (D13 (1): the parent only wires), for
-// test/dec/dec_tb.cpp, which holds the ports to the DEC model, cycle by
-// cycle. Not a unit; the units are its children.
+// Wraps rtl/dec/ccv_dec.sv (four dec_slots, dec_emit, dec_ctl, the gate,
+// the CSR header and the kill; built with CCV_DEC_BENCH_CTL, so tp_ctl
+// selects the controls below, and CCV_CHECK) for test/dec/dec_tb.cpp,
+// which holds the ports to the DEC model, cycle by cycle. Its ports flat;
+// the checks below read ccv_dec's children by hierarchy. Not a unit.
 //
 // The selection copies' checker (D13 (6), (10); D14 (4)): every cycle
 // each dec_slot's pop, its own flag and its copy of the credit view ((c1): the tables
@@ -37,14 +38,14 @@ module dec_tbtop
   localparam int WE = $bits(dec_entry_t),
   localparam int WU = $bits(ccv_dec_ooe_uop_t)
 ) (
-  input  logic                             dec_core_clk,
+  input  logic                             dec_core_clk,   // ccv_dec's core_clk, ungated
   input  logic                             rst_n,
   input  logic                             kill_valid,
   input  logic [31:0]                      kill_warp_mask,
-  input  logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] kill_epoch,
+  input  logic [ccv_prov_pkg::CCV_P_W_KILL_EPOCH-1:0] kill_epoch,
   input  logic                             fwake,
   output logic                             kill_ack,
-  output logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] kill_ack_epoch,
+  output logic [ccv_prov_pkg::CCV_P_W_KILL_EPOCH-1:0] kill_ack_epoch,
   output logic                             uop_wake,
   output logic                             quiesced,
   input  logic [2*NT-1:0]                  fv,
@@ -68,88 +69,71 @@ module dec_tbtop
   output logic                             kmark,
   // The receivers' candidate bins (DEC rev 77 (i)): a receiver selected
   // candidate c of a slot offering head 0 (any receiver, any slot).
-  output logic [3:0]                       rxc
+  output logic [3:0]                       rxc,
+  // The gate: shut for the coming edge, and the bin, a kill_valid that
+  // finds it shut (DEC rev 92 (2)).
+  output logic                             gated,
+  output logic                             gkill
 );
   `include "dec_fn.svh"
+  localparam int LAT = ccv_params_pkg::CCV_LAT_HOP;
   logic [1:0] sl_ptr;
-  logic [NO-1:0] sl_cc;
-  logic [NT-1:0] sl_flag;
-  logic [NT*NT-1:0] sl_older;
-  logic [NT-1:0] kx;
-  logic [NT*DEC_W_QS-1:0] qs;
-  logic [NT*DEC_W_XN-1:0] xn;
-  logic [NT*4*DEC_W_SM-1:0] sm;
-  logic [NT*DEC_NSN-1:0] smn;
-  logic [NT-1:0] bzs;
   logic [NT*NH*WE-1:0] hd;
-  // The controls' flips of the heads dec_emit takes: hdgate's bit 0, and
-  // lstx's list entry 0 (bit 0 of lst).
-  logic [NT*NH*WE-1:0] hdf, hlf;
+  logic [NT-1:0] bzs;
+  logic clk_gated;
+  ccv_dec u_dec (
+    .core_clk(dec_core_clk), .rst_n,
+    .kill_valid, .kill_warp_mask, .kill_epoch, .kill_ack, .kill_ack_epoch,
+    .csr_valid(1'b0), .csr_req('0), .csr_rsp(), .csr_credit(),
+    .fet_dec_instr_s0_valid(fv[0]), .fet_dec_instr_s0_payload(fp[0]), .fet_dec_instr_s0_credit(fcr[0]), .fet_dec_instr_s0_stall(),
+    .fet_dec_instr_s1_valid(fv[1]), .fet_dec_instr_s1_payload(fp[1]), .fet_dec_instr_s1_credit(fcr[1]), .fet_dec_instr_s1_stall(),
+    .fet_dec_instr_s2_valid(fv[2]), .fet_dec_instr_s2_payload(fp[2]), .fet_dec_instr_s2_credit(fcr[2]), .fet_dec_instr_s2_stall(),
+    .fet_dec_instr_s3_valid(fv[3]), .fet_dec_instr_s3_payload(fp[3]), .fet_dec_instr_s3_credit(fcr[3]), .fet_dec_instr_s3_stall(),
+    .fet_dec_instr_s4_valid(fv[4]), .fet_dec_instr_s4_payload(fp[4]), .fet_dec_instr_s4_credit(fcr[4]), .fet_dec_instr_s4_stall(),
+    .fet_dec_instr_s5_valid(fv[5]), .fet_dec_instr_s5_payload(fp[5]), .fet_dec_instr_s5_credit(fcr[5]), .fet_dec_instr_s5_stall(),
+    .fet_dec_instr_s6_valid(fv[6]), .fet_dec_instr_s6_payload(fp[6]), .fet_dec_instr_s6_credit(fcr[6]), .fet_dec_instr_s6_stall(),
+    .fet_dec_instr_s7_valid(fv[7]), .fet_dec_instr_s7_payload(fp[7]), .fet_dec_instr_s7_credit(fcr[7]), .fet_dec_instr_s7_stall(),
+    .fet_dec_instr_wake(fwake),
+    .dec_ooe_uop_s0_valid(uop_valid[0]), .dec_ooe_uop_s0_payload(uop_payload[0*WU +: WU]), .dec_ooe_uop_s0_credit(uop_credit[0]), .dec_ooe_uop_s0_stall(1'b0),
+    .dec_ooe_uop_s1_valid(uop_valid[1]), .dec_ooe_uop_s1_payload(uop_payload[1*WU +: WU]), .dec_ooe_uop_s1_credit(uop_credit[1]), .dec_ooe_uop_s1_stall(1'b0),
+    .dec_ooe_uop_s2_valid(uop_valid[2]), .dec_ooe_uop_s2_payload(uop_payload[2*WU +: WU]), .dec_ooe_uop_s2_credit(uop_credit[2]), .dec_ooe_uop_s2_stall(1'b0),
+    .dec_ooe_uop_s3_valid(uop_valid[3]), .dec_ooe_uop_s3_payload(uop_payload[3*WU +: WU]), .dec_ooe_uop_s3_credit(uop_credit[3]), .dec_ooe_uop_s3_stall(1'b0),
+    .dec_ooe_uop_s4_valid(uop_valid[4]), .dec_ooe_uop_s4_payload(uop_payload[4*WU +: WU]), .dec_ooe_uop_s4_credit(uop_credit[4]), .dec_ooe_uop_s4_stall(1'b0),
+    .dec_ooe_uop_s5_valid(uop_valid[5]), .dec_ooe_uop_s5_payload(uop_payload[5*WU +: WU]), .dec_ooe_uop_s5_credit(uop_credit[5]), .dec_ooe_uop_s5_stall(1'b0),
+    .dec_ooe_uop_wake(uop_wake),
+    .clk_gated,
+    .tp_ctl(ctl)
+  );
+  assign quiesced = u_dec.qsc_cd04h;
+  assign sl_ptr = u_dec.sl_ptr_cd02h;
+  assign hd = u_dec.hd_cd02h;
+  assign bzs = u_dec.bz_cd02h;
+  assign hcnt = u_dec.hcnt_cd02h;
+  assign ne = u_dec.ne_cd02h;
+  assign gated = clk_gated;
+  assign gkill = kill_valid && clk_gated;
+  // The controls' flips of the heads dec_emit takes, as ccv_dec makes
+  // them (hdgate's bit 0, lstx's list entry 0), for the ungated shadow.
+  logic [NT*NH*WE-1:0] hlf;
   dec_entry_t lx;
   always_comb begin
     lx = '0;
     lx.lst = 64'(ctl[3]);
   end
-  assign hdf = {NT*NH{{(WE-1){1'b0}}, ctl[2]}};
   assign hlf = {NT*NH{lx}};
-  logic [NT*NH*ccv_params_pkg::CCV_W_WARP_ID-1:0] hw;
-  // ccv_dec's kill detector (DEC rev 92 (2)): kill_valid's flop (kvq,
-  // written every cycle) and the mask flopped under it (kmq, t+2, held to
-  // the next kill). Each child takes kvq, the wire's mask and kmq.
-  // And the inbound wake's flop (wkq) and the epoch under kvq (keq).
-  logic kvq, wkq;
-  logic [31:0] kmq;
-  logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] keq;
-  always_ff @(posedge dec_core_clk) begin
-    kvq <= kill_valid;
-    wkq <= fwake;
-    if (kvq) begin
-      kmq <= kill_warp_mask;
-      keq <= kill_epoch;
-    end
-  end
-  for (genvar k = 0; k < NT; k++) begin : g_s
-    logic [NO-1:0] cr;
-    assign cr = (k == 2) ? (sl_cc ^ NO'(ctl[0])) : sl_cc;
-    dec_slot #(.S(k)) u_slot (
-      .dec_core_clk, .rst_n, .kvq, .kill_warp_mask, .kmq,
-      .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
-      .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(cr), .sl_flag_cd02h(sl_flag),
-      .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm), .sl_smn_cd02h(smn), .sl_bz_cd02h(bzs),
-      .fcr(fcr[2*k +: 2]),
-      .sm_cd02h(sm[k*4*DEC_W_SM +: 4*DEC_W_SM]), .smn_cd02h(smn[k*DEC_NSN +: DEC_NSN]), .bz_cd02h(bzs[k]), .kx_cd02h(kx[k]), .qs_cd02h(qs[k*DEC_W_QS +: DEC_W_QS]), .xn_cd01h(xn[k*DEC_W_XN +: DEC_W_XN]),
-      .hd_cd02h(hd[k*NH*WE +: NH*WE]),
-      .hw_cd02h(hw[k*NH*ccv_params_pkg::CCV_W_WARP_ID +: NH*ccv_params_pkg::CCV_W_WARP_ID]),
-      .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
-    );
-  end
-  logic ebz, kvd;
-  dec_emit u_emit (
-    .dec_core_clk, .rst_n,
-    .kvq(kvq && !ctl[1]), .kmq, .kill_warp_mask,
-    .sm_cd02h(sm), .smn_cd02h(smn), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
-    .hw_cd02h(hw), .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(sl_cc), .sl_flag_cd02h(sl_flag),
-    .sl_older_cd02h(sl_older),
-    .ebz_cd03h(ebz),
-    .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
-  );
-  // dec_ctl (D13 step 4). Control kax (ctl[4]): its kvq a cycle late, so
-  // its counter differs from the dec_slots' copies (dec_ctl_ka_copy).
-  // Control quietx (ctl[5]): dec_emit's busy hidden from it, so it
-  // reports quiesced with work or credits out (the bench's quiesced check).
-  always_ff @(posedge dec_core_clk) kvd <= kvq;
-  dec_ctl u_ctl (
-    .dec_core_clk, .rst_n, .kvq(ctl[4] ? kvd : kvq), .keq, .wkq, .fv, .ne, .bz(bzs),
-    .ebz(ebz && !ctl[5]), .kill_ack, .kill_ack_epoch, .uop_wake, .quiesced
-  );
+  // dec_ctl_ka_copy (DEC rev 96 (P)): ccv_dec's ack counter, loaded at kvq
+  // with LAT + 2, equals each dec_slot's, loaded a cycle later at its own
+  // flop of kvq (kc) with LAT + 1, in every cycle but kc's, where it is
+  // LAT + 2. Control kax (ctl[4]): ccv_dec loads one more.
   for (genvar k = 0; k < NT; k++) begin : g_ka
     always_ff @(posedge dec_core_clk)
-      if (u_emit.rstd_cr02h_n)
-        assert (u_ctl.ka_cd00h == g_s[k].u_slot.ka_cd00h)
-          else $error("dec_ctl_ka_copy: dec_ctl's ack counter differs from dec_slot %0d's", k);
+      if (u_dec.u_emit.rstd_cr02h_n)
+        assert (u_dec.kill_detect_ka_cd02h == (u_dec.g_s[k].u_slot.kc_cd00h ? 3'(LAT + 2)
+                                                : 3'(u_dec.g_s[k].u_slot.ka_cd00h)))
+          else $error("dec_ctl_ka_copy: ccv_dec's ack counter differs from dec_slot %0d's", k);
   end
-  assign cv = u_emit.cv_cd04h;
-  assign cc = u_emit.cc_cd01h;
+  assign cv = u_dec.u_emit.cv_cd04h;
+  assign cc = u_dec.u_emit.cc_cd01h;
   assign ptr = sl_ptr;
 
   // The copies' checker (D13 (6), (10)).
@@ -158,14 +142,14 @@ module dec_tbtop
     // A slot's tables load under its maps' gate (ct_en): they are
     // dec_emit's the cycle after it.
     logic ctg;
-    always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.ct_en_cd01h;
-    assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
-                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h) &&
-                     g_s[k].u_slot.fss_cd02h == u_emit.fl_cd02h[k] &&
-                     g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k];
+    always_ff @(posedge dec_core_clk) ctg <= u_dec.g_s[k].u_slot.ct_en_cd01h;
+    assign same[k] = u_dec.g_s[k].u_slot.po_cd02h == u_dec.u_emit.sel_cd02h.pop[k*3 +: 3] &&
+                     (!ctg || u_dec.g_s[k].u_slot.ctq_cd02h == u_dec.u_emit.ct_cd02h) &&
+                     u_dec.g_s[k].u_slot.fss_cd02h == u_dec.u_emit.fl_cd02h[k] &&
+                     u_dec.g_s[k].u_slot.g_cn[0].fsg_cd02h == u_dec.u_emit.fl_cd02h[k];
   end
   always @(posedge dec_core_clk) begin
-    if (u_emit.rstd_cr02h_n)
+    if (u_dec.u_emit.rstd_cr02h_n)
       assert (same == '1) else $error("dec_sel_copy: a dec_slot's pop, credit view or flag differs from dec_emit's (%b)", same);
   end
 
@@ -178,9 +162,9 @@ module dec_tbtop
   localparam int NRG = DEC_NRG;
   logic [3:0] cqe [NT];
   for (genvar k = 0; k < NT; k++) begin : g_cqe
-    assign cqe[k] = {g_s[k].u_slot.pso_cd02h[2], g_s[k].u_slot.pso_cd02h[1],
-                     g_s[k].u_slot.pso_cd02h[0] && u_emit.fl_cd02h[k],
-                     g_s[k].u_slot.pso_cd02h[0] && !u_emit.fl_cd02h[k]};
+    assign cqe[k] = {u_dec.g_s[k].u_slot.pso_cd02h[2], u_dec.g_s[k].u_slot.pso_cd02h[1],
+                     u_dec.g_s[k].u_slot.pso_cd02h[0] && u_dec.u_emit.fl_cd02h[k],
+                     u_dec.g_s[k].u_slot.pso_cd02h[0] && !u_dec.u_emit.fl_cd02h[k]};
   end
   logic [NT-1:0] rxs [NT + 1];          // receiver r (NT: dec_emit), slot k
   logic [3:0] rxb [NT];
@@ -191,25 +175,25 @@ module dec_tbtop
       end else begin : g_x
         logic [NRG-1:0] eq;
         for (genvar g = 0; g < NRG; g++) begin : g_g
-          assign eq[g] = g_s[r].u_slot.g_rs[k].g_oth.g_gr[g].cqx_cd02h == cqe[k];
+          assign eq[g] = u_dec.g_s[r].u_slot.g_rs[k].g_oth.g_gr[g].cqx_cd02h == cqe[k];
         end
-        assign rxs[r][k] = eq == '1 && g_s[r].u_slot.smr_cd02h[k] == g_s[k].u_slot.smi_cd02h;
+        assign rxs[r][k] = eq == '1 && u_dec.g_s[r].u_slot.smr_cd02h[k] == u_dec.g_s[k].u_slot.smi_cd02h;
       end
     end
     logic [NRG-1:0] eqe;
     for (genvar g = 0; g < NRG; g++) begin : g_ge
-      assign eqe[g] = u_emit.g_rx[k].g_gr[g].cn_cd02h == cqe[k];
+      assign eqe[g] = u_dec.u_emit.g_rx[k].g_gr[g].cn_cd02h == cqe[k];
     end
-    assign rxs[NT][k] = eqe == '1 && u_emit.smv_cd02h[k*DEC_W_SM +: DEC_W_SM] == g_s[k].u_slot.smi_cd02h;
+    assign rxs[NT][k] = eqe == '1 && u_dec.u_emit.smv_cd02h[k*DEC_W_SM +: DEC_W_SM] == u_dec.g_s[k].u_slot.smi_cd02h;
     // The bin: dec_emit's selection of slot k's candidate, the slot offering head 0.
-    assign rxb[k] = u_emit.g_rx[k].g_gr[0].cn_cd02h & {4{g_s[k].u_slot.smi_cd02h.v0}};
+    assign rxb[k] = u_dec.u_emit.g_rx[k].g_gr[0].cn_cd02h & {4{u_dec.g_s[k].u_slot.smi_cd02h.v0}};
   end
   always_comb begin
     rxc = '0;
     for (int k = 0; k < NT; k++) rxc = rxc | rxb[k];
   end
   always @(posedge dec_core_clk) begin
-    if (u_emit.rstd_cr02h_n)
+    if (u_dec.u_emit.rstd_cr02h_n)
       for (int r = 0; r <= NT; r++)
         assert (rxs[r] == '1) else $error("dec_rx_copy: receiver %0d's copy of a slot's pop or flag, or the map it selects, differs from its source (%b)", r, rxs[r]);
   end
@@ -222,8 +206,8 @@ module dec_tbtop
   for (genvar s = 0; s < NO; s++) begin : g_hdc
     always @(posedge dec_core_clk) begin
       for (int h = 0; h < NT*NH; h++)
-        if (u_emit.rstd_cr02h_n && u_emit.oh_cd03h[s][h])
-          assert (u_emit.hd_cd03h[h*WE +: WE] == hs[h*WE +: WE])
+        if (u_dec.u_emit.rstd_cr02h_n && u_dec.u_emit.oh_cd03h[s][h])
+          assert (u_dec.u_emit.hd_cd03h[h*WE +: WE] == hs[h*WE +: WE])
             else $error("dec_emit_hd: output slot %0d picks head %0d, whose gated entry is not X2's", s, h);
     end
   end
@@ -231,8 +215,8 @@ module dec_tbtop
   for (genvar s = 0; s < NO; s++) begin : g_lst
     always @(posedge dec_core_clk) begin
       for (int h = 0; h < NT*NH; h++)
-        if (u_emit.rstd_cr02h_n && u_emit.oh_cd03h[s][h])
-          assert (dec_lst_ok(u_emit.hd_cd03h[h*WE +: WE]))
+        if (u_dec.u_emit.rstd_cr02h_n && u_dec.u_emit.oh_cd03h[s][h])
+          assert (dec_lst_ok(u_dec.u_emit.hd_cd03h[h*WE +: WE]))
             else $error("dec_emit_lst: output slot %0d picks head %0d, whose index list is not its mask's", s, h);
     end
   end
@@ -240,26 +224,26 @@ module dec_tbtop
   // dec_emit_kill_held (D15 (3)): from the clear (t+2) through the ack, E
   // sends no warp the held mask names (dec_slot 0's: kmq in the clear's
   // cycle, then hm; every dec_slot holds the same).
-  localparam int WEP = ccv_prov_pkg::CCV_P_W_FETCH_EPOCH;
+  localparam int WEP = ccv_prov_pkg::CCV_P_W_FETCH_EPOCH;   // the uop's lead epoch
   localparam int WW = ccv_params_pkg::CCV_W_WARP_ID;
   localparam int WL = WW + WEP;
   logic [31:0] hmk;
-  assign hmk = g_s[0].u_slot.kc_cd00h ? kmq : g_s[0].u_slot.hm_cd00h;
+  assign hmk = u_dec.g_s[0].u_slot.kc_cd00h ? u_dec.kill_detect_km_cd02h[0] : u_dec.g_s[0].u_slot.hm_cd00h;
   always_comb begin
     kheld = 1'b0;
     for (int s = 0; s < NO; s++)
-      kheld = kheld | (u_emit.rstd_cr02h_n && u_emit.want_cd03h[s] &&
-                       hmk[u_emit.ld_cd03h[s*WL + WEP +: WW]]);
+      kheld = kheld | (u_dec.u_emit.rstd_cr02h_n && u_dec.u_emit.want_cd03h[s] &&
+                       hmk[u_dec.u_emit.ld_cd03h[s*WL + WEP +: WW]]);
   end
   // The bin: E picks a head marked killed that arrived at t+1's edge (its
   // slot's heads changed then: pf or ar), the cycle the mask landed.
   logic [NT*NH-1:0] kl_ld;
   always_ff @(posedge dec_core_clk)
     for (int h = 0; h < NT*NH; h++)
-      kl_ld[h] <= u_emit.kvq && (u_emit.pf_cd03h[h / NH] || u_emit.ar_cd03h[h / NH]);
+      kl_ld[h] <= u_dec.u_emit.kvq && (u_dec.u_emit.pf_cd03h[h / NH] || u_dec.u_emit.ar_cd03h[h / NH]);
   always_comb begin
     kmark = 1'b0;
     for (int s = 0; s < NO; s++)
-      kmark = kmark | ((u_emit.oh_cd03h[s] & u_emit.kd_cd03h & kl_ld) != '0);
+      kmark = kmark | ((u_dec.u_emit.oh_cd03h[s] & u_dec.u_emit.kd_cd03h & kl_ld) != '0);
   end
 endmodule
