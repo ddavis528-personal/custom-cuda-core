@@ -142,26 +142,6 @@
       "end": "dcu_mlc_probe_ack@dcu",
       "port": "credit",
       "why": "DI-297 (3), MA 666 and AR 593: DCU takes ccv_dcu_mlc_probe_ack's credit before its first flop, held to ccv_dcu's input budget for the port (rtl/dcu/ccv_dcu.ngd.json), not straight into a flop."
-    },
-    {
-      "end": "syu_cru_wait@syu",
-      "port": "credit",
-      "why": "SA-33 (B) (SA tab rev 84; SYU tab P15, rev 164), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): SYU's common credit end spends ccv_syu_cru_wait's credit the cycle it returns, 15.3 NGD before a flop (TI-958 (2b)), a sending end's credit held to ccv_syu's input budget for the port (arrival 6; rtl/syu/ccv_syu.ngd.json syu_cru_wait_credit, SI's), not straight into a flop. The first-kind alternative, a flop on the credit, adds a cycle to the channel's round trip (SI-33 (2))."
-    },
-    {
-      "end": "syu_fet_rel@syu",
-      "port": "credit",
-      "why": "SA-33 (B) (SA tab rev 84; SYU tab P15, rev 164), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): SYU's common credit end spends ccv_syu_fet_rel's credit the cycle it returns, 15.3 NGD before a flop (TI-958 (2b)), a sending end's credit held to ccv_syu's input budget for the port (arrival 6; rtl/syu/ccv_syu.ngd.json syu_fet_rel_credit, SI's), not straight into a flop. The first-kind alternative, a flop on the credit, adds a cycle to the channel's round trip (SI-33 (2))."
-    },
-    {
-      "end": "syu_ooe_rel@syu",
-      "port": "credit",
-      "why": "SA-33 (B) (SA tab rev 84; SYU tab P15, rev 164), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): SYU's common credit end spends ccv_syu_ooe_rel's credit the cycle it returns, 15.3 NGD before a flop (TI-958 (2b)), a sending end's credit held to ccv_syu's input budget for the port (arrival 6; rtl/syu/ccv_syu.ngd.json syu_ooe_rel_credit, SI's), not straight into a flop. The first-kind alternative, a flop on the credit, adds a cycle to the channel's round trip (SI-33 (2))."
-    },
-    {
-      "end": "syu_rau_ready@syu",
-      "port": "credit",
-      "why": "SA-33 (B) (SA tab rev 84; SYU tab P15, rev 164), on the rcu_pca_mig@rcu precedent (AR 442 (i), AR 487): SYU's common credit end spends ccv_syu_rau_ready's credit the cycle it returns, 15.3 NGD before a flop (TI-958 (2b)), a sending end's credit held to ccv_syu's input budget for the port (arrival 6; rtl/syu/ccv_syu.ngd.json syu_rau_ready_credit, SI's), not straight into a flop. The first-kind alternative, a flop on the credit, adds a cycle to the channel's round trip (SI-33 (2))."
     }
   ],
   "credit_form": [
