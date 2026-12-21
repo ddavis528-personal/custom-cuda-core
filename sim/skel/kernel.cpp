@@ -9601,7 +9601,18 @@ bool KernelEnd::after(uint64_t c, Kernel &k, Machine &m) {
 
 void Kernel::barCompleted(unsigned hw, unsigned id) {
   if (brk == "syu-bar-uncounted") return;
-  ++bar_done[{orcs[orcIdx(hw)].ctaid, id}];
+  // SYU may complete an exited warp's queued arrive after RAU's free has
+  // unbound its context (SI-27: an exited warp's arrive still counts), so an
+  // unbound context resolves through its last oracle, which the free keeps
+  // (ctx_last_); with none, orcIdx says so (WI-26).
+  unsigned o;
+  if (auto b = ctx_orc_.find(hw); b != ctx_orc_.end() || brk == "orc-by-hw")
+    o = orcIdx(hw);
+  else if (auto l = ctx_last_.find(hw); l != ctx_last_.end())
+    o = l->second;
+  else
+    o = orcIdx(hw);
+  ++bar_done[{orcs[o].ctaid, id}];
   hit("bar_epoch_counted");
 }
 
