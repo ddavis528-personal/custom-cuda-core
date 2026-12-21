@@ -2,118 +2,36 @@
   "_doc": [
     "A deliberately busy split for tools/check-links.sh: every feature of params/links.json at once, on channels the S1 kernels use. Never the design's configuration."
   ],
-  "hard_reuse": [
-    "lane"
-  ],
+  "hard_reuse": ["lane"],
   "no_flop": [
-    {
-      "block": [
-        "fet",
-        "dec",
-        "ooe",
-        "lane",
-        "miu",
-        "spm",
-        "dcu",
-        "mlc",
-        "rau",
-        "cru",
-        "exb"
-      ],
-      "channels": "all",
-      "why": "The design's own list (params/links.json): every block but rcu is a DPI host or stub, so its ends are no-flop and the split's stages alone are repeated, as in the design."
-    },
-    {
-      "block": "pca",
-      "channels": [
-        "fet_pca_mig",
-        "pca_cru_err",
-        "pca_fet_mig",
-        "pca_rau_mig_done",
-        "pca_rcu_mig",
-        "rau_pca_mig",
-        "rcu_pca_mig"
-      ],
-      "why": "The design's own pca entry (params/links.json): ccv_pca's top is RTL (PI's block top, TI-857), so \"all\" is refused and its no-flop ends are named, every one, as the DPI host's were (AR-567)."
-    },
-    {
-      "block": "rcu",
-      "channels": [
-        "lane_rcu_res",
-        "ooe_rcu_issue",
-        "ooe_rcu_map",
-        "pca_rcu_mig",
-        "rau_rcu_mig",
-        "rcu_lane_ops",
-        "rcu_miu_addr",
-        "rcu_ooe_done",
-        "rcu_pca_mig"
-      ],
-      "why": "The design's own rcu entry (params/links.json): ccv_rcu's top is RTL since RI-33, so \"all\" is refused (tools/ccv_links.py) and its no-flop ends are named; miu_rcu_data takes the boundary flop, as in the design."
-    },
-    {
-      "block": "syu",
-      "channels": [
-        "syu_cru_wait",
-        "syu_fet_rel",
-        "syu_ooe_rel",
-        "syu_rau_ready"
-      ],
-      "why": "The design's own syu entry (params/links.json): ccv_syu's top is RTL (SA-31), so \"all\" is refused; its four sending ends are named, its two receiving ends flopped."
-    }
+    {"block": ["fet", "dec", "ooe", "lane", "miu", "spm", "dcu", "mlc", "rau", "cru", "exb"],
+     "channels": "all",
+     "why": "The design's own list (params/links.json): every block but rcu, pca and syu is a DPI host or stub, so its ends are no-flop and the split's stages alone are repeated, as in the design."},
+    {"block": "pca",
+     "channels": ["fet_pca_mig", "pca_cru_err", "pca_fet_mig", "pca_rau_mig_done", "pca_rcu_mig",
+                  "rau_pca_mig", "rcu_pca_mig"],
+     "why": "The design's own pca entry (params/links.json): ccv_pca's top is RTL (PI's block top, TI-857), so \"all\" is refused and its no-flop ends are named, every one, as the DPI host's were (AR-567)."},
+    {"block": "rcu",
+     "channels": ["lane_rcu_res", "ooe_rcu_issue", "ooe_rcu_map", "pca_rcu_mig", "rau_rcu_mig",
+                  "rcu_lane_ops", "rcu_miu_addr", "rcu_ooe_done", "rcu_pca_mig"],
+     "why": "The design's own rcu entry (params/links.json): ccv_rcu's top is RTL since RI-33, so \"all\" is refused (tools/ccv_links.py) and its no-flop ends are named; miu_rcu_data takes the boundary flop, as in the design."},
+    {"block": "syu",
+     "channels": ["syu_cru_wait", "syu_fet_rel", "syu_ooe_rel", "syu_rau_ready"],
+     "why": "The design's own syu entry (params/links.json): ccv_syu's top is RTL (SA-31), so \"all\" is refused; its four sending ends are named and its two receiving ends, ooe_syu_bar and rau_syu_alloc, take the boundary flop, as in the design."}
   ],
   "links": [
-    {
-      "channel": "fet_dec_instr",
-      "route": "src:1 > dst:1",
-      "why": "split between both ends"
-    },
-    {
-      "channel": "dec_ooe_uop",
-      "route": "src:0 > miu:2 > dst:1",
-      "why": "a feedthrough across MIU"
-    },
-    {
-      "channel": "mlc_exb_req",
-      "route": "src:0 > spm:1 > dst:0",
-      "why": "a feedthrough across SPM, stages only there"
-    },
-    {
-      "channel": "rcu_lane_ops",
-      "copies": "all",
-      "route": "src:1 > dst:1"
-    },
-    {
-      "channel": "rcu_lane_ops",
-      "copies": [
-        7
-      ],
-      "route": "src:1 > lane_06:1 > dst:0",
-      "why": "lane 7 reached across lane 6: the same total and src stages, as lockstep needs"
-    },
-    {
-      "channel": "lane_rcu_res",
-      "route": "src:0 > dst:2"
-    },
-    {
-      "channel": "miu_rcu_data",
-      "route": "src:3 > dst:0"
-    },
-    {
-      "channel": "exb_ext_out",
-      "route": "src:1 > dst:0",
-      "why": "EXTERNAL end holds none"
-    },
-    {
-      "channel": "ext_exb_in",
-      "route": "src:0 > dst:1"
-    }
+    {"channel": "fet_dec_instr", "route": "src:1 > dst:1", "why": "split between both ends"},
+    {"channel": "dec_ooe_uop", "route": "src:0 > miu:2 > dst:1", "why": "a feedthrough across MIU"},
+    {"channel": "mlc_exb_req", "route": "src:0 > spm:1 > dst:0", "why": "a feedthrough across SPM, stages only there"},
+    {"channel": "rcu_lane_ops", "copies": "all", "route": "src:1 > dst:1"},
+    {"channel": "rcu_lane_ops", "copies": [7], "route": "src:1 > lane_06:1 > dst:0", "why": "lane 7 reached across lane 6: the same total and src stages, as lockstep needs"},
+    {"channel": "lane_rcu_res", "route": "src:0 > dst:2"},
+    {"channel": "miu_rcu_data", "route": "src:3 > dst:0"},
+    {"channel": "exb_ext_out", "route": "src:1 > dst:0", "why": "EXTERNAL end holds none"},
+    {"channel": "ext_exb_in", "route": "src:0 > dst:1"}
   ],
   "credit_on_receipt": [
-    {
-      "end": "miu_rcu_data@rcu",
-      "why": "As params/links.json (AR's rev 322, RA-41): the design's own end, so the split tree keeps its contract (RI-49; RA's rev 144). Without it RCU's RTL, which has no credit port on this end, fails miu_rcu_data's fixed_latency_prompt here."
-    }
+    {"end": "miu_rcu_data@rcu", "why": "As params/links.json (AR's rev 322, RA-41): the design's own end, so the split tree keeps its contract (RI-49; RA's rev 144). Without it RCU's RTL, which has no credit port on this end, fails miu_rcu_data's fixed_latency_prompt here."}
   ],
   "credit_form": [
     {
