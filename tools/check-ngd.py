@@ -152,6 +152,7 @@ shrinks.
 import argparse
 import collections
 import copy
+import fnmatch
 import glob
 import importlib.util
 import itertools
@@ -280,9 +281,33 @@ EPS = 0.005
 # the wake flop: every level's wiring, glue and fanout term on the way plus
 # the clock gate's own depth into its flop (its unit's). Only the path into
 # that child port is excused from "straight into a flop": the input's every
-# other load still goes straight into one. Block input -> (child module,
-# child port).
-WAKE_TAPS = {"kill_valid": ("ccv_common_clk", "wake")}
+# other load still goes straight into one.
+#
+# Keyed per block since AR 594 (4) (re:SI-33, TI-958 (2b)): "*" for every
+# block, a block's own entries over it, input by input. Each input lists
+# its tap's endpoints, each held to PORT on its own:
+#   ("port", child module, child port)  the path into that child's port,
+#       the child's own depth into its flop by its unit (as before);
+#   ("flop", module, register glob)     the path into that level's own
+#       flops whose register name matches, at a level timed alone.
+# SYU (AR 594 (4)): cru_twake_valid and dcu_mwake_valid are wake taps as
+# kill_valid is, and the three go into ccv_common_clk's wake and into SYU's
+# outbound wake keep flops (wake_*_cb04h, which send its wakes CCV_WAKE_LAT
+# ahead of a release). A wake is a clock-enable source, not data: a late
+# one costs a cycle of wake, never a wrong value.
+_CLK_WAKE = ("port", "ccv_common_clk", "wake")
+WAKE_TAPS = {
+    "*": {"kill_valid": (_CLK_WAKE,)},
+    "syu": {i: (_CLK_WAKE, ("flop", "ccv_syu", "wake_*_cb04h"))
+            for i in ("kill_valid", "cru_twake_valid", "dcu_mwake_valid")},
+}
+
+
+def wake_taps(name, table=None):
+    """Block `name`'s wake taps: {input: endpoints}, table["*"] under the
+    block's own entries."""
+    table = WAKE_TAPS if table is None else table
+    return {**table.get("*", {}), **table.get(name, {})}
 NEG = float("-inf")
 # Per-field lead budgets at a zero-cycle end (DA tab rev 116, re:RI-26 and
 # re:AR-334, 2026-11-09): a lead field of a second-kind end's payload may
@@ -782,6 +807,7 @@ class Timing:
         # Kept for slice_in() on a block's levels (map_and_time(keep=True));
         # dropped on a unit's, whose netlist would only hold memory.
         self._prop, self._d_nets, self._pin, self._pout = prop, d_nets, ports_in, ports_out
+        self._latches = latches
         self._r = None
         self.gates = collections.Counter(g for g, _, _ in gates)
         self.nflops = len(latches)
@@ -831,6 +857,36 @@ class Timing:
             if hit:
                 io[q] = (max(hit.values()), set(hit))
         return ir, io
+
+    def ir_split(self, port, pick):
+        """An input's depth into its flops on a kept level, split by
+        register (AR 594 (4): a wake tap's own flops): (into the flops
+        whose register name pick() takes, into the others), each with the
+        fanout term and from the better of the two maps, as self.ir is.
+        Names are this map's (regname): both maps read the same netlist."""
+        names = getattr(self, "regname", {})
+
+        def one(t):
+            a = t._prop(t._pin.get(port, []), fan=True)
+            hit = rest = NEG
+            for d, q in t._latches:
+                v = a.get(d, NEG)
+                if pick(base(names.get(q, q))):
+                    hit = max(hit, v)
+                else:
+                    rest = max(rest, v)
+            return hit, rest
+        hit, rest = one(self)
+        if self._r is not None and port in self._r._pin:
+            h2, r2 = one(self._r)
+            hit = min(hit, h2) if h2 > NEG else hit
+            rest = min(rest, r2) if r2 > NEG else rest
+        return hit, rest
+
+    def flops_named(self, pick):
+        names = getattr(self, "regname", {})
+        return sorted({base(names.get(q, q)) for _, q in self._latches
+                       if pick(base(names.get(q, q)))})
 
 
 def reg_names(d):
@@ -1088,7 +1144,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     if keep:
         t._r = tr
     else:
-        t._prop = t._d_nets = t._pin = t._pout = None
+        t._prop = t._d_nets = t._pin = t._pout = t._latches = None
     return t
 
 
@@ -3087,10 +3143,13 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           lead staying straight from flops: `credit_budgeted`, the block's
           such channels, rtl_credit_budget(name) when not given.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
-          tap's path into the block clock's wake (`taps`, WAKE_TAPS when not
-          given), is a wake source, not a data port: held to PORT (12) NGD
-          into a flop, wiring, glue and fanout term included, not straight
-          in. A tap's other loads are held straight in, as (c).
+          tap's path into each of its endpoints (`taps`, wake_taps(name)
+          when not given: a child's port, the block clock's wake, or a
+          level's own flops by register name, SYU's outbound wake keep
+          flops; AR 594 (4)), is a wake source, not a data port: held to
+          PORT (12) NGD into a flop, wiring, glue and fanout term included,
+          not straight in. A tap's other loads are held straight in, as
+          (c), and a flop endpoint that names no flop is refused.
       (g) straps (Daniel, 2026-12-19): every child's strap is tied, by a
           wire, to a constant or to its parent's own strap (strap_ties, in
           each level's converge), and the block's own ports are none.
@@ -3162,10 +3221,30 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                          " and %d more" % (len(paths) - 3) if len(paths) > 3 else ""),
                         "; ".join(others) or "none"))
 
-    taps = WAKE_TAPS if taps is None else taps
+    taps = wake_taps(name) if taps is None else taps
 
     def is_tap(tap, typ, pn):
-        return tap is not None and src_name(typ) == tap[0] and pn == tap[1]
+        """Is (child module, port) one of `tap`'s port endpoints?"""
+        return tap is not None and any(k == "port" and src_name(typ) == m and pn == x
+                                       for k, m, x in tap)
+
+    def tap_pick(tap, mn):
+        """At level `mn`, the register names `tap`'s flop endpoints take
+        there, or None where it names none of this level's."""
+        globs = [g for k, m, g in (tap or ()) if k == "flop" and src_name(mn) == m]
+        return (lambda r: any(fnmatch.fnmatchcase(r, g) for g in globs)) if globs else None
+
+    def level_into(t, mn, port, tap):
+        """An input's depth into level mn's own flops for the boundary
+        rule (into_flop), less a tap's own flops there."""
+        pick = tap_pick(tap, mn)
+        if pick is None:
+            return into_flop(t, port)
+        v = t.ir_split(port, pick)[1]
+        n = getattr(t, "capture", {}).get(port)
+        if n is None:
+            return v
+        return min(v, into_flop(t, port))
 
     def straight(mn, cell, port, out, path, tap=None):
         """Why `port` of instance (mn, cell) is not straight from (out) or
@@ -3175,7 +3254,7 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
         where = "%s%s" % (path + "." if path else "", port)
         if mn in timings:
             t, why = timings[mn], []
-            own = t.p_ro.get(port, NEG) if out else into_flop(t, port)
+            own = t.p_ro.get(port, NEG) if out else level_into(t, mn, port, tap)
             if own > EPS:
                 why.append("%s is %.1f NGD %s a flop" % (where, own, "after" if out else
                                                          "before"))
@@ -3268,12 +3347,16 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
 
     def tap_depth(mn, cell, port, tap):
         """(f): the longest timed path from `port` of level (mn, cell) into
-        `tap`'s flops, through wires, glue and levels, each level's fanout
-        term included, the tap child's depth by its unit (reach). NEG where
-        the input reaches no tap."""
+        one endpoint `tap` (a 1-tuple of one of WAKE_TAPS' forms), through
+        wires, glue and levels, each level's fanout term included: a port
+        endpoint's child by its unit (reach), a flop endpoint's flops by
+        their own level (ir_split). NEG where the input reaches none."""
         if mn not in timings:
             return NEG
         t, d = timings[mn], NEG
+        pick = tap_pick(tap, mn)
+        if pick is not None:
+            d = t.ir_split(port, pick)[0]
         for (p, q), dl in t.io.items():
             if p != port or q not in t.cut:
                 continue
@@ -3305,12 +3388,22 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                              "%g a wake is held to (AR's rev 336)" % (name, i, d, PORT))
             continue
         tap = taps.get(i)
-        if tap is not None:
-            d = tap_depth(st.top, None, i, tap)
+        for end in tap or ():
+            kind, m, x = end
+            if kind == "flop":
+                lv = [mn for mn in timings if src_name(mn) == m]
+                if not any(timings[mn].flops_named(tap_pick((end,), mn)) for mn in lv):
+                    fails.append("block %s: input %s's wake tap names flops %s of %s, but %s "
+                                 % (name, i, x, m, "no level of the block is %s" % m if not lv
+                                    else "%s has no such flop" % m)
+                                 + "(WAKE_TAPS, AR 594 (4)): a stale entry excuses nothing")
+                    continue
+            d = tap_depth(st.top, None, i, (end,))
             if d > PORT + EPS:
-                fails.append("block %s: input %s's tap into %s.%s, a wake source (AR's rev 336, "
-                             "RI-25 (4) (b)), reaches the wake flop %.1f NGD in, over the %g a "
-                             "wake is held to" % (name, i, tap[0], tap[1], d, PORT))
+                into = "%s.%s" % (m, x) if kind == "port" else "%s's flops %s" % (m, x)
+                fails.append("block %s: input %s's tap into %s, a wake source (AR's rev 336, "
+                             "RI-25 (4) (b); AR 594 (4)), reaches the wake flop %.1f NGD in, "
+                             "over the %g a wake is held to" % (name, i, into, d, PORT))
         bm = bpat.match(i) if bpat else None
         per = budgets.lead_entries(want, i) if bm and start != st.top else {}
         if per:
@@ -4639,7 +4732,7 @@ def selftest():
     #    0.33's were N 4, G 8 and N 80, G 5).
     #    The tap excuses only the wake path: glue on kill_valid's data load
     #    (DG) is refused, as is another input, oth, ORed into the wake (OI).
-    ktap = {"kill_valid": ("ngd_fx_wclk", "wake")}
+    ktap = {"kill_valid": (("port", "ngd_fx_wclk", "wake"),)}
     for tag, n, g, dg, oi in (("kv", 64, 32, 0, 0), ("kv_13", 32, 48, 0, 0),
                               ("kv_dg", 64, 32, 1, 0), ("kv_oi", 64, 32, 0, 1)):
         wu = funit("fx_wclk_%d_%d" % (n, g), "ngd_fx_wclk", {"N": n, "G": g})
@@ -4669,6 +4762,47 @@ def selftest():
             expect(any("input oth does not go straight" in x and "u_clk.wake" in x for x in f)
                    and not tapf and not kvf,
                    "an input off the tap list ORed into the wake passed: %s" % f)
+    #    A flop endpoint (AR 594 (4): SYU's outbound wake keep flops): with
+    #    WK, kill_valid also goes through a wake cone into the block's own
+    #    wk_q, WN 64 and WG 32 (11.6 at the block's level) or WN 128 and WG
+    #    64 (12.9; ABC's depth is not monotonic in the two: 32 and 48 read
+    #    11.1). Listed beside the wake port, 11.6 passes and 12.9 fails as
+    #    the tap into wk_q alone; off the list, wk_q's load is an input into
+    #    logic before a flop of the block's; glue on the data load (DG) is
+    #    still refused beside the endpoint; a flop endpoint naming no flop
+    #    of the level is refused, not ignored; and the table keys per block
+    #    over "*".
+    kwt = {"kill_valid": (("port", "ngd_fx_wclk", "wake"), ("flop", "ngd_fx_blk_kv", "*wk_q"))}
+    wu = funit("fx_wclk_64_32", "ngd_fx_wclk", {"N": 64, "G": 32})
+    for tag, wn, wg, dg, tp, want in (
+            ("kvw", 64, 32, 0, kwt, None),
+            ("kvw_13", 128, 64, 0, kwt, "kill_valid's tap into ngd_fx_blk_kv's flops *wk_q, a "
+                                        "wake source"),
+            ("kvw_off", 64, 32, 0, ktap, "input kill_valid does not go straight"),
+            ("kvw_dg", 64, 32, 1, kwt, None),
+            ("kvw_none", 64, 32, 0, {"kill_valid": kwt["kill_valid"][:1] + (
+                ("flop", "ngd_fx_blk_kv", "nope_*"),)}, "has no such flop")):
+        kp = {"N": 64, "G": 32, "DG": dg, "OI": 0, "WK": 1, "WN": wn, "WG": wg}
+        _, f = block_check("fx_" + tag, "ngd_fx_blk_kv", files, [], none, [wu], params=kp,
+                           taps=tp)
+        if tag == "kvw":
+            expect(not f, "a wake tap into the block's own wake flop within 12 was refused: %s"
+                   % f)
+        elif tag == "kvw_dg":
+            expect(any("input kill_valid does not go straight" in x and "NGD before a flop" in x
+                       for x in f),
+                   "glue on a tapped input's data load passed beside a flop endpoint: %s" % f)
+        elif tag == "kvw_none":
+            expect(any(want in x for x in f),
+                   "a wake tap's flop endpoint naming no flop was ignored: %s" % f)
+        else:
+            expect(f and all(want in x for x in f) and (tag != "kvw_13" or "12.9 NGD in" in f[0]),
+                   "a wake tap into the block's own flop (%s) passed, or failed otherwise: %s"
+                   % (tag, f))
+    expect(wake_taps("syu")["cru_twake_valid"][1] == ("flop", "ccv_syu", "wake_*_cb04h")
+           and wake_taps("rcu") == {"kill_valid": (("port", "ccv_common_clk", "wake"),)}
+           and wake_taps("fx", {"*": {"a": 1}, "fx": {"a": 2, "b": 3}}) == {"a": 2, "b": 3},
+           "WAKE_TAPS is not keyed per block over \"*\": %s" % wake_taps("syu"))
     #    No child is synthesised: a child with a combinational loop, which
     #    the strict Yosys refuses to synthesise (OI-44), under a parent timed
     #    alone; the same hierarchy synthesised with its children kept, as
