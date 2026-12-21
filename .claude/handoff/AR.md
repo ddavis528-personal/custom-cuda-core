@@ -222,6 +222,17 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 121's Strawman B path, not a new over-12 ruling (cf. AR 572);
   told Daniel in chat (his 12-17 floorplan remark, abutted case).
   rau_dcu_clr: MA's (rev 564 (b) or interface row). Closed for AR.
+- SI-33 (SI rev 64; SA, AR, IN; SA-31's swap, TI-958 (2b)). AR 594
+  (.964726, rev 604; SI, SA, IN, TI notified): (4) cru_twake_valid,
+  dcu_mwake_valid wake taps granted (clock wake + outbound wake keep flops
+  wake_*_cb04h, PORT 12, 4.2 measured; kill_valid's load there too; IN's
+  form). (2) 4 SYU credits (syu_cru_wait/fet_rel/ooe_rel/rau_ready) second
+  kind only at <=12 in-side (15.3 over 33 loads now) or PCA's flop-into-go
+  (AR 569); over 12 -> Daniel (AR 572); TI holds entries. CRU's credit
+  leaves a flop (AR's CRU spec). (3) kill_warp_mask 15.0 in-side: (a) over
+  12 on the kill broadcast (Q-42 floorplan) -> Daniel; AR's view (b) costs
+  no S1 (kill_ack 9 under RCU drain); SA chooses. WATCH: SA's choice; if
+  (a) or credit >12, put to Daniel with SI's numbers.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
