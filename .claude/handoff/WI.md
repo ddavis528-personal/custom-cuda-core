@@ -31,13 +31,19 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- NOW: gate bgz1qhgl5 on 5fc1248e6 (job-gate-push-20261220-180828-593). On
-  pass: gate-push w2 261a6c0e9 (re:WI-114 done: qsc trimmed, NWAKE 9, ctx_tb
-  credit-count check + control dropkeep, NO_HOLD caught; parent cg units
-  ccv_rau/rau_clk/rau_hdr + rau_tb --cg from tC, ported). After that gate:
-  report kin's NGD (49ef082d3) to WA. Then run check-cg on the 3 parent units,
-  ccv_rau.ngd.json (budgets from WA), the SVH bench, then #25.
-- Register: WI tab rev 178, last minted WI-116 (re:WI-114 done; asks WA if cg medium must close), next WI-117 (bookmarks WA 250, RAU tab 198,
+- NOW: BLOCKED on WA's answer to WI-117 (WI tab rev 179, WA notified). The
+  gate on 0280cc7f3 (261a6c0e9..fe7b4c9f1) was red in cg, ngd, rau_rtl;
+  nothing pushed, origin still 5fc1248e6. Fixed in w2 c5ebb254e: rau_ctx
+  drops a kill-warp send after go with a cr_src refund (ctx 24.5), rau_admit
+  rank registered at j=3 (22.6), rau_kill kend kept copy, WAIT_NO_COMP ->
+  "counter 9", ccv_rau cg unit parked in sim/rau/rtl-wip. run-rtl.sh whole
+  PASS; rau_tb seeds 1,2 PASS. check-ngd units pass. check-cg still FAILs:
+  rau_kill (5 over the 9.9 allowance), rau_admit slr floor 65.4 < 66,
+  rau_ctx fsel 70/66% -- all three asked of WA as waivers in WI-117. On
+  grant: write waivers (rtl/cg-waivers.json), re-run check-cg --unit, then
+  gate-push from wk (detach to c5ebb254e+). Then: clean wk, remove t5
+  worktree, ccv_rau.ngd.json budgets, SVH bench, #25.
+- Register: WI tab rev 179, last minted WI-117, next WI-118 (bookmarks WA 251, RAU tab 198,
   FA 147, TI 932, IN 130, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
