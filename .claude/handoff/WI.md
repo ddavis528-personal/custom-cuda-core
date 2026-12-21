@@ -44,6 +44,11 @@ approved). Wake only on notices or Daniel.
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
   merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 950.
+  - cr_src flop fix CHERRY-PICKED in w2 (e398ed9c0, from t11 bddd6ee91; unpushed): syvo_q/mcvo_q
+    kept valid copies, payload from pdq_u_sy/mc; ctx flops 5518->5195, take 109->100 of 103.9,
+    ff 24.9; run-rtl PASS, 85 mutants caught (P_ON_WAIT_OFF text moved). ASK WA: every syu_alloc
+    op moved (op 0/2/3 now a cycle ahead of their paired ooe sends). Q2 bypass ($S/t11-bypass.diff):
+    -1 launch cycle, bypass 22.4/20.5 NGD, endpoint +0.9 max; model/bench not realigned.
   - re:WI-130 Q1/Q3/Q4 DONE (t10 agent): admc +1 is WI-62's own (WI-62 priced join 1 = one early;
     join 2 was +1/kernel); row write +1 (880252f19, no approving row found); 2nd pick +1 (WA rev
     147); event flop +1 (WA rev 137/140/144). Free/retire stages: tab silent except dcu_clr with
