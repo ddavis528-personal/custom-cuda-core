@@ -87,8 +87,7 @@ module dec_emit
   localparam int WP = WU - WL,                                 // the payload past the lead
   localparam int CW = $clog2(DO + 1),
   localparam int NW = 32,                                      // kill_warp_mask's warps
-  localparam int LAT = ccv_params_pkg::CCV_LAT_HOP,            // lat(ccv_fet_dec_instr): the ack's
-  localparam bit GE_FLOP = 1'b0                                // ct's ge flopped (1) or made from ct (0)
+  localparam int LAT = ccv_params_pkg::CCV_LAT_HOP             // lat(ccv_fet_dec_instr): the ack's
 ) (
   input  logic                     dec_core_clk,
   input  logic                     rst_n,
@@ -116,6 +115,9 @@ module dec_emit
   output logic [NT-1:0]            sl_flag_cd02h,
   output logic [NT*NT-1:0]         sl_older_cd02h,
   // ccv_dec_ooe_uop, slot s at bit s and [s*WU +: WU].
+  // Busy, for dec_ctl's quiesced: the selection may offer, E may hold a
+  // pick or send, or a link credit is not yet home (DEC rev 92 (1)).
+  output logic                     ebz_cd03h,
   output logic [NO-1:0]            uop_valid,
   output logic [NO*WU-1:0]         uop_payload,
   input  logic [NO-1:0]            uop_credit,
@@ -171,6 +173,7 @@ module dec_emit
   logic [NO-1:0] want_cd03h;
   logic [NO*WL-1:0] ld_cd03h;          // each pick's lead fields
   logic [NO*WP-1:0] pd_cd04h;          // each pick's payload past the lead
+  logic [NO-1:0] crn_cd03h;            // a link credit not yet home
   for (genvar s = 0; s < NO; s++) begin : g_s
     logic [CW-1:0] count_cd03h;
     logic [WL-1:0] lo_cd04h;
@@ -187,6 +190,7 @@ module dec_emit
       .go(go_cd03h[s]), .valid_o(uop_valid[s]), .lead_o(lo_cd04h), .pay_o(po_cd05h),
       .count_q(count_cd03h), .thr_q(thr_cd03h)
     );
+    assign crn_cd03h[s] = count_cd03h != CW'(DO);
     // The port: the lead fields beside the valid, the rest a cycle later.
     ccv_dec_ooe_uop_t u_cd05h;
     assign u_cd05h = dec_unlead(lo_cd04h, po_cd05h);
@@ -241,27 +245,20 @@ module dec_emit
   assign sl_older_cd02h = olp_cd02h;
   // The view's tables, made a cycle early and flopped (ct): the
   // composition's and the picks'.
-  // ct: the view flopped, six bits; its tables made from it here, beside
-  // the selection (EI-45: 55 flops written every cycle were over the
-  // module's 2%). ge may be flopped instead (GE_FLOP).
-  logic [NO-1:0] ct_cd02h;
+  // ct: the tables, one gate, loaded only when the view changes (EI-45:
+  // the 55 flops written every cycle were over the module's 2%; made from
+  // a six-bit flop beside the selection they cost 31.9 NGD). ctc, the view
+  // as ct last took it, written every cycle, is the gate's change test;
+  // ct is dec_ct(ctc) after every edge (dec_emit_ct).
+  dec_ct_t ct_cd02h;
+  logic [NO-1:0] ctc_cd02h;
+  logic ct_en_cd01h;
+  assign ct_en_cd01h = rst_r02h | (cc_cd01h != ctc_cd02h);
   always_ff @(posedge dec_core_clk) begin
-    ct_cd02h <= cc_cd01h;
+    ctc_cd02h <= cc_cd01h;
+    if (ct_en_cd01h) ct_cd02h <= dec_ct(cc_cd01h);
   end
-  dec_ct_t ctv_cd02h;
-  if (GE_FLOP) begin : g_ge
-    logic [4*DEC_NP-1:0] ctg_cd02h;
-    always_ff @(posedge dec_core_clk) begin
-      ctg_cd02h <= dec_ge(cc_cd01h);
-    end
-    always_comb begin
-      ctv_cd02h = dec_ct(ct_cd02h);
-      ctv_cd02h.ge = ctg_cd02h;
-    end
-    `CCV_ASSERT(dec_emit_ge, ctg_cd02h == dec_ge(ct_cd02h))
-  end else begin : g_nge
-    assign ctv_cd02h = dec_ct(ct_cd02h);
-  end
+  `CCV_ASSERT(dec_emit_ct, ct_cd02h == dec_ct(ctc_cd02h))
   // Each slot's map, selected here from its four candidates by this
   // module's own copies of its pop and flag (DEC rev 77 (i), EI-33; below,
   // under the selection's gate).
@@ -291,8 +288,8 @@ module dec_emit
   // ct) and selected after, by its own receiver copies (g_rx's g_wg), not
   // through the selected map (whose em bits drove 66 loads).
   logic [4*NT*DEC_NP-1:0] w1v_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, ctv_cd02h, fv_cd02h, fvw_cd02h, old_cd02h, smv_cd02h, w1v_cd02h);
-  `CCV_ASSERT(dec_emit_w1v, w1v_cd02h == dec_w1(ctv_cd02h, smv_cd02h))
+  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fv_cd02h, fvw_cd02h, old_cd02h, smv_cd02h, w1v_cd02h);
+  `CCV_ASSERT(dec_emit_w1v, w1v_cd02h == dec_w1(ct_cd02h, smv_cd02h))
   logic [NT*3-1:0] pov_cd02h [NV];
   logic [NT-1:0] flv_cd02h [NV];
   for (genvar v = 0; v < NV; v++) begin : g_pov
@@ -326,6 +323,11 @@ module dec_emit
   always_ff @(posedge dec_core_clk) begin
     bzq_cd03h <= !rst_r02h && bz_cd02h;
   end
+  // ebz: written every cycle (1 flop, the allowance's).
+  always_ff @(posedge dec_core_clk) begin
+    ebz_cd03h <= !rst_r02h && (bzn_cd02h || bz_cd02h || bzq_cd03h || want_cd03h != '0 ||
+                               crn_cd03h != '0);
+  end
   dec_ep_t ep_cd03h;
   logic [NO-1:0] cve_cd03h;
   // The picks' (slot, head), made at X2 (cr_src's want reads a flop).
@@ -339,7 +341,7 @@ module dec_emit
     epf_cd02h = sel_cd02h.ep;
     epf_cd02h.es = '0;
   end
-  assign pf_cd02h = dec_pick(epf_cd02h, ctv_cd02h);
+  assign pf_cd02h = dec_pick(epf_cd02h, ct_cd02h);
   // The picks' hold, each slot's rows from its own copy (the pointer copy
   // ptv[k]: each its own gate, its fanout a slot's rows).
   logic [NT-1:0] hv_cd02h;
@@ -359,7 +361,7 @@ module dec_emit
     assign ohn_cd02h[s] = ohf_cd02h[s*NT*NH +: NT*NH];
   end
 `ifndef SYNTHESIS
-  assign px_cd02h = dec_pick(sel_cd02h.ep, ctv_cd02h);
+  assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
   for (genvar s = 0; s < NO; s++) begin : g_ohx
     `CCV_ASSERT(dec_emit_poh, ohn_cd02h[s] == px_cd02h[s*DEC_W_PICK + 4 +: NT*NH])
   end
@@ -372,7 +374,7 @@ module dec_emit
       ep_cd03h  <= rst_r02h ? '0 : sel_cd02h.ep;
       for (int s = 0; s < NO; s++)
         oh_cd03h[s] <= rst_r02h ? '0 : ohn_cd02h[s];
-      cve_cd03h <= rst_r02h ? '0 : ct_cd02h;
+      cve_cd03h <= rst_r02h ? '0 : ct_cd02h.cr;
       fl_cd02h  <= rst_r02h ? '0 : sel_cd02h.flag;
       flp_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
       flb_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
@@ -426,7 +428,7 @@ module dec_emit
       dec_sm_t cs_cd02h;
       assign cs_cd02h = sm_cd02h[(k*4 + c)*DEC_W_SM +: DEC_W_SM];
       for (genvar n = 0; n < 4; n++) begin : g_n
-        assign w1c_cd02h[c][n*DEC_NP +: DEC_NP] = dec_ap7(ctv_cd02h.ge[n*DEC_NP +: DEC_NP], cs_cd02h.em);
+        assign w1c_cd02h[c][n*DEC_NP +: DEC_NP] = dec_ap7(ct_cd02h.ge[n*DEC_NP +: DEC_NP], cs_cd02h.em);
       end
     end
     for (genvar g = 0; g < NWG; g++) begin : g_wg
@@ -447,7 +449,7 @@ module dec_emit
                         ({(HR-LR){cn_cd02h[1]}} & w1c_cd02h[1][HR-1:LR]) |
                         ({(HR-LR){cn_cd02h[2]}} & w1c_cd02h[2][HR-1:LR]) |
                         ({(HR-LR){cn_cd02h[3]}} & w1c_cd02h[3][HR-1:LR]);
-      assign w1s_cd02h[HR-1:LR] = smn_cd02h[k*DEC_NSN + 13 + g % 3] ? ctv_cd02h.ge[HR-1:LR] : ws_cd02h;
+      assign w1s_cd02h[HR-1:LR] = smn_cd02h[k*DEC_NSN + 13 + g % 3] ? ct_cd02h.ge[HR-1:LR] : ws_cd02h;
     end
     for (genvar n = 0; n < 4; n++) begin : g_w1v
       assign w1v_cd02h[(n*NT + k)*DEC_NP +: DEC_NP] = w1s_cd02h[n*DEC_NP +: DEC_NP];

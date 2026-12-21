@@ -18,10 +18,11 @@ vl() {   # top, RTL files..., bench
     "$@" "$PWD/sim/dec/dec_decode.cpp" "$PWD/sim/skel/oracle.cpp"
 }
 case "$unit" in
-  dec_slot | dec_emit | dec)
+  dec_slot | dec_emit | dec_ctl | dec)
     vl dec_tbtop "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" \
       "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" \
-      "$PWD/rtl/dec/dec_slot.sv" "$PWD/rtl/dec/dec_emit.sv" "$PWD/test/dec/dec_tbtop.sv" \
+      "$PWD/rtl/dec/dec_slot.sv" "$PWD/rtl/dec/dec_emit.sv" "$PWD/rtl/dec/dec_ctl.sv" \
+      "$PWD/test/dec/dec_tbtop.sv" \
       "$PWD/test/dec/dec_tb.cpp" "$PWD/sim/dec/dec_core.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

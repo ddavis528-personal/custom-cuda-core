@@ -38,6 +38,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dec_tbtop.u_emit"
    }
+  },
+  {
+   "name": "dec_ctl",
+   "module": "dec_ctl",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dec/dec_ctl.sv"
+   ],
+   "params": {},
+   "clock": "dec_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dec/cg-build.sh dec {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dec_tbtop.u_ctl"
+   }
   }
  ]
 }

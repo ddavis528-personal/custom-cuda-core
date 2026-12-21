@@ -41,13 +41,19 @@ module dec_tbtop
   input  logic                             rst_n,
   input  logic                             kill_valid,
   input  logic [31:0]                      kill_warp_mask,
+  input  logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] kill_epoch,
+  input  logic                             fwake,
+  output logic                             kill_ack,
+  output logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] kill_ack_epoch,
+  output logic                             uop_wake,
+  output logic                             quiesced,
   input  logic [2*NT-1:0]                  fv,
   input  ccv_fet_dec_instr_t [2*NT-1:0]    fp,
   output logic [2*NT-1:0]                  fcr,
   output logic [NO-1:0]                    uop_valid,
   output logic [NO*WU-1:0]                 uop_payload,
   input  logic [NO-1:0]                    uop_credit,
-  input  logic [3:0]                       ctl,
+  input  logic [5:0]                       ctl,
   // Observed: the credit views (plain: E holds a credit next cycle; cc,
   // (c1)'s conservative one for the selection a cycle after next), the
   // pointer, each slot's count.
@@ -90,11 +96,17 @@ module dec_tbtop
   // ccv_dec's kill detector (DEC rev 92 (2)): kill_valid's flop (kvq,
   // written every cycle) and the mask flopped under it (kmq, t+2, held to
   // the next kill). Each child takes kvq, the wire's mask and kmq.
-  logic kvq;
+  // And the inbound wake's flop (wkq) and the epoch under kvq (keq).
+  logic kvq, wkq;
   logic [31:0] kmq;
+  logic [ccv_prov_pkg::CCV_P_W_FETCH_EPOCH-1:0] keq;
   always_ff @(posedge dec_core_clk) begin
     kvq <= kill_valid;
-    if (kvq) kmq <= kill_warp_mask;
+    wkq <= fwake;
+    if (kvq) begin
+      kmq <= kill_warp_mask;
+      keq <= kill_epoch;
+    end
   end
   for (genvar k = 0; k < NT; k++) begin : g_s
     logic [NO-1:0] cr;
@@ -117,8 +129,25 @@ module dec_tbtop
     .sm_cd02h(sm), .smn_cd02h(smn), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
     .hw_cd02h(hw), .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(sl_cc), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
+    .ebz_cd03h(ebz),
     .uop_valid, .uop_payload, .uop_credit, .uop_stall('0)
   );
+  // dec_ctl (D13 step 4). Control kax (ctl[4]): its kvq a cycle late, so
+  // its counter differs from the dec_slots' copies (dec_ctl_ka_copy).
+  // Control quietx (ctl[5]): dec_emit's busy hidden from it, so it
+  // reports quiesced with work or credits out (the bench's quiesced check).
+  logic ebz, kvd;
+  always_ff @(posedge dec_core_clk) kvd <= kvq;
+  dec_ctl u_ctl (
+    .dec_core_clk, .rst_n, .kvq(ctl[4] ? kvd : kvq), .keq, .wkq, .fv, .ne, .bz(bzs),
+    .ebz(ebz && !ctl[5]), .kill_ack, .kill_ack_epoch, .uop_wake, .quiesced
+  );
+  for (genvar k = 0; k < NT; k++) begin : g_ka
+    always_ff @(posedge dec_core_clk)
+      if (u_emit.rstd_cr02h_n)
+        assert (u_ctl.ka_cd00h == g_s[k].u_slot.ka_cd00h)
+          else $error("dec_ctl_ka_copy: dec_ctl's ack counter differs from dec_slot %0d's", k);
+  end
   assign cv = u_emit.cv_cd04h;
   assign cc = u_emit.cc_cd01h;
   assign ptr = sl_ptr;
@@ -131,7 +160,7 @@ module dec_tbtop
     logic ctg;
     always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.ct_en_cd01h;
     assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
-                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ctv_cd02h) &&
+                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h) &&
                      g_s[k].u_slot.fss_cd02h == u_emit.fl_cd02h[k] &&
                      g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k];
   end

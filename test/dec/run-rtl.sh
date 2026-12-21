@@ -52,7 +52,7 @@ done
 # The port controls: caught only by a mismatch at the ports (exit 1), not
 # by the model's own assertions alone (exit 3).
 for c in skip-pointer no-pair-wait split-pair no-cursor kill-spares-buffer no-held \
-         late-release c1-bypass c1-rem c1-rem1 c1-cred sext crack credit; do
+         late-release c1-bypass c1-rem c1-rem1 c1-cred sext crack credit late-ack quietx; do
   "$tb" --cycles 20000 --control "$c" >"$B/dec.$c.log" 2>&1
   if grep -q "^dec_tb: FAIL t=" "$B/dec.$c.log"; then
     say "dec control $c" "caught"
@@ -61,7 +61,7 @@ for c in skip-pointer no-pair-wait split-pair no-cursor kill-spares-buffer no-he
   fi
 done
 for c in lead:dec_slot_rx_one_warp copy:dec_sel_copy upper:dec_slot_instr_len hdgate:dec_emit_hd \
-         killx:dec_emit_kill_held lstx:dec_emit_lst; do
+         killx:dec_emit_kill_held lstx:dec_emit_lst kax:dec_ctl_ka_copy; do
   n=${c%%:*} a=${c#*:}
   if ! "$tb" --cycles 20000 --control "$n" >"$B/dec.$n.log" 2>&1 &&
      grep -q "$a" "$B/dec.$n.log"; then

@@ -298,14 +298,6 @@ function automatic dec_ct_t dec_ct(input logic [DEC_NO-1:0] cred);
   return t;
 endfunction
 
-// The view's greedy pair ends alone (ge), for a module that flops them
-// apart from the rest of its tables (dec_emit, GE_FLOP).
-function automatic logic [4*DEC_NP-1:0] dec_ge(input logic [DEC_NO-1:0] cred);
-  dec_ct_t t;
-  t = dec_ct(cred);
-  return t.ge;
-endfunction
-
 // A one-hot position through a map of positions.
 function automatic logic [DEC_NP-1:0] dec_ap7(input logic [DEC_NP-1:0] p,
                                               input logic [DEC_NP*DEC_NP-1:0] m);
