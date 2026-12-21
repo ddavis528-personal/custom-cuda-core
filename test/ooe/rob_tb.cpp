@@ -295,6 +295,7 @@ std::vector<unsigned long long> alloc_cyc(NT, 0);
 std::map<unsigned, Core::RobLog::Alloc> held;   // squashed, held for an op in flight
 std::vector<uint8_t> live_t(NT, 0);              // allocated, not yet freed (checkSq)
 unsigned long long sq_masks = 0, alb_checks = 0, sqk_checks = 0;
+unsigned long long width_commits = 0;   // piece (h): retirements that commit a width
 std::vector<uint8_t> killed(NT, 0);           // squashed before its fill landed
 bool kill_dropped = false;
 std::vector<Core::RobLog::Alloc> late_fl;   // late-fill: the cycle's fills it holds back
@@ -366,8 +367,9 @@ void clearInputs() {
   dut->fl_l_cq01h = 0;
   dut->fl_brl_cq01h = 0;
   for (auto *p : {&dut->fl_v_cq02h, &dut->fl_nop_cq02h, &dut->fl_mem_cq02h, &dut->fl_gwe_cq02h, &dut->fl_pwe_cq02h,
-                  &dut->fl_pfree_cq02h})
+                  &dut->fl_pfree_cq02h, &dut->fl_wc_cq02h})
     *p = 0;
+  clearAll(dut->fl_wv_cq02h, A * 2);
   clearAll(dut->fl_slot_cq02h, A * LS);
   clearAll(dut->fl_rs_cq02h, A * 2);
   clearAll(dut->fl_dst_cq02h, A * 4);
@@ -483,6 +485,9 @@ void driveFills(const std::vector<Core::RobLog::Alloc> &alloc) {
       // store-shift: a store's bit lands on the next lane's fill.
       if (control == "store-shift" && a.store) setBit(dut->fl_store_cq02h, (l + 1) % A, true);
       setBit(dut->fl_br_cq02h, l, a.br);
+      // Piece (h): a width commit and its width; no-wc: none.
+      setBit(dut->fl_wc_cq02h, l, a.wc && control != "no-wc");
+      setField(dut->fl_wv_cq02h, l * 2, 2, a.wv);
       setField(dut->fl_ckpt_cq02h, l * LK, LK, a.ckpt);
       setBit(dut->fl_ptaken_cq02h, l, a.ptaken);
       setBit(dut->fl_ret_cq02h, l, a.ret);
@@ -830,13 +835,15 @@ void checkSlotView(const Cyc &c, const Cyc *prev) {
 void check(const Cyc &c, const Cyc *prev) {
   const Core::RobLog &r = c.r;
   std::vector<unsigned> port(S, 0);
-  std::vector<unsigned> g(S * RP, 0), p(S * RP, 0);
+  std::vector<unsigned> g(S * RP, 0), p(S * RP, 0), wcl(S * RP, 0);
   bool gf = false, pf = false;
   for (const auto &q : r.ret) {
     if (q.slot >= S || port[q.slot] == RP) { fail("more retirements than ports", q.slot, 0, port[q.slot]); continue; }
     const unsigned k = q.slot * RP + port[q.slot]++;
     g[k] = q.gwe;
     p[k] = q.pwe;
+    wcl[k] = q.wc;
+    width_commits += q.wc;
     gf = gf || (q.gwe && q.gsec);
     pf = pf || q.pfree;
     ++retires;
@@ -847,6 +854,7 @@ void check(const Cyc &c, const Cyc *prev) {
     for (unsigned k = 0; k != RP; ++k) {
       if (getBit(dut->rgl_cq02h, s * RP + k) != bool(g[s * RP + k])) fail("GPR commit lead differs", s * RP + k, getBit(dut->rgl_cq02h, s * RP + k), g[s * RP + k]);
       if (getBit(dut->rpl_cq02h, s * RP + k) != bool(p[s * RP + k])) fail("predicate commit lead differs", s * RP + k, getBit(dut->rpl_cq02h, s * RP + k), p[s * RP + k]);
+      if (getBit(dut->rwl_cq02h, s * RP + k) != bool(wcl[s * RP + k])) fail("width commit lead differs", s * RP + k, getBit(dut->rwl_cq02h, s * RP + k), wcl[s * RP + k]);
     }
     if (s < c.run.size()) {
       const unsigned run = getField(dut->run_cq02h, s * LB, LB);
@@ -930,6 +938,11 @@ void check(const Cyc &c, const Cyc *prev) {
     const unsigned k = q.slot * RP + pp[q.slot]++;
     if (getBit(dut->ret_gwe_cq03h, k) != q.gwe) fail("retired GPR write differs", k, getBit(dut->ret_gwe_cq03h, k), q.gwe);
     if (getBit(dut->ret_pwe_cq03h, k) != q.pwe) fail("retired predicate write differs", k, getBit(dut->ret_pwe_cq03h, k), q.pwe);
+    if (getBit(dut->ret_wc_cq03h, k) != q.wc) fail("retired width commit differs", k, getBit(dut->ret_wc_cq03h, k), q.wc);
+    if (q.wc) {
+      if (getField(dut->ret_dst_cq03h, k * 4, 4) != q.dst) fail("width commit's register differs", k, getField(dut->ret_dst_cq03h, k * 4, 4), q.dst);
+      if (getField(dut->ret_wv_cq03h, k * 2, 2) != q.wv) fail("retired width differs", k, getField(dut->ret_wv_cq03h, k * 2, 2), q.wv);
+    }
     if (q.gwe) {
       if (getField(dut->ret_dst_cq03h, k * 4, 4) != q.dst) fail("retired GPR destination differs", k, getField(dut->ret_dst_cq03h, k * 4, 4), q.dst);
       if (getField(dut->ret_gname_cq03h, k * GW, GW) != q.gname) fail("retired GPR name differs", k, getField(dut->ret_gname_cq03h, k * GW, GW), q.gname);
@@ -1186,6 +1199,7 @@ int main(int argc, char **argv) {
               pfrees, resolves, redirects, ckfrees, stops, skipped, squashes, sq_ents, sq_held, sq_kills, hrels, discards,
               commits, faults, mismatches, model_fails);
   std::printf("  squash outputs: masks compared=%llu restores=%llu allocation bases=%llu\n", sq_masks, sqk_checks, alb_checks);
+  std::printf("  width commits retired=%llu\n", width_commits);
   std::printf("  ooe_redir: redirects=%llu (early behind a notice=%llu) ckpt-frees=%llu notice-drops=%llu\n", rdr_sent, rdr_early, ckf_sent, ntm_drops);
   if (br_two) std::printf("  cycles with two branch dones (RCU's one a cycle): %llu\n", br_two);
   for (const auto &kv : stop_why) std::printf("  stopped at %s: %llu\n", kv.first.c_str(), kv.second);

@@ -2172,7 +2172,10 @@ module cg_tb;
     for (int t = 0; t < n; t++) begin
       in_v = stim[t];
       #1;
-      if (out_v != want[t]) begin
+      // From the first edge (EI-36): cycle 0 precedes every edge, where a
+      // flop synthesis made a constant (its every load constant) reads its
+      // constant in the netlist and 0 in the RTL bench.
+      if (t > 0 && out_v != want[t]) begin
         bad++;
         if (bad <= 3) $display("CG-REPLAY cycle %%0d: outputs %%h, bench %%h", t, out_v, want[t]);
       end
@@ -4959,6 +4962,27 @@ def selftest():
     u = fixture_unit("fx_swap", "cg_fx_good", scope="tb_cg_fixture.u_dcge")
     u.measure(vcds=vcds)
     expect(any("differ" in e for e in u.errors), "a trace of another module replayed clean")
+    # 8a. EI-36: the replay compares from the first edge. An output the
+    #     trace has wrong on cycle 0 alone, before any edge, replays clean;
+    #     the same flip one cycle later still differs (the control).
+    def flipped(name, at):
+        f = fixture_unit(name, "cg_fx_good")
+        orig = f.traces
+
+        def traces(vcds):
+            out = orig(vcds)
+            for snaps in out.values():
+                snaps.rows[at] ^= 1 << snaps.at["out_d"][0]
+            return out
+        f.traces = traces
+        f.measure(vcds=vcds)
+        return f
+    f0 = flipped("fx_cyc0", 0)
+    expect(not f0.errors, "an output wrong on cycle 0 alone, before the first edge, "
+           "failed the replay: %s" % f0.errors[:1])
+    f1 = flipped("fx_cyc1", 1)
+    expect(any("differ" in e for e in f1.errors),
+           "an output wrong on cycle 1, after the first edge, replayed clean")
     # 8b. A clang++ harness (replay_cxx, RI-10) replays as g++'s does: every
     #     flop and enable on every cycle alike, and it too refuses the
     #     swapped trace.
