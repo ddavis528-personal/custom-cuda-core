@@ -23,6 +23,30 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 192f0a613, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
+  - FA rev 185 (DEC rev 99) accepted EI-49 in full: M0 accepted (from
+    now on the kernel bound is read on all 79 of build/oracle, not 74);
+    sample point (ne at the cycle's start) written into D11 (5); widened
+    dec_kill_wake, both ka/kac kept, the CG_LIVE-override child
+    measurement accepted. FA-38 closes on the LANDING ROW (EI-50), which
+    must carry FA rev 185 (7): ccv_dec 176 flops / 170 in 2 gates / 6 of
+    7 outside (nothing more without FA) / NGD 5.0 / 3.2 / 211 cells;
+    dec_emit 23.1 / 23.9 and its ops-cone figure vs 24.4 (MEASURED: none:
+    dec_emit calls no ccv_op_attr/ccv_op_slots/ccv_op_dec, grep; rev 93's
+    bar names dec_slot's cones only); dec_slot three runs on the landed
+    source (f2f, ops cones via scratchpad cone_max.py, sl_sm; cap 25.1)
+    -- IN FLIGHT run37.sh (blif37_<i>/, ngd37_*.log); dec_ctl + CSR hdr as
+    given; lint's verdict on the ccp_cd01h copy_of entry (after IN-152's
+    SWEEP); a one-line contend trace; IN in Needs as FYI (check-cg's
+    1,000-edge floor is why --cg holds the gate open).
+    CONTEND TRACE (done, scratch trace reverted): DEC's selection starved
+    nobody under either pointer (head-unsent cycles 13 old / 5 new of
+    ~7.5k; longest wait 2 cycles both; sends per slot within 4%). What
+    differs: after an empty cycle the free pointer sat on a slot holding
+    the resuming head at 88 of 1073 resumes, the held one at 272 of 955,
+    so the old one put a different warp's uop first after each gap. The
+    -8.2% is phase, not fairness: initial pointer 0..3 gives new
+    6924/7595/7030/7099, old 7543/7249/7099/7284 (spread ~9% either
+    rule; means -1.8%). No model test warranted.
   - FA rev 181/182 (DEC rev 96): outcome 1 accepted (sl_sm 25.0 meets
     the rule: write its ratchet entry only if check-ngd reports it over
     on the landed source); (P) accepted (ack/ackp ungated on core_clk,
@@ -234,7 +258,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 183, AR 603, EI 82, IN 134, DEC 98.
+- Bookmarks: FA 185, AR 603, EI 82, IN 134, DEC 99.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
