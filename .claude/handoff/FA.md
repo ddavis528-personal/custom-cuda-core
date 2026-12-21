@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 93) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 95) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 179, FI 69, EI 78, OI 613, IN 128. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 181, FI 69, EI 79, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -162,6 +162,12 @@ source a1c70b703 (merged 83e12b252).
   endpoints with ccv_op_attr/ccv_op_slots in cone <=24.4 x3 (0.6 margin);
   others 25.0; xhl one-hot then X1 copies allowed; else land 25.0 and FA
   takes margin to AR (AR informed). Top's kill mask = data only.
+- EI-46 (EI rev 79; FA rev 180-181, DEC rev 94-95): rev 92 kill rework +
+  dec_ctl built (50aa5d181): run-rtl/CG pass, dec_emit 22.7, dec_slot
+  25.1/25.1 (xhl f2f; sl_sm = waiver path at cap -> entry due at landing).
+  Ruled: quiesced waits for credits home; ack clears at kvq; ct gate OK.
+  NEXT for EI: X1 word copies (no one-hot), gated on rq's enable. If xhl
+  stays >25.0 -> FA takes (A) xhl named path to AR for Daniel. B refused.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,

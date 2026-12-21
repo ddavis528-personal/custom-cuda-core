@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=93 exported=2026-12-21 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 93 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=95 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 95 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -421,18 +421,25 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 
 **Items 3, 8 and 9 amended (EI-44, FA rev 178; rev 92). This wins over items 3, 8 and 9 above.** The gate and the kill detector sit in ccv\_dec, because CCV-L22 lets only a block top gate or name core\_clk.
 
-- *ccv\_dec, on core\_clk:*
+**Built, with two points fixed (EI-46, FA rev 180; rev 94).**
+
+- *Quiesced:* DEC quiesces only when every queue is empty and every link credit it sends on has come home (dec\_emit’s ebz\_cd03h covers bz, bzq, want, and every sender whose count is below its depth). A credit returned while DEC is gated would otherwise be missed.
+- *Kill ack:* set at kv + 3 + LAT (the model’s ack\_at), and cleared at the top’s kv\_q (kv + 1), a term in the ack’s next value, so the previous kill’s ack never stands high, even with its old epoch.
+- *dec\_ctl:* one gate holds its own kill copy, the ack counter (asserted equal to dec\_slot’s), the ack and the epoch, each with its kept copy. That is 10 flops at DCGE 100%. dec\_ctl also holds the wake hold and quiesced.
+- *dec\_emit:* its credit-view table ct is gated on a change of the credit view, an enable from its own flops.
+
+* *ccv\_dec, on core\_clk:*
   - u\_cg and u\_csr\_hdr (CSR\_TYPE\_DEC, CG\_LIVE 1, OWN 0). The header’s cg\_override, hyst\_quiesce and hyst\_stall are item 8’s CSR group.
   - The inbound fet\_dec\_instr\_wake goes straight into u\_cg’s wake, and the wake flop sits beside it.
   - The kill detector, as ccv\_rcu’s (AR 336 (b), AR 338). kv\_q flops kill\_valid every cycle, and the kill’s epoch and warp mask are flopped under kv\_q and held to the next kill. kill\_valid is in u\_cg’s wake.
-- *dec\_ctl, on dec\_core\_clk:*
+* *dec\_ctl, on dec\_core\_clk:*
   - the outbound wake hold, which is the wake flop ORed with any dec\_slot nonempty;
   - the kill-ack counter, with the kill\_ack and kill\_ack\_epoch kept copies;
   - the quiesced flop, which feeds u\_cg’s quiesced and the header’s idle and is held low while the counter runs.
-- *CG-5, as written:* dec\_slot, dec\_emit and dec\_ctl each flop kv\_q into one flop of their own, written every cycle. That flop alone enables the kill’s clear, the held-mask drop and the ack counter. The top’s mask and epoch are data read under it.
-- *Timing:* kv\_q stands where each module’s own kill\_valid capture stood, in the same cycle whether DEC is asleep or awake, so D10 (5) (valid at t, mask at t + 1, clear at t + 2) and CCV\_DEC\_KILL\_ACK\_BOUND are unchanged. The gate’s hold, T + CCV\_WAKE\_LAT + 2, and quiesced keep the clock running until the ack.
-- *Copies:* each child gets its own kept copy of the top’s kill flops, with no logic between.
-- *Control:* a kill that lands while DEC is gated, with FET sends for the killed warp in flight, is checked at ccv\_dec with the gate in place. Its negative control removes kill\_valid from the wake and must fail.
+* *CG-5, as written:* dec\_slot, dec\_emit and dec\_ctl each flop kv\_q into one flop of their own, written every cycle. That flop alone enables the kill’s clear, the held-mask drop and the ack counter. The top’s mask and epoch are data read under it.
+* *Timing:* kv\_q stands where each module’s own kill\_valid capture stood, in the same cycle whether DEC is asleep or awake, so D10 (5) (valid at t, mask at t + 1, clear at t + 2) and CCV\_DEC\_KILL\_ACK\_BOUND are unchanged. The gate’s hold, T + CCV\_WAKE\_LAT + 2, and quiesced keep the clock running until the ack.
+* *Copies:* each child gets its own kept copy of the top’s kill flops, with no logic between.
+* *Control:* a kill that lands while DEC is gated, with FET sends for the killed warp in flight, is checked at ccv\_dec with the gate in place. Its negative control removes kill\_valid from the wake and must fail.
 
 **10. Checker (CCV\_CHECK).**
 
