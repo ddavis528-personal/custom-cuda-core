@@ -61,7 +61,7 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
+                          "miu_memop_rec_full", "pass_merged", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
@@ -193,6 +193,8 @@ private:
     uint64_t last_any = 0;           ///< any job's last line request (A2's launch)
     bool any_req = false;
     unsigned last_idx = 0;           ///< the line that request asked
+    uint64_t rq_at = ~uint64_t(0);   ///< the cycle of its last ask (MA 627: up to rec_cap_ a cycle)
+    unsigned rq_n = 0;               ///< lines it asked in that cycle
     bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
@@ -2563,6 +2565,20 @@ private:
     // also holds any load while a store to its line is in flight.
     if (get(mo.msg, c.ooe_miu, "mem_op") == kMemFence) {
       const unsigned w = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
+      // MA 652 (MI-234): a fence's pipes are 0xF, so its address rides slot
+      // 0, its issue slot and ctz(pipes) alike. Checked on its first visit
+      // only (a waiting fence comes back here each cycle); control
+      // addr-slot fails it as it fails every other checked memop.
+      if (!fence_waited_.count(tag)) {
+        // Control fence-pipes drops pipe 3 from what the check reads.
+        const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes")) & (ctl("fence-pipes") ? 0x7u : 0xFu);
+        const unsigned lead = ctl("addr-slot") ? 1u : 0u;
+        if (pp != 0xFu)
+          k_.fail("miu: rob tag %u, a fence, has pipes %x, not f (MA 652)", robOf(tag), pp);
+        else if (a->second.slot != lead)
+          k_.fail("miu: rob tag %u, a fence, has its address on slot %u, not slot %u (MA 652)",
+                  robOf(tag), a->second.slot, lead);
+      }
       bool pending = false;
       for (const auto &st : stores_) pending = pending || st.second.warp == w;
       for (const Job &cj : committed_) pending = pending || cj.warp == w;
@@ -2601,6 +2617,31 @@ private:
     j.xsigned = get(mo.msg, c.ooe_miu, "xfer_signed") != 0;
     j.addr_slot = a->second.slot;
     j.tid = a->second.tid;
+    // MA 642 (RI-119, OA 730): a load's, an atomic's or a GPR store's address
+    // rides rcu_miu_addr on its data's lowest pipe, ctz(pipes). RTL miu_pair
+    // pairs by that slot, so a wrong one mispairs there, while this model,
+    // pairing by rob tag, would stay silent. A fence's is checked where it
+    // is handled, above (MA 652). A predicate transfer (ld.pred, st.pred,
+    // and their LOCAL forms) holds all four pipes (MA 653, OI-458) with its
+    // address on P0 (RI-131), so its pipes must read 0xF and it is then
+    // checked as the rest are; control pxfer-pipes drops pipe 3 from what
+    // that reads.
+    if (j.pxfer) {
+      const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes")) & (ctl("pxfer-pipes") ? 0x7u : 0xFu);
+      if (pp != 0xFu)
+        k_.fail("miu: rob tag %u (mem_op %u), a predicate transfer, has pipes %x, not f (MA 653)",
+                robOf(tag), mop, pp);
+    }
+    if (mop == kMemLoad || mop == kMemStore || mop == kMemAtomicRead || mop == kMemAtomicWrite || j.pxfer) {
+      // Control addr-slot takes the lead a pipe up (mod 4), which every
+      // checked memop must then fail.
+      const unsigned pp = unsigned(get(mo.msg, c.ooe_miu, "pipes"));
+      const unsigned lead = pp ? (unsigned(__builtin_ctz(pp)) + (ctl("addr-slot") ? 1u : 0u)) % 4u : 0u;
+      if (pp != 0 && j.addr_slot != lead)
+        k_.fail("miu: rob tag %u (mem_op %u) has its address on slot %u, but its pipes %x put it on slot %u "
+                "(MA 642)",
+                robOf(tag), mop, j.addr_slot, pp, lead);
+    }
     // The L1 contract (A-46, A-61): a hit's completion reaches OOE at its
     // issue + CCV_LAT_L1_CMPL. The memop's arrival says when OOE issued it,
     // since it left on that cycle and the link is fixed, so the completion
@@ -2956,8 +2997,12 @@ private:
                      (unsigned long long)mo.at, why ? why : "elig");
       if (why) dropAll(why);
       // Lanes over two pages leave the hit path (MIU tab, translation).
-      // two-page-hit: such a load keeps its contract.
+      // two-page-hit: such a load keeps its contract. Never happens
+      // (MA rev 606, re MI-219): eligibility's drop_split took the load
+      // first; split-blind (CCV_MIU_BREAK) hides the page test from it, and
+      // this check firing is the signal to reopen the bin.
       if (!j.inelig && two_page && k_.brk != "two-page-hit") {
+        k_.fail("miu: tag %u spans two pages past eligibility's drop_split (MA rev 606)", tag);
         loseFirstPass(j, "tlb_two_page_lost");
         dropAll("drop_split");
       }
@@ -2993,7 +3038,7 @@ private:
       for (unsigned l = g * per; l != (g + 1) * per; ++l) {
         if (!(j.active >> l & 1u)) continue;
         const uint64_t line = keyOf(j, l);
-        if (j.addr[l] >> ccv::kLPageShift != page && !why) why = "drop_split";
+        if (j.addr[l] >> ccv::kLPageShift != page && !why && !ctl("split-blind")) why = "drop_split";
         if (!have) {
           have = true;
           lead = line;
@@ -3352,7 +3397,14 @@ private:
   /// reask-lose (a pass dropped after DCU answered is never asked again;
   /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315),
   /// hit-takes-late-turn (an on-time hit passes a late completion held by
-  /// the threshold on its slot; MA re:MI-175).
+  /// the threshold on its slot; MA re:MI-175), split-blind (eligibility
+  /// misses a two-page load) and first-late (first passes a cycle past
+  /// H + 1), the never-happens controls of MA rev 606, merge-overlap (a
+  /// merged pass write's masks overlap; MA 620), addr-slot (the lead
+  /// pipe the address check expects taken one up; MA 642), fence-pipes
+  /// (a fence's pipes read without pipe 3; MA 652), pxfer-pipes (a
+  /// predicate transfer's pipes read without pipe 3; MA 653) and pick-many (later
+  /// passes of a second MQ entry in a cycle; MA 627).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -3367,6 +3419,18 @@ private:
   /// cycle (rec_hash_defer). CCV_MIU_REC_HASH=0 (model-only) prices it
   /// without.
   const bool rec_hash_ = !envIs("CCV_MIU_REC_HASH", "0");
+  /// MA 627/628 (shape A, MI-229..232): a record asks up to rec_cap_ lines a
+  /// cycle, through miu_pass's one pick (one MQ entry, one TLB page a cycle).
+  /// CCV_MIU_REC_CAP, default 2 (MA 626/628: cm128 -29.0%, S1 within 0.2%
+  /// of cap 1); 1 is MA rev 272's one line a cycle. Above 1, S1 splits, so a
+  /// record's later passes start at H + 2, not H + 1.
+  const unsigned rec_cap_ = [] {
+    const char *v = std::getenv("CCV_MIU_REC_CAP");
+    const long n = v && *v ? std::strtol(v, nullptr, 10) : 2;
+    return unsigned(n < 1 ? 1 : n);
+  }();
+  /// The record has asked its rec_cap_ lines this cycle.
+  bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
   static bool envIs(const char *n, const char *v) {
     const char *e = std::getenv(n);
     return e && std::strcmp(e, v) == 0;
@@ -3609,11 +3673,40 @@ private:
     for (auto &[jp, i] : cand) {
       Job &j = *jp;
       LineReq &lr = j.lines[i];
-      const Bits d = dataMsg(j, lanesOn(j, lr.line));
+      if (lr.dsent) continue;   // merged into an earlier write this cycle
+      // Shape A (MA 620, MI-229): a record's passes ready this cycle write
+      // once, masks ORed, on the one slot RA-28 (a) gives the load; RCU
+      // sees one write (0 RCU cost, RA 263/264; AR 576: merged within a
+      // cycle only, no hold buffer). Each lane sits on one line, so the
+      // masks are disjoint; a merged write whose masks overlap is a CHECK.
+      // Control merge-overlap folds the first line's lanes into its first
+      // mate's, which the check must catch.
+      std::vector<unsigned> mates;
+      uint32_t mlanes = lanesOn(j, lr.line);
+      for (auto &[jq, k] : cand)
+        if (jq == jp && k != i && !j.lines[k].dsent && j.lines[k].answered) {
+          uint32_t ml = lanesOn(j, j.lines[k].line);
+          if (mates.empty() && ctl("merge-overlap")) ml |= lanesOn(j, lr.line);
+          if (ml & mlanes)
+            k_.fail("miu: rob tag %u: a merged pass write's masks overlap on lanes %08x (lines %llx and %llx; "
+                    "MA 620)",
+                    robOf(j.tag), ml & mlanes, (unsigned long long)lr.line,
+                    (unsigned long long)j.lines[k].line);
+          mates.push_back(k);
+          mlanes |= ml;
+        }
+      const Bits d = dataMsg(j, mlanes);
       const auto sent = [&] {
         lr.dsent = true;
         ++j.dsent;
         j.last_data = now_;
+        for (unsigned k : mates) {
+          LineReq &m = j.lines[k];
+          m.dsent = true;
+          ++j.dsent;
+          m.reask = m.yielded = false;
+          pbin("pass_merged");
+        }
       };
       if (j.moot) {   // a kill supplied it: no data to hold to anything
         to_rcu_.push_back({j.addr_slot, d, j.tid});
@@ -3877,6 +3970,8 @@ private:
         job_.last_req = now_;
         job_.any_req = true;
         job_.last_idx = idx;
+        if (job_.rq_at != now_) job_.rq_at = now_, job_.rq_n = 0;
+        ++job_.rq_n;
       }
       ++job_.next;
       used |= 1u << s;
@@ -3919,7 +4014,7 @@ private:
     };
     std::vector<std::tuple<unsigned, Job *, unsigned>> firsts;
     for (Job &j : jobs_)
-      if (j.first && j.h + 1 <= now_) {
+      if (j.first && j.h + 1 + (ctl("first-late") ? 1 : 0) <= now_) {
         for (const auto &e : j.fp) firsts.push_back({e.first, &j, e.second});
         j.first = false;
       }
@@ -3982,7 +4077,16 @@ private:
     for (auto &[s, jp, idx] : firsts) {
       if (!jp) { sendDrop(s, drops_[idx]); continue; }
       Job &j = *jp;
-      if (j.h + 1 != now_) { loseFirstPass(j, "l1_first_late"); continue; }
+      // Never happens (MA rev 606, re MI-219): start() sets h and advance()
+      // takes the first passes at h + 1, every cycle. first-late
+      // (CCV_MIU_BREAK) takes them a cycle later; this check firing is the
+      // signal to reopen the bin.
+      if (j.h + 1 != now_) {
+        k_.fail("miu: tag %u's first pass at cycle %llu, not at H + 1 (%llu; MA rev 606)", j.tag,
+                (unsigned long long)now_, (unsigned long long)(j.h + 1));
+        loseFirstPass(j, "l1_first_late");
+        continue;
+      }
       const uint64_t fl = j.lines[idx].line;
       const unsigned fb = bankOf(fl);
       // A1 (H): the gate on flops alone (a1Gate), and an older request held
@@ -4041,15 +4145,23 @@ private:
     if (a1_fp_firsts_)
       for (auto &[s, jp, idx] : firsts)
         if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
+    // miu_pass picks one MQ entry a cycle through one TLB port (MI-52 (1);
+    // MA 627): one job's later passes a cycle, every line on one page.
+    // Control pick-many lets a second job's go, which the check names.
+    const Job *pick_job = nullptr;
+    uint64_t pick_page = 0;
     for (Job &j : jobs_) {
+      if (pick_job && !ctl("pick-many")) break;
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
       // a load that lost its contract at A2 (drop_l0, drop_split, ...)
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
-      // A record asks one line a cycle at best (miu_rec: MA rev 272), a
-      // line whose hash matches the one asked just before it after another.
-      if (j.rec && j.any_req && j.last_req == now_) continue;
+      // A record asks rec_cap_ lines a cycle at best (miu_rec: MA rev 272,
+      // one; MA 627), a line whose hash matches the one asked just before it
+      // after another. Above one line, S1 splits: H + 2.
+      if (recCapped(j)) continue;
+      if (j.rec && rec_cap_ > 1 && now_ < j.h + 2) continue;
       // MA-53 (3) pricing (model-only): CCV_MIU_REC_GAP=n spaces a record's
       // requests n cycles apart, as an RF read in front of its search would.
       if (j.rec && j.any_req && now_ < j.last_req + rec_gap_) continue;
@@ -4076,11 +4188,21 @@ private:
           continue;
         }
       }
+      // The record's own passes this cycle merge into one write (shape A,
+      // MA 620): the A1 gate sees only the footprints slotted before it.
+      const unsigned a1_pre = a1_secs;
+      unsigned got = 0;
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
-        if (j.rec && j.any_req && j.last_req == now_) break;
+        if (recCapped(j)) break;
         if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
+        // Two asks of one hash stay spaced within a cycle too.
+        if (j.rec && rec_hash_ && j.rq_at == now_ && lineHash(ln) == lineHash(j.lines[j.last_idx].line)) continue;
+        if (got && (ln >> 16) != pick_page) {
+          pbin("pick_page_held");
+          continue;
+        }
         const bool st = j.store && j.rmw != 1;
         const bool gh = !passGate(bankOf(ln));
         if (gh && bankCan(bankOf(ln), st)) pbin("pass_gate_hold");
@@ -4104,7 +4226,7 @@ private:
         // skipped, not a stop, so a later disjoint one may go. Control
         // pass-over-pass skips the gate, so two slotted passes share a
         // section; MIU's check below and RCU's RA-28 check catch it.
-        if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
+        if (a1_fp_ && j.rec && (footSecs(j) & a1_pre) && !ctl("pass-over-pass")) {
           LineReq &lq = j.lines[idx];
           bool gate = !a1_reask_ || lq.yielded;
           if (a1_e_ == 1 && j.first_hit != 1) gate = false;
@@ -4118,13 +4240,22 @@ private:
             continue;
           }
         }
-        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && !a1_e_ && (footSecs(j) & a1_secs))
+        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && !a1_e_ && (footSecs(j) & a1_pre))
           k_.fail("miu: cycle %llu: a pass slotted at A1 shares GPR sections %x with a first pass or a pass "
                   "slotted before it (MIU tab rev 319, MI-166)",
-                  (unsigned long long)now_, footSecs(j) & a1_secs);
+                  (unsigned long long)now_, footSecs(j) & a1_pre);
         j.lines[idx].a1_hold_from = 0;
         request(j, idx, s);
+        if (!got++) pick_page = ln >> 16;
         if (j.rec) a1_secs |= footSecs(j);
+      }
+      if (got) {
+        if (pick_job)
+          k_.fail("miu: cycle %llu: later passes of two MQ entries in one cycle, rob tags %u and %u "
+                  "(miu_pass picks one, MI-52 (1))",
+                  (unsigned long long)now_, robOf(pick_job->tag), robOf(j.tag));
+        else
+          pick_job = &j;
       }
     }
     // Up to one pass per SPM slot per cycle, likewise.

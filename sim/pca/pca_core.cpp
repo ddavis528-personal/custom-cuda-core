@@ -50,7 +50,7 @@ uint32_t Core::divOpen() const {
 
 bool Core::busy() const {
   if (outstanding() || !queue_.empty() || reader_ || !after_.empty() || !pipe_.empty() || !skid_.empty() ||
-      fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
+      fet_out_ || fet_left_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
       alert_cand_ != alert_ || div_in_)
     return true;
   for (const Pend &p : pend_)
@@ -158,9 +158,24 @@ void Core::cycle(uint64_t t, const In &in_port, Out &out) {
   // (kFetLat), none at K+1 to K+3 (PI-26). Control pca-fet-early decides
   // it with the row-0 read, as the RTL would without FET (a): out at s+1,
   // blind to the kill.
+  // FA-8 (TI-917): beat 0 goes so; once it has gone, the rest follow, one
+  // a cycle a credit allows, a kill or not (pca_eng's fp and fbh: PI-31's
+  // drop of a killed warp's beats is FET's, at its receiving end). A beat 0
+  // waits for the last state's beats.
   const bool fet_go = brk("pca-fet-early") ? t >= fet_due_ : t >= fet_due_ && !killBubble(3);
-  if (fet_out_ && fet_go && in.fet_can) {
-    out.div = *fet_out_;
+  if (fet_left_) {
+    if (in.fet_can) {
+      out.div = DivMsg{fet_rest_.warp, divSlice(fet_rest_.bits, fet_next_, cfg_.beats), fet_next_};
+      ++fet_next_;
+      --fet_left_;
+    }
+  } else if (fet_out_ && fet_go && in.fet_can) {
+    out.div = DivMsg{fet_out_->warp, divSlice(fet_out_->bits, 0, cfg_.beats), 0};
+    if (cfg_.beats > 1) {
+      fet_rest_ = *fet_out_;
+      fet_next_ = 1;
+      fet_left_ = cfg_.beats - 1;
+    }
     fet_out_.reset();
   }
   alerts(t);
@@ -279,6 +294,11 @@ void Core::takeKill(uint64_t t, const Kill &k) {
     ev(t, Ev::KillDrop, fet_out_->warp, kDropDiv);
     fet_out_.reset();
   }
+  // FA-8: a killed warp's open beats on ccv_fet_pca_mig: the count restarts
+  // (FET sends no more of that state; its beats still in the receiver drop
+  // as a dead warp's).
+  for (unsigned w = 0; w != kWarps; ++w)
+    if (bit(k.mask, w)) div_beat_[w] = 0;
   if (sending_warp_ >= 0 && bit(k.mask, unsigned(sending_warp_))) sending_open_ = false;
 }
 
@@ -556,7 +576,8 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
   const unsigned k = r.next, bank = bankOf(r.place, k);
   // Row 0 and the divergence RF read only with a ccv_pca_fet_mig credit in
   // hand, so the state goes at s+2 (B3; FET (a)).
-  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
+  // FA-8: and the last state's beats all gone (rok).
+  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_ || fet_left_)) return;
   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
   // A killed row popped this cycle still counts in q: the RTL decides B1 a
@@ -777,11 +798,22 @@ void Core::takeDiv(uint64_t t, const In &in, Out &out) {
     st_.max_div_wait = std::max<uint64_t>(st_.max_div_wait, t - div_head_since_);
     return;
   }
-  if (x.div || bit(div_in_, w)) fail(t, "a second divergence state for warp " + std::to_string(w));
-  places_[x.place].div = in.div->bits;
-  written_in(w);
+  // FA-8 (TI-917): each beat written as it lands, in fixed order, its index
+  // checked and never steering; the state is in at its last beat.
+  const unsigned b = div_beat_[w], nb = std::max(cfg_.beats, 1u);
+  if (in.div->beat != b)
+    fail(t, "beat " + std::to_string(in.div->beat) + " of warp " + std::to_string(w) +
+                "'s divergence state where beat " + std::to_string(b) + " is next");
+  if (b == 0 && (x.div || bit(div_in_, w))) fail(t, "a second divergence state for warp " + std::to_string(w));
+  if (b == 0) places_[x.place].div = Div{};
+  const Div sl = divSlice(in.div->bits, b, nb);
+  for (size_t i = 0; i != sl.size(); ++i) places_[x.place].div[i] |= sl[i];
+  if (++div_beat_[w] == nb) {
+    div_beat_[w] = 0;
+    written_in(w);
+  }
   out.take_div = true;
-  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u);
+  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u, b);
   div_head_wait_ = false;
 }
 

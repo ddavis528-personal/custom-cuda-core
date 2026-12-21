@@ -105,11 +105,14 @@ private:
     // (a kill drops a killed warp's flopped pick in K, not after K's launch),
     // wait-aux-zero (a nanowait's or mwait's aux 0, OI-386), wait-bm-zero (its
     // branch_mask 0, OI-387), pick-oldest (the demote pick by age, not by
-    // rcu_mig's lowest entry, OI-395), only on a run with no --break.
+    // rcu_mig's lowest entry, OI-395), addr-nodata-base (a memop with no
+    // GPR data sends its address on its base's lowest pipe, not P0: MIU's
+    // addr_lead control, MA 653), only on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
       if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop" &&
           std::string(b) != "ue-noskip" && std::string(b) != "kd-early" && std::string(b) != "kpick-drop" &&
-          std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero" && std::string(b) != "pick-oldest") {
+          std::string(b) != "wait-aux-zero" && std::string(b) != "wait-bm-zero" && std::string(b) != "pick-oldest" &&
+          std::string(b) != "addr-nodata-base") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }

@@ -13,8 +13,9 @@
 // pipe, and the address that lands on slot k at cycle V is the one of the
 // memop that arrived at V - LAG with lead pipe k: MIU pairs by arrival cycle
 // and lead pipe, never by rob_tag. A bulk discard (mem_op 0xF) has pipes 0
-// and sends no address (A-41), so it pairs with nothing. A fence's pipes are
-// its data register's, like any memop's, and it pairs the same way.
+// and sends no address (A-41), so it pairs with nothing. An address on a
+// slot where no memop leads is an assertion (addr_lead, MA 642). A fence's
+// pipes are 0xF (MA 652), so it pairs on slot 0 the same way.
 //
 // Stages (tags _cmNNh), the memop's arrival M = 00:
 //   00 M      the memop's valid on slot j (mv), a cycle ahead of its payload
@@ -71,6 +72,9 @@ module miu_pair #(
   input  logic [NS*EW-1:0] me_cm01h,     // slot j's entry at [j*EW +: EW]
   // miu_mq's held A1 view, entry e's at [e*FW +: FW].
   input  logic [NE*FW-1:0] mqa_cm02h,
+  // ccv_rcu_miu_addr, slot k: the address's valid at V (miu_cap's av), read
+  // only by the lead-slot assertion (MA 642): no logic, no path.
+  input  logic [NS-1:0]    av_cm03h,
   // A1: address slot k's memop, held from H until the next pairing.
   output logic [NS-1:0]    a1v_cm05h,
   output logic [NS*FW-1:0] a1f_cm05h,
@@ -281,6 +285,12 @@ module miu_pair #(
     assign a1q_cm05h[k*NQ*18 +: NQ*18] = a1q_q_cm05h;
   end
   assign a1v_cm05h = a1v_q_cm05h;
+
+  // MA 642 (RI-119, OA 730): an address lands on slot k only where row rp
+  // holds a memop whose lead pipe, ctz(pipes), is k. One kept on another
+  // slot (RCU's addr-lead mutation; bench control addr-lead) would pair
+  // with nothing, or with another memop's entry.
+  `CCV_ASSERT(addr_lead, (av_cm03h & ~pv_d_cm03h) == '0)
 
 endmodule
 `undef CCV_CLK

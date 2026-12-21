@@ -23,8 +23,9 @@ send each other after writing a register row (see SKILL.md).
                                        the pairs the ring check shows answered
                                        or asked nothing (ref/route.md)
   notice.py fresh [--from PREFIX]      before answering a notice: exit 1, naming
-                                       each merge, when HEAD lacks the newest
-                                       SWEEP source or the sender's pushed work
+                                       the merge, when HEAD lacks the newest
+                                       SWEEP source; the sender's unswept work
+                                       is a note, never a merge (FI-22)
   notice.py reach --sessions FILE [--git DIR ...]
                                        the weekly reachability check, in one
                                        turn of one agent (IN): FILE is
@@ -307,7 +308,13 @@ def branch_rosters(repo, sessions_by_id):
 # schedule unless it has work to push, so none is woken for it; but an agent
 # woken by a notice answers from the current repo, not from the branch it
 # last stood on. Stale is: HEAD lacks the newest release's source tree (the
-# newest SWEEP-n), or the sender's working branch has commits HEAD lacks.
+# newest SWEEP-n). The sender's working branch is only a note (FI-22, IN-123):
+# it is unswept, its commits are often docs and handoffs, and merging it
+# carries another agent's work, and its conflicts, into the next push.
+# CLAUDE.md asks for the SWEEP source alone; a receiver merges a peer's
+# branch only when the rows say its pushed work bears on the answer
+# (section 3). The note counts the commits that touch more than docs/ and
+# .claude/, so the receiver can judge that.
 SOURCE = re.compile(r"the source tree at ([0-9a-f]{40})")
 
 
@@ -338,16 +345,23 @@ def fresh(repo, sender=None, by=None, fetch=True):
         if not mine:
             notes.append(f"no branch here is {sender}'s working branch (another repository, or none pushed)")
         for b in mine:
-            n = git("rev-list", "--count", f"HEAD..refs/remotes/origin/{b}").stdout.strip()
+            rng = f"HEAD..refs/remotes/origin/{b}"
+            n = git("rev-list", "--count", rng).stdout.strip()
             if n and n != "0":
-                stale.append(f"git merge origin/{b}   # {sender}'s working branch: {n} commit(s) HEAD lacks")
+                code = git("rev-list", "--count", rng, "--", ".", ":(exclude)docs",
+                           ":(exclude).claude").stdout.strip() or "?"
+                notes.append(f"{sender}'s working branch origin/{b} (unswept) has {n} commit(s) HEAD "
+                             f"lacks, {code} touching more than docs/ and .claude/: merge it only if "
+                             f"the rows say its pushed work bears on your answer")
     return stale, notes
 
 
 def fresh_selftest():
-    """A branch that lacks the newest SWEEP source, or the sender's pushed
-    work, is stale and names each merge; once both are merged it is fresh.
-    The control: the stale case must fail, naming both."""
+    """A branch that lacks the newest SWEEP source is stale and names that
+    merge; the sender's unswept work is a note that counts its commits and
+    those touching more than docs/ and .claude/, never a merge (FI-22).
+    The controls: lacking the SWEEP source must be stale; the sender's
+    branch alone must not be, and its note must count the code commits."""
     with tempfile.TemporaryDirectory() as d:
         def git(*a, cwd=None):
             return subprocess.run(["git", "-C", cwd or work, *a], check=True,
@@ -373,24 +387,36 @@ def fresh_selftest():
         src = commit("sw-branch", "session_s", "sweep", root)
         commit("release", "session_s", f"SWEEP-1: the source tree at {src}", root)
         commit("bb-branch", "session_b", "bb work", src)
+        git("checkout", "-q", "bb-branch")
+        Path(work, "docs/bb-spec.md").write_text("spec")
+        git("add", "-A")
+        git("commit", "-q", "-m", "bb docs\n\nClaude-Session: https://claude.ai/code/session_b")
+        git("push", "-q", "origin", "bb-branch")
         commit("aa-branch", "session_a", "aa work", root)
         by = {"session_a": "AA", "session_b": "BB"}
-        st, _ = fresh(work, "BB", by)
-        if len(st) != 2 or src not in st[0] or "origin/bb-branch" not in st[1]:
-            sys.exit(f"notice.py fresh selftest: the stale branch gave {st}, want the SWEEP source and BB's branch")
+        st, notes = fresh(work, "BB", by)
+        if len(st) != 1 or src not in st[0]:
+            sys.exit(f"notice.py fresh selftest: the stale branch gave {st}, want the SWEEP source alone")
+        bb = [n for n in notes if "origin/bb-branch" in n]
+        if len(bb) != 1 or "3 commit(s)" not in bb[0] or ", 2 touching" not in bb[0]:
+            sys.exit(f"notice.py fresh selftest: BB's branch note is {bb}, want 3 commits, 2 touching code")
         st, _ = fresh(work, None, by, fetch=False)
         if len(st) != 1:
             sys.exit(f"notice.py fresh selftest: without a sender, {st}")
         git("merge", "-q", "--no-edit", src)
+        st, notes = fresh(work, "BB", by, fetch=False)
+        if st or not any("origin/bb-branch" in n and "2 commit(s)" in n and ", 1 touching" in n for n in notes):
+            sys.exit(f"notice.py fresh selftest: on the SWEEP source, BB's branch ahead gave {st} {notes}, "
+                     f"want fresh with a note of 2 commits, 1 touching code")
         git("merge", "-q", "--no-edit", "origin/bb-branch")
         st, notes = fresh(work, "BB", by, fetch=False)
-        if st:
-            sys.exit(f"notice.py fresh selftest: merged, still stale: {st}")
+        if st or any("origin/bb-branch" in n for n in notes):
+            sys.exit(f"notice.py fresh selftest: merged, still stale or noted: {st} {notes}")
         st, notes = fresh(work, "CC", by, fetch=False)
         if st or not any("CC" in n for n in notes):
             sys.exit(f"notice.py fresh selftest: a sender with no branch here gave {st} {notes}")
-    print("notice.py fresh selftest: stale names both merges (control), merged is fresh, "
-          "a sender with no branch is a note")
+    print("notice.py fresh selftest: the SWEEP source is the one merge (control), the sender's "
+          "branch a note counting its code commits (control), merged is fresh, a sender with no branch is a note")
 
 
 # The register route (Daniel, 2026-12-12: SW rings, as the last step of its
@@ -849,7 +875,7 @@ def main():
     g.add_argument("--check", help="the register-reader's ring check of the dry run's rings: one JSON object "
                    "a line; a pair it shows answered, or asked nothing, is not rung (ref/route.md)")
     g = sub.add_parser("fresh")
-    g.add_argument("--from", dest="src", help="the notice's sender (its from=): its working branch is checked too")
+    g.add_argument("--from", dest="src", help="the notice's sender (its from=): a note on its unswept working branch")
     g.add_argument("--git", default=".", help="the checkout to judge (default: here)")
     g = sub.add_parser("reach")
     g.add_argument("--sessions", required=True, help="list_sessions(mine: true, limit: 100) saved as JSON")
@@ -919,7 +945,7 @@ def main():
         if stale:
             sys.exit("notice.py fresh: stale; merge before answering (register skill, section 3):\n  "
                      + "\n  ".join(stale))
-        print("notice.py fresh: current" + (f" (the newest SWEEP source and {a.src.upper()}'s branch)" if a.src else ""))
+        print("notice.py fresh: current (the newest SWEEP source)")
     elif a.cmd == "reach":
         r = roster()
         sessions = sessions_of(json.loads(Path(a.sessions).read_text()))

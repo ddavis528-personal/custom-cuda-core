@@ -327,6 +327,7 @@ bank_bc=$(grep -c "^  ccv_common_chk_binding #" rtl/generated/ccv_common_chk_ban
 bank_oc=$(grep -c "^  ccv_common_chk_outstanding #" rtl/generated/ccv_common_chk_bank.sv)
 bank_nc=$(grep -c "^  ccv_common_chk_notice #" rtl/generated/ccv_common_chk_bank.sv)
 bank_fx=$(grep -c "^  ccv_common_chk_credit #.*FIXED_LAT(1)" rtl/generated/ccv_common_chk_bank.sv)
+bank_ns=$(grep -c "^  ccv_common_chk_credit #.*NO_STALL(1)" rtl/generated/ccv_common_chk_bank.sv)
 doc_n=$(grep -oE "\*\*[0-9]+ slots\*\*" docs/skeleton-slots.md | grep -oE "[0-9]+")
 "$SKEL" --cycles 4 >"$B/skel_count.log" 2>&1
 bin_n=$(field "$B/skel_count.log" slots)
@@ -334,6 +335,7 @@ if [ "$bank_cc" = "$X_SLOTS" ] && [ "$bin_n" = "$X_SLOTS" ] &&
    [ "$doc_n" = "$X_SLOTS" ] && [ "$bank_ac" = "$X_MULTI" ] &&
    [ "$bank_lc" = "$X_LOCKSTEP" ] && [ "$bank_bc" = "$X_BINDING" ] &&
    [ "$bank_oc" = "$X_OUTSTANDING" ] && [ "$bank_fx" = "$X_FIXED" ] &&
+   [ "$bank_ns" = "$X_NOSTALL" ] &&
    [ "$bank_nc" = "$X_NOTICE" ] &&
    [ "$(field "$B/skel_count.log" chan_insts)" = "$X_INSTS" ] &&
    [ "$(field "$B/skel_count.log" chan_types)" = "$X_TYPES" ]; then
@@ -341,7 +343,7 @@ if [ "$bank_cc" = "$X_SLOTS" ] && [ "$bin_n" = "$X_SLOTS" ] &&
       "PASS ($X_SLOTS slots, $X_MULTI groups)"
 else
   bad "slot count re-derived from the schema" \
-      "schema $X_SLOTS, binary $bin_n, bank $bank_cc, doc $doc_n; groups $bank_ac/$X_MULTI; lockstep $bank_lc/$X_LOCKSTEP; binding $bank_bc/$X_BINDING; outstanding $bank_oc/$X_OUTSTANDING; notice $bank_nc/$X_NOTICE; fixed latency $bank_fx/$X_FIXED"
+      "schema $X_SLOTS, binary $bin_n, bank $bank_cc, doc $doc_n; groups $bank_ac/$X_MULTI; lockstep $bank_lc/$X_LOCKSTEP; binding $bank_bc/$X_BINDING; outstanding $bank_oc/$X_OUTSTANDING; notice $bank_nc/$X_NOTICE; fixed latency $bank_fx/$X_FIXED; no stall $bank_ns/$X_NOSTALL"
 fi
 
 # -- the trace sideband is invisible to synthesis --------------------------
@@ -419,10 +421,12 @@ fi
 
 # -- negative controls: every checker instance, by name -------------------
 slots=$X_SLOTS
-# stall-all also breaks fixed latency's no-stall rule, on those slots only;
-# fixed-all must reach every fixed-latency slot and break nothing else.
+# stall-all also breaks fixed latency's no-stall rule, on those slots only,
+# and the no_stall promise (WA-40) on its slots; fixed-all must reach every
+# fixed-latency slot and break nothing else. The properties sort by name.
 stall_props=stall_honoured
-[ "$X_FIXED" != 0 ] && stall_props=fixed_latency_no_stall+stall_honoured
+[ "$X_FIXED" != 0 ] && stall_props=fixed_latency_no_stall+$stall_props
+[ "$X_NOSTALL" != 0 ] && stall_props=$(echo "$stall_props+no_stall" | tr '+' '\n' | sort | tr '\n' '+' | sed 's/+$//')
 for mode in phantom-all:no_phantom_credit stall-all:$stall_props \
             atomic-all:atomic_credit+atomic_valid \
             lockstep-all:lockstep_credit+lockstep_valid \

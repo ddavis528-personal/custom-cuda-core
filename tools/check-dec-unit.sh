@@ -8,7 +8,7 @@
 # after it, or with a nonzero exit fails. The line before it is
 # 'dec-test: T tests, C controls caught' (EI-14, ef60cf547), and IN holds
 # its own floors on both, MIN_TESTS and MIN_CONTROLS (14 each when EI
-# printed it; they only rise).
+# printed it, 18 and 19 at EI-17; they only rise).
 # Until sim/dec/run-tests.sh exists the section passes, saying so.
 #
 #   tools/check-dec-unit.sh             run EI's runner and hold its line
@@ -20,8 +20,8 @@ say() { printf '  %-52s %s\n' "$1" "$2"; }
 
 # judge LOG RC: 0 when the harness exited 0 and its last line is exactly
 # 'dec-test: all passed'; otherwise 1, with the reason on stdout.
-MIN_TESTS=14
-MIN_CONTROLS=14
+MIN_TESTS=18
+MIN_CONTROLS=19
 judge() {
   local log=$1 rc=$2 last counts t c
   [ "$rc" = 0 ] || { echo "runner exit $rc"; return 1; }
@@ -38,7 +38,9 @@ judge() {
 
 if [ "${1:-}" = "--selftest" ]; then
   d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; bad=0
-  good() { printf 'ok   pair_wait\nok   kill_mid_crack\ncontrol pair-free: caught\ndec-test: 14 tests, 14 controls caught\ndec-test: all passed\n'; }
+  # The canned counts sit at the floors, one under them for the controls.
+  T=$MIN_TESTS C=$MIN_CONTROLS
+  good() { printf 'ok   pair_wait\nok   kill_mid_crack\ncontrol pair-free: caught\ndec-test: %s tests, %s controls caught\ndec-test: all passed\n' "$T" "$C"; }
   good >"$d/ok"
   if r=$(judge "$d/ok" 0); then say "selftest: a good log" "PASS ($r)"
   else say "selftest: a good log" "FAIL ($r)"; bad=1; fi
@@ -48,12 +50,12 @@ if [ "${1:-}" = "--selftest" ]; then
   good >"$d/rc"
   good | sed '$d' >"$d/nolast"
   { good; echo "FAIL epoch_change: late"; } >"$d/after"
-  good | sed 's/^dec-test: all passed$/dec-test: FAILED (13 tests, minimum 14)/' >"$d/short"
+  good | sed 's/^dec-test: all passed$/dec-test: FAILED ($((T - 1)) tests, minimum $T)/' >"$d/short"
   good | sed 's/^dec-test: all passed$/  dec-test: all passed (local loop)/' >"$d/loose"
   good | sed '/controls caught$/d' >"$d/nocount"
-  good | sed 's/^dec-test: 14 tests,/dec-test: 13 tests,/' >"$d/fewtests"
-  good | sed 's/ 14 controls caught$/ 13 controls caught/' >"$d/fewctl"
-  good | sed 's/^\(dec-test: 14 tests, 14 controls caught\)$/\1\nok   one_more/' >"$d/apart"
+  good | sed "s/^dec-test: $T tests,/dec-test: $((T - 1)) tests,/" >"$d/fewtests"
+  good | sed "s/ $C controls caught\$/ $((C - 1)) controls caught/" >"$d/fewctl"
+  good | sed "s/^\\(dec-test: $T tests, $C controls caught\\)\$/\\1\\nok   one_more/" >"$d/apart"
   for cs in "rc:a nonzero runner exit" "nolast:no 'all passed' line" \
             "after:a line after 'all passed'" "short:the runner's FAILED line" \
             "loose:a line that only contains the words" \

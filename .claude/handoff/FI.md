@@ -13,9 +13,10 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   A spec gap is an FI row with FA in Needs, never a guess in code.
 - Never edit schema/, params/, ops.json, generators, the FET stub (TI's) or
   the gate (IN's): raise a row.
-- Merges: FA's branch was merged once (Daniel's leave). From now on, merge
-  only the newest SWEEP-n source, plus TI's branch once TI names the commit
-  carrying ops.json slots/fet_kind (FA-24). Merge commits only, via
+- Merges: the newest SWEEP-n source, and TI's branch directly when that
+  unblocks FET work (Daniel, 2026-12-20: "If needed to unblock, you should
+  pull directly from TI"; merge the commit TI names). No other agent's
+  branch without Daniel's leave. Merge commits only, via
   `tools/sweep-merge.sh`; never a rebase.
 - Latencies in tests come from params, never literals. Knobs
   (`CCV_FET_PERFECT`, `CCV_FET_ICACHE_BANKS`) stay out of reported runs.
@@ -30,7 +31,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   then gate-wait in the background with timeout 7200000; exit 4 means
   rerun with `CCV_RESUME=1`. A sim/fet change maps to skel, kernel, svh
   and fet_unit (IN's fet_unit section is in; tools/check-fet-unit.sh).
-- Pushed: 8dcade8c3 (M0 assertions and F13 pairings; SCOPED PASS 9/39).
+- Pushed: 72486d6ae (see open work 0); 8dcade8c3 earlier (M0 assertions).
   The commit after it carries FI-24 (F13 (2)'s live latency checks),
   FA-37's CCV_FET_PRED=nt|btfn knob and CCV_FET_PERFECT (a perfect
   I-cache: every line hits from the kernel images).
@@ -45,13 +46,12 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
   taken at D on the jump path; a redirect with taken=0 brings the
   fall-through; fet_block compares the target only when taken != 0 (OOE
   puts the fall-through PC there; told FA/OA). S1 16074 -> 13611, all
-  loop's. TI's 7763534b4 (gate-scratch/TI-mig) adds CCV_FET_PRED_BTFN = 1
-  (TI-920): read ccv::kFetPredBtfn in place of the knob once it and OI's
-  9aa704b74 (FI-18 (b)) are in a SWEEP (FA rev 131).
+  loop's. FET reads TI's CCV_FET_PRED_BTFN = 1 (ccv::prov::kFetPredBtfn)
+  as its default since SWEEP-15 carried OI's 9aa704b74 (FI-18 (b)).
 - PERFECT: S1 15649 (+0.51% vs the stub 15570); FI-23 closed (FA rev 125).
 - OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
   clean; 65/74; the rest are FI-15's nine (FI rev 59).
-- fet_test: 44 tests, 55 controls, `fet-test: all passed (99 tests)`.
+- fet_test: 45 tests, 56 controls, `fet-test: all passed (101 tests)`.
 - Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0, fi-mig:
   never commit or push. Scratchpad runk.sh, svh-m0.sh; result dirs lat/,
   pred/, oi/. Older state: .claude/handoff/FI/history.md.
@@ -64,24 +64,15 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 
 ## Open work, most urgent first
 
-0. TI-919/921 done (FI rev 61): TI's FA-8 adapter at gate-scratch/TI-mig
-   63eb2a68a is clean for FET and cycle-neutral (74 kernels equal 8dcade8c3
-   with MIU stub, 32 sets); merged with 2eb6bddca, restore checks exact at
-   t+9 from the last beat. Pushed since: 2eb6bddca (regen 70349742f).
-   Results: scratchpad mig/ (k, ks, k32, km, svh). fi-mig holds the
-   uncommitted scratch merge.
-1. With the SWEEP that carries TI's 63c12cc39 and 7980b1d23: merge it,
-   switch fet_block to CCV_FET_ICACHE_LINE_ACCESSES and the 128-set param,
-   drop the SRAM_MIN derivation; the RTL send register zeroes warp_id in
-   the send flop (FA rev 107).
-2. With the SWEEP that carries OI's 9aa704b74 and TI's 7763534b4: close
-   FI-18 (b); fet_block reads ccv::kFetPredBtfn in place of the knob.
-3. M0 left: the end-of-run check. TI's hook is 8807cc8db (TI-922, on
-   gate-scratch/TI-mig); FET's check is built and run on it (FI rev 64):
-   .claude/handoff/FI/fi25-endcheck.patch (Core::endCheck, atEnd, test
-   end_conserve, control end-skip; 101 tests). Apply it after the SWEEP
-   that carries 8807cc8db; FI-15 (TI-881 order departures); TI-885 (c), (h)
-   (inval handle: wire ccv_cru_fet_inval/inval_done then).
+0. Done and pushed: 30dfd52c5 (TI's 3aa125f58 merged, FI-25's end-of-run
+   check), 79dc03406 (SWEEP-15 merged) and 72486d6ae (FET reads
+   CCV_FET_PRED_BTFN as its default; CCV_FET_PRED overrides, bin
+   fet_pred_knob). FI-25 and FI-18 closed (FI tab rev 69); TI and FA told.
+   74 kernels at defaults: 65 clean, 68 finish, S1 13794 (nt 16257).
+1. (none: BTFN is the param now.)
+2. RTL send register zeroes warp_id in the send flop (FA rev 107).
+3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
+   ccv_cru_fet_inval/inval_done then).
 4. Report lb_half_lost if over 1% of I-cache reads (FI-8). Waiting:
    FA-26 (1), (2), FA-10 (OI), EI-5.
 
@@ -91,5 +82,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 64, FA 131, FET spec tab 147, Conventions 24, TI 909, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 69, FA 131, FET spec tab 147, Conventions 24, TI 922, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

@@ -23,3 +23,5 @@ sim/dec/dec_block.cpp
 sim/fet/fet_predecode.cpp
 sim/fet/fet_core.cpp
 sim/fet/fet_block.cpp
+sim/syu/syu_core.cpp
+sim/syu/syu_block.cpp
