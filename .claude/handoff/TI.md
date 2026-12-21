@@ -17,28 +17,25 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - No daily task (IN-38): SW's route rings TI for rows; merge each new
   SWEEP-n source before pushing.
 
-## Runs in flight (2026-12-20)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): a455a74b8 (TI-945, rev
-  932; rung AR, WA, WI): AR 586 (a) landed: gen-top ties u_rau's stall in
-  to 0 on the 10 no_stall channels (lint_off UNUSEDSIGNAL on those nets);
-  check-top-pure R2/R4 exception owned by schema no_stall + mutants
-  nstieother/nstieone/nsfree (17); check-top-wiring --mutate-nostall; the
-  hollow lane-swap --mutate fixed (site c03->c07); check-top.sh reads
-  wiring controls without the pipefail/grep -q SIGPIPE trap.
-- ti-mon = /home/user/ti-mon, branch ti-mon (backup gate-scratch/TI-mon):
-  merged OI 45ef5ac6f; MONITOR flip 016786e49 REVERTED (cf3963f10): it
-  fails wait (35 checks; serial 8 + rs_rcu issues to RCU, no R kind).
-  TI-946 (rev 933, rung OI): OI picks (a) barNop for kSerMonitor
-  (recommended) or (b) RCU no-op kind (RI). Re-apply 016786e49 after.
-  TI-884 controls (OI-450) in check-kernel: wait under CCV_RAU_DEMOTE=occmo3
-  + CCV_OOE_CONFIG=demote_barrier=5 demotes 2; park-idle-unmarked demote 0;
-  park-idle-hold FA-30 CHECK. Gating; then answer OI-450 (ring OI).
-- SW route FYI (no reply): RA 272, RI-122 (waits on SFU batch merge),
-  RI-123.
-- Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845, then
-  CCV_SFU_LANES 4 after OI's merge, OI-431 (c)); ti-rs (PI-32); TI-840,
-  TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-946 at rev 933. Next TI-947.
+## Runs in flight (2026-12-21)
+- Tip of ccr-183cc441-doowtf (and infra-6msg93): 5cd82da25. Landed since
+  a455a74b8: 2b1b2b918 MONITOR flip on OI 6edee53c4 + pin b79c766 (TI-952);
+  9c8c43a46 fanout_copies + DI-297 links ends + copy-drift control (TI-953);
+  fcfa1f61f WA-41 require CCV_CG_HYST_QUIESCE > 3 + SI-27 barCompleted via
+  ctx_last_; 5cd82da25 syu-kphase-serial break (SI-30) + ccv_ooe_syu_bar
+  held / CCV_P_TIMEOUT_BP (SA-32). TI-954 answers all of these (rung SI SA WA).
+- Waiting: SA-31 SYU RTL top swap (links.json: ooe_syu_bar + rau_syu_alloc
+  leave DPI no_flop; bist.json rows for syu_bar's two rf_1r1w; SV-hosted
+  ccv_syu RTL), all in the ccv_syu.sv swap commit, once SI says the bench
+  passes and names the macros (asked in TI-954).
+- SYU directed kernels (not in test/kernels): kernel.cfg dirs in the
+  scratchpad, SOURCE=release/kernels/<k>/kernel.s with THREADS/WARPS from
+  the pin's launch.txt; CCV_ORACLE_DIR=<o> tools/gen-oracle.sh <dirs>; then
+  CCV_SYU_IMPL=stub|model build/skel/ccv-skel --kernel <o>/<k>/oracle.jsonl.
+- MI-243 answered (TI-951): MIU-DCU lead_cross pending until MIU's RTL top.
+- Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
+  TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
+- Register: TI tab's last row TI-954 at rev 941. Next TI-955.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
