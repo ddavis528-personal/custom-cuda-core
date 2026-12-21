@@ -43,7 +43,13 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 269, IN 137, TI 949.
+  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 949.
+  - WA rev 271 re:WI-130: RAU TAB is the reference (where silent, the model). miu_cta/syu_alloc
+    the cycle after the search (ADMIT_LAT 10): drop the cr_src flop (agent in t11: Task A fix,
+    Task B pick-bypass NGD). Before ruling launch/free WA asks (1) which of the 4 launch stages
+    came after WI-62 and which row approved each, (2) bypass NGD, (3) spec stage for free
+    +2/+3, (4) S1/cm32/cm128 with model on RTL table (agent in t10). (C) kill: RTL right,
+    model aligns unless TI (b) says otherwise. Answer as WI-131.
   - WI-130 (rev 192; WA, TI): svh diagnostic (t9; $S/t9-diag/*.diff, uncommitted drain-credit
     patch in t9 rau_admit): admission +1 (u_mc/u_sy cr_src flop after mcv_q/esyv_q) and +4
     (ooe_alloc/fet_launch), free +2/+3, kill_valid RTL 1 early vs model. Asked WA (a) timing
