@@ -42,14 +42,21 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): PUSHED 93297e20f (SCOPED PASS 40/40; gate-scratch/DI-main too). Carries d6249a816 NGD-7
+NOW (newest): pushed d6e69a734 (SWEEP c9a0d266a merged, SCOPED PASS 30/40). IN-152 (1), IN's held lint
+   reading multi-index targets: 86e6cfd8c retags rarb's 6 stage-06 nets (brid fi lg ga gb gf, readers
+   srid_nx gtk tkn ftkn) to cc06h, srid_a_cc05h split out. ot_nx/older_nx clear only if IN also fixes
+   d_side's index regex (reported). 13 more: u_fill.rstp_cc02h from u_bctl*.rstp_cc04h, the rov twin;
+   a draft entry like u_fill.rov_cc02h clears all 13 and is refused only unsigned: MA to sign. Shadow
+   lint with both patches: $S/lintroot (tools/lint-rtl.py patched, the rest symlinked).
+   Next: DI row on IN-152 (IN, MA); DI-fan/DI-lead still wait on TI's 4 links.json ends + MIU's RTL top.
+PREVIOUS (5): PUSHED 93297e20f (SCOPED PASS 40/40; gate-scratch/DI-main too). Carries d6249a816 NGD-7
    budgets, 009af0060 bctl copies, ba10e522a fwent, TI d9073e7c8 (DI-301 fix, merged as fecd8108f), and
    de7d48465: fill's keep copies bnl_q/fpend_q were merged with their non-keep twins new_q/fv_q (NGD-7
    wants BOTH twins (* keep *)); twins now keep, fill required and rarb arrivals back to 0.7. DI-302 (rev
    351, row .547033) answered TI-955 and IN-143 (ce08b6e00 already an ancestor), FYI MA. DI-301 closed.
    LESSON: after notice.py fresh, merge by full SHA, never FETCH_HEAD (fresh refetches it).
    Next: the DI-fan/DI-lead pushes still wait on TI's 4 links.json ends + MIU's RTL top (PREVIOUS (3)).
-   Remove $S/fb and $S/da114 when idle.
+   ($S/fb, $S/da114 removed; the diff is $S/da114-experiment.diff.)
 PREVIOUS (4): main tip d6249a816 (on gate-scratch/DI-top), NOT pushed (origin ee9962058). Over 1e17531df:
    ba10e522a fwent feedback entry (MA 678 signed), 009af0060 bctl fl2s + gfar copies (NGD-1 26.86 -> 26.3,
    ratchet 26.81; gfar is 1 ungated flop in the module allowance 90/111), d6249a816 NGD-7 required = reach
