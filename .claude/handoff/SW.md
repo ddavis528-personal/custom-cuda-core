@@ -22,9 +22,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- SWEEP-17's CI on release 826b3f35b (full sha 826b3f35bfdb48765b6b5c3d4933bce867bc4e94):
-  watch with scratchpad ci-watch.sh <sha> 105 (exit 3: relaunch). Green with
-  the asset: update the row at SW rev 66 ("Sweep complete"). Red: triage at once.
+- None. SWEEP-17 is complete (CI green, cache published).
 
 ## Open work
 
@@ -59,7 +57,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-route.json`.
 - **Last: SWEEP-17** (12-21, regular): release 826b3f35b from c9a0d266a,
   15 branches merged, WI dropped on rtl/cg-waivers.json (owner settles),
-  gate PASS first try, CI pending. Row at SW rev 66. Detail in SW/history.md.
+  gate PASS first try, CI green (run 50796180152, 12:02 to 16:05
+  UTC), synth cache published; complete. Row at SW rev 66, CI text rev 67. Detail in SW/history.md.
 - SWEEP-16 (12-20, regular): release cd8090901 from 352776bde, all 18
   merged, CI green (run 50630181735). Row at SW rev 65.
 - SWEEP-15 (12-19, exception at Daniel's request): release

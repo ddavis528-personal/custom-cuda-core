@@ -143,7 +143,8 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   MI 9, FA 14, SI 34, AR 17, RI 6, OA 30, RH 11, PI 1, EI 12 (carries
   EI-36, 332ab4021), MA 40, OI 12. Dropped: WI ccr-5f99894c-6m6fgl (15) on
   rtl/cg-waivers.json; the owner merges origin/release and settles. None
-  moved after the fetch. Row at SW rev 66. CI on release: pending.
+  moved after the fetch. Row at SW rev 66. CI on release: green, run 50796180152 (12:02 to
+  16:05 UTC), synth-cache-826b3f35b… published; complete (row text rev 67).
   Route 10 after it: rang DI (IN-143), EI (11: AR 583, FA rev 165 set), SI
   (4: SA rev 67 set), TI (SA rev 67, 67b), WI (IN-146); 7 pairs dropped on
   the ring check; 117 rows waiting.
