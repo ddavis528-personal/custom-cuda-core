@@ -626,7 +626,7 @@ miu=model fet-kill-waits-exited scen=swap:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
-dcu=model kill-cmpl at=KCDCU
+dcu=model kill-cmpl at=1160
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
@@ -3417,8 +3417,14 @@ done
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
-# few kills leave enough completions at once. KCSCAN
-kca=$(impl_pins kill-cmpl at=KCDEF); kca=${kca#at=}
+# few kills leave enough completions at once. Scanned with OA 752's discard
+# reserve and MI's cap 1 with miu_pass's room (MA 681, 9e54e9490), 1000-3600
+# by 10, both controls tripping and the run finishing (OI-478, TI-958): the
+# DCU stub at 2080-2100 among others (2090, the middle; 1960 no longer
+# trips), the DCU model at 1160 only (2000 caught nowhere, already before the
+# reserve). These runs always take the MIU model, so the MIU's own
+# implementation does not choose the cycle. A timing move needs the scan again.
+kca=$(impl_pins kill-cmpl at=2090); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
