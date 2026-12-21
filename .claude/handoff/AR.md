@@ -262,6 +262,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   broadcast entry) and WI for a 4th keep copy (NMC 3->4) at required 0;
   until both land the 9 NGD budget is pending; fallback (2c) if TI declines.
   WATCH: WA-42 (TI, WI).
+- TI-961 (TI rev 948; WI, IN, AR, MA, MI) re WI-128: (1) CCV_RST_LAT (=2,
+  RAU's RST-1 depth) holds C++ blocks in reset to balance hosts (Q-37);
+  (2) ccv_miu_rau_drain credit-free fixed_latency level. AR 597 (.970586,
+  rev 608; TI, IN, WA, MA notified): (1) agreed; counts in-block stages
+  only (not Q-37's common tree), every RTL top equals it exactly (pad),
+  raised only by row; senders' quiet window refused; no S1; TI may state
+  cycle pins from reset release. (2) matches AR 475; valid-on-change also
+  meets it and suits RAU CG; WA chooses, MA consents. WATCH: IN's
+  agreement, WA/MA on (2).
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
