@@ -155,9 +155,9 @@ module dec_slot
     rstd_cr02h_n <= rst_cr01h_n;
     rsz_cr02h_n  <= rst_cr01h_n;
   end
-  logic rst_r02h, rsz_r02h;
+  logic rst_r02h, mz_rst_r02h;
   assign rst_r02h = !rstd_cr02h_n;
-  assign rsz_r02h = !rsz_cr02h_n;
+  assign mz_rst_r02h = !rsz_cr02h_n;
   `CCV_ASSERT(dec_slot_rsz, rsz_cr02h_n == rstd_cr02h_n)
 
   // ---- The landing payloads (CCV-L26: an array of a struct type is one
@@ -975,8 +975,8 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (ct_en_cd01h) begin
       for (int c = 0; c < 4; c++) begin
-        cmi_cd02h[c] <= (ptz_cd02h || rsz_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
-        cmp_cd02h[c] <= (ptz_cd02h || rsz_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
+        cmi_cd02h[c] <= (ptz_cd02h || mz_rst_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
+        cmp_cd02h[c] <= (ptz_cd02h || mz_rst_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
       end
       crw0_cd02h <= crn_cd01h;
       crw1_cd02h <= crn_cd01h;
