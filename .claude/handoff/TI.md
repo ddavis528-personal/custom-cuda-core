@@ -35,7 +35,8 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - MI-243 answered (TI-951): MIU-DCU lead_cross pending until MIU's RTL top.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-954 at rev 941. Next TI-955.
+- DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
+- Register: TI tab's last row TI-955 at rev 942. Next TI-956.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
