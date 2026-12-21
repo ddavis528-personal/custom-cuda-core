@@ -254,7 +254,12 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   csr_valid out, NWAKE 5. SA-33: AR (A1 wake taps, A2 kill mask exception),
   TI (B links.json second-kind entries), IN (C WAKE_TAPS, kill-mask list,
   heavy-units ccv_syu).
-  Next from SA: AR's/TI's/IN's SA-33 answers; TI's re-gate of the swap.
+- AR 594/595 accepted (SA rev 85; SYU tab rev 167): A1 wake taps granted;
+  (B) withdrawn: credits take PCA's form (flop at 0 ORed into go, AR 569), no
+  links.json entry; (A2) budgeted kill mask is with Daniel (Q-42 floorplan),
+  awaiting a DA row; if refused, (b): kill a cycle later, SA row to TI for
+  CCV_SYU_KILL_ACK_BOUND 8->9, model change, cnt restructure.
+  Next from SA: the DA row on (A2); SI's credit fix; TI's re-gate of the swap.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -265,7 +270,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 84, SI 64, DA 155, WA 209. 
+  FA 51, SA 85, SI 64, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
