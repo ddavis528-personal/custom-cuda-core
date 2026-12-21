@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 680, FA 86, SA 32,
-DA 156, MI 264, WA 180, DI 349, TI 940, AR 603, SW 40, IN 55. MA 556
+Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 681, FA 86, SA 32,
+DA 156, MI 265, WA 180, DI 349, TI 940, AR 603, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -173,6 +173,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   that commit; IN only if DI's gate fails the default sum. DI-299 agrees
   (MA 672 closed).
   TI-953: fanout_copies + 4 no_flop ends landed (9c8c43a46); MA 676
+  MI-246: the 14% was the model's bug (two lines a pick; RTL asks one). MA 681: default back to cap 1 + room + one line a pick (if cm128 within 0.5%); backed TI's consent to pin old pass timing on 3 DCU-stress runs; miu-impl.md updated. Rang MI, TI. Cap 2 still to DA (S1 +0.48%): wait for MI's 7-reg cost, trims, S1 rebaseline.
   MI-245: room rule costs cap 1 +14.1% cm128 in the RTL as built (miu_pass room_cm02h), unpriced by the model; cap 2 S1 +0.48% fails DA's condition. MA 680: MI makes room the model default and prices cap 1 at 5/6 regs and hold 3; cap 2 held, back to DA with the 7-reg cost + trims (told Daniel in chat). Rang MI.
   OA 757: no MIU guarantee (credit = queue entry, MA-5; loads wait behind own-warp stores, TI-27 (d)); OOE's discard reserve stays; MA 679, rang OA.
   DI-300: fwent_cc03h CCV-L23 feedback entry signed (same shape as fwpf); MA 678, rang DI.
