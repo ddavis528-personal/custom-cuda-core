@@ -145,12 +145,20 @@ module dec_slot
   // ---- Reset (RST-1: two stages) ----------------------------------------
   logic rst_cr01h_n;
   (* keep *) logic rstd_cr02h_n;
+  // The maps' none-load's own copy (rsz): their select (ptz | the reset)
+  // drives every map bit, and from rstd's tree (fo142, its inverter fo462)
+  // the reset reached it late. The same stage, so every endpoint's reset
+  // stays in the same cycle (RST-2).
+  (* keep *) logic rsz_cr02h_n;
   always_ff @(posedge dec_core_clk) begin
     rst_cr01h_n  <= rst_n;
     rstd_cr02h_n <= rst_cr01h_n;
+    rsz_cr02h_n  <= rst_cr01h_n;
   end
-  logic rst_r02h;
+  logic rst_r02h, rsz_r02h;
   assign rst_r02h = !rstd_cr02h_n;
+  assign rsz_r02h = !rsz_cr02h_n;
+  `CCV_ASSERT(dec_slot_rsz, rsz_cr02h_n == rstd_cr02h_n)
 
   // ---- The landing payloads (CCV-L26: an array of a struct type is one
   // vector here, each element a part-select read through a struct-typed net)
@@ -243,6 +251,7 @@ module dec_slot
   logic [1:0] dl_cd00h;
   logic [2*WF-1:0] rp_cd00h;
   logic [2*24-1:0] rqv_cd00h;      // each receiver's word [23:0], its own copy
+  logic [2*24-1:0] rqh_cd00h;      // and again, for the uops' one-hot length (xhl) alone
   (* keep *) logic [1:0] rv_cd00h;
   (* keep *) logic [1:0] rvp_cd00h;  // its copy for the ports (NGD-7)
   logic [1:0] drop_cd00h;          // a held warp's arrival: dropped as it lands
@@ -269,6 +278,10 @@ module dec_slot
     ccv_fet_dec_instr_t r_cd00h;     // the word's [23:0] zero (rl holds them)
     (* keep *) logic [23:0] rl_cd00h;
     (* keep *) logic [23:0] rq_cd00h;
+    // xhl's own copy (DEC rev 94): the slots xhl reads come from a
+    // ccv_op_slots of their own on it, so its cone shares neither rq's
+    // fanout nor its logic with the decode's slots (xis, xds).
+    (* keep *) logic [23:0] rh_cd00h;
     ccv_fet_dec_instr_t fz_cd00h;
     always_comb begin
       fz_cd00h = fl_cd00h;
@@ -279,6 +292,7 @@ module dec_slot
         r_cd00h  <= fz_cd00h;
         rl_cd00h <= fl_cd00h.instr[23:0];
         rq_cd00h <= fl_cd00h.instr[23:0];
+        rh_cd00h <= fl_cd00h.instr[23:0];
       end
     end
     ccv_fet_dec_instr_t rr_cd00h;
@@ -288,6 +302,7 @@ module dec_slot
     end
     assign rp_cd00h[j*WF +: WF] = rr_cd00h;
     assign rqv_cd00h[j*24 +: 24] = rq_cd00h;
+    assign rqh_cd00h[j*24 +: 24] = rh_cd00h;
     assign drop_cd00h[j] = lv_cd00h[j] && dl_cd00h[j];
   end
   always_ff @(posedge dec_core_clk) begin
@@ -381,7 +396,11 @@ module dec_slot
     (* keep *) logic xpb_cd01h;          // lanes past the first (NPG, below)
     (* keep *) logic xpc_cd01h;
     logic [4:0] xhn_cd00h;
-    assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slq_cd00h.slots);
+    ccv_op_slots_t slh_cd00h;
+    assign slh_cd00h = ccv_op_slots($bits(f_cd00h.instr)'(rqh_cd00h[j*24 +: 24]));
+    `CCV_ASSERT(dec_slot_slh, !rv_cd00h[j] || (rqh_cd00h[j*24 +: 24] == rqv_cd00h[j*24 +: 24] &&
+                                               slh_cd00h == slq_cd00h))
+    assign xhn_cd00h = f_cd00h.fetch_fault ? 5'd1 : 5'(slh_cd00h.slots);
     logic xhpn_cd00h, xhgn_cd00h;
     // The length's match as one OR per length of the hits of the
     // encodings whose bytes are that length's, the length choosing. Only
@@ -956,8 +975,8 @@ module dec_slot
   always_ff @(posedge dec_core_clk) begin
     if (ct_en_cd01h) begin
       for (int c = 0; c < 4; c++) begin
-        cmi_cd02h[c] <= (ptz_cd02h || rst_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
-        cmp_cd02h[c] <= (ptz_cd02h || rst_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
+        cmi_cd02h[c] <= (ptz_cd02h || rsz_r02h) ? {DEC_NP'(0), dec_sm_none('0)} : cmn_cd01h[c*W_CM +: W_CM];
+        cmp_cd02h[c] <= (ptz_cd02h || rsz_r02h) ? dec_sm_none('0) : cmn_cd01h[c*W_CM +: DEC_W_SM];
       end
       crw0_cd02h <= crn_cd01h;
       crw1_cd02h <= crn_cd01h;
