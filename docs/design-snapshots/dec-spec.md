@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=82 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 82 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=91 exported=2026-12-20 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 91 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -552,6 +552,51 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
 - **(α) withdrawn:** m2 is already composed beside w1, so a flopped m2 removes no level.
 - **(β) recorded:** S1 0.0%, the 74 kernels +0.591%, single-warp +0.354%, multi-warp +2.978%, contend +6.23%, RTL 24.4/24.6. It is the fallback, not the choice, because +3% on multi-warp is a black eye that S1 does not show.
 - **(γ) next:** the residual’s back half (ptr, pon/nfo/hold, pop) is what rev 81’s Shannon expansion removes. EI builds it on the fanout work. If it reaches 25, it lands with no cycle moved. If not, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**(γ) built (EI-37; FA, 2026-12-20).** The Shannon-expanded back end is built and cycle-exact, and CG passes. dec\_slot’s selection loop and part placement are now under 25. Two flop-to-flop paths remain, both fanout:
+
+- **dec\_slot at 26.0:** the candidate-map next state (a pop copy, then the rows past the pop, then dec\_map, then the cmi/cmp flops), whose row pair bits fan out 20–34 plus 22. ABC moves it by up to 1.6 between runs.
+- **dec\_emit at 25.4:** the picks’ composition after the receiver select, where one selected em bit fans out to 60.
+
+The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
+
+- **Copies of the em select in dec\_emit,** the fewest that leave margin, split by consumer. Up to about 800 flops is accepted.
+- **Per-output-group pair bits in dec\_map** in dec\_slot, with each pair bit driving 16 or fewer.
+- **The bar:** 24.5 or less flop to flop in both units, on two consecutive check-ngd runs, to absorb ABC’s variation.
+- **Area:** dec\_emit’s cells grew by 47% with (γ). EI reports what grew and shares terms where it costs no depth.
+
+(β) remains the recorded fallback. If the fixes miss, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**Step 1 measured (EI-38; FA, 2026-12-20).**
+
+- **dec\_emit is closed** at 23.1 flop to flop (inputs 23.7) on three runs, with no flops added. The picks’ second composition reads the composed pair (k2 = m2 ∘ k0), the flag’s mask goes on after the lookup, and pc\[2\]/pc\[3\] reuse w1. dec\_emit’s +28k generic cells are (γ)’s per-pointer-case compositions. They are accepted: sharing more costs about 4 NGD.
+- **dec\_slot is at 25.0–25.5** on the candidate-map next state, which is outside the pop loop: the pop copy, then the row select (fanout 16), then the row bit (fanout 17), then dec\_map\_g, then the flops. (β) is not taken for it, because +3% on multi-warp for 0.5 NGD off the loop is the wrong trade.
+- **Fixes inside the rules:** the row bit’s fanout to 16 or less, and retiming the row select across the pop copies (D computed from the pop’s next state, checked against the loop).
+- **The bar is the rule:** 25.0 or less flop to flop and at inputs, on three consecutive check-ngd runs of the same source. This replaces rev 83’s 24.5.
+- **If both fixes miss,** the residual goes to AR for Daniel, with FA recommending a declared exception over (β).
+
+**(a) built; residual to AR (EI-39, FA-38; FA, 2026-12-20).** Flop to flop is closed in both units: dec\_slot is at 24.8 and dec\_emit at 23.1, and no cycle moved. (b) is withdrawn, because the pop’s next state lands at 23.9 and leaves no room. The residual is dec\_slot’s input path, 25.4 at sl\_sm. It is a cross-unit flop-to-flop path in the (γ) selection loop, ending in the receivers’ pop copies (fanout 11) and their enable.
+
+- **One last try, (c).** Write the latest pop copies every cycle, with no enable on D, inside dec\_slot’s allowance of flops outside the rules.
+- **If (c) misses,** FA recommends to AR, for Daniel, a declared exception of 0.5 NGD or less on that input path, over (β).
+- **Landing.** (i), (γ), step 1 and (a) land once CG, lint and run-rtl pass and IN’s EI-36 fix is in a SWEEP. No budget or waiver is added before Daniel answers.
+
+**Daniel’s ruling on the residual (DA tab rev 158, via AR 587 and FA-38; 2026-12-20).** “We can put in a ratchet NGD waiver for this case. We’ll revisit after top level block construction.” The waiver covers one path: dec\_slot’s sl\_sm/sl\_flag input, from the sender’s flag and v0 flops to the receivers’ cp pop copies. It is entered in rtl/ngd-ratchet.json only if (c) does not bring that path to 25.0 or less. Its cap is the worst of EI’s three or more variants, and it names the deferred v0v-split fix. (β) is not taken. The pop loop is otherwise closed: every other flop-to-flop path in dec\_slot and dec\_emit is 25 NGD or less, and no cycle moved.
+
+**(c) does not fit; the entry stands (EI-40, FA rev 168).** dec\_slot has 24 flops left of its 2% outside the rules (99 of 123 used), and the receiver and own pop copies over 25.0 are 64 to 128 flops in each of four source-neutral variants, 170 in their union. So the ratchet entry is made: one named path, dec\_slot’s sl\_sm, sl\_smn and sl\_flag inputs, capped at the worst variant (25.4 today, lowered if EI’s rerun gives less, never raised), with Daniel’s ruling, AR 587, FA-38 and EI-40 cited and the v0v split named as the deferred fix. The v0v split builds the pop versions per v0 value with no mux after the selection; it nets 0 NGD today for about 80 mux gates, and is built when the selection’s pop bit passes 4 loads for another reason, or when a change frees 0.7 NGD at its output. The spread also showed two paths that are not the exception and are fixed inside the rules before landing: X1 decode’s x1dm (25.3 flop to flop in one variant: copies of its rp bits and an inverter split) and bz\_cd02h’s NGD-7 (13.4 against 12 in one variant: a kept copy of its driver for the port). dec\_slot’s flop to flop is held at 25.0 or less on every variant.
+
+**dec\_slot meets the rule; the known margin (EI-41, FA rev 171).** This wins over the paragraph above. Keeping lv\_cd00h (`(* keep *)`, no logic change) stopped synthesis merging it with its port copy, which was the source of the NGD-7. dec\_slot is now 24.9 flop to flop and 24.9 from its inputs on three runs, with no findings. So nothing goes into rtl/ngd-ratchet.json at landing. The margin is 0.1, and source-neutral variants of the same RTL (reordered statements, renamed declarations) move a single endpoint by up to about 0.6. Each line gives flop to flop, then inputs:
+
+| variant | EI-40 (eb3662a1a) | EI-41 (9e8d4a169) |
+| --- | --- | --- |
+| base | 24.8, 25.4 | 24.9, 24.9 |
+| v1 | 25.0, 25.3 | 25.5, 25.1 |
+| v2 | 25.3, 25.1 | 24.9, 24.9 |
+| v3 | 24.9, 25.4 | 25.1, 25.0 |
+
+Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.1 (AR 589: the worst variant on 9e8d4a169, never raised), with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar. That bar (rev 84) is 25.0 or less on three consecutive check-ngd runs of the source that lands, not on every variant (FA rev 173, on AR 589). The variants measure the margin; they are not a pass condition.
+
+**What lands, and who answers a re-roll (EI-42, FA rev 175).** This wins over the xhl sentence above. EI built the xhl one-hot (4a81c82e9, on ei-xhl-oh, run-rtl pass, no flops), and it takes xhl off the list. But as a source change it re-rolled dec\_slot to 25.2 flop to flop (slp\_cd02h, from crw3’s row bit at fanout 24) and 25.5 from its inputs (sl\_sm 25.5, sl\_flag 25.3) on three runs. So 9e8d4a169 lands without it, at 24.9 / 24.9, and the one-hot stays parked. If a later change puts the named path over 25.0, the ratchet keys are NGD-3 sl\_sm\_cd02h, NGD-3 sl\_smn\_cd02h and NGD-3 sl\_flag\_cd02h, each capped at 25.1. On 9e8d4a169’s variants their worst is 25.0, 25.0 and 25.1. EI answers a change to dec\_slot’s own RTL. A change elsewhere that re-rolls dec\_slot, above all an ops.json append through ccv\_op\_slots, also goes to EI, starting from ei-xhl-oh. A re-roll that puts the named path over 25.1, with no fix inside the rules, comes to FA and then AR. The cap is not raised in advance.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
