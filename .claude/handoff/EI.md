@@ -109,6 +109,10 @@ History and older register notes: .claude/handoff/EI/history.md.
   (scratchpad/run25.sh: run-rtl, real check-cg both, check-ngd dec_slot
   x3 + dec_emit; ops.json MONITOR cls change). Then commit, re-push
   gate-scratch/EI, start dec_ctl. Landing row answers FA rev 175, AR 583.
+- FA rev 177 (re:EI-43): backs both lint asks to IN; EI-29's ccv_dec entry plan withdrawn; FA signs ccp_cd01h in dec_emit.feedback.json once IN's copy form (same D, same enable, original loop verified) is in a SWEEP; same rule for every DEC/FET loop register driving an output; dec_ctl may start.
+- EI-44 (EI rev 77; FA notified): D13 vs CCV-L22: gate + CSR header must be in ccv_dec (core_clk); dec_ctl keeps wake hold, ack counter (kept copies), quiesced. Kill while gated: proposes RCU's core_clk kill detector in ccv_dec (CG-5 question) or PCA's epoch compare. Build only wake hold + quiesced until FA rules.
+- ei-dec-emit 125445e6c (ohn flat) backed up to gate-scratch/EI. Bookmarks: FA 177, EI 77.
+- FA rev 178 = DEC rev 92 (re:EI-44): (1) accepted: u_cg, CSR hdr, wake flop in ccv_dec on core_clk; dec_ctl keeps wake hold, ack counter, quiesced. (2) RCU's kill detector in ccv_dec (kv_q every cycle; mask/epoch under kv_q, held to next kill; kept copies per child); each child re-flops kv_q into its own flop = the enable for clear, held-mask drop, ack counter; top's mask/epoch are data. Timing unchanged (t, t+1, t+2). Gated-kill control at ccv_dec (kill_valid out of wake must fail). EI's plan: dec_slot kr/kx/kxp/kq/kqp ungated (+8, 109/123), km gone; dec_emit hd_en drops kl, kd ungated w/ hold (+8), dm = top mask & own held flop. Bookmarks FA 178, DEC 92.
 - NEXT: land ei-dec-emit at 9e8d4a169 (merge) once a SWEEP carries
   332ab4021; rerun CG (real check-cg), lint, run-rtl there first. Then
   dec_ctl.
