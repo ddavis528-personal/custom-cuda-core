@@ -43,7 +43,10 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 185, next WI-124. Bookmarks: WA 259, IN 132.
+  merged; OI-477 model check in). WI tab rev 186, next WI-125. Bookmarks: WA 261, IN 132.
+  - WI-124 (rev 186; WA, TI): WA re:WI-123 ruled (6) intended; fsq/msq drop prototyped: NGD-5
+    (fsel/msel 5.3 straight to the 7 payload outputs), so 16 stay; residue ~22 waits on TI
+    (cr_src gate or clk/hdr), then a block waiver with a reason per flop.
   - WI-121 (rev 183): pushed; ue correction; block CG 284/276.8 (298 with lead+credit).
   - WI-122 (rev 184; OI, TI, WA): OI-477 (5): at default discard_reserve inject_kill_discard
     leaves RAU no ready (bins all 0), caught only at reserve 0 (FREE check). Waits on OI/WA;
