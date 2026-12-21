@@ -594,6 +594,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -602,7 +603,6 @@ miu=model fet-kill-waits-exited scen=swap:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
-miu=model kill-cmpl at=2020
 dcu=model kill-cmpl at=2000
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -3353,7 +3353,8 @@ done
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
 # 1940 sees too few completions at once, 2000 enough; under the MIU model at
-# its cap-2 default (MA 628) 2020, the middle of 2010-2030, where both trip.
+# cap 1 with miu_pass's room (MA 681) 1960 is the only kill where both trip
+# (1940-2020 swept; at cap 2 it was 2020).
 kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
@@ -3813,8 +3814,8 @@ for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:ln
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
   # dcu-ft-margin's kernel per implementation set (IMPL_PINS, MI-185 (4)):
-  # under the MIU model vadd6 never reads a fold row in a fill's margin, and
-  # at its cap-2 default (MA 628) lnorm1 no longer does; stream does (11).
+  # under the MIU model vadd6 never reads a fold row in a fill's margin;
+  # stream does, at cap 2 (MA 628) and at cap 1 with the room (MA 681).
   if [ "$brk" = dcu-ft-margin ]; then k=$(impl_pins dcu-ft-margin kernel=$k); k=${k#kernel=}; fi
   envs="CCV_DCU_IMPL=model"; [ "$set" = models ] && envs=$MODELS
   log="$B/kernel_${brk}_dcu.log"
