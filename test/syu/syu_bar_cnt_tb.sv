@@ -22,8 +22,8 @@ module syu_bar_cnt_tb #(
   input  logic                 kin_cb00h,
   input  logic [NW-1:0]        kinm_cb00h,
   // front: the D lead (a report lands, or is queued), fx, O1's op and O2's.
-  input  logic                 vb_cb00h,
-  input  logic                 qne_cb00h,
+  input  logic                 frv_cb00h,
+  input  logic                 frc_cb00h,
   input  logic                 fxv_cb00h,
   input  logic [WW-1:0]        fxw_cb00h,
   input  logic [SW-1:0]        fxsl_cb00h,
@@ -54,7 +54,10 @@ module syu_bar_cnt_tb #(
   input  logic [SW-1:0]        msl_cb00h,
   input  logic [IW-1:0]        mid_cb00h,
   input  logic [EW-1:0]        ment_cb00h,
-  input  logic [PW-1:0]        mnew_cb00h,      // a default arrive's new lanes (lanes & ~seg_old), counted
+  input  logic                 pv_cb00h,        // pipe's pending count (P9)
+  input  logic [EW-1:0]        pe_cb00h,
+  input  logic [PW-2:0]        pnl_cb00h,
+  input  logic [PW-2:0]        pnh_cb00h,
   input  logic                 mown_cb00h,      // the arrive's segment covers its context's live lanes
   input  logic                 msnz_cb00h,      //   and is not 0
   input  logic [LM-1:0]        mln_cb00h,       // an exit's lanes
@@ -68,7 +71,10 @@ module syu_bar_cnt_tb #(
   // To row (and pipe): M's rule, the slot copy, the drain.
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
+  output logic                 mfl_o_cb01h,     //   and flips its entry's parity (P13)
+  output logic                 xhr_o_cb01h,     // xhold, pipe's read address's copy
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
+  output logic                 mi1_o_cb01h,     // M holds an init's first cycle (P9)
   output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it
   output logic [NE-1:0]        par_o_cb01h,     // each entry's parity
   output logic [NS-1:0]        sv_o_cb01h,      // the slot copy: valid
@@ -78,9 +84,11 @@ module syu_bar_cnt_tb #(
   output logic [IW-1:0]        dhid_o_cb01h,
   output logic                 dhn0_o_cb01h,    //   its entry's n = 0
   output logic                 dtok_o_cb01h,    // the test's check bit is still set
+  output logic                 xhs_o_cb01h,
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
+  output logic                 mcwa_o_cb01h,
   // To the slices: C1's lead and C2's completion (S14 P2).
   output logic [NW-1:0]        c1hit_o_cb01h,
   output logic [NW-1:0]        c2hit_o_cb01h,
@@ -88,6 +96,7 @@ module syu_bar_cnt_tb #(
   output logic                 c2par_o_cb01h,   //   the parity after the flip
   output logic                 c2first_o_cb01h,
   output logic                 c2final_o_cb01h,
+  output logic                 busy_o_cb01h,    // ans's quiesced (S19)
   output logic [NE*CW-1:0]     n_tb,
   output logic [NE*CW-1:0]     cnt_tb,
   output logic [NE-1:0]        par_tb,
@@ -105,7 +114,8 @@ module syu_bar_cnt_tb #(
   output logic                 c2v_tb,
   output logic                 mmore_tb,
   output logic                 minz_tb,
-  output logic [3:0]           fwdk_tb          // M's forward to X: default, count, final phase, init
+  output logic [3:0]           fwdk_tb,         // M's forward to X: default, count, final phase, init
+  output logic                 pend_tb          // an init's first cycle adds the pending count (P9)
 );
   syu_bar_cnt u (.*);
   assign n_tb     = u.n_q_cb01h;
@@ -125,5 +135,6 @@ module syu_bar_cnt_tb #(
   assign c2v_tb   = u.c2v_q_cb01h;
   assign mmore_tb = u.mcph_cb01h && u.more_cb01h;
   assign minz_tb  = u.mnw_cb01h && u.minn_q_cb01h == '0;   // an init writes n = 0
+  assign pend_tb  = u.mi1_q_cb01h && u.mv_cb00h && u.pnm_cb00h != '0;
   assign fwdk_tb  = {u.mnw_cb01h, u.mfin_cb01h, u.mcn0_cb01h, u.mda_cb01h} & {4{u.fwd_cb01h}};
 endmodule

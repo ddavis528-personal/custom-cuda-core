@@ -10,7 +10,12 @@
 # syu_front's: `syu-test --trace-front` (S17: each message taken at landing,
 # and the front-only tests), likewise; syu_bar_row's: `syu-test --trace-bar`
 # (S18: row's inputs from front, pipe's M and cnt, and its state after),
-# and syu_bar_cnt's, the same trace (cnt's inputs and its state after).
+# syu_bar_cnt's and syu_bar_pipe's, the same trace (their inputs and state),
+# and syu_bar's, the three wired, the same trace (front's and the kill's).
+# The four bar benches replay it twice: at the model's timing and at the
+# top's (`syu-test --trace-top`, bnd_rx 1: D takes at landing, P6), the
+# RTL's own (S19). ccv_syu's: the same top traces, with the front and ctx
+# traces beside them (top_tb.cpp reads each .syft with its .syct).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -31,7 +36,7 @@ if CCV_TB_CONTROL=stale-slot "$out/ctx/tb" "${traces[@]}" >"$out/ctx-stale-slot.
 else
   echo "syu-rtl: bench control stale-slot caught: $(grep -m1 "front's slot" "$out/ctx-stale-slot.log" || tail -1 "$out/ctx-stale-slot.log")"
 fi
-for m in NOPARITY NOP5 FFINVERT KILLOP2; do
+for m in NOPARITY NOP5 FFINVERT KILLOP2 NOKILLED; do
   test/syu/cg-build.sh syu_ctx "$out/ctx-$m" "CCV_MUT_$m" >"$out/ctx-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ctx-$m-build.log"; exit 1; }
   if "$out/ctx-$m/tb" "${traces[@]}" >"$out/ctx-$m.log" 2>&1; then
@@ -49,7 +54,7 @@ if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; 
 else
   echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
 fi
-for m in ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
+for m in TOP_QSC_NOWAKEBIT ANS_NOFRSV ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
   test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
   if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
@@ -63,7 +68,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_OPFIRST FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP; do
+for m in FRONT_BUSYLATE FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
@@ -75,7 +80,7 @@ done
 # syu_bar_row (S18): rv, cov and live, cov_pre and the drain's test, in
 # lock-step with the model's bar trace (syu-test --trace-bar).
 test/syu/cg-build.sh syu_bar_row "$out/row" >"$out/row-build.log" 2>&1 || { tail -20 "$out/row-build.log"; exit 1; }
-rtraces=("$out"/row/trace/*.sybr)
+rtraces=("$out"/row/trace/*.sybr "$out"/row/trace1/*.sybr)
 "$out/row/tb" "${rtraces[@]}" | tail -1
 for m in ROW_NOFWD ROW_OWNKEEP ROW_NOEXFIN ROW_NOTHERM ROW_OPCOV; do
   test/syu/cg-build.sh syu_bar_row "$out/row-$m" "CCV_MUT_$m" >"$out/row-$m-build.log" 2>&1 ||
@@ -90,9 +95,9 @@ done
 # count split's X-to-M state, the drain's head and C, in lock-step with
 # the same trace.
 test/syu/cg-build.sh syu_bar_cnt "$out/cnt" >"$out/cnt-build.log" 2>&1 || { tail -20 "$out/cnt-build.log"; exit 1; }
-ctraces=("$out"/cnt/trace/*.sybr)
+ctraces=("$out"/cnt/trace/*.sybr "$out"/cnt/trace1/*.sybr)
 "$out/cnt/tb" "${ctraces[@]}" | tail -1
-for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD; do
+for m in CNT_BUSYNODRAIN CNT_NOFWD CNT_NODIV CNT_P13PAR CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
   test/syu/cg-build.sh syu_bar_cnt "$out/cnt-$m" "CCV_MUT_$m" >"$out/cnt-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/cnt-$m-build.log"; exit 1; }
   if "$out/cnt-$m/tb" "${ctraces[@]}" >"$out/cnt-$m.log" 2>&1; then
@@ -101,4 +106,58 @@ for m in CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD; do
     echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/cnt-$m.log" || tail -1 "$out/cnt-$m.log")"
   fi
 done
+# syu_bar_pipe (S18): R's row flop with W and W2 forwarded in (P10), X's
+# forwards from M and W, M's register, the count rule's rank and the
+# pending count (P9), in lock-step with the same trace.
+test/syu/cg-build.sh syu_bar_pipe "$out/pipe" >"$out/pipe-build.log" 2>&1 || { tail -20 "$out/pipe-build.log"; exit 1; }
+ptraces=("$out"/pipe/trace/*.sybr "$out"/pipe/trace1/*.sybr)
+"$out/pipe/tb" "${ptraces[@]}" | tail -1
+for m in PIPE_NOW2 PIPE_NOMFWD PIPE_NORVF PIPE_PENDKEEP PIPE_RANKLO PIPE_NOPORTW PIPE_NOBVL; do
+  test/syu/cg-build.sh syu_bar_pipe "$out/pipe-$m" "CCV_MUT_$m" >"$out/pipe-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/pipe-$m-build.log"; exit 1; }
+  if "$out/pipe-$m/tb" "${ptraces[@]}" >"$out/pipe-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/pipe-$m.log" || tail -1 "$out/pipe-$m.log")"
+  fi
+done
+# syu_bar (S18): the parent, row, cnt and pipe wired with only front and
+# the kill from the trace, in lock-step with the same trace; complete's
+# three copies agree. Its controls: a wiring mutant of the parent, and one
+# mutant of each unit, which the parent's bench must catch as well.
+test/syu/cg-build.sh syu_bar "$out/bar" >"$out/bar-build.log" 2>&1 || { tail -20 "$out/bar-build.log"; exit 1; }
+btraces=("$out"/bar/trace/*.sybr "$out"/bar/trace1/*.sybr)
+"$out/bar/tb" "${btraces[@]}" | tail -1
+for m in BAR_OWNSWAP ROW_NOTHERM CNT_NODIV PIPE_NOW2; do
+  test/syu/cg-build.sh syu_bar "$out/bar-$m" "CCV_MUT_$m" >"$out/bar-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/bar-$m-build.log"; exit 1; }
+  if "$out/bar-$m/tb" "${btraces[@]}" >"$out/bar-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m (syu_bar) NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m (syu_bar) caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/bar-$m.log" || tail -1 "$out/bar-$m.log")"
+  fi
+done
+# ccv_syu (S19): the block at its ports, every child, the gate and the CSR
+# header, over the model's top traces (syu-test --trace-top), each in both
+# clock modes; the declared loops' stale reads (syu_top_killed_lag, with
+# syu_ctx's NOKILLED as its control; syu_top_cru_room, with front's and
+# ans's frsv dropped, FRONT_NOFRSV and ANS_NOFRSV, caught by ends-cru-room)
+# and the top's own mutants (TOP_WAKE1STAGE: P14's lead check). Run once
+# rtl/syu/ccv_syu.sv is in the tree: it arrives in TI's swap commit, with
+# links.json's boundary flops (SA-31, TI-954; AR rev 287 (1)).
+if [ -f rtl/syu/ccv_syu.sv ]; then
+test/syu/cg-build.sh ccv_syu "$out/top" >"$out/top-build.log" 2>&1 || { tail -20 "$out/top-build.log"; exit 1; }
+"$out/top/tb" "$out/top/trace" | tail -1
+for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED FRONT_NOFRSV ANS_NOFRSV; do
+  test/syu/cg-build.sh ccv_syu "$out/top-$m" "CCV_MUT_$m" >"$out/top-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/top-$m-build.log"; exit 1; }
+  if "$out/top-$m/tb" "$out/top-$m/trace" >"$out/top-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m (ccv_syu) NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m (ccv_syu) caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/top-$m.log" || tail -1 "$out/top-$m.log")"
+  fi
+done
+else
+  echo "syu-rtl: ccv_syu not yet in the tree (TI's swap, SA-31): its bench skipped"
+fi
 [ $fail = 0 ] && echo 'syu-rtl: all passed'

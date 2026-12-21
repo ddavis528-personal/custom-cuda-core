@@ -296,6 +296,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.syct") != std::string::npos || n.find("-bound.syct") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".syct") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);
