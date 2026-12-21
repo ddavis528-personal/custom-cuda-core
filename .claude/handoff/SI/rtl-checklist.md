@@ -43,3 +43,8 @@ Read before writing rtl/syu/. Rules in full: docs/rtl-coding-style.md.
 - Local: `PATH="$PWD/tools/shim:$PATH"`; `python3 tools/lint-rtl.py
   rtl/syu/syu_ctx.sv`; `python3 tools/check-cg.py --unit <u>`;
   `python3 tools/check-ngd.py --unit <u>`; CCV_KEEP_UNIT_BUILD=1 keeps dirs.
+- A (* keep *) copy of a flop with the same D and enable as its original
+  may still be merged by synthesis (seen in cnt: only a copy whose original
+  drove other logic differently survived). Check the netlist's latches
+  (build/ngd/u_<unit>/map.blif, CCV_KEEP_UNIT_BUILD=1); a copy kept
+  inverted is never merged.

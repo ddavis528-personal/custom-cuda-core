@@ -36,11 +36,17 @@ and on every wrapper module:
       exception, owned by params/links.json credit_on_receipt (AR's rev
       322, RA-41): a repeater elaborated with CREDIT_ON_RECEIPT loads its
       boundary credit from its own valid flop and does not read dst_credit,
-      which its wrapper ties to 0, since the block has no credit port there
+      which its wrapper ties to 0, since the block has no credit port there.
+      A second, owned by schema/interfaces.json no_stall (AR 586, WA-40):
+      at the top, the sender's _stall input of a no_stall channel is tied
+      to 0, and only to 0; any other constant, port or channel stays
+      refused
   R3  every bit a cell reads is driven, by exactly one cell output or module
       input port
   R4  every bit a cell drives is read, by a cell or a module output port:
-      an unloaded output is logic with nowhere to go
+      an unloaded output is logic with nowhere to go. The no_stall exception
+      (AR 586): a no_stall receiver's _stall output at the top, which only
+      the checker bank reads, so is unread in the synthesis view
   R5  every module output port bit is driven by a cell
 
 The synthesis view (no defines) is held to all of it. The checking view
@@ -96,6 +102,15 @@ import ccv_slang
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = os.path.join(ROOT, "rtl", "top", "ccv_top.sv")
 BANK = "ccv_common_chk_bank"
+SCHEMA = os.path.join(ROOT, "schema", "interfaces.json")
+NS = set()      # no_stall channels, without ccv_ (AR 586); set in main()
+NS_PORT = re.compile(r"^(?P<base>.+?)(?:_c\d\d)?(?:_s\d+)?_stall$")
+
+
+def ns_stall(pname):
+    """Whether a port is a no_stall channel's _stall (schema no_stall; AR 586)."""
+    m = NS_PORT.match(pname)
+    return bool(m) and m.group("base") in NS
 BANK_FILE = "rtl/generated/ccv_common_chk_bank.sv"
 
 
@@ -252,6 +267,9 @@ def check(where, mname, modules, allowed, params):
             if pname == "dst_credit" and cor_unread(mname, name, c, params) and \
                     all(b == "0" for b in bits):
                 continue        # R2's one exception: an input the cell never reads
+            if mname == "ccv_top" and dr == "input" and ns_stall(pname) and \
+                    all(b == "0" for b in bits):
+                continue        # R2's no_stall exception (AR 586): the sender sees no stall
             if any(isinstance(b, str) for b in bits):
                 bad.append(("R2", "%s: %s.%s is tied to a constant" % (where, name, pname)))
             for b in bits:
@@ -275,6 +293,9 @@ def check(where, mname, modules, allowed, params):
         if len(who) > 1:
             continue                 # already reported as a doubled driver
         if b not in loads and b not in bank_loads:
+            if mname == "ccv_top" and not who[0].startswith("port ") and \
+                    ns_stall(who[0].split(".", 1)[1]):
+                continue    # R4's no_stall exception (AR 586): only the bank reads it
             bad.append(("R4", "%s: %s drives a bit nothing reads" % (where, who[0])))
     # One line per rule and port, not per bit.
     seen, out = set(), []
@@ -438,6 +459,15 @@ def decl(t, text):
     return t[:i] + text + t[i:]
 
 
+def ns_drop(text, chan):
+    """The schema with one channel's no_stall removed."""
+    d = json.loads(text)
+    for c in d["channels"]:
+        if c["name"] == chan:
+            c.pop("no_stall", None)
+    return json.dumps(d, indent=2)
+
+
 MUTATIONS = {
     # (rule it must break, file it edits, the edit)
     "gate": ("R1", TOP, lambda t: decl(t.replace(
@@ -468,6 +498,13 @@ MUTATIONS = {
     "corfree": ("R2", WRAP_RCU, lambda t: t.replace(
         ".DST_END(1'b1), .CREDIT_ON_RECEIPT(1'b1)) u_rpt_miu_rcu_data",
         ".DST_END(1'b1), .CREDIT_ON_RECEIPT(1'b0)) u_rpt_miu_rcu_data", 1)),
+    # The no_stall exception (AR 586) is the schema's, for a tie to 0, on the
+    # sender's stall only.
+    "nstieother": ("R2", TOP, lambda t: t.replace(
+        ".ooe_rau_status_stall(ooe_rau_status_stall)", ".ooe_rau_status_stall(1'b0)", 1)),
+    "nstieone": ("R2", TOP, lambda t: t.replace(
+        ".rau_fet_launch_stall(1'b0)", ".rau_fet_launch_stall(1'b1)", 1)),
+    "nsfree": ("R4", SCHEMA, lambda t: ns_drop(t, "ccv_rau_fet_launch")),
     "rptunits": ("R8", RPT_UNITS, lambda t: t.replace(
         '"units": [', '"units": [{"name": "fx", "params": {"STAGES": 3, "SLOTS": 1, '
         '"PAYLOAD_W": 8, "LEAD_MASK": "8\'h0"}}' + ("," if '"units": []' not in t else ""),
@@ -567,6 +604,9 @@ def main():
                     override[path] = copy
                 else:
                     extra.append(copy)
+        NS.clear()
+        NS.update(c["name"][4:] for c in json.load(open(override.get(SCHEMA, SCHEMA)))["channels"]
+                  if c.get("no_stall"))
         fails = []
         for label, defs in (("synthesis view", []),
                             ("checking view", ["CCV_CHECK", "CCV_TRACE"])):
