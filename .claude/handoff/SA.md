@@ -260,6 +260,19 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   awaiting a DA row; if refused, (b): kill a cycle later, SA row to TI for
   CCV_SYU_KILL_ACK_BOUND 8->9, model change, cnt restructure.
   Next from SA: the DA row on (A2); SI's credit fix; TI's re-gate of the swap.
+- Daniel's ruling, given in SA's session (2026-12-21), verbatim: "Budgets
+  within a block can be granted by the block architecture owner (you)". So
+  (A2) no longer needs a DA row. SA granted kill_warp_mask's in-side budget
+  at ccv_syu: arrival 9, in-side up to 15.0 (cnt 15.0, front 13.3, pipe 10.5),
+  24.0 in all; P4's timing, kill_ack and the bound of 8 are unchanged (SYU tab
+  P15, rev 170). SA-34 (SA rev 86-87; Needs AR, IN, SI; notices sent):
+  AR carries the ruling and confirms or refuses the 9 outside SYU (RAU's keep
+  flop plus the wire; WA for RAU's side; Q-42); IN builds the check-ngd list
+  at arrival 9; SI writes the budget "by": SA. If AR refuses the out-side,
+  fall back to (b): the kill acts a cycle later, with an SA row to TI for
+  CCV_SYU_KILL_ACK_BOUND 8->9. No in-side credit budget was granted: the
+  credits stay in PCA's form.
+  Next from SA: AR's answer to SA-34; IN's lists; SI's fixes; TI's re-gate.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -270,7 +283,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 85, SI 64, DA 155, WA 209. 
+  FA 51, SA 87, SI 64, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
