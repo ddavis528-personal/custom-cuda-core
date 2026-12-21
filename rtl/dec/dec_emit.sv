@@ -325,12 +325,16 @@ module dec_emit
     assign hv_cd02h[k] = dec_hold(sel_cd02h, ptv_cd02h[k % (NV + 1)]);
     `CCV_ASSERT(dec_emit_hv, hv_cd02h[k] == sel_cd02h.hold)
   end
+  // Built flat, one index on each left-hand side, so lint's dependency
+  // graph reads it (the declared loop cc -> ct -> oh runs through it).
+  logic [NO*NT*NH-1:0] ohf_cd02h;
   logic [NT*NH-1:0] ohn_cd02h [NO];
   for (genvar s = 0; s < NO; s++) begin : g_ohn
     for (genvar k = 0; k < NT; k++) begin : g_ohk
-      assign ohn_cd02h[s][k*NH +: NH] = pf_cd02h[s*DEC_W_PICK + 4 + k*NH +: NH] |
-                                        ({NH{!hv_cd02h[k]}} & sel_cd02h.poh[(s*NT + k)*NH +: NH]);
+      assign ohf_cd02h[(s*NT + k)*NH +: NH] = pf_cd02h[s*DEC_W_PICK + 4 + k*NH +: NH] |
+                                              ({NH{!hv_cd02h[k]}} & sel_cd02h.poh[(s*NT + k)*NH +: NH]);
     end
+    assign ohn_cd02h[s] = ohf_cd02h[s*NT*NH +: NT*NH];
   end
 `ifndef SYNTHESIS
   assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
