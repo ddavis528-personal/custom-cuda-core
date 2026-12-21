@@ -44,6 +44,12 @@ approved). Wake only on notices or Daniel.
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
   merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 950.
+  - re:WI-130 Q1/Q3/Q4 DONE (t10 agent): admc +1 is WI-62's own (WI-62 priced join 1 = one early;
+    join 2 was +1/kernel); row write +1 (880252f19, no approving row found); 2nd pick +1 (WA rev
+    147); event flop +1 (WA rev 137/140/144). Free/retire stages: tab silent except dcu_clr with
+    the free. Model on RTL table ($S/t10-model-rtl-timing.diff): S1 +74 (+0.47%, TB4 15,575->
+    15,649), cm32 +7; cm128 rerun (b2akngtbe, $S/t10-cm128.sh, logs *-l4b.log). rau-test 15
+    pinned-timing checks would need updating. Q2 (bypass NGD) + cr_src fix: agent in t11.
   - TI-963 (TI rev 950): hosts add no stage; the extra kill cycle is RAU's model (startPending's
     startKill runs after decideKill; rau_core.cpp ~422/520/2188). WI fixes the MODEL to the RTL
     (kill_valid at take+1) after the t10 agent's model work returns (same files).
