@@ -3157,7 +3157,7 @@ module rau_ctx #(
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WAS + 1 + WT1 + WW + 64),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_fm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
-    .refund_n(fmrf_ca02h), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
+    .refund_n(fmrf_ca02h), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, 64'd0}),   // pay_o unused: the payload is fmpy_q (NGD-5: no input logic into a child)
     .go(fmgo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
   logic [WAS + 1 + WT1 + WW + 64 - 1:0] fmpy_q_ca03h;

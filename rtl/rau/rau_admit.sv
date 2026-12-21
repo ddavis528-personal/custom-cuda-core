@@ -608,11 +608,13 @@ module rau_admit #(
   assign spm_ok_ca02h = (hgr_q_ca02h == '0) | fsv_q_ca02h;
   // WI-50 (b): any kill that may start at this cycle's end, or launch_enable
   // falling with this cycle's cfg.
-  logic abort_nd_ca01h, abort_ca01h;   // abort_nd: all but dead
-  assign abort_nd_ca01h = killing_ca01h | kmay_ca01h |
+  // ue (mig_done's, boundary-fed, arrival 11) joins last: abue only ANDs into
+  // each outcome term below, after the rest of the abort (R6: in 14).
+  logic abk_ca01h, abue_ca01h;   // the abort less ue (and less dead), and ue's
+  assign abk_ca01h = killing_ca01h | kmay_ca01h |
                      (cfgc_ca01h & (kreq_ca01h | !le_ca01h)) |
-                     (stc_ca01h & ft_ca01h) | (mdc_ca01h & ue_ca01h);
-  assign abort_ca01h = abort_nd_ca01h | dead_ca01h;
+                     (stc_ca01h & ft_ca01h);
+  assign abue_ca01h = mdc_ca01h & ue_ca01h;
   // A cfg kill_req taken in the cycle before named the search's grid: the
   // model aborted it then (takeCfg).
   logic kabort_ca02h;
@@ -622,17 +624,17 @@ module rau_admit #(
   logic apend_ca02h;
   assign apend_ca02h = apend_ca01h | admv_q_ca02h;
   logic succ_ca02h;
-  assign succ_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h;
+  assign succ_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & !apend_ca02h) & !abue_ca01h;
   logic hold_ca02h;
-  assign hold_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & allok_ca02h & apend_ca02h;
+  assign hold_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & apend_ca02h) & !abue_ca01h;
   logic fail_ca02h;
-  assign fail_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & !allok_ca02h;
+  assign fail_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & !allok_ca02h) & !abue_ca01h;
   logic exh_now_ca02h;
   assign exh_now_ca02h = succ_ca02h & hl1_q_ca02h;
   // the exhaust were dead low: the order's next value is split on dead,
   // which only selects (IN-29, NGD-3); dead forces abort, so no exhaust
   logic exh_nd_ca02h;
-  assign exh_nd_ca02h = jl_ca02h & !abort_nd_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h &
+  assign exh_nd_ca02h = !abue_ca01h & jl_ca02h & !abk_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h &
                         hl1_q_ca02h;
 
   // The new CTA's slot: the lowest FREE.
@@ -951,7 +953,10 @@ module rau_admit #(
   logic          drg_ca02h;
   assign drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
   logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
-  assign drn0_ca02h = drg_ca02h ? (sbusy_ca02h & crd_ca01h & ~admx_ca02h & dlv_ca02h) : NS'(0);
+  // the flops' side first (drp), the late inputs (crd, dl) last (NGD-3)
+  logic [NS-1:0] drp_ca02h;
+  assign drp_ca02h = drg_ca02h ? (sbusy_ca02h & ~admx_ca02h) : NS'(0);
+  assign drn0_ca02h = drp_ca02h & (crd_ca01h & dlv_ca02h);
   assign drn_ca02h  = dead_ca01h ? NS'(0) : drn0_ca02h;
   logic [NS-1:0] drz_ca02h;      // to ZEROING
   assign drz_ca02h = drn_ca02h & snz_ca02h;
