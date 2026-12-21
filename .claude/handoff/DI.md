@@ -42,7 +42,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): main tip aa41d38f2 (SWEEP merge on c1ff68d0a, 72fff3b9d bctl fix), on gate-scratch/DI-top,
+NOW (newest): main tip d6249a816 (on gate-scratch/DI-top), NOT pushed (origin ee9962058). Over 1e17531df:
+   ba10e522a fwent feedback entry (MA 678 signed), 009af0060 bctl fl2s + gfar copies (NGD-1 26.86 -> 26.3,
+   ratchet 26.81; gfar is 1 ungated flop in the module allowance 90/111), d6249a816 NGD-7 required = reach
+   + 0.1 on DCU-internal outputs, reader arrivals raised (MA 678 (3); bctl mc_cc04h 19.9 and vck_set 2.8
+   cover map and map -r). All checked in $S/fb: units clean, block dcu fails 0, run-rtl 221 pass, lint 0.
+   BLOCKED on DI-301: TI's sim/skel/channel.h Sender keeps valid_k lead bits after a message; fix proposed
+   in $S/ti-lead-clear.patch (TI's file: never commit it). TI ccr-183cc441-doowtf still 5cd82da25 without it.
+   When it lands: notice.py fresh, merge TI, one scoped gate-push (everything bundled), then DI-main.
+   Maybe a DI row to MA: mc_cc04h required 18.0 -> 19.9 (internal). Remove $S/fb and $S/da114 when idle.
+PREVIOUS (3): main tip aa41d38f2 (SWEEP merge on c1ff68d0a, 72fff3b9d bctl fix), on gate-scratch/DI-top,
    NOT pushed (origin ee9962058). Option (1) zero-cycle: MA 666 approved under DA-114, AR-592 confirmed.
    Worktree $S/fan (keep until merged; gate-scratch/DI-fan): 7f6c0b995 merges TI-fan 6bc183a00 (Unbuilt),
    6158d4c03 rewires DCU to fanout_copies (boundary fanout 274 -> 0), aa7c4f81d flops rau_dcu_clr into
