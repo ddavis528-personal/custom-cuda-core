@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 95) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 97) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 181, FI 69, EI 79, OI 613, IN 128. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 181, FI 69, EI 80, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -168,6 +168,12 @@ source a1c70b703 (merged 83e12b252).
   Ruled: quiesced waits for credits home; ack clears at kvq; ct gate OK.
   NEXT for EI: X1 word copies (no one-hot), gated on rq's enable. If xhl
   stays >25.0 -> FA takes (A) xhl named path to AR for Daniel. B refused.
+- EI-47 (EI rev 80; FA rev 181, DEC rev 96-97): OUTCOME 1 on f928ceebc:
+  xhl own word copy (48 flops) + rsz reset copy -> dec_slot 24.5 f2f, ops
+  cones 23.7, sl_sm 25.0 (meets rule: entry only if check-ngd reports over;
+  waiver dormant). (P) accepted: ack/ka/epoch copy in ccv_dec on core_clk,
+  ack <= !kill_valid && (ack||set); ccv_dec 6/7 outside (nothing more w/o
+  FA); epoch 2 bits. Next: step 5 ccv_dec, landing on EI-43 form.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,

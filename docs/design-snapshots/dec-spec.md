@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=95 exported=2026-12-21 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 95 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=97 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 97 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -427,6 +427,18 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 - *Kill ack:* set at kv + 3 + LAT (the model’s ack\_at), and cleared at the top’s kv\_q (kv + 1), a term in the ack’s next value, so the previous kill’s ack never stands high, even with its old epoch.
 - *dec\_ctl:* one gate holds its own kill copy, the ack counter (asserted equal to dec\_slot’s), the ack and the epoch, each with its kept copy. That is 10 flops at DCGE 100%. dec\_ctl also holds the wake hold and quiesced.
 - *dec\_emit:* its credit-view table ct is gated on a change of the credit view, an enable from its own flops.
+
+**The ack moves to ccv\_dec; dec\_slot meets the margin (EI-47, FA rev 181; rev 96). This wins over the kill-ack and dec\_ctl bullets above, and over the items 3, 8 and 9 amendment where they differ.**
+
+- *Kill ack, in ccv\_dec on core\_clk:* `ack <= !kill_valid && (ack || set)`, with a kept port copy. It drops at kv + 1, when the new kill arrives, and rises at kv + 3 + LAT, so there is no stale cycle. kill\_valid is the D input of an ungated flop, not an enable.
+- *Ack counter and epoch copy:* these go in ccv\_dec’s mask and epoch gate (enable kv\_q | ka != 0, ccv\_dec’s own flops). The kill epoch is CCV\_P\_W\_KILL\_EPOCH bits (2) everywhere.
+- *dec\_ctl:* keeps the wake hold and quiesced. quiesced stays low while ka != 0, reading ccv\_dec’s kept ka copy as data.
+- *ccv\_dec’s flops outside a gate:* 6 of its 7 (2 reset stages, kv\_q, the wake flop, the ack and its copy).
+- *dec\_slot:*
+  - xhl has its own kept copy of each receiver’s word, 48 flops inside rp’s gate. It feeds its own ccv\_op\_slots and is held equal to rq.
+  - The maps’ none-load select has its own copy of the reset’s second stage, so the reset still reaches every endpoint in the same cycle.
+  - Result: 24.5 flop to flop, every ops-generated cone at 23.7 or less, sl\_sm at 25.0, on three runs. Rev 93’s 24.4 bar on ops cones is met.
+  - Daniel’s waiver for sl\_sm stays dormant unless check-ngd reports it over 25.0.
 
 * *ccv\_dec, on core\_clk:*
   - u\_cg and u\_csr\_hdr (CSR\_TYPE\_DEC, CG\_LIVE 1, OWN 0). The header’s cg\_override, hyst\_quiesce and hyst\_stall are item 8’s CSR group.
