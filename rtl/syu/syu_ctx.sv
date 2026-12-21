@@ -53,7 +53,9 @@
 // Mutations (CCV_MUT_*, the bench's controls only): NOPARITY (a barrier
 // lane moves on id and first alone), NOP5 (the clocked slices are not
 // masked from the find-first), FFINVERT (the find-first takes the highest
-// context), KILLOP2 (killed does not block op 2).
+// context), KILLOP2 (killed does not block op 2), NOKILLED (the kill
+// never sets killed: ccv_syu's syu_top_killed_lag, the declared loop's
+// control).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK syu_core_clk
@@ -238,8 +240,13 @@ module syu_ctx #(
 
   // The kill (S9): whole CTAs; a context SYU holds nothing for is left.
   // It squashes C's record.
+`ifdef CCV_MUT_NOKILLED
+  localparam bit M_NOKILLED = 1'b1;
+`else
+  localparam bit M_NOKILLED = 1'b0;
+`endif
   logic kil_cb03h, k1_cb03h;
-  assign kil_cb03h = kh_cb02h[C] && valid_q_cb03h;
+  assign kil_cb03h = kh_cb02h[C] && valid_q_cb03h && !M_NOKILLED;
   assign k1_cb03h  = killed_q_cb03h || kil_cb03h;
 
   // M's record: mWait(), mTimed(), the arm. The classes are decided from

@@ -60,3 +60,54 @@ touches X's slot, P7).
 - Model test init-zero (S5a: init n = 0 sets the check bit) added for
   cnt's init_set bin: 51 tests. 51 traces, 343,017 checks exact.
 - Mutants: CNT_NOFWD, CNT_NOMORE, CNT_HEADSELF, CNT_EXITLIVE, CNT_LEADHOLD.
+
+## P9 (uncommitted in p2 after 4ce62e31e)
+- Ports pv/pe/pn (pipe's pending count, budget 3.0), frc (front, 3.0),
+  output mi1_o (row); mutant CNT_NOPEND.
+- pc_q: one shared adder (counter + pending if this entry's), csel/csum/
+  tst; mi1_q marks the init's first cycle. mci_cb01h = minn0_q ? mc_q :
+  pc_q feeds fic, mcn's init, k2/k22/g2/s2/s22, fph/fmo's mnw terms, fr2.
+  pc_en = mel_q && (mdf_q || mi1_q). mc_q is back to hold ? mc_q : xc.
+- Pending kept-needs write port (RTL only): wndp/wnd2p under wn_en =
+  mel && (!mdf || msl_l); pnv_n = mew && wn_en && !aclm (aclm: O2's op 1
+  range covers mei). Per-entry pld/pnd flops in each entry's gate (pli_q's
+  fanout of 131 was the cause); ndp_n[e] = (de ? sat6(n) : pne[e] ? wndp :
+  ndp[e]) | aclr[e]. X reads (pne ? wndp : ndp) & xoh.
+- Slot lead msl_l_n = hold ? mi1_q : ((xin && xinz && fxax==0) || xex):
+  the fxax term fixes CG-3 on chk/z during an init's first cycle.
+- M's counting group (mp mn mc mnl minz minn minw minn0 msmk msmko mpre
+  msoh mlow mioh) is its own gate, xmc_en = xlc_q || xhold_q; xlc_q
+  beside xld_q loads (xar||xin||xex) when fx moves, else frv && frc. 74%
+  -> about 91% (CG-3). Assertion syu_bar_cnt_xlc.
+- Drain head: first-slot tree ftd/fti/ftv gives idae, ida, za, fso, fsl;
+  wm = dhnew && winm selects M's last. dhio/dhso stay AND-OR (a mux form
+  made Yosys extract an enable from inputs: CG-5).
+- NGD: flop-flop 27.0, in-flop 22.4. Only the drain head's endpoints
+  (A's find-first, M's win, the select into ~40 flops: 21.5 without
+  fanout, 25.4-27.6 mapped) and mc_q (~25.1) exceed 25. SI-24 asks SA to
+  let M's new check bits join the drain a cycle later (no winm); RTL-only
+  fallback: split A/M head flops with copies of the flopped select.
+- Scratch copies: scratchpad/cnt.p9g-p9o.sv (p9o: before xlc/frc).
+
+## Depth to 24.0 (SA re:SI-22 2nd: margin), on top of P12
+Before: flop-flop 25.7 (minn0 -> mci -> forward -> mcwa 26.1; mei[5]
+fo140 -> csel -> tst -> mclr 25.3; dhio -> drain head 25.7). After: 23.2
+flop-flop, 21.4 in (map -r; map's own worst is the drain head, 24.3).
+- meoh_q: M's entry one-hot from front's fxoh (64 flops, xmc_en group),
+  the 64:1 counter select's (csel); assertion syu_bar_cnt_meoh.
+- The forward's operands: AND-OR on one-hot cases (fc0, fc1, fc3, fc4) from
+  its own copies, mclr_f, mphn_f, minzn_f, mnz_f. They are kept INVERTED
+  (except mclr_f): Yosys merged same-valued (* keep *) copies into the
+  originals. Assertion syu_bar_cnt_fcopy.
+- gi2: an init leaves a need iff n != 0, so fg's init term, g2 and s2/s22's
+  flags read !minn0 with no compare (assertion syu_bar_cnt_gi2).
+- mn_q holds an init's n (fxax) as it enters M, so fd = mn, fn = mn
+  (assertion syu_bar_cnt_mninit).
+- mcwa_n from mclr_n's terms with the forward's carry (fsc) last
+  (assertion syu_bar_cnt_mcwa).
+- The drain head's one-hot (fto) goes through the slot select beside the
+  encoding: no decode.
+- wndp/wnd2p moved under mf_en (read only the cycle after pnv): CG-3 at
+  30% was over the module budget.
+- Tried and dropped: mc_q taking csum in mi1 (mci = mc): its 3-way D lost
+  the hold gate (CG-3 34%) and put pv at 23.6.
