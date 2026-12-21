@@ -648,6 +648,20 @@ module ooe_rat #(
   always_comb
     for (int t = 0; t < S; t++)
       cwl_cq01h[t] = rl_cq01h[t] || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
+  // The gate's enable (g_cw): cwl, but a release only of a table that may hold a
+  // width (CG-3: zeroing a zero table was a third of its enabled cycles).
+  // cwnz is 1 whenever the table is nonzero, conservatively: a write of a
+  // nonzero width or a restore of a nonzero table sets it, a release clears
+  // it (OR-reducing the next table instead put ret_wc at 26.7 NGD).
+  logic [S-1:0] cwnz_cq02h, cwnz_nx_cq01h;
+  always_comb
+    for (int t = 0; t < S; t++) begin
+      logic nzw;
+      nzw = 1'b0;
+      for (int r = 0; r < R; r++)
+        nzw = nzw || (ret_wc_cq01h[t * R + r] && ret_wv_cq01h[(t * R + r) * 2 +: 2] != 2'd0);
+      cwnz_nx_cq01h[t] = pkw_cq01h[t] ? pk_w_cq01h != '0 : (!rlw_cq01h[t] && cwnz_cq02h[t]) || nzw;
+    end
   always_comb
     for (int t = 0; t < S; t++) begin
       for (int a = 0; a < NG; a++) begin
@@ -660,18 +674,27 @@ module ooe_rat #(
             wr = 1'b1;
             v  = ret_wv_cq01h[(t * R + r) * 2 +: 2];
           end
+        // AND-OR on D (rtl-coding-style, "A field held inside a group"):
+        // a mux back to the field would give each 2-bit field its own
+        // enable, under the slot's 8.
         cw_nx_cq01h[(t * NG + a) * 2 +: 2] =
-            pkw_cq01h[t] ? pk_w_cq01h[a * 2 +: 2] :
-            wr           ? v :
-            rlw_cq01h[t] ? 2'd0 : cw_cq02h[(t * NG + a) * 2 +: 2];
+            ({2{pkw_cq01h[t]}} & pk_w_cq01h[a * 2 +: 2]) |
+            ({2{!pkw_cq01h[t] && wr}} & v) |
+            ({2{!pkw_cq01h[t] && !wr && !rlw_cq01h[t]}} & cw_cq02h[(t * NG + a) * 2 +: 2]);
       end
     end
   for (genvar t = 0; t < S; t++) begin : g_cw
     logic cw_en_cq01h;
-    assign cw_en_cq01h = cwl_cq01h[t];
+    // Read only by the gate's flops (CCV-L23's D-side feedback on cwnz).
+    assign cw_en_cq01h = (rl_cq01h[t] && cwnz_cq02h[t]) || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
     always_ff @(posedge ooe_core_clk) begin
-      if (rst_r01h)         cw_cq02h[t * NG * 2 +: NG * 2] <= '0;
-      else if (cw_en_cq01h) cw_cq02h[t * NG * 2 +: NG * 2] <= cw_nx_cq01h[t * NG * 2 +: NG * 2];
+      if (rst_r01h) begin
+        cw_cq02h[t * NG * 2 +: NG * 2] <= '0;
+        cwnz_cq02h[t]                  <= 1'b0;
+      end else if (cw_en_cq01h) begin
+        cw_cq02h[t * NG * 2 +: NG * 2] <= cw_nx_cq01h[t * NG * 2 +: NG * 2];
+        cwnz_cq02h[t]                  <= cwnz_nx_cq01h[t];
+      end
     end
   end
 

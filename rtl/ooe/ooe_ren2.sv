@@ -375,7 +375,7 @@ module ooe_ren2 #(
       logic [7:0]    ik;
       logic [GW-1:0] gn, go, s0, s1, s2, pdst, pold;
       logic [PW-1:0] pg, q0, q1, ppdst, ppold;
-      logic [1:0]    wd, wo, w0, w1, w2, wn, dstw, opw;
+      logic [1:0]    wd, wo, w0, w1, w2, wn, dstw;
       logic [LS-1:0] sl;
       logic [31:0]   iv;
       logic [3:0]    m, d, rd, c, fpm, fpc;
@@ -413,9 +413,6 @@ module ooe_ren2 #(
       wn    = (FR != 0 || xl[3]) ? 2'd0 : wd;
       dstw  = gwe ? wd : 2'd0;
       pdst  = gwe ? gn : GZ;
-      // The op's width (AR-24 (d), piece (h)): its destination's, else its
-      // first source's (Core::opWidth); the zero row is no destination.
-      opw   = pdst[GW-1 -: GR] != GZ[GW-1 -: GR] ? dstw : w0;
       pold  = !gwe ? GZ : merge ? go : '0;
       ppdst = pwe ? pname_cq02h[l * PW +: PW] : '0;
       // Unmasked here; stage 3 clears it where merge_en is 0 (NGD-3:
@@ -474,7 +471,7 @@ module ooe_ren2 #(
           pdst[GW-1 -: GR], pdst[WS-1:0], dstw, pwe, ppdst, fv[126],
           s0[GW-1 -: GR], s1[GW-1 -: GR], s2[GW-1 -: GR], pold[GW-1 -: GR], pold[WS-1:0],
           s2[WS-1:0], s1[WS-1:0], s0[WS-1:0], ppold, mrg, bg, w2, w1, w0,
-          OOE_PL_WCW'(opw),
+          OOE_PL_WCW'(0),  // chwidth: stage 3 sets it (e_mm)
           mem ? 32'd0 : iv};
       // The copy-only op (issueCopy): row 1, CCV_OP_PRF_COPY, its own
       // footprint, imm sent and zero, and unguarded, the zero predicate
@@ -540,13 +537,19 @@ module ooe_ren2 #(
   logic [R*WC-1:0] lct_cq03h;
   logic [R*WW-1:0] lwa_cq03h;
   (* keep *) logic s3_cq03h;                     // stage 3 holds a request's payload
-  // e_m with its predicate old name cleared where merge_en is 0 (above).
+  // e_m with its predicate old name cleared where merge_en is 0 (above),
+  // and its chwidth.
   logic [R*EW-1:0] e_mm_cq03h;
   always_comb
     for (int l = 0; l < R; l++) begin
       ooe_ent_t e;
       e = e_m_cq03h[l * EW +: EW];
       if (!e.merge_en) e.phys_pred_old_dst = '0;
+      // The op's width (AR-24 (d), piece (h)): its destination's, else its
+      // first source's (Core::opWidth); the zero row (no write) is no
+      // destination. From the registered entry: at stage 2 the zero-row
+      // compare on gname deepened the home steer's cone (NGD-3, 25.8).
+      e.chwidth = e.phys_dst == GZ[GW-1 -: GR] ? e.src_width[OOE_PL_WCW-1:0] : e.dst_width;
       e_mm_cq03h[l * EW +: EW] = e;
     end
   always_ff @(posedge ooe_core_clk)
@@ -651,10 +654,19 @@ module ooe_ren2 #(
       payc_cq03h[(R + 1) * EW +: EW] = pay_cq03h[R * EW +: EW];
     end
   end
-  // The copy rebuilt equals the one stage 2 formed.
-  logic [R*EW-1:0] e_rk_cq03h;
+  // The copy rebuilt equals the one stage 2 formed; a non-memop's chwidth
+  // is set only at stage 3 (e_mm, piece (h)), so it is left out here (the
+  // bench compares it against the model's payload).
+  logic [R*EW-1:0] e_rk_cq03h, e_qk_cq03h;
   always_ff @(posedge ooe_core_clk) if (s2_en_cq02h) e_rk_cq03h <= e_r_cq02h;
-  `CCV_ASSERT(copy_rebuilt, !s3_cq03h || e_q_cq03h == e_rk_cq03h)
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      ooe_ent_t e;
+      e = e_q_cq03h[l * EW +: EW];
+      if (!mem_cq03h[l]) e.chwidth = '0;
+      e_qk_cq03h[l * EW +: EW] = e;
+    end
+  `CCV_ASSERT(copy_rebuilt, !s3_cq03h || e_qk_cq03h == e_rk_cq03h)
 `else
   assign payc_cq03h = pay_cq03h;
 `endif
