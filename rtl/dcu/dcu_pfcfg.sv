@@ -25,7 +25,7 @@
 //
 // The request's valid leads its payload by a cycle (CG-5): cv in 01 is
 // captured every cycle, the access (op, addr, wdata) under it in 02 and
-// done in 03. The answer leaves as the channel's sender must, its valid
+// done in 03, and its credit returns in 03 (crd, cru_dcu_cfg_credit). The answer leaves as the channel's sender must, its valid
 // (rv, 04) a cycle ahead of its payload (rdata, 05): a write answers 0.
 // One access is outstanding at most (the channel's contract), so a new
 // one never meets the last one's answer. The counters' events arrive the
@@ -52,6 +52,8 @@ module dcu_pfcfg #(
   input  logic                 cop_cc02h,      // 0 read, 1 write
   input  logic [5:0]           caddr_cc02h,
   input  logic [31:0]          cwdata_cc02h,
+  // cru_dcu_cfg_credit: the access's credit in 03 (DI-278 (3)).
+  output logic                 crd_cc03h,
   // ccv_dcu_cru_cfg_rsp: the valid in 04, cfg_rdata in 05.
   output logic                 rv_cc04h,
   output logic [31:0]          rdata_cc05h,
@@ -93,6 +95,17 @@ module dcu_pfcfg #(
     if (rst_r01h) cv_q_cc02h <= 1'b0;
     else          cv_q_cc02h <= cv_cc01h;
   end
+  // The credit (DI-278 (3)): the model's receiver returns it the cycle
+  // after the pop (sim/skel/channel.h, CreditAt::Pop), and DCU pops the
+  // access the cycle it lands (dcu_block.cpp; one outstanding, so its
+  // answer's sender is always free). One flop, its D the valid's flop,
+  // captured every cycle as the valid is, as dcu_cap's request credit is.
+  logic crd_q_cc03h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) crd_q_cc03h <= 1'b0;
+    else          crd_q_cc03h <= cv_q_cc02h;
+  end
+  assign crd_cc03h = crd_q_cc03h;
   logic        av_q_cc03h;     // the access, a cycle on
   logic        aop_q_cc03h;
   logic [5:0]  aad_q_cc03h;

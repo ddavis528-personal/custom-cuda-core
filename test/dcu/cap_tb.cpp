@@ -121,6 +121,10 @@ struct Bench {
       ++checked;
       if (dut->lsi_cc02h != lsi) fail("lsi_cc02h differs");
     }
+    // The slot's channel credit (DI-278 (1)): one for each lookup taken, a
+    // dropped one's too; its edge sees last cycle's valid.
+    ++checked;
+    if (bool(dut->crd_cc03h) != vprev) fail("crd_cc03h differs");
     vprev = v;
     if (!known) return;
     ++checked;
@@ -151,7 +155,7 @@ struct Gen {
   }
 };
 
-int run(const std::string &scenario, const char *vcd, bool ctl) {
+int run(const std::string &scenario, const char *vcd, bool ctl, const char *cname) {
   Bench b(vcd, ctl);
   Gen g(0xdc0);
   b.reset();
@@ -181,8 +185,9 @@ int run(const std::string &scenario, const char *vcd, bool ctl) {
                  b.cov_b2b, b.cov_hold, b.cov_noise, b.cov_drop);
     ++b.fails;
   }
-  std::printf("cap%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
-              ctl ? " control early:" : ":", rnd ? "random" : scenario.c_str(),
+  std::printf("cap%s%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
+              cname ? " control " : "", cname ? cname : "", cname ? ":" : ":",
+              rnd ? "random" : scenario.c_str(),
               (unsigned long long)b.cyc, b.checked, b.fails, b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }
@@ -195,10 +200,15 @@ int main(int argc, char **argv) {
   std::string scenario;
   const char *vcd = nullptr;
   bool ctl = false;
+  const char *cname = nullptr;
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
-      if (!std::strcmp(argv[i + 1], "early")) ctl = true;
-      else {
+      // early: the bench's payload a cycle early. dropcrd: the bench as is, on
+      // the control build that withholds a dropped lookup's credit (cg-build.sh
+      // dcu_cap_dcrd, CCV_CTL_CAP_DROP_NO_CREDIT).
+      cname = argv[i + 1];
+      if (!std::strcmp(cname, "early")) ctl = true;
+      else if (std::strcmp(cname, "dropcrd")) {
         std::fprintf(stderr, "cap: unknown control %s\n", argv[i + 1]);
         return 2;
       }
@@ -212,5 +222,5 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, ctl);
+  return run(scenario, vcd, ctl, cname);
 }
