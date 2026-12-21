@@ -34,7 +34,12 @@ History and older register notes: .claude/handoff/EI/history.md.
     dec_emit calls no ccv_op_attr/ccv_op_slots/ccv_op_dec, grep; rev 93's
     bar names dec_slot's cones only); dec_slot three runs on the landed
     source (f2f, ops cones via scratchpad cone_max.py, sl_sm; cap 25.1)
-    -- IN FLIGHT run37.sh (blif37_<i>/, ngd37_*.log); dec_ctl + CSR hdr as
+    -- DONE on 192f0a613 (dec_slot.sv unchanged since f928ceebc): 24.5
+    f2f / 25.0 sl_sm (check-ngd reports NGD-3 over => write sl_sm's
+    ratchet entry at landing) on 5 runs; ops cones 23.7 x3 on the UNIT
+    netlist build/ngd/u_dec_slot/map.blif (x1dm[354]). NB the converge
+    netlist h_u_dec_slot/*/map.blif reads 24.6 (x1dm[199]) by the same
+    tracer; check-ngd reports only the unit's. Say both. dec_ctl + CSR hdr as
     given; lint's verdict on the ccp_cd01h copy_of entry (after IN-152's
     SWEEP); a one-line contend trace; IN in Needs as FYI (check-cg's
     1,000-edge floor is why --cg holds the gate open).
