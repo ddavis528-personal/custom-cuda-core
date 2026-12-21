@@ -480,13 +480,20 @@ void Core::mArrive(Stage &s) {
     return;
   }
   ++s.phases_done;
-  const bool first = s.phases_done == 1, final = s.phases_done == s.phases;
+  // P13: a report of k >= 2 phases holds M, then applies all k at once.
+  const bool k_at_once = s.k > 1 && s.phases != s.k;
+  if (k_at_once && s.phases_done < s.phases) {
+    hit("syu_p13_hold");
+    return;
+  }
+  const bool first = k_at_once || s.phases_done == 1, final = s.phases_done == s.phases;
   br_.m_clr = 1;
   br_.m_wr = final;
   mcw_ = int(c);
-  complete(sl, id, c, true);
+  for (unsigned j = 0; j != (k_at_once ? s.k : 1u); ++j) complete(sl, id, c, true);
   en.counter = 0;
-  if (first && s.phases > 1) hit("syu_report_multiphase");
+  if (k_at_once) hit("syu_p13_kphase");
+  if (first && (s.phases > 1 || k_at_once)) hit("syu_report_multiphase");
   if (first && s.seg_old != 0 && s.seg_new != 0) hit("syu_report_split");
   if (final) {
     // Only the last, partial phase's lanes are written, after the clear.
@@ -1014,6 +1021,7 @@ void Core::stageX() {
     const Entry &en = ent_[entryOf(s.r.slot, id)];
     s.seg_new = s.seg_old | lanes;
     s.phases = 0;
+    s.k = 0;
     if (en.n != 0) {
       const unsigned p = pop(lanes), need = en.n > en.counter ? en.n - en.counter : 0;
       if (p >= need && need) {
@@ -1022,6 +1030,9 @@ void Core::stageX() {
         unsigned r = p - need, k = 1;
         while (r >= en.n) { r -= en.n; ++k; }
         s.phases = brk("count-no-split") ? 1 : k;
+        s.k = s.phases;
+        // P13: k >= 2 phases hold M a fixed p13_hold cycles.
+        if (s.k > 1 && kn_.p13 && !brk("syu-kphase-serial")) s.phases = kn_.p13_hold;
         s.seg_new = above(lanes, p - r);
       }
     }
@@ -1321,6 +1332,7 @@ void Core::stageD(const Inputs &) {
       const Report rr = r;
       barq_.pop_front();
       ++bar_taken_;
+      st_.bar_wait_peak = std::max(st_.bar_wait_peak, now_ + bndBar() - (rr.arrived + 1));
       took_rpt = true;
       // S14 (P1): no report of a context reaches D within 2 cycles after an
       // op 1 for it, so front's slot table needs no forward.

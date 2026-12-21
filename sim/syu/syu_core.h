@@ -167,6 +167,14 @@ struct Knobs {
   /// ordinary bit. CCV_SYU_P12=0 lets it win the drain's head at once, for
   /// the cycle comparison only.
   bool p12 = true;
+  /// SI-26 (P13): a counted arrive that completes k >= 2 phases holds M a
+  /// fixed p13_hold cycles whatever k is, and applies all k in the last:
+  /// the parity flips k mod 2, the waiters move once, the counter is
+  /// r = rem mod n and the row takes the lanes ranked above p - r. A
+  /// report of one phase is unchanged. CCV_SYU_P13=0, or the control
+  /// SYU_KPHASE_SERIAL (CCV_BREAK=syu-kphase-serial), steps a phase a cycle.
+  bool p13 = true;
+  unsigned p13_hold = 3;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -349,6 +357,7 @@ struct Stats {
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
   uint64_t op_wait_peak = 0;           ///< P11: the most takes an op waited at D behind reports
+  uint64_t bar_wait_peak = 0;          ///< P13: a report's longest wait, first eligible to D's take (its credit's part SYU sets)
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
   uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
@@ -457,6 +466,7 @@ private:
     uint32_t seg_new = 0;          ///< what M writes at the id
     unsigned phases = 0;           ///< phases a counted arrive completes (S4)
     unsigned phases_done = 0;
+    unsigned k = 0;                ///< phases the arrive completes (P13: phases is then M's hold)
     uint32_t met = 0;              ///< a wait's lanes met at once
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};
