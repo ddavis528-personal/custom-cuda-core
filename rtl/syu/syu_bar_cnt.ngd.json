@@ -13,17 +13,17 @@
    "date": "2026-12-19",
    "why": "The kill's input is front's boundary flop (S17's kv/kmask, each with its keep copy), arriving at 3.0, so the input side may take up to 22."
   },
-  "vb_cb00h": {
+  "frv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "front's fr (R's register, P10: fx's lead), fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
   },
-  "qne_cb00h": {
+  "frc_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "front's fr kind counted flag (P9's M counting group gate: fr's kind is an arrive, init or exit), a keep copy in front's fr register, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
   },
   "fxv_cb00h": {
    "arrival": 3.0,
@@ -199,11 +199,29 @@
    "date": "2026-12-19",
    "why": "pipe's M register (S18): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
-  "mnew_cb00h": {
+  "pv_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-   "date": "2026-12-19",
-   "why": "pipe's M register (S18): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "pe_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "pnl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "pnh_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "pipe's pending-count flop (P9, SI-21: valid, entry, count): a sibling's flops, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
   "mown_cb00h": {
    "arrival": 3.0,
@@ -242,10 +260,10 @@
    "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
   "live_cb00h": {
-   "arrival": 3.0,
-   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "arrival": 9.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-19",
-   "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+   "why": "row's live_q, required at 9 (rtl/syu/syu_bar_row.ngd.json: its own uses run 8.1, and a copy would be 1024 flops); cnt's path from it is 12.8, 21.8 in all."
   },
   "lnz_cb00h": {
    "arrival": 3.0,
@@ -258,6 +276,108 @@
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
    "date": "2026-12-19",
    "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "dhid_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "dhn0_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "dhsl_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "dhv_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "dtok_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mclr_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mcwa_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mdf_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mfl_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (S18 Outputs, SYU tab rev 140)",
+   "date": "2026-12-21",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, under S18's rule (every unit output to a sibling required at 3.0, from a keep flop; SYU tab rev 140), so syu_bar's level converges. Added with P13 (SYU tab rev 154): M's parity flip for X's forward (none when k is even)."
+  },
+  "mi1_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mnxf_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mrem_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "par_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "smk_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "sv_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "xhr_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (S18 Outputs, SYU tab rev 140)",
+   "date": "2026-12-21",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, under S18's rule (every unit output to a sibling required at 3.0, from a keep flop; SYU tab rev 140), so syu_bar's level converges. Added with P13 (SYU tab rev 154): xhold's copy for pipe's read address alone (NGD-8)."
+  },
+  "xhs_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
   }
  }
 }
