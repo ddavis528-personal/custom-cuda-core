@@ -64,7 +64,7 @@ constexpr unsigned kMOP = kCW + ccv::kMiuPipes + ccv::kWDisp + 1 + ccv::kLWSpace
 constexpr unsigned kAW = kMOP + ccv::prelim::kWMemOp + ccv::prov::kWCtaSlot + ccv::kWWarpId;
 static_assert(kHW <= 64 && kAW == 63, "the MQ views' widths (miu_mq): HI from the generated rob_tag (OI-318)");
 
-enum class Ctl { none, partial, nogroup, nomerge, passslot, readfree };
+enum class Ctl { none, partial, nogroup, nomerge, passslot, readfree, overlap };
 constexpr unsigned kNR = ccv::kMiuMemopsInflight, kNC = kNE / kNS;
 constexpr unsigned kRTW = 5 + (kNR <= 8 ? 3 : 7);   // {record, L}: hitq's $clog2(NR) + 5
 constexpr unsigned kXA = kCW + kNS + 3, kCP = kHW + kXA + kNL * kLB;   // miu_rec's copy
@@ -332,6 +332,9 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         if (!left) continue;
         m = left & (~left + 1u);
       }
+      // Control overlap: a merged pass's mask also takes a lane an earlier
+      // pass of its record holds (miu_rsp's merge_disjoint must catch it).
+      if (ctl == Ctl::overlap && taken[p.rc]) m |= taken[p.rc] & (~taken[p.rc] + 1u);
       taken[p.rc] |= m;
       p.m = m;
       p.t = p.rc << 5 | unsigned(g.bits(5));
@@ -487,7 +490,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   }
   const char *cn = ctl == Ctl::partial ? " control partial:" : ctl == Ctl::nogroup ? " control nogroup:"
                    : ctl == Ctl::nomerge ? " control nomerge:" : ctl == Ctl::passslot ? " control passslot:"
-                   : ctl == Ctl::readfree ? " control mq-read-after-free:" : ":";
+                   : ctl == Ctl::readfree ? " control mq-read-after-free:"
+                   : ctl == Ctl::overlap ? " control overlap:" : ":";
   std::printf("rsp%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
@@ -509,6 +513,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nomerge")) ctl = Ctl::nomerge;
       else if (!std::strcmp(argv[i + 1], "passslot")) ctl = Ctl::passslot;
       else if (!std::strcmp(argv[i + 1], "mq-read-after-free")) ctl = Ctl::readfree;
+      else if (!std::strcmp(argv[i + 1], "overlap")) ctl = Ctl::overlap;
       else {
         std::fprintf(stderr, "rsp: unknown control %s\n", argv[i + 1]);
         return 2;

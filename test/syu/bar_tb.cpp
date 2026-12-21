@@ -54,7 +54,7 @@ struct Cov {
   bool need = true;
 };
 enum { kDflt, kCntClr, kCntFinal, kInitClr, kExit, kApply, kDead, kYield, kOp0, kOp1, kFwdM, kNCov };
-Cov g_cov[kNCov] = {{"default_complete", 0}, {"count_clear", 0}, {"count_final", 0}, {"init_clear", 0},
+Cov g_cov[kNCov] = {{"default_complete", 0}, {"count_hold", 0}, {"count_final", 0}, {"init_clear", 0},
                     {"exit", 0},             {"drain_apply", 0}, {"drain_dead", 0, false},  {"drain_yield", 0},
                     {"op0", 0},              {"op1", 0},         {"cov_pre_fwd_m", 0}};
 
@@ -91,11 +91,11 @@ struct Bench {
     ++cycles;
   }
   void zero() {
-    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxkd_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
+    m->fxv_cb00h = 0; m->fxw_cb00h = 0; m->fxsl_cb00h = 0; m->fxid_cb00h = 0; m->fxio_cb00h = 1; m->fxkd_cb00h = 0; m->fxax_cb00h = 0; m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->o1k_cb00h = 0;
     m->o1hit_cb00h = 0; m->o2v_cb00h = 0; m->o2op_cb00h = 0; m->o2hit_cb00h = 0; m->o2w_cb00h = 0;
     m->o2ll_cb00h = 0;
     m->mv_cb00h = 0; m->mar_cb00h = 0; m->mex_cb00h = 0; m->mw_cb00h = 0; m->msl_cb00h = 0; m->mid_cb00h = 0;
-    m->xhold_cb00h = 0; m->mrem_cb00h = 0; m->mnxf_cb00h = 0; m->msnzi_cb00h = 0; m->mowni_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
+    m->xhold_cb00h = 0; m->mrem_cb00h = 0; m->mnxf_cb00h = 0; m->mi1_cb00h = 0; m->msnzi_cb00h = 0; m->mowni_cb00h = 0; m->mln_cb00h = 0; m->mcv_cb00h = 0;
     m->mdf_cb00h = 0; m->mclr_cb00h = 0; m->sv_cb00h = 0;
     for (int i = 0; i != 8; ++i) m->smk_cb00h[i] = 0;
     m->dhv_cb00h = 0; m->dhsl_cb00h = 0; m->dhid_cb00h = 0; m->dhn0_cb00h = 0; m->dtok_cb00h = 0;
@@ -145,8 +145,9 @@ unsigned g_stopped_fail = 0;
 
 void drive(Bench &b, const BarRec &R) {
   auto *m = b.m.get();
-  m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id;
+  m->fxv_cb00h = R.fx_v; m->fxw_cb00h = R.fx_warp; m->fxsl_cb00h = R.fx_slot; m->fxid_cb00h = R.fx_id; m->fxio_cb00h = 1u << R.fx_id;
   m->fxkd_cb00h = R.fx_kind;
+  m->fxax_cb00h = R.fx_aux & 0x3ffu;
   m->fxis_cb00h = R.fx_issue;
   m->fxgu_cb00h = R.fx_guard;
   m->o1k_cb00h = R.o1_k;
@@ -154,7 +155,7 @@ void drive(Bench &b, const BarRec &R) {
   m->o2v_cb00h = R.o2_v; m->o2op_cb00h = R.o2_v ? 1u << (R.o2_op & 3u) : 0; m->o2hit_cb00h = R.o2_hit;
   m->o2w_cb00h = R.o2_warp; m->o2ll_cb00h = R.o2_last;
   m->mv_cb00h = R.m_v; m->mar_cb00h = R.m_arr; m->mex_cb00h = R.m_ext; m->mw_cb00h = R.m_warp;
-  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->xhold_cb00h = R.e_xhold; m->mrem_cb00h = R.m_rem; m->mnxf_cb00h = R.m_nxf; m->msnzi_cb00h = R.m_snz;
+  m->msl_cb00h = R.m_slot; m->mid_cb00h = R.m_id; m->xhold_cb00h = R.e_xhold; m->mrem_cb00h = R.m_rem; m->mnxf_cb00h = R.m_nxf; m->mi1_cb00h = R.m_i1; m->msnzi_cb00h = R.m_snz;
   m->mowni_cb00h = R.m_own; m->mln_cb00h = R.m_lanes; m->mcv_cb00h = R.m_cov16;
   m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr;
   unsigned sv = 0;
@@ -197,7 +198,9 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     if (R.e_dtv) b.eq<unsigned>(cyc, "drain test completes", m->dtc_o_cb01h, R.e_dtc);
     // Coverage.
     if (R.e_dflt) ++g_cov[kDflt].n;
-    if (R.m_clr && R.m_arr) ++g_cov[R.m_wr ? kCntFinal : kCntClr].n;
+    if (R.m_clr && R.m_arr && R.m_wr) ++g_cov[kCntFinal].n;
+    // P13: M1 and M2 of a k-phase arrive, held with nothing applied.
+    if (R.m_v && R.m_arr && R.m_nxf && !R.m_clr) ++g_cov[kCntClr].n;
     if (R.m_clr && !R.m_arr) ++g_cov[kInitClr].n;
     if (R.m_v && R.m_ext) ++g_cov[kExit].n;
     if (dtv && !R.e_mcomp && R.dt_ok) ++g_cov[kApply].n;
@@ -219,6 +222,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.sybr") != std::string::npos || n.find("-bound.sybr") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".sybr") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);

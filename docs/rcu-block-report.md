@@ -1,73 +1,76 @@
-# RCU block report: ccv_rcu (RI, first pass)
+# RCU block report: ccv_rcu (RI, second pass)
 
-Measured at commit 5516e643 on 2026-11-14. These are figures from existing runs: nothing was synthesised again for this report. Each figure names its source, and every figure that isn't available is listed in section 5. `docs/rcu-exit.md` holds the exit table; this report gives the block's figures behind it.
+Measured at commit 16195bf3a on 2026-12-20, the first gate with the slice's strap form (IN-137, IN-144, RI-125): one rcu_bank_slice unit for all 32 slices, K the strap ksec_cr00h. These are figures from existing runs: nothing was synthesised again for this report but S-mem. Each figure names its source, and every figure that isn't available is listed in section 5. `docs/rcu-exit.md` holds the exit table; this report gives the block's figures behind it. The first pass (5516e643, per-K slice units) is in this file's history.
 
 ## Sources
 
 | Tag | Source | What it is |
 |---|---|---|
-| G | `verify-5516e643-20261114-0138.log` (`$CCV_LOGDIR`) | The scoped gate at 5516e643: SCOPED PASS, 21 of 24 sections, with check-cg and check-ngd included |
-| S-cg | RI's run of `tools/check-cg.py --unit rcu_bank_slice` | Per-gate DCGE, for the K=1 slice only |
-| S-ngd | RI's endpoint script, using check-ngd's own synthesis and timing functions | Yosys cells, ABC gates and endpoint-depth histograms |
+| G | `verify-16195bf3a-20261220-0722.log` (`$CCV_LOGDIR`) | The scoped gate at 16195bf3a: SCOPED PASS, 16 of 40 sections, with check-cg and check-ngd included (every RCU unit measured) |
+| S-mem | RI's run of `tools/check-cg.py --unit rcu_mem` at 16195bf3a | rcu_mem's per-gate DCGE; its unit line matches G's exactly |
 | U | `test/rcu/cg-units.json`, `rtl/top/rpt-units.json` | Units and their parameters |
 | R | `rtl/rcu/ccv_rcu.sv` | Instance counts |
 | W | `rtl/cg-waivers.json` | RCU waiver entries |
 
-S-cg and S-ngd ran on the working tree minutes before 5516e643 was committed. There is no RTL or bench difference between that tree and 5516e643 (`git diff 6906c327 5516e643 -- rtl/rcu test/rcu` is empty). Every depth that S-ngd shares with G matches to 0.1 NGD. That covers flop to flop, input to flop, flop to output and flop to flop without the fanout term, for all 13 units. The slice's figures in S-cg are identical to G's: 6,556 flops, 6,519 of them in 199 gates, lowest DCGE 98/90/98.
-
 ## Instances
 
-G's budget line reads "247473 flops in 15 unit(s)". The units below, at R's instance counts, sum to exactly 247,473. G's depth line reads "49 of 49 instance(s)".
+G's budget line reads "248013 flops in 13 unit(s)". The units below, at R's instance counts, sum to exactly 248,013. G's depth line reads "4 level(s) ... 95 of 95 instance(s)".
 
 | Unit | Module | Parameters | Instances |
 |---|---|---|---|
 | ccv_rcu | ccv_rcu | – | 1 (the top's own flops) |
 | rcu_clk | ccv_common_clk | NWAKE 38 | 1 |
+| csr_hdr_rcu | ccv_common_csr_hdr | BLK_TYPE 3, INST 0 (TI's) | 1 |
 | rcu_isd_s | rcu_isd | LS 1 | 4 (slots S0 to S3) |
 | rcu_isd | rcu_isd | LS 0 | 5 (P0 to P3, and R) |
-| rcu_bank_slice | rcu_bank_slice | ROWS 192; K is the strap ksec_cr00h (IN-137, RI-125), one unit for K 0 to 3 since the strap form; the figures below were measured with the per-K units | 32 (NK 4 × NJ 8) |
+| rcu_bank_slice | rcu_bank_slice | ROWS 192; K the strap ksec_cr00h, one unit for K 0 to 3 | 32 (NK 4 × NJ 8) |
 | rcu_pred, rcu_r, rcu_lanes (COPIES 32), rcu_mem (COPIES 32), rcu_mig, rcu_kill | – | – | 1 each |
 | rcu_xbar | – | – | inside rcu_r; no flops |
-| repeater, RPT_MIU_RCU_DATA | ccv_common_rpt | W 1114, SLOTS 4, STAGES 0 | 1 |
+| cr_dst_rcu_mig_rel, cr_dst_rcu_mig_pca | ccv_common_cr_dst | TI's, at rcu_mig's parameters | inside rcu_mig (their 8 flops are in its count) |
+| repeater, RPT_MIU_RCU_DATA | ccv_common_rpt | W 1115, SLOTS 4, STAGES 0 | 1 |
+
+The strap form measures every slice at the one unit, whose K-dependent owner decode is kept for all four values. It counts 6,562 flops for each slice, the k3 unit's figure. The per-K units of the first pass counted 6,553 to 6,562 a slice: 8 × 26,230 = 209,840 for the 32 slices. The strap form's 209,984 is 144 flops more. It is an upper bound: a tied strap lets synthesis prune those flops in each instance.
 
 ## 1. Cells, flops and the clock-gating rules
 
-Flops, flops in gates, gates and the worst enable come from G's check-cg lines. Ungated means flops minus flops in gates. The allowance and the auto-waived flops come from G's module budget lines. Cells come from S-ngd: Yosys cells in the top module, and ABC gates excluding WIRE, ZERO, ONE and BUF.
+Every figure comes from G's check-cg lines. Ungated means flops minus flops in gates. The allowance and the auto-waived flops come from G's module budget lines. Cells are G's: the unit's flattened generic netlist, as the unit-size rule counts it (at most 300,000, warned past 240,000; Daniel, 2026-12-16).
 
-| Unit | Inst | Yosys cells | ABC gates | Flops | In gates | Ungated | Gates (groups < 8) | Worst enable (NGD) | Allowance | Auto-waived (findings) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| ccv_rcu | 1 | n/a | n/a | 36 | 34 | 2 | 1 (0) | 0.0 | 7.0 | 2 (2) |
-| rcu_clk | 1 | 221 | 213 | 21 | 14 | 7 | 1 (0) | 4.7 | 7.0 | 7 (5) |
-| rcu_isd_s | 4 | 722 | 387 | 68 | 68 | 0 | 1 (0) | 0.0 | not printed | no line |
-| rcu_isd | 5 | 684 | 395 | 28 | 28 | 0 | 1 (0) | 0.0 | not printed | no line |
-| slice k0 | 8 | 204,644 | 79,429 | 6,553 | 6,519 | 34 | 199 (0) | 8.0 | 131.1 | 37 (20) |
-| slice K=1 | 8 | 205,028 | 79,543 | 6,556 | 6,519 | 37 | 199 (0) | 8.0 | 131.1 | 40 (20) |
-| slice k2 | 8 | 205,349 | 79,856 | 6,559 | 6,519 | 40 | 199 (0) | 8.0 | 131.2 | 43 (20) |
-| slice k3 | 8 | 205,542 | 79,962 | 6,562 | 6,519 | 43 | 199 (0) | 8.0 | 131.2 | 46 (20) |
-| rcu_pred | 1 | 210,863 | 113,263 | 3,127 | 3,081 | 46 | 88 (0) | 5.5 | 62.5 | 46 (8) |
-| rcu_r (with xbar) | 1 | 97,778 | 78,322 | 2,684 | 2,679 | 5 | 7 (0) | 4.2 | 53.7 | 5 (4) |
-| rcu_xbar alone | – | 64,512 | 23,552 | 0 | – | – | – | – | – | – |
-| rcu_lanes | 1 | 21,516 | 14,691 | 6,888 | 6,811 | 77 | 106 (5) | 7.2 | 137.8 | 133 (19) |
-| rcu_mem | 1 | 62,533 | 32,223 | 12,558 | 12,540 | 18 | 20 (4) | 2.9 | 251.2 | 18 (7) |
-| rcu_mig | 1 | 20,250 | 10,078 | 7,383 | 7,268 | 115 | 16 (14) | 5.5 | 147.7 | 115 (56) |
-| rcu_kill | 1 | 127 | 151 | 54 | 0 | 54 | 0 (3) | 0.0 | 7.0 | 7 (7) |
-| repeater | 1 | n/a | n/a | 4,470 | 4,252 | 218 | 4 (0) | 0.0 | 89.4 | 0 (1); its 218 control flops go to the block |
+| Unit | Inst | Cells | Flops | In gates | Ungated | Gates (groups < 8) | Worst enable (NGD) | Allowance | Auto-waived (findings) |
+|---|---|---|---|---|---|---|---|---|---|
+| ccv_rcu | 1 | 85 | 36 | 34 | 2 | 1 (0) | 0.0 | 7.0 | 2 (2) |
+| rcu_clk | 1 | 246 | 21 | 14 | 7 | 1 (0) | 4.8 | 7.0 | 7 (5) |
+| csr_hdr_rcu | 1 | 159 | 115 | 111 | 4 | 2 (1) | 0.0 | 7.0 | 4 (5) |
+| rcu_isd_s | 4 | 808 | 68 | 68 | 0 | 1 (0) | 0.0 | not printed | no line |
+| rcu_isd | 5 | 768 | 28 | 28 | 0 | 1 (0) | 0.0 | not printed | no line |
+| rcu_bank_slice | 32 | 208,781 | 6,562 | 6,519 | 43 | 199 (0) | 8.0 | 131.2 | 42 (19) |
+| rcu_pred | 1 | 216,009 | 3,387 | 3,337 | 50 | 92 (0) | 5.9 | 67.7 | 50 (11) |
+| rcu_r (with xbar) | 1 | 100,931 | 2,686 | 2,681 | 5 | 7 (0) | 5.0 | 53.7 | 5 (4) |
+| rcu_lanes | 1 | 22,321 | 6,811 | 6,738 | 73 | 118 (5) | 7.2 | 136.2 | 97 (17) |
+| rcu_mem | 1 | 64,643 | 12,576 | 12,558 | 18 | 20 (4) | 2.9 | 251.5 | 76 (9) |
+| rcu_mig | 1 | 21,216 | 7,458 | 7,337 | 121 | 19 (14) | 7.2 | 149.2 | 121 (62) |
+| rcu_kill | 1 | 139 | 53 | 0 | 53 | 0 (3) | 0.0 | 7.0 | 6 (6) |
+| repeater | 1 | 4,474 | 4,474 | 4,256 | 218 | 4 (0) | 0.0 | 89.5 | 0 (1); its 218 control flops go to the block |
+
+The two largest units are under the unit-size rule's 240,000 warning: rcu_pred at 216,009 and the slice at 208,781.
 
 Block totals:
 
 | Figure | Value | Source |
 |---|---|---|
-| Flops | **247,473** | G |
-| Flops in gates | 245,699 (99.28%) | summed from G |
-| Ungated flops | 1,774 | summed from G |
-| Yosys cells, excluding ccv_rcu's own logic and the repeater | 6,984,100 | summed from S-ngd |
-| ABC gates, on the same basis | 2,802,784 | summed from S-ngd |
-
-ABC counts slightly fewer flops than check-cg. For example, rcu_lanes is 6,760 against 6,888. The flop figures here are check-cg's.
+| Flops | **248,013** | G |
+| Flops in gates | 246,086 (99.22%) | summed from G |
+| Ungated flops | 1,927 | summed from G |
+| Cells, every unit at its instance count | 7,118,287 | summed from G |
+| Of them, the 32 slices | 6,680,992 (93.9%) | G |
 
 rcu_kill has no clock gate by design; its waivers are in W.
 
-The K=1 slice's 37 ungated flops are all control (S-cg): mw_row 8, mw_lm 4, wr_act 3, wr_v 3, and the flopped reset among them.
+Changes since the first pass:
+- rcu_pred grew by 260 flops and 4 gates. Part of that is the value-aware predicate-copy merge mask (5dd2dff38), which took over from rcu_lanes' pcm_n gate.
+- rcu_lanes lost 77 flops and gained 12 gates.
+- rcu_mig grew by 75 flops.
+- rcu_mem grew by 18 flops.
+- csr_hdr_rcu is new.
 
 ## 2. DCGE
 
@@ -77,117 +80,121 @@ G prints only the lowest DCGE for each unit and scenario. A dash means no gate w
 |---|---|---|---|
 | ccv_rcu | - | 100 | 100 |
 | rcu_clk | 100 | 100 | 100 |
+| csr_hdr_rcu | - | 80 | 84 |
 | rcu_isd_s | - | 100 | 100 |
-| rcu_isd | - | 99 | 99 |
-| slice k0 | 100 | 89 | 96 |
-| slice K=1 | 98 | 90 | 98 |
-| slice k2 | 98 | 90 | 96 |
-| slice k3 | 93 | 92 | 97 |
-| rcu_pred | - | 89 | 92 |
+| rcu_isd | - | 98 | 99 |
+| rcu_bank_slice | 98 | 90 | 98 |
+| rcu_pred | - | 94 | 95 |
 | rcu_r | - | 99 | 99 |
-| rcu_lanes | - | 55 | 69 |
-| rcu_mem | - | 95 | 94 |
-| rcu_mig | - | 99 | 99 |
+| rcu_lanes | - | 88 | 88 |
+| rcu_mem | - | **74** | **75** |
+| rcu_mig | - | 91 | 91 |
 | rcu_kill | - | - | - |
 | repeater | - | 100 | 100 |
 
-rcu_lanes' figures are those of its waived CG-3 gate, pcm_n_cr04h:
-- G measures its four slot gates at medium 54.9% and 71.1%, and high 68.8%, 71.4% and 71.8%.
-- That is above the 51% and 67% the waiver records (TI's re-measure on 7ee18501), and above its floors of 49% and 65%.
-- The figures depend on the bench's random draw of active masks (the waiver's why). So the floors stay as RI-47 put them to Daniel, and aren't tightened from one run.
+rcu_lanes' lowest gate is now 88%. The first pass's 55/69 was its waived CG-3 gate, pcm_n_cr04h. 5dd2dff38 removed that gate and its waiver, so no RCU gate stands on a CG-3 waiver.
+
+rcu_mem's 74% is a CG-3 finding, auto-waived within its module's 2% (S-mem).
+- **The gate.** It is out slot 3's address group, g_a1[3]: 29 flops of position, width, use, fence, pstore, tag and source.
+- **The four slots.** S-mem measures the four out slots at 97, 80, 77 and 74% in medium, and 98, 79, 78 and 75% in high.
+- **What changed.** Before RA-268 (4d9a15573, first gated at 0bf3358fc), a memop's address went out on its own issue slot. G's rcu_mem medium figure was 95% up to then and 73% from it.
+- **Why the enable is wide.** The address now leaves on its data's lowest pipe, so out slot s can take a memop from any issue slot at or below it. Its enable is therefore `|v_cr02h[s:0]`.
+- **Where the waste is.** When none of those slots routes to s, the group reloads zeros over zeros. Every reader of the group is qualified by mv_cr03h, so the reload does no work, but it is a clocked cycle that changes nothing.
+- **The exact enable.** It is the routing select, sel_cr02h. That select decodes the class and position ports from rcu_isd and the lanes, which CG-5 forbids in an enable.
+- **The CG-5-clean alternative.** rcu_mem would keep its own flopped copy of the lead's class and position: about 100 more flops, to save 29 flops' clock on about a quarter of their cycles. That costs more power than it saves.
+- **Decision.** It stays on the module's 2%: 76 of 251.5.
 
 For the block, each unit's lowest DCGE is weighted by its gated flops × instances. That makes it a lower bound:
 
 | Scenario | Weighted lowest DCGE | Gated flops covered |
 |---|---|---|
-| Idle | ≥ 97.3% | 208,622 (only rcu_clk and the slices enable a gate in idle) |
-| Medium | ≥ 90.0% | 245,699 |
-| High | ≥ 95.9% | 245,699 |
+| Idle | ≥ 98.0% | 208,622 (only rcu_clk and the slices enable a gate in idle) |
+| Medium | ≥ 89.5% | 246,086 |
+| High | ≥ 96.3% | 246,086 |
 
-A true flop-weighted DCGE exists only for the K=1 slice (S-cg):
-- 98.9% idle, over the 196 flops whose gates were enabled;
-- 99.7% medium;
-- 99.7% high.
+The medium bound is below the first pass's 90.0%. rcu_mem's 12,558 gated flops are weighted at its worst gate's 74%. Every rcu_mem gate of 1,000 flops or more is at 100% (S-mem), so the true figure is higher.
 
 ## 3. The 2% budget
 
-G reads: "4949.5 allowed, 2704 auto-waived in its modules (218 of them repeater control; 825 of them waived as lead or credit flops)".
+G reads: "4960.3 allowed, 2755 auto-waived in its modules (218 of them repeater control; 825 of them waived as lead, credit or block flops)".
 
 | Part | Flops |
 |---|---|
-| The modules' auto-waived flops × instances (G): ccv_rcu 2, rcu_clk 7, the slices 8 × (37 + 40 + 43 + 46) = 1,328, rcu_pred 46, rcu_r 5, rcu_kill 7, rcu_mig 115, rcu_lanes 133, rcu_mem 18 | 1,661 |
+| The modules' auto-waived flops × instances (G): ccv_rcu 2, rcu_clk 7, csr_hdr_rcu 4, the slices 32 × 42 = 1,344, rcu_pred 50, rcu_r 5, rcu_kill 6, rcu_mig 121, rcu_lanes 97, rcu_mem 76 | 1,712 |
 | Repeater control | 218 |
-| Lead or credit waivers (G gives the total only) | 825 |
-| **Total** | **2,704, which is 54.6% of 4,949.5** |
+| Lead, credit or block waivers (G gives the total only) | 825 |
+| **Total** | **2,755, which is 55.5% of 4,960.3** |
 
 Every unit stays within its own allowance.
 
-The 825 lead and credit flops are charged to the block:
-- rcu_pred CG-5 ×2: MIU's kept lead (46 flops) and each slot's guard lead.
-- rcu_r CG-5: imm and rrow, 48 flops.
-- rcu_isd CG-5: the class word and its lead copies.
-- rcu_kill CG-1: the credit-return pulses, 41 flops.
+The slices' share rose from 1,328 to 1,344 flops. The strap form charges every slice the k3 unit's findings.
 
-The owner waivers RI-47 put to Daniel are not lead or credit:
-- rcu_lanes CG-3, pcm_n_cr04h;
-- rcu_kill CG-4, kd_cr02h, 4 flops;
-- rcu_kill CG-4, kaep_q_cr03h, 2 flops.
+The RCU waivers in W are seven, none for CG-3:
+- Lead (CG-5, Daniel's ruling, RA rev 87):
+  - rcu_pred: m_am_cr02h, MIU's kept lead;
+  - rcu_pred: hi_cr02h, each slot's guard lead;
+  - rcu_r: imm_cr02h;
+  - rcu_isd: cls_cr02h, the class word and its lead copies.
+- Credit: rcu_kill CG-4, credit_o, 41 flops.
+- Owner (RI-55, signed by Daniel):
+  - rcu_kill CG-4, kd_cr02h, 4 flops;
+  - rcu_kill CG-4, kaep_q_cr03h, 2 flops.
 
 ## 4. Logic depth (G)
 
-Each cell gives the depth with the fanout term, then without it in brackets. "n/p" means G doesn't print it.
+Each cell gives the depth with the fanout term, then without it in brackets.
 
 | Unit | Inst | Flop to flop | Input to flop | Flop to output | Input to output | Widest net |
 |---|---|---|---|---|---|---|
-| ccv_rcu | 1 | 0.0 (n/p) | 0.0 | 0.0 | 0.0 | – |
-| rcu_clk | 1 | 10.4 (9.7) | 9.7 (9.7) | 4.9 (4.2) | 3.0 | 10 |
-| rcu_isd_s | 4 | 0.0 | 12.8 (9.7) | 0.0 | 0.0 | 32 |
-| rcu_isd | 5 | 0.0 | 12.7 (9.5) | 0.0 | 0.0 | 38 |
-| slice, all four K | 32 | 19.0 (12.3) | 15.9 (12.5) | 11.0 (8.3) | 0.0 | 385 |
-| rcu_pred | 1 | 21.7 (15.6) | 14.9 (13.5) | 8.3 (6.2) | 0.0 | 196 |
-| rcu_r | 1 | **23.9 (17.1)** | 19.8 (17.1) | 9.9 (7.2) | 0.0 | 1,793 |
+| ccv_rcu | 1 | 0.0 | 0.0 | 0.0 | 0.0 | – |
+| rcu_clk | 1 | 9.8 (8.8) | 8.8 (8.8) | 5.2 (4.2) | 3.0 | 8 |
+| rcu_isd_s | 4 | 0.0 | 12.7 (9.3) | 0.0 | 0.0 | 31 |
+| rcu_isd | 5 | 0.0 | 12.1 (9.1) | 0.0 | 0.0 | 31 |
+| rcu_bank_slice | 32 | 16.4 (11.3) | 14.7 (12.0) | 11.0 (8.3) | 0.0 | 806 |
+| rcu_pred | 1 | 21.7 (15.6) | 15.0 (12.9) | 8.3 (6.2) | 0.0 | 196 |
+| rcu_r | 1 | **24.8 (17.3)** | 20.0 (17.3) | 8.9 (6.0) | 0.0 | 1,025 |
 | rcu_xbar (an inner helper) | – | – | – | – | 6.8 | – |
-| rcu_lanes | 1 | 14.1 (11.4) | 13.2 (11.4) | 8.6 (7.5) | 0.0 | 264 |
-| rcu_mem | 1 | 11.0 (5.6) | 5.9 (5.2) | 2.8 (2.8) | 0.0 | 769 |
-| rcu_mig | 1 | 21.4 (16.7) | 17.8 (15.7) | 10.9 (7.3) | 0.0 | 1,155 |
-| rcu_kill | 1 | 6.8 (n/p) | 6.5 | 0.0 | 0.0 | – |
-| repeater | 1 | 2.4 (1.7) | 1.7 | 0.0 | 0.0 | 13 |
+| rcu_lanes | 1 | 14.7 (12.0) | 14.0 (12.0) | 10.3 (7.5) | 0.0 | 264 |
+| rcu_mem | 1 | 13.2 (7.3) | 12.7 (9.8) | 2.8 (2.8) | 0.0 | 763 |
+| rcu_mig | 1 | 21.2 (16.4) | 18.5 (16.4) | 10.8 (7.3) | 0.0 | 1,155 |
+| rcu_kill | 1 | 7.0 (6.2) | 7.0 (6.3) | 0.0 | 0.0 | 46 |
+| repeater | 1 | 2.4 (1.7) | 1.7 (1.7) | 0.0 | 0.0 | 13 |
 
-For the block, G reports 2 levels, each timed alone for convergence; 49 of 49 instances; and the boundary held by its parts. There is no RCU entry in the fanout ratchet.
+For the block, G reports:
+- 4 levels, each timed alone for convergence;
+- 95 of 95 instances;
+- the boundary held by its parts.
 
-The endpoint histogram below is from S-ngd, with the fanout term:
-- Each endpoint takes the larger of its flop-to-D and input-to-D arrival within its own unit, with the unit's inputs at 0.
-- Endpoints are weighted by instance count.
-- It covers 13 units and 242,671 flops. ccv_rcu's own flops and the repeater are not in it.
+There is no RCU entry in the fanout ratchet.
 
-| Depth (NGD) | ≤ 10 | 10 to 15 | 15 to 20 | 20 to 23 | 23 to 25 | > 25 |
-|---|---|---|---|---|---|---|
-| Endpoints | 26,536 | 14,088 | 200,922 | 524 | 601 | 0 |
-| Share | 10.9% | 5.8% | 82.8% | 0.2% | 0.2% | 0 |
-
-The 15-to-20 bin is almost all slice row writes: 6,208 × 32 = 198,656. The endpoints over 20 are in rcu_r (455 at 20 to 23, 601 at 23 to 25), rcu_pred (24 at 20 to 23) and rcu_mig (45 at 20 to 23).
+Changes since the first pass:
+- rcu_r's flop to flop rose from 23.9 to 24.8. It is the block's worst, 0.2 NGD under the 25 limit.
+- The slice's fell from 19.0 to 16.4. The first pass took the worst of its four K units.
+- rcu_mem's rose from 11.0 to 13.2.
 
 ## Cross-check against docs/rcu-exit.md
 
-The exit table was measured at 7e10e72f. It agrees with G on:
-- 247,473 flops, 4,949.5 allowed and 2,704 taken, with 825 lead or credit flops and 218 repeater control flops;
-- the worst flop-to-flop depths: 23.9, 21.7, 21.4, 19.0, 14.1 and 11.0;
-- 2 levels and 49 of 49 instances;
-- the slice flops and the AND-OR at 11.0 (8.3 without the fanout term).
+The exit table was measured at 7e10e72f, before this pass. It records:
+- 247,473 flops, 4,949.5 allowed and 2,704 taken;
+- the worst flop-to-flop depths 23.9, 21.7, 21.4, 19.0, 14.1 and 11.0;
+- 2 levels and 49 of 49 instances.
 
-rcu_lanes' CG-3 gate now measures above the figures the waiver records (section 2).
+At 16195bf3a, G gives:
+- 248,013 flops, 4,960.3 allowed and 2,755 taken (825 lead, credit or block flops and 218 repeater control flops, as before);
+- the worst flop-to-flop depths 24.8, 21.7, 21.2, 16.4, 14.7 and 13.2;
+- 4 levels and 95 of 95 instances.
+
+The slice's AND-OR is unchanged at 11.0 (8.3 without the fanout term).
 
 ## 5. Not available
 
 | Figure | Where it would come from |
 |---|---|
-| Cells as the gate counts them (G prints none) | The synthesis cache's ABC netlists, or S-ngd run again at the commit |
-| Cells for ccv_rcu's own logic and the repeater | S-ngd extended to those units |
-| Per-gate DCGE, and so a true weighted DCGE, for every unit but the K=1 slice | `check-cg --unit`, or the gate's cg section log (cleared once it passes) |
-| The 825 lead and credit flops by module | The block budget items in the cg section log |
+| ABC gate counts (the first pass's S-ngd) | S-ngd run again at the commit; G counts generic cells only |
+| The endpoint-depth histogram (the first pass's S-ngd, at 5516e643) | S-ngd run again at the commit |
+| Cells for each slice with its strap tied | A per-K synthesis, which the strap form replaced (an upper bound is in Instances) |
+| Per-gate DCGE, and so a true weighted DCGE, for every unit but rcu_mem | `check-cg --unit`, or the gate's cg section log (cleared once it passes) |
+| The 825 lead, credit and block flops by module | The block budget items in the cg section log |
 | rcu_isd's and rcu_isd_s's budget lines (G prints none) | The cg section log, or `check-cg --unit` |
-| The number of RCU waivers in use (G gives 84 for all of check-cg) | The per-unit cg output |
-| Depths without the fanout term for ccv_rcu and rcu_kill | check-ngd's per-unit output |
-| Histograms for ccv_rcu and the repeater, and any histogram without the fanout term | S-ngd extended |
 | Depths across unit boundaries | No flow: the block is a sum of parts, with no whole-block synthesis (Daniel, 2026-11-06) |
 | Time and memory for the light units | `unit-times/`, which only a clean gate writes |
