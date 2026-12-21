@@ -303,6 +303,16 @@ WAKE_TAPS = {
 }
 
 
+# Budgeted broadcast inputs (AR 594 (3)): a block input that is no channel's
+# end, a broadcast such as RAU's kill_warp_mask to SYU, held not straight
+# into a flop but to STAGE less the arrival the block's own
+# <block>.ngd.json declares for it, every load through the block, fanout
+# term included. Listed here per block, each citing the ruling that grants
+# it: an arrival in the block's file alone excuses nothing, and a listed
+# input with none declared is refused. {block: {input: ruling}}.
+BUDGETED_INPUTS = {}
+
+
 def wake_taps(name, table=None):
     """Block `name`'s wake taps: {input: endpoints}, table["*"] under the
     block's own entries."""
@@ -3094,7 +3104,8 @@ def hidden_stages(name, t, ends, straight):
 
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
-                ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None):
+                ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None,
+                inputs=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -3150,6 +3161,10 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           PORT (12) NGD into a flop, wiring, glue and fanout term included,
           not straight in. A tap's other loads are held straight in, as
           (c), and a flop endpoint that names no flop is refused.
+      (h) budgeted broadcast inputs (AR 594 (3); `inputs`,
+          BUDGETED_INPUTS[name] when not given): a listed input is held to
+          STAGE less the arrival the block's own module declares for it,
+          every load, not straight in; listed with none, it is refused.
       (g) straps (Daniel, 2026-12-19): every child's strap is tied, by a
           wire, to a constant or to its parent's own strap (strap_ties, in
           each level's converge), and the block's own ports are none.
@@ -3222,6 +3237,7 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                         "; ".join(others) or "none"))
 
     taps = wake_taps(name) if taps is None else taps
+    inputs = BUDGETED_INPUTS.get(name, {}) if inputs is None else inputs
 
     def is_tap(tap, typ, pn):
         """Is (child module, port) one of `tap`'s port endpoints?"""
@@ -3404,6 +3420,19 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                 fails.append("block %s: input %s's tap into %s, a wake source (AR's rev 336, "
                              "RI-25 (4) (b); AR 594 (4)), reaches the wake flop %.1f NGD in, "
                              "over the %g a wake is held to" % (name, i, into, d, PORT))
+        if i in inputs:
+            e = budgets.entry(want, i)
+            if not e or "arrival" not in e:
+                fails.append("block %s: input %s is a budgeted broadcast input (%s; AR 594 (3)), "
+                             "but %s.ngd.json declares no arrival for it" % (name, i, inputs[i],
+                                                                           want))
+                continue
+            arr, d = float(e["arrival"]), reach(st.top, None, i)
+            if d > STAGE - arr + EPS:
+                fails.append("block %s: input %s, a budgeted broadcast input (%s; AR 594 (3)), "
+                             "reaches a flop %.1f NGD in, over the %g its budget leaves (%s "
+                             "arriving at %g)" % (name, i, inputs[i], d, STAGE - arr, want, arr))
+            continue
         bm = bpat.match(i) if bpat else None
         per = budgets.lead_entries(want, i) if bm and start != st.top else {}
         if per:
@@ -4799,6 +4828,26 @@ def selftest():
             expect(f and all(want in x for x in f) and (tag != "kvw_13" or "12.9 NGD in" in f[0]),
                    "a wake tap into the block's own flop (%s) passed, or failed otherwise: %s"
                    % (tag, f))
+    #    A budgeted broadcast input (AR 594 (3)): kill_valid, off the tap
+    #    list, into wk_q 12.9 deep (WN 128, WG 64). Listed, with arrival 12
+    #    (13 left) it passes and with 13 (12 left) fails; listed with no
+    #    arrival it is refused; an arrival alone, not listed, excuses
+    #    nothing (held straight in).
+    wkp = {"N": 64, "G": 32, "DG": 0, "OI": 0, "WK": 1, "WN": 128, "WG": 64}
+    bsig = {"by": "selftest", "date": "2026-12-21", "why": "control"}
+    for tag, arr, lst, want in (("bi", 12.0, True, None),
+                                ("bi_13", 13.0, True, "reaches a flop 12.9 NGD in, over the 12"),
+                                ("bi_none", None, True, "declares no arrival"),
+                                ("bi_off", 12.0, False, "does not go straight")):
+        bb = Budgets(extra={} if arr is None else
+                     {("ngd_fx_blk_kv", "kill_valid"): dict(bsig, arrival=arr)})
+        _, f = block_check("fx_" + tag, "ngd_fx_blk_kv", files, [], bb, [wu], params=wkp,
+                           taps={}, inputs={"kill_valid": "control"} if lst else {})
+        if want is None:
+            expect(not f, "a budgeted broadcast input within its budget was refused: %s" % f)
+        else:
+            expect(f and all("kill_valid" in x for x in f) and any(want in x for x in f),
+                   "a budgeted broadcast input (%s) passed, or failed otherwise: %s" % (tag, f))
     expect(wake_taps("syu")["cru_twake_valid"][1] == ("flop", "ccv_syu", "wake_*_cb04h")
            and wake_taps("rcu") == {"kill_valid": (("port", "ccv_common_clk", "wake"),)}
            and wake_taps("fx", {"*": {"a": 1}, "fx": {"a": 2, "b": 3}}) == {"a": 2, "b": 3},
