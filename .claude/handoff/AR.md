@@ -239,10 +239,24 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 605; SA, SI, TI notified): A1 granted (AR 594); A2 put to Daniel in
   chat (kill broadcast wire, Q-42); B stands as AR 594 (2): no hidden
   stage at a no-flop end (rev 310 is flopped ends only), PCA's flop-into-go
-  adds no cycle (AR 569). PENDING DANIEL on A2 -> DA row, notify SA/SI/TI/IN.
+  adds no cycle (AR 569). (A2 pending Daniel: superseded by SA-34/AR 596.)
   SA rev 85 (re AR 594/595): accepted; SA-33 (B) withdrawn, SI takes PCA's
   credit form (no links entries). A2: SA keeps (a), waits on Daniel; if
   refused SA takes (b) + bound 8->9 row for TI; SI sends depths + cnt cost.
+  SA-34 (SA rev 87; SA, WA, IN, SI): Daniel told SA in SA's session
+  "Budgets within a block can be granted by the block architecture owner
+  (you)." -> supersedes AR 572 and the PENDING DANIEL on A2 above. AR 596
+  (.968623, rev 606-607; SA, WA, IN, SI notified): (1) SA writes the DA row
+  (Daniel said it there); IN carries it into rtl-coding-style.md and
+  rtl-rules-brief.md; a block architect grants in-side budgets, cross-block
+  arrivals <13 and the 25 pair stay AR's vs Q-42, floorplan exceptions
+  Daniel's. (2) SYU kill_warp_mask 9 NGD outside confirmed on (a) RAU's
+  own keep flop for SYU's copy, required 0, only SYU pins (WA confirms in
+  RAU spec); (b) Q-42 gains: SYU within 9 NGD of that flop, no repeater,
+  rechecked at top-level construction; (c) fallback option (b) +
+  KILL_ACK_BOUND 8->9. IN's check list may proceed; SI writes the budget.
+  Q-42 row in docs/open-items.md carries (b). WATCH: SA's DA row; IN's
+  doc edit; WA's confirmation.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
