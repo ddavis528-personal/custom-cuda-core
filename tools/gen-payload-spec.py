@@ -316,6 +316,10 @@ def main():
                 # The receiving block's promise (AR's rev 322, RA-41).
                 L.append("Credit on receipt, at %s's end: %s" % (c["dst"], c["credit_on_receipt"]))
                 L.append("")
+            if c.get("no_stall"):
+                # The receiving block's promise never to stall (WA-40).
+                L.append("No stall, at %s's end: %s" % (c["dst"], c["no_stall"]))
+                L.append("")
             if c.get("credit_exempt"):
                 # A declared credit exemption (AR 436, TI-619).
                 ce = c["credit_exempt"]
