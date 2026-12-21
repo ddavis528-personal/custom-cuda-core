@@ -985,7 +985,8 @@ def cond_regions(body):
     return out
 
 
-ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\])?\s*(<=|=)(?!=)\s*([^;]+);")
+ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\])?\s*"
+                       r"(<<<=|>>>=|<<=|>>=|<=|[|&^+\-*/%]?=)(?!=)\s*([^;]+);")
 
 
 def assignments(text):
@@ -1001,7 +1002,12 @@ def assignments(text):
     inside parentheses (an if-condition, a macro's or a function's arguments)
     is never an assignment's left-hand side, nor is one after `return`. And a
     candidate so refused consumes nothing past its own name, so the
-    assignment after it is still read, with its own left-hand side."""
+    assignment after it is still read, with its own left-hand side.
+
+    A compound assignment, `x[i] |= y`, reads its own left-hand side: it is
+    yielded as the blocking `x[i] = x[i] | (y)`, so every rule sees both
+    inputs. Before this, none was read at all: its inputs were missing from
+    every cone and stage, and a table read written `x |= tab[i]` was no read."""
     depth, d = [], 0
     for ch in text:
         depth.append(d)
@@ -1018,7 +1024,11 @@ def assignments(text):
                 re.search(r"\breturn\s*$", text[max(0, m.start() - 16):m.start()]):
             pos = m.end(1)
             continue
-        yield m.start(), m.group(1), m.group(2), m.group(3)
+        op, rhs = m.group(2), m.group(3)
+        if op not in ("=", "<="):
+            rhs = "%s %s (%s)" % (text[m.start():m.start(2)].strip(), op[:-1], rhs)
+            op = "="
+        yield m.start(), m.group(1), op, rhs
         pos = m.end()
 
 
@@ -2261,7 +2271,11 @@ def check_file(path, rel):
         def d_side(net):
             """Every read of net is inside an always_ff."""
             reads = [m.start() for m in re.finditer(r"\b%s\b" % re.escape(net), src)
-                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?=(?!=)", src[m.end():])]
+                     # an assignment's target is no read, a compound one
+                     # ("x |= y") included (MI-225)
+                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?"
+                                     r"(?:<<<|>>>|<<|>>|[|&^+\-*/%])?=(?!=)",
+                                     src[m.end():])]
             reads = [r for r in reads if not re.search(r"\blogic\b[^;]*$", src[max(0, r - 200):r])]
             return bool(reads) and all(any(a <= r < b for a, b in ff_spans) for r in reads)
 

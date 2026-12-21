@@ -63,6 +63,21 @@ PCA_READERS = {
     "rtl/top/wrap/ccv_pca_w.sv": ["top", "svh", "links"],
     "tools/check-sv-hosted.sh": ["svh", "links"],
 }
+# WI's RAU RTL (WI-115), as PCA_RTL: check-cg and check-ngd (their rtl/**
+# globs and test/rau/cg-units.json), WI's benches (rau_rtl), and the sections
+# that read the block top once ccv_rau lands from sim/rau/rtl-wip/ as an RTL
+# top: its wrapper (top, svh, links) and check-sv-hosted's CCV_RAU_RTL flow
+# (svh, links), which TI adds with the top. Mapped before the top lands, so
+# the landing push is scoped to them. Nothing else reads rtl/rau/; the
+# selftest fails when anything else does (RAU_READERS, as PCA_READERS).
+RAU_RTL = ["cg", "ngd", "rau_rtl", "top", "svh", "links"]
+RAU_READERS = {
+    "tools/check-rau-rtl.sh": ["rau_rtl"],
+    # Its rau_rtl job's comments; a verify.sh change runs ALL.
+    "tools/verify.sh": ["rau_rtl"],
+    "rtl/top/wrap/ccv_rau_w.sv": ["top", "svh", "links"],
+    "tools/check-sv-hosted.sh": ["svh", "links"],
+}
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
 # the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
 # run by check-docs before any section) and check-1d's signer fixtures.
@@ -177,7 +192,8 @@ MAP = [
     ("tools/rss-run.py", ["cg", "ngd"]),     # check-cg runs every command under it
     ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
     ("tools/check-sv-hosted.sh", ["svh"]),
-    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),
+    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
+    ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
@@ -341,6 +357,8 @@ MAP = [
     ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
     # PI's PCA RTL (Phase 2; PI-20): PCA_RTL, the sections that read it.
     ("rtl/pca/", PCA_RTL),
+    # WI's RAU RTL (WI-115): RAU_RTL, the sections that read it.
+    ("rtl/rau/", RAU_RTL),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh", "pca_stats"]),
     # Kernels only the RAU model admits (TI-769): check-kernel alone reads
@@ -561,10 +579,15 @@ def selftest():
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
     # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
     # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    # The RAU RTL lives in rtl/rau/ once moved (WI-104), sim/rau/rtl-wip/
+    # while in progress: either, so long as the bench builds some of it.
     built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
                        open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
-    expect(any(f.startswith("sim/rau/") for f in built),
-           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    expect(any(f.startswith(("rtl/rau/", "sim/rau/")) for f in built),
+           "test/rau/cg-build.sh names no RAU RTL (rtl/rau/ or sim/rau/): the rau_rtl claim tests nothing: %s" % built)
+    for f in ("rtl/rau/rau_ctx.sv", "sim/rau/rtl-wip/rau_x.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and "rau_rtl" in s, "RAU RTL at %s skips rau_rtl: %s" % (f, s))
     for f in built:
         s, _ = scope([f])
         expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
@@ -715,6 +738,21 @@ def selftest():
     for x in rcu_rtl_readers(blk="pca"):
         if x not in PCA_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
+    # The same for rtl/rau/ (WI-115): RAU_RTL holds while nothing else reads it.
+    for x, js in RAU_READERS.items():
+        expect(set(js) <= set(RAU_RTL),
+               "RAU_READERS maps %s to sections outside RAU_RTL: %s" % (x, js))
+    for x in rcu_rtl_readers(blk="rau"):
+        if x not in RAU_READERS and x not in ALWAYS_READERS:
+            bad.append("rtl/rau/ is read by %s, outside RAU_RTL's sections: map it there" % x)
+    for f in ("rtl/rau/rau_kill.sv", "rtl/rau/ccv_rau.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and set(RAU_RTL) <= set(s) and "ooe_rtl" not in s
+               and "rcu_rtl" not in s and "pca_rtl" not in s,
+               "RAU RTL at %s is not scoped to check-cg, check-ngd, its benches and the "
+               "sections that read its wrapper: %s" % (f, s))
+        for x, js in RAU_READERS.items():
+            expect(set(js) <= set(s), "a RAU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["rtl/pca/pca_div.sv"])
     expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"} <= set(s)
            and "ooe_rtl" not in s and "rcu_rtl" not in s,

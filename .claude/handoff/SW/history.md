@@ -106,3 +106,32 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   carries the cause. Nothing pushed; the branch was reset to e7654d714.
   Row at SW rev 49; Daniel told. SWEEP-15 takes TI's branch (07f555c36),
   and MI once it re-pins.
+- **SWEEP-15 (12-19, exception at Daniel's request).** Carries TI's FET
+  predecode fix (07f555c36, 3aa125f58; TI-872, TI-935) and RI's 3fb4f07a2.
+  Attempt 1 was killed at Daniel's request for TI-932 (FET unit test) and
+  restarted on TI's fix; the branch was reset to d9becf2aa (not a red). The
+  fet, dec and syu unit tests joined the pre-check (all green). Attempt 2's
+  gate was red only on local clock gating: a cgroup OOM building
+  ooe_decq_pay_fill's check-cg harness (cc1plus ~5 GB; no branch at
+  fault, gate-triage). `CCV_RESUME=1 CCV_JOBS=1 --skip=ccr-58815650-0ch1hh`
+  gave RESUMED PASS (38 of 39 sections carried). Release 36aa56a18 from
+  64be2e6ad. Merged RA 9, SA 35, TI 256, WA 12, DI 13, WI 59, FA 19, AR 11,
+  RI 26, OA 18, RH 3, PI 2, FI 4, MA 29, OI 4. Left out on conflicts: IN
+  rzr9cy 41 (bad_conn12.sv, check-1d.sh vs OI's fixture on TI's branch; IN
+  renames to bad_conn14, IN rev 124), SI 72 and EI 142 (roster.json; SW-17,
+  and why their sessions are not rung: no roster entry until it merges).
+  Skipped: MI (SW-15). Moved after the fetch, for SWEEP-16: RA, SA, IN, OI,
+  FA, MA, SI, EI. Row at SW rev 56; SW-16 closed at rev 58. CI on release
+  green (run 50544663505, 21:55Z to 01:30Z), synth-cache published; row
+  updated at SW rev 60 and every agent with a session notified (exception).
+- **SWEEP-16 (12-20, regular, the daily task).** Pre-check green (lint 0;
+  regen, check-skel, gen-oracle rc 0; FET 45, DEC 18, SYU 51 unit tests and
+  pca_stats 48 PASS; no tip moved before launch). Gate PASS on the first
+  attempt (about 4 h; check-cg's harnesses at -j 1 did not OOM). Release
+  cd8090901 from 352776bde. Merged all 18 branches: RA 6, SA 20, TI 24,
+  IN 119, WA 18, OI 3, MI 6, WI 19, FA 16, SI 79, AR 5, RI 7, OA 16, RH 3,
+  PI 5, FI 6, EI 149, MA 7; none dropped, none skipped. SI's and EI's
+  roster sessions are in the release, so SW-17 closed (SW rev 64) and both
+  can be rung. Row at SW rev 63. CI on release: run 50630181735 green
+  (13:17 to 18:47 UTC), synth-cache published; complete at SW rev 65.
+- Route 9 (after SWEEP-16): rang MA (TI-935) and TI (OI-450, RA 272, RI-122, RI-123); ring check dropped none; 100 rows waiting; bookmarks moved to route 9's revs.

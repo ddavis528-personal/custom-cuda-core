@@ -25,8 +25,8 @@ every message.
 ## 1. The kernel, from the compiler
 
 `c[i] = a[i] + b[i]` for 32 threads. The core pins one compiler snapshot,
-`tools/compiler.lock`: the `release` branch at `40b24d4` (source
-`37d1249`). The kernel is that snapshot's own hand-scheduled listing,
+`tools/compiler.lock`: the `release` branch at `b79c766` (source
+`57f6e67`). The kernel is that snapshot's own hand-scheduled listing,
 test/elementwise.s in the compiler repository, and `test/kernels/vadd/kernel.cfg`
 gives the launch block and memory it runs against.
 
@@ -148,7 +148,7 @@ every channel for 2000 cycles, through the same wiring and the same checker
 bank:
 
 ```
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=238037 received=238037 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=194 idle_slots=0 violations=0
+SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=239249 received=239249 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=194 idle_slots=0 violations=0
 ```
 
 ## 5. One channel, from the schema down
@@ -164,6 +164,8 @@ independent slots, each its own credited link.
   "rate": 4,
   "payload_fields": [
     "req_id",
+    "req_id_k1",
+    "req_id_k2",
     "phys_addr",
     "size",
     "coh_op",
@@ -171,9 +173,29 @@ independent slots, each its own credited link.
     "write_data",
     "byte_mask",
     "lead_set_index",
+    "lead_set_index_k1",
+    "lead_set_index_k2",
+    "lead_set_index_k3",
+    "lead_set_index_k4",
+    "lead_set_index_k5",
+    "lead_set_index_k6",
+    "lead_set_index_k7",
+    "lead_set_index_k8",
     "drop",
+    "drop_k1",
+    "drop_k2",
     "pa_fold",
-    "arm"
+    "pa_fold_k1",
+    "pa_fold_k2",
+    "arm",
+    "valid_k1",
+    "valid_k2",
+    "valid_k3",
+    "valid_k4",
+    "valid_k5",
+    "valid_k6",
+    "valid_k7",
+    "valid_k8"
   ]
 }
 ```
@@ -184,6 +206,8 @@ comes from the parameter package of its tier:
 ```systemverilog
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id_k1;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id_k2;
   logic [ccv_prov_pkg::CCV_P_W_PA-1:0]           phys_addr;
   logic [ccv_params_pkg::CCV_W_ACCESS_SIZE-1:0]  size;
   logic [ccv_prelim_pkg::CCV_L_W_COH_OP-1:0]     coh_op;
@@ -191,9 +215,29 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_DATA-1:0]         write_data;
   logic [ccv_params_pkg::CCV_W_DATA/8-1:0]       byte_mask;
   logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k1;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k2;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k3;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k4;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k5;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k6;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k7;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k8;  // LEAD
   logic                                          drop;
+  logic                                          drop_k1;
+  logic                                          drop_k2;
   logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold;
+  logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold_k1;
+  logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold_k2;
   logic                                          arm;
+  logic [1-1:0]                                  valid_k1;  // LEAD
+  logic [1-1:0]                                  valid_k2;  // LEAD
+  logic [1-1:0]                                  valid_k3;  // LEAD
+  logic [1-1:0]                                  valid_k4;  // LEAD
+  logic [1-1:0]                                  valid_k5;  // LEAD
+  logic [1-1:0]                                  valid_k6;  // LEAD
+  logic [1-1:0]                                  valid_k7;  // LEAD
+  logic [1-1:0]                                  valid_k8;  // LEAD
 } ccv_miu_dcu_req_t;
 ```
 
@@ -346,7 +390,7 @@ otherwise:
     .core_clk(core_clk),
     .rst_n(rst_n),
     ...
-    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1230), .LEAD_MASK(1230'h3fe0)) u_rpt_miu_dcu_req (
+    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1334), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff)) u_rpt_miu_dcu_req (
       .clk(core_clk), .rst_n(rst_n),
     ...
 ```
@@ -422,9 +466,9 @@ SV top under `CCV_CHECK`.
 One of them: slot 0 of the channel from section 5.
 
 ```systemverilog
-  ccv_common_chk_credit #(.PAYLOAD_W(1230), .CHANNEL(16), .LEAD_MASK(1230'h3fe0), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(1334), .CHANNEL(16), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[128]), .ch_credit(credit[128]), .ch_stall(stall[128]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[48816:47587])
+    .ch_payload(payload[48920:47587])
 `ifdef CCV_TRACE
     , .ch_tid(tid[8255:8192])
 `endif
@@ -439,12 +483,12 @@ now (section 10), and caught in simulation by the checker's end-of-test
 check:
 
 ```
-[20000] %Error: ccv_common_chk_credit.sv:377: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=226659 received=226659 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=53 cor_late=0 credits_home=176 idle_slots=0 violations=38
+[20000] %Error: ccv_common_chk_credit.sv:383: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
+SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=227469 received=227469 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=176 idle_slots=0 violations=32
 ```
 
 The C++ receivers count the same leak from their side:
-`credit_leaks=53`, and only
+`credit_leaks=54`, and only
 176 of 194 slots have all
 their credits home at the end.
 
@@ -552,4 +596,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 82fe1bb59f613cf7 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: c532d69028d5a0e0 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

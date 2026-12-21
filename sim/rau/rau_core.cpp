@@ -293,6 +293,9 @@ Out Core::cycle(const In &in) {
   // R4 (release late): the runs freed in the cycle before reach the map now.
   bar_free_ |= rel_pend_;
   rel_pend_ = 0;
+  // WA re:WI-99 P1: the reservation's clear a cycle after the take; a set in
+  // this cycle's post_ runs after it, so the set wins
+  if (fb_resv_clr_) { fb_resv_ = false; fb_resv_clr_ = false; }
   for (auto &f : post_) f();
   // Register: the inputs, in the fixed order (WA's A4).
   trig_.reset();
@@ -739,7 +742,7 @@ void Core::decideFallback(const In &in, Out &o) {
   post_.push_back([this, t1, waiter] {
     fb_fired_ = true;
     fb_resv_ = true;
-    fbvis_ = lat();
+    fbvis_ = lat() + k_.fb_resv_lat;
     fb_resv_t1_ = t1;
     fb_resv_waiter_ = waiter;
     ++stat_["fallbacks"];
@@ -1229,7 +1232,8 @@ void Core::decideSlot(const In &in, Out &o) {
     t1_ctx_[slot] = w;
     readyLeave(w);
     if (to_reserved) {
-      fb_resv_ = false;
+      if (k_.fb_resv_clr_lat) fb_resv_clr_ = true;
+      else fb_resv_ = false;
       h_.hit("fallback_waiter_slot");
     }
     if (launch) {

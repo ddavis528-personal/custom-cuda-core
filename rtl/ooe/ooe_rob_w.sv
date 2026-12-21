@@ -167,6 +167,10 @@ module ooe_rob_w #(
   input  logic [A*NSB-1:0]    fl_gnsec_cq02h,
   input  logic [A-1:0]        fl_palloc_cq02h,
   input  logic [A-1:0]        fl_store_cq02h,
+  // A width commit (a chwidth or a sibling) and its width (piece (h),
+  // AR-24 (d)): ooe_rat's committed table takes it at retire.
+  input  logic [A-1:0]        fl_wc_cq02h,
+  input  logic [A*2-1:0]      fl_wv_cq02h,
   // The fill's final_exit (ccv_dec_ooe_uop, TI-27): the exit that ends the
   // warp, from Rename 2's fill read (OI-354 (2)).
   // The RS's events, decoded per entry (bit s * D + i): an issue owing RCU a
@@ -204,6 +208,7 @@ module ooe_rob_w #(
   // slot and port, it writes a GPR, a predicate; and a free next cycle.
   output logic [S*RP-1:0]     rgl_cq02h,
   output logic [S*RP-1:0]     rpl_cq02h,
+  output logic [S*RP-1:0]     rwl_cq02h,       // a width commit next cycle (piece (h))
   output logic                gfree_l_cq02h,
   output logic                pfree_l_cq02h,
   // The retire-stage register: per slot and port, what ooe_rat commits.
@@ -213,6 +218,8 @@ module ooe_rob_w #(
   output logic [S*RP-1:0]     ret_pwe_cq03h,
   output logic [S*RP*2-1:0]   ret_pdst_cq03h,
   output logic [S*RP*PW-1:0]  ret_pname_cq03h,
+  output logic [S*RP-1:0]     ret_wc_cq03h,
+  output logic [S*RP*2-1:0]   ret_wv_cq03h,
   // And the frees: per GPR row its sections (row r's at r * NS), or with NS
   // 0 the rows; the predicate names.
   output logic [NG*NSB-1:0]   gfree_cq03h,
@@ -320,6 +327,8 @@ module ooe_rob_w #(
   logic [S*D-1:0]      gwe_cq02h, pwe_cq02h, pfr_cq02h, br_cq02h;
   logic [S*D*LK-1:0]   ck_cq02h;              // a branch's checkpoint
   logic [S*D*4-1:0]    dst_cq02h;
+  logic [S*D-1:0]      wc_cq02h;              // piece (h): a width commit
+  logic [S*D*2-1:0]    wv_cq02h;              // and its width
   logic [S*D*GW-1:0]   gname_cq02h, gold_cq02h;
   logic [S*D*NSB-1:0]  gsec_cq02h;
   logic [S*D*2-1:0]    pdst_cq02h;
@@ -364,7 +373,7 @@ module ooe_rob_w #(
   // Per entry: the old GPR name frees some section (its gsec nonzero).
   logic [S*D-1:0]      gsn_cq02h;
   // The window's copies that drive the outputs (NGD-7), each (* keep *).
-  logic [S*RP-1:0] w_o_cq02h, wg_o_cq02h, wp_o_cq02h, wgf_o_cq02h, wpf_o_cq02h;
+  logic [S*RP-1:0] w_o_cq02h, wg_o_cq02h, wp_o_cq02h, wgf_o_cq02h, wpf_o_cq02h, wc_o_cq02h;
   logic [S*RP-1:0] wn_cq02h;                   // the window's port is a no-op allocated into it
   // Slice 4: per entry, a rename-time fault and its cause, pc[31:1] and
   // group mask, written at allocation (OI-125 (5), (6)); per slot pc[47:32]
@@ -446,6 +455,7 @@ module ooe_rob_w #(
     end
   assign rgl_cq02h     = w_o_cq02h & wg_o_cq02h;
   assign rpl_cq02h     = w_o_cq02h & wp_o_cq02h;
+  assign rwl_cq02h     = w_o_cq02h & wc_o_cq02h;
   // A squash's, a held release's and a killed fill's frees join the
   // retirements' (slice 2 part b), each with its own lead from flops: a
   // squash's covers its cycle (a superset: a squash nearly always frees a
@@ -655,6 +665,8 @@ module ooe_rob_w #(
   logic [S*D*LK-1:0]  fd_ck_cq02h;
   logic [S*D*2-1:0]   fd_rs_cq02h, fd_pdst_cq02h;
   logic [S*D*4-1:0]   fd_dst_cq02h;
+  logic [S*D-1:0]     fd_wc_cq02h;
+  logic [S*D*2-1:0]   fd_wv_cq02h;
   logic [S*D*GW-1:0]  fd_gname_cq02h, fd_gold_cq02h;
   logic [S*D*NSB-1:0] fd_gsec_cq02h;
   logic [S*D*PW-1:0]  fd_pname_cq02h, fd_pold_cq02h;
@@ -665,6 +677,7 @@ module ooe_rob_w #(
     fd_gold_cq02h = '0; fd_gsec_cq02h = '0; fd_pname_cq02h = '0; fd_pold_cq02h = '0;
     fd_br_cq02h = '0; fd_ck_cq02h = '0; fd_pal_cq02h = '0; fd_st_cq02h = '0; fd_gns_cq02h = '0;
     ft_cq02h = 1'b0;
+    fd_wc_cq02h = '0; fd_wv_cq02h = '0;
     for (int e = 0; e < S * D; e++)
       for (int l = 0; l < A; l++) begin
         ft_cq02h = fl_e_cq02h[e * A + l];
@@ -677,6 +690,8 @@ module ooe_rob_w #(
         fd_br_cq02h[e]  = fd_br_cq02h[e]  | (ft_cq02h & ~fl_nop_cq02h[l] & fl_br_cq02h[l]);
         fd_pal_cq02h[e] = fd_pal_cq02h[e] | (ft_cq02h & ~fl_nop_cq02h[l] & fl_palloc_cq02h[l]);
         fd_st_cq02h[e]  = fd_st_cq02h[e]  | (ft_cq02h & ~fl_nop_cq02h[l] & fl_store_cq02h[l]);
+        fd_wc_cq02h[e]  = fd_wc_cq02h[e]  | (ft_cq02h & ~fl_nop_cq02h[l] & fl_wc_cq02h[l]);
+        fd_wv_cq02h[e * 2 +: 2] = fd_wv_cq02h[e * 2 +: 2] | ({2{ft_cq02h}} & fl_wv_cq02h[l * 2 +: 2]);
         fd_gns_cq02h[e * NSB +: NSB]  = fd_gns_cq02h[e * NSB +: NSB]  | ({NSB{ft_cq02h & ~fl_nop_cq02h[l]}} & fl_gnsec_cq02h[l * NSB +: NSB]);
         fd_ck_cq02h[e * LK +: LK] = fd_ck_cq02h[e * LK +: LK] | ({LK{ft_cq02h}} & fl_ckpt_cq02h[l * LK +: LK]);
         fd_rs_cq02h[e * 2 +: 2]       = fd_rs_cq02h[e * 2 +: 2]       | ({2{ft_cq02h}} & fl_rs_cq02h[l * 2 +: 2]);
@@ -872,14 +887,14 @@ module ooe_rob_w #(
   logic            yg_cq02h;
   logic            anyp_cq02h;
   logic [S*A-1:0]  ugt_nx_cq02h;
-  logic [S*RP-1:0] w_nx_cq02h, wg_nx_cq02h, wp_nx_cq02h, wgf_nx_cq02h, wpf_nx_cq02h, wn_nx_cq02h;
+  logic [S*RP-1:0] w_nx_cq02h, wg_nx_cq02h, wp_nx_cq02h, wgf_nx_cq02h, wpf_nx_cq02h, wn_nx_cq02h, wc_nx_cq02h;
   // The next window's slots (OA 422): per slot j of 2·RP from the head,
   // its entry's terms; per port, the slot its count shifts to it.
   localparam int W2 = 2 * RP;
   logic [D-1:0]    ek0_cq02h, ek1_cq02h, ek2_cq02h;
-  logic [W2-1:0]   sna_cq02h, scm_cq02h, swo_cq02h, sok_cq02h, sbr_cq02h, ssv_cq02h, sgv_cq02h, sgf_cq02h, spv_cq02h, spf_cq02h;
+  logic [W2-1:0]   sna_cq02h, scm_cq02h, swo_cq02h, sok_cq02h, sbr_cq02h, ssv_cq02h, sgv_cq02h, sgf_cq02h, spv_cq02h, spf_cq02h, swc_cq02h;
   logic [RP:0]     wcn_cq02h;
-  logic [RP-1:0]   pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h;
+  logic [RP-1:0]   pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h, pwc_cq02h;
   logic            stk_cq02h;
   logic [D-1:0]    stv_cq02h;                  // each entry's store, filled
     logic            sso_cq02h;
@@ -888,7 +903,7 @@ module ooe_rob_w #(
   // flops (NGD-1): each retire count's from hoh, picked as hoh_nx is.
   logic [S*D-1:0]  thq_cq02h, th_nx_cq02h;
   logic [D-1:0]    tk_cq02h;
-  logic [D-1:0]    gfe_v_cq02h, pfe_v_cq02h;
+  logic [D-1:0]    gfe_v_cq02h, pfe_v_cq02h, wce_v_cq02h;
   logic            wpr_cq02h, nak_cq02h, mkj_cq02h, wns_cq02h, cok_cq02h;
   logic [S*RP-1:0] coks_cq02h, cokp_cq02h;     // each port's complete, as the entries' and as read (asserted equal)
   logic [NR-1:0]   drk_cq02h, ock_cq02h;
@@ -903,14 +918,14 @@ module ooe_rob_w #(
     {toh_nx_cq02h, woh_nx_cq02h} = '0;
     {och_nx_cq02h, ufh_nx_cq02h, uft_nx_cq02h, uxt_cq02h, run_nx_cq02h, reach_nx_cq02h} = '0;
     {kc_nx_cq02h, uxa_all_cq02h, ugt_nx_cq02h} = '0;
-    {w_nx_cq02h, wg_nx_cq02h, wp_nx_cq02h, wgf_nx_cq02h, wpf_nx_cq02h, wn_nx_cq02h} = '0;
+    {w_nx_cq02h, wg_nx_cq02h, wp_nx_cq02h, wgf_nx_cq02h, wpf_nx_cq02h, wn_nx_cq02h, wc_nx_cq02h} = '0;
     {stv_cq02h, sso_cq02h} = '0;
     {ox_cq02h, ux_cq02h, uxa_cq02h, sc_cq02h} = '0;
-    {hm_cq02h, xr_cq02h, wok_cq02h, wke_cq02h, gfe_v_cq02h, pfe_v_cq02h, wbk_cq02h, wpo_cq02h} = '0;
+    {hm_cq02h, xr_cq02h, wok_cq02h, wke_cq02h, gfe_v_cq02h, pfe_v_cq02h, wce_v_cq02h, wbk_cq02h, wpo_cq02h} = '0;
     {ek0_cq02h, ek1_cq02h, ek2_cq02h, hw_nx_cq02h, hkr_nx_cq02h} = '0;
-    {sna_cq02h, scm_cq02h, swo_cq02h, sok_cq02h, sbr_cq02h, ssv_cq02h, sgv_cq02h, sgf_cq02h, spv_cq02h, spf_cq02h} = '0;
+    {sna_cq02h, scm_cq02h, swo_cq02h, sok_cq02h, sbr_cq02h, ssv_cq02h, sgv_cq02h, sgf_cq02h, spv_cq02h, spf_cq02h, swc_cq02h} = '0;
     {wcn_cq02h, stk_cq02h} = '0;
-    {pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h} = '0;
+    {pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h, pwc_cq02h} = '0;
     {th_nx_cq02h, tk_cq02h, ufm_nx_cq02h, ufl_cq02h} = '0;
     {yn_cq02h, yt_cq02h, yd_cq02h, ye_cq02h, yk_cq02h, yg_cq02h} = '0;
     {dt_cq02h, rsel_cq02h, mku_cq02h, mkd_cq02h, ug_cq02h, uxg_cq02h, ugd_cq02h, uxr_cq02h} = '0;
@@ -1144,6 +1159,7 @@ module ooe_rob_w #(
       anyp_cq02h = |cw_e_cq02h[s * D +: D];
       gfe_v_cq02h = gwe_cq02h[s * D +: D] & v_cq02h[s * D +: D] & ~ufq_cq02h[s * D +: D];
       pfe_v_cq02h = pwe_cq02h[s * D +: D] & v_cq02h[s * D +: D] & ~ufq_cq02h[s * D +: D];
+      wce_v_cq02h = wc_cq02h[s * D +: D] & v_cq02h[s * D +: D] & ~ufq_cq02h[s * D +: D];
       // Each entry's store (a filled entry's field): one store commits a
       // cycle (the slot's one retire port), so a second ends the window.
       stv_cq02h = st_cq02h[s * D +: D] & v_cq02h[s * D +: D] & ~ufq_cq02h[s * D +: D];
@@ -1221,12 +1237,13 @@ module ooe_rob_w #(
         sgf_cq02h[j] = |(ek2_cq02h & gfe_v_cq02h & gsn_cq02h[s * D +: D]);
         spv_cq02h[j] = |(ek2_cq02h & pfe_v_cq02h);
         spf_cq02h[j] = |(ek2_cq02h & pfe_v_cq02h & pfr_cq02h[s * D +: D]);
+        swc_cq02h[j] = |(ek2_cq02h & wce_v_cq02h);
       end
       // The window's count, one-hot (bit c: c retiring): w is a prefix.
       for (int c = 0; c < RP + 1; c++)
         wcn_cq02h[c] = (c == 0 ? 1'b1 : w_cq02h[s * RP + c - 1]) & (c == RP ? 1'b1 : ~w_cq02h[s * RP + (c < RP ? c : 0)]);
       // Each port's slot, c + k for count c.
-      {pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h} = '0;
+      {pok_cq02h, pna_cq02h, pcm_cq02h, pwo_cq02h, pbr_cq02h, psv_cq02h, pgv_cq02h, pgf_cq02h, ppv_cq02h, ppf_cq02h, pwc_cq02h} = '0;
       for (int k = 0; k < RP; k++)
         for (int c = 0; c < RP + 1; c++) begin
           pok_cq02h[k] = pok_cq02h[k] | (wcn_cq02h[c] & sok_cq02h[c + k]);
@@ -1239,6 +1256,7 @@ module ooe_rob_w #(
           pgf_cq02h[k] = pgf_cq02h[k] | (wcn_cq02h[c] & sgf_cq02h[c + k]);
           ppv_cq02h[k] = ppv_cq02h[k] | (wcn_cq02h[c] & spv_cq02h[c + k]);
           ppf_cq02h[k] = ppf_cq02h[k] | (wcn_cq02h[c] & spf_cq02h[c + k]);
+          pwc_cq02h[k] = pwc_cq02h[k] | (wcn_cq02h[c] & swc_cq02h[c + k]);
         end
       for (int k = 0; k < RP; k++) begin
         // Two prefixes, so the dones' AND stays apart from the stops'. A
@@ -1266,6 +1284,7 @@ module ooe_rob_w #(
         wgf_nx_cq02h[s * RP + k] = pgf_cq02h[k];
         wp_nx_cq02h[s * RP + k]  = ppv_cq02h[k];
         wpf_nx_cq02h[s * RP + k] = ppf_cq02h[k];
+        wc_nx_cq02h[s * RP + k]  = pwc_cq02h[k];
       end
     end
   end
@@ -1431,7 +1450,7 @@ module ooe_rob_w #(
     // The window and its copies, on everything its next value reads: the
     // slot's own registers, so every flow counts one gate a slot.
     (* keep *) logic [RP-1:0] w_s_cq02h, wg_s_cq02h, wp_s_cq02h, wgf_s_cq02h, wpf_s_cq02h, wn_s_cq02h;
-    (* keep *) logic [RP-1:0] w_so_cq02h, wg_so_cq02h, wp_so_cq02h, wgf_so_cq02h, wpf_so_cq02h;
+    (* keep *) logic [RP-1:0] w_so_cq02h, wg_so_cq02h, wp_so_cq02h, wgf_so_cq02h, wpf_so_cq02h, wc_so_cq02h;
     always_ff @(posedge ooe_core_clk) begin
       if (rst_r01h) begin
         w_s_cq02h    <= '0;
@@ -1445,6 +1464,7 @@ module ooe_rob_w #(
         wp_so_cq02h  <= '0;
         wgf_so_cq02h <= '0;
         wpf_so_cq02h <= '0;
+        wc_so_cq02h  <= '0;
       end else if (win_en_cq02h[gs]) begin
         w_s_cq02h    <= w_nx_cq02h[gs * RP +: RP];
         wg_s_cq02h   <= wg_nx_cq02h[gs * RP +: RP];
@@ -1457,6 +1477,7 @@ module ooe_rob_w #(
         wp_so_cq02h  <= wp_nx_cq02h[gs * RP +: RP];
         wgf_so_cq02h <= wgf_nx_cq02h[gs * RP +: RP];
         wpf_so_cq02h <= wpf_nx_cq02h[gs * RP +: RP];
+        wc_so_cq02h  <= wc_nx_cq02h[gs * RP +: RP];
       end
     end
     assign w_cq02h[gs * RP +: RP]     = w_s_cq02h;
@@ -1505,6 +1526,7 @@ module ooe_rob_w #(
     assign wp_o_cq02h[gs * RP +: RP]  = wp_so_cq02h;
     assign wgf_o_cq02h[gs * RP +: RP] = wgf_so_cq02h;
     assign wpf_o_cq02h[gs * RP +: RP] = wpf_so_cq02h;
+    assign wc_o_cq02h[gs * RP +: RP]  = wc_so_cq02h;
   end
   // Each entry's fields, clocked on a fill candidate (CG-5: from this
   // module's flops). Payload: the window reads the write bits only of a
@@ -1526,6 +1548,8 @@ module ooe_rob_w #(
         gns_cq02h[ge * NSB +: NSB]  <= fd_gns_cq02h[ge * NSB +: NSB];
         ck_cq02h[ge * LK +: LK]     <= fd_ck_cq02h[ge * LK +: LK];
         dst_cq02h[ge * 4 +: 4]      <= fd_dst_cq02h[ge * 4 +: 4];
+        wc_cq02h[ge]                <= fd_wc_cq02h[ge];
+        wv_cq02h[ge * 2 +: 2]       <= fd_wv_cq02h[ge * 2 +: 2];
         gname_cq02h[ge * GW +: GW]  <= fd_gname_cq02h[ge * GW +: GW];
         gold_cq02h[ge * GW +: GW]   <= fd_gold_cq02h[ge * GW +: GW];
         gsec_cq02h[ge * NSB +: NSB] <= fd_gsec_cq02h[ge * NSB +: NSB];
@@ -1780,7 +1804,8 @@ module ooe_rob_w #(
   // What each retiring entry commits and frees, read through the head, and
   // the frees decoded to the free lists' masks; clocked while the window
   // retires or last did (to clear it).
-  logic [S*RP-1:0]    r_gwe_nx_cq02h, r_pwe_nx_cq02h;
+  logic [S*RP-1:0]    r_gwe_nx_cq02h, r_pwe_nx_cq02h, r_wc_nx_cq02h;
+  logic [S*RP*2-1:0]  r_wv_nx_cq02h;
   logic [S*RP*4-1:0]  r_dst_nx_cq02h;
   logic [S*RP*GW-1:0] r_gname_nx_cq02h;
   logic [S*RP*2-1:0]  r_pdst_nx_cq02h;
@@ -1806,7 +1831,7 @@ module ooe_rob_w #(
   always_comb begin
     gfree_nx_cq02h = '0;
     pfree_nx_cq02h = '0;
-    {r_dst_nx_cq02h, r_gname_nx_cq02h, r_pdst_nx_cq02h, r_pname_nx_cq02h} = '0;
+    {r_dst_nx_cq02h, r_gname_nx_cq02h, r_pdst_nx_cq02h, r_pname_nx_cq02h, r_wv_nx_cq02h} = '0;
     {sg_cq02h, sn_cq02h, sp_cq02h, grow_cq02h, gsr_cq02h, pol_cq02h} = '0;
     for (int e = 0; e < S * D; e++)
       if (frx_cq02h[e]) begin
@@ -1832,12 +1857,15 @@ module ooe_rob_w #(
         sp_cq02h = rotl(hrp_cq02h[s * D +: D], k);
         r_gwe_nx_cq02h[s * RP + k]               = rgl_cq02h[s * RP + k];
         r_pwe_nx_cq02h[s * RP + k]               = rpl_cq02h[s * RP + k];
+        r_wc_nx_cq02h[s * RP + k]                = rwl_cq02h[s * RP + k];
         {grow_cq02h, gsr_cq02h, pol_cq02h} = '0;
         for (int e = 0; e < D; e++) begin
           r_dst_nx_cq02h[(s * RP + k) * 4 +: 4]    = r_dst_nx_cq02h[(s * RP + k) * 4 +: 4] |
                                                      ({4{sn_cq02h[e]}} & dst_cq02h[(s * D + e) * 4 +: 4]);
           r_gname_nx_cq02h[(s * RP + k) * GW +: GW] = r_gname_nx_cq02h[(s * RP + k) * GW +: GW] |
                                                      ({GW{sn_cq02h[e]}} & gname_cq02h[(s * D + e) * GW +: GW]);
+          r_wv_nx_cq02h[(s * RP + k) * 2 +: 2]    = r_wv_nx_cq02h[(s * RP + k) * 2 +: 2] |
+                                                     ({2{sn_cq02h[e]}} & wv_cq02h[(s * D + e) * 2 +: 2]);
           r_pdst_nx_cq02h[(s * RP + k) * 2 +: 2]   = r_pdst_nx_cq02h[(s * RP + k) * 2 +: 2] |
                                                      ({2{sp_cq02h[e]}} & pdst_cq02h[(s * D + e) * 2 +: 2]);
           r_pname_nx_cq02h[(s * RP + k) * PW +: PW] = r_pname_nx_cq02h[(s * RP + k) * PW +: PW] |
@@ -1933,9 +1961,11 @@ module ooe_rob_w #(
     if (rst_r01h) begin
       ret_gwe_cq03h <= '0;
       ret_pwe_cq03h <= '0;
+      ret_wc_cq03h  <= '0;
     end else if (rb_en_cq02h) begin
       ret_gwe_cq03h <= r_gwe_nx_cq02h;
       ret_pwe_cq03h <= r_pwe_nx_cq02h;
+      ret_wc_cq03h  <= r_wc_nx_cq02h;
     end
   end
   always_ff @(posedge ooe_core_clk) begin
@@ -1944,6 +1974,7 @@ module ooe_rob_w #(
       ret_gname_cq03h <= r_gname_nx_cq02h;
       ret_pdst_cq03h  <= r_pdst_nx_cq02h;
       ret_pname_cq03h <= r_pname_nx_cq02h;
+      ret_wv_cq03h    <= r_wv_nx_cq02h;
     end
   end
   // The commit (slice 3): the window's store, one at most, by its index,

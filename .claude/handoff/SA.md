@@ -135,7 +135,113 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   win -> every clear deferred from the slice's own pend; ans muxes payload from wdr/wdx one-hot into
   cr_src's payload reg a cycle after go (no ans payload/send regs); pointer FIFO; cr_src credit
   counters = credit waiver citing RI-14; (a),(c) accepted. SI models P5 first and reports S1 cost;
-  if more than noise, weigh SI's lane-hold alternative.
+  if more than noise, weigh SI's lane-hold alternative. SI (rev 26): P5 modelled, S1 +0.000% (never
+  fires; S1 light) -> RTL going ahead. SA (tab rev 51, SYU rev 116): bench bound on a P5 wait <= 64
+  cycles + SYUSTATS max P5 wait; real cost from SA-23's directed kernels (after OI's SI-12).
+  SI-14 AGREED (SA tab rev 52, SYU rev 118): ends on cr_cnt (go -> ans valid flop; slices read can,
+  no_stall); kill's voided count to cfree/cxok a cycle late (model rule); 12 credit-following flops
+  = credit waiver (RI-14, SI writes); P5 exclusion = cand & ~ctx_en after the flops (S14 fixed: SA's
+  cycle-ahead text broke CG-5); 9-slot age-matrix FIFO replaces pointers.
+  syu_ans DONE in rtl/syu (SI). SI-15 ANSWERED (SA tab rev 53, SYU rev 120): S17 syu_front written.
+  Rulings: syu_arr WITHDRAWN, macros in syu_bar (re/we = instantiator's own flops, CG-5; re = bar's
+  superset lead flop); receiving ends flopped at the RTL top (wrapper boundary flop = R). New model
+  changes P6 (D takes at landing: arrived+1-bnd_rx<=now) and P7 (check hold from check set at cycle
+  start + fx/M look-ahead). front's gates open only on its own flops; foreign reads are data selects.
+  SI-16 (SI's crossed draft) ANSWERED (SA tab rev 54, SYU rev 123): bar's X->M gate = own superset
+  flop; kill_valid leads mask per schema (no waiver); op 0 ctxs read at O1 into O2.
+  SI (rev 33): fx = syu_ctx's X lead (wiring only); P6+P7 in model, S1 +0.000%, d_hold_check 2->5;
+  SI-16 closed; syu_front RTL begun.
+  SI-17 AGREED (SA tab rev 55, SYU rev 124): syu_front built exact; credits a cycle after take (S1
+  +0.000%, cm32/cm128 pending, >0.2% -> back), credit_o required 20, arrivals 0/3.0 (bar/ans drive
+  front within 3.0), CG-3 waiver 13 queue valid bits approved, op-1 drop term dropped + RTL assertion,
+  fhold kept (SI rev 35: it rises after a kill completes while kmask stays; never while pending,
+  checked in front_tb; SYU rev 125 corrected).
+  SI-18 RULED (SA tab rev 56, SYU rev 126): S18 syu_bar = pipe (arrays, W, X, M) / cnt (entries,
+  check set, slot copy, count split by M phase-stepping, drain head, C1/C2) / row (row-valid, covered,
+  live); 3-copy complete agreement assertion; P8 drain = head -> test flop -> apply (+2 cycles; stale
+  test invariant asserted; op-0 control; measure w/ P7). xr from front (no TI row); bar takes kill
+  ports for xhold/bhold. Slice inputs 6.0 / 1 copy per 8 if ctx check-ngd passes. Order row,cnt,pipe.
+  SI (rev 37): P8 in model, S1 +0.000%; front drives xr; syu_bar_row building.
+  SI-19 (rev 39): syu_bar_row built exact, 2,632 flops (rv_o keep copy 512), leads o1k, fx is/gu,
+  pipe mnxf. re:SI-19 (SA 57, SYU rev 127 "As built"): all confirmed; default 12 output budgets; option
+  for pipe: X reads rv_at_d (16-bit flopped context + clears since D) to drop rv_o. SI on to cnt.
+  SI-20 (rev 40): syu_bar_cnt built, 3,156 flops, C1 CG-3 waiver approved. p (32-lane popcount, 22 NGD)
+  fits neither cnt's X nor front's take (26.1): ruled (a) as overlay arrive_count on phase_mask[5:0] when
+  bar_kind==0 -> SA-30 (open; TI schema, OI fill w/o a cycle; OA FYI; all notified, SA rev 59). Fallback (b)
+  = +1 cycle in front's queue, SI measuring. (c) 26 NGD refused (Daniel's rule). SYU tab rev 128.
+  OA 734 (prefers SYU popcount; agreed it can't fit; OOE cycle -> OA first) and OI-453 (model fills
+  free; RTL path unbuilt, per-ROB count plan, one corner to price) answered at SA rev 60; TI told to proceed.
+  SI-21 (rev 41): default-rule new-lane count too deep at X (~38). Ruled (b) = P9 (S14): pending count
+  lands a cycle after M; every init n!=0 takes 2 cycles in M (X holds 1); bin init_m2 + control; M0 with
+  P7/P8; refine to same-entry hold if cost > noise. FYIs (prefix counts at X, msnz/mown, re-read) ok.
+  re:SI-21 at SA rev 61; SYU tab rev 131 (S18 intro names P8 and P9).
+  SI-22 (rev 42): RF rdata launches at 15.7 NGD, X can't use it same cycle. Ruled P10 (S14): R stage
+  D->R->X (+0.004% S1); fr (payload) is front's, R's data flops (rdata, fwd compares, rv/live selects) pipe's;
+  X holds behind a count-rule write to its row. Consequences SI measures: p counted in R from fr (fits ->
+  SA-30 withdrawn; SA-30 ON HOLD, TI/OI/OA told) and new-lane count at X from R's row (fits -> P9 withdrawn).
+  Also kill_ack peak <= 8, cm32/cm128 in M0. re:SI-22 at SA rev 62-63; SYU tab rev 134.
+  SI rev 44: X's new-lane count 36-39 NGD -> P9 stands; front's whole p at R 24.7-25.5 (no margin). Ruled
+  (SA rev 64, SYU rev 135): split p - four 8-lane counts at D's take into queue entry + fr, summed at R into
+  fxp; <=24 both -> withdraw SA-30, else release it. cnt minn/winm paths to <=24.0 (ABC noise). mrem accepted
+  (no threshold). barcount1 model 1789 vs stub 1333 = D hold + RAU demotions (WA FYI). initover hang is OI's.
+  SI-23 (rev 45): P10 built; an op taken behind a report reached M first (breaks P1). Ruled P11 (SA rev 65,
+  SYU rev 136): no op behind a report in a take, none while R/X hold; deferred op is oldest next take,
+  bench bound 4 takes + SYUSTATS max; no O0 stage unless M0 cost. M0 with P7-P11 next from SI.
+  SI-24 (rev 46): cnt drain-head loop 25.4-27.6 mapped. Ruled P12 (SA rev 66, SYU rev 137-138): M's new
+  check bits enter the check set at M (P7 hold sees them) but join drain candidates a cycle later; winm and
+  M's candidate search removed; test + control; M0 with P7-P12, d_hold_check delta reported apart.
+  SI rev 48: p split fits (17.3/21.3/17.9, 150 flops) -> SA-30 WITHDRAWN (SA rev 67; TI, OI, OA told);
+  SYU tab rev 139. Awaiting SI: P11/P12 results and M0 with P7-P12; then syu_bar_pipe.
+  SI-25 (rev 49): syu_bar parent timing unit. Ruled as proposed (SA rev 68, SYU rev 140): sibling outputs
+  required 3 (keep flops); live_o at 9 / live inputs at 9; smk 256-flop + lnz 32 output copies stand; mwf_o,
+  xhs_o, front's fx copies for row. Flattened 23.2/21.3. Budgets by SA citing re:SI-25.
+  M0 with P7-P12 accepted (SA rev 69): S1 +0.641% (wait +81%, the timed-wait
+  exception Daniel agreed); cm32/cm128 0.000%; syu_bar complete (front 23.9,
+  pipe 21.7, cnt 23.2, row 20.7, parent 23.2 NGD; CG-clean; 42 mutants).
+  SI still owes the exact S1 sum without wait.
+- S19 ccv_syu top written (SYU tab rev 141): core_clk wake detector (kd_*,
+  tw_hit/mw_hit per ctx decoded at input, syu_wake_o), qsc as ans's flop
+  (front/bar busy bits), gate NWAKE 6, csr_hdr OWN 0, bench in two clock
+  modes + controls TOP_RAWTWAKE/RAWKILL/QSC_NOWAKEBIT/NOWAKEO. SA-31 (TI;
+  IN FYI): links.json flop the 2 inbound ends with the swap, bist.json
+  rows for syu_bar's 2 macros, SV-hosted enable. SI raises gate units to IN.
+- SI-26 ruled (a), P13 (SYU tab rev 147; SA rev 71): one-phase-a-cycle hold
+  broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under syu_barcount1 (121 viol.);
+  now k-phase apply in a fixed h-cycle hold (q, r closed form; h least at
+  24.0 NGD, cap 4); SI measures first, states worst send-to-credit as a
+  require for TI; control SYU_KPHASE_SERIAL. M0 swap waits on P13. AR FYI.
+  S1 without wait +0.0224% (78 kernels) recorded. SI-27 is TI's (harness).
+- SI-28 ruled (SYU tab rev 150; SA rev 72): (1) P10's raddr amended to S17 (1)
+  (port warp_id at the landing take; pins at 3.0). (2) P14: sideband in two
+  core_clk stages (raw 12-flop capture drives syu_wake_o; decoded tw_hit/
+  mw_hit), every twake/mwake release +1 (P+5) for CCV_WAKE_LAT; control
+  TOP_WAKE1STAGE; S1 to measure. (3) ccv_syu.feedback.json: SI drafts, SA
+  signs each loop (flops, assertion, failing control).
+- SI-29 (SA rev 73; SYU tab rev 151): killed loop [front, ctx] SIGNED
+  (syu_top_killed_lag, CCV_MUT_NOKILLED). cfree loop [front, ans]: (a) ans
+  exports FIFO count (CCV_CHECK), syu_top_cru_room; sign only once a
+  directed cru-credits-0 test makes the top bench catch the ans frsv mutant
+  AND FRONT_NOFRSV.
+- P13 measured, accepted (h=3, 17.7 NGD over M1+M2, ~12 flops, S1 0.000%).
+  SI-30 ruled (i) (SA rev 75; SYU tab rev 154): SA-32 (TI; AR, OA FYI)
+  states ccv_ooe_syu_bar's hold -> held class, CCV_P_TIMEOUT_BP (M holds
+  W<=20, check hold ~128, cru credit). Model CHECKs: credit-counted W<=20,
+  derived check-hold constant on credit-check. Also asks TI for
+  syu-kphase-serial on skel --break.
+- TI-954: SA-32 landed (5cd82da25; bar channel held, CCV_P_TIMEOUT_BP;
+  syu-kphase-serial on --break); SA-32 closed. SA-31 agreed, lands with the
+  ccv_syu swap once SI's bench passes (SI names macro paths/geometry).
+  SI-27 fixed by TI (barCompleted uses ctx_last_).
+- P14 accepted (SA rev 77; SYU tab rev 156): 0 lead failures, S1 identical
+  (no S1 timed/monitor wakes). cfree loop SIGNED (ANS_NOFRSV control,
+  syu_top_cru_room count <= 2 x CCV_CREDIT_DEPTH). Both ccv_syu loops signed.
+- P13 RTL (SI 8a32d975b; SA rev 78): mfl_o/xhr_o confirmed under S18 output
+  rule; kCountedHoldW 20, kCheckHoldW 127; cnt c1v_q waiver floor 64->59
+  approved. cnt 24.4 NGD > 24.0 margin: SI names the path; divide/apply ->
+  h=4 (free in S1), else SA accepts 24.4 and records it in P13.
+  Answered (SA rev 79; SYU tab rev 158): 24.4 is the drain head loop, not
+  P13; accepted, h stays 3, no head retime, ratchet holds 24.4.
+  Next from SA: ccv_syu bench pass -> TI's SA-31 swap; SI's further rows.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -146,8 +252,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 50, SI 25, DA 155, WA 209. 
-- Newest SWEEP source merged: 7821568 (2026-12-18).
+  FA 51, SA 79, SI 59, DA 155, WA 209. 
+- Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
