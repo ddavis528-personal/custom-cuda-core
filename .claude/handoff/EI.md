@@ -21,7 +21,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
 
-## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at db41e6911, scratch; backed up to gate-scratch/EI)
+## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 7ebddbdae, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
   - FA rev 181/182 (DEC rev 96): outcome 1 accepted (sl_sm 25.0 meets
     the rule: write its ratchet entry only if check-ngd reports it over
@@ -36,6 +36,25 @@ History and older register notes: .claude/handoff/EI/history.md.
     signed (FA rev 144, EI-29; FA rev 177, EI-43; IN-152)."} -- stands
     only if lint verifies it; needs IN-152 (a79ab452c, pushed 1defe4b0e on
     ccr-3b6f25a5-rzr9cy) via a SWEEP or Daniel's one-off merge.
+  - FA rev 183 (DEC rev 98) ruled EI-48: (B). The pointer steps only on a
+    cycle some tier-1 slot holds an entry; add gated => no slot occupied
+    + control; rerun M0, S1 <= 0.2% / 74 <= 0.5% are FA's call on numbers
+    only, larger goes back to FA. Two gates accepted; nokw good. Landing
+    row must give ccv_dec CG, NGD, cells.
+    DONE 7ebddbdae (ei-dec-emit, backed up to gate-scratch/EI): dec_emit
+    ptr += (ne != 0) (new input ne_cd02h from dec_slot); model steps when
+    some buf_ is nonempty at the cycle's start (probe: matches ne bit for
+    bit, 0 of 10k; sel/post do not); ccv_dec dec_gated_empty assertion +
+    CCV_MUT_DEC_QUIESCE_HELD control (dec_ctl) in run-rtl; model test
+    pointer-holds (control free-pointer); oldest test steps to ptr 1.
+    dec-test PASS (17 tests, 20 controls). Kernels (scratchpad ptrb/,
+    old rule via a reverted scratch env): all 79 clean both; total
+    174637 -> 173959 (-0.388%); S1 vadd 1364 -> 1364; contend -8.2%,
+    stream -0.95%, 6 others within 0.5%.
+    IN FLIGHT: run-rtl (scratchpad runrtl_98.log). NEXT: the SV host with
+    CCV_DEC_IMPL=model (tools/check-sv-hosted.sh), check-cg ccv_dec,
+    csr_hdr_dec, dec_ctl, dec_emit; check-ngd dec_emit, ccv_dec; lint;
+    cells; then answer FA (EI-49) with the numbers.
   - STEP 5 WIP COMMITTED db41e6911 on ei-dec-emit (backed up to
     gate-scratch/EI; probe reverted): rtl/dec/ccv_dec.sv interim top
     (+ ccv_dec.tp.txt: tp_ctl, controls under CCV_DEC_BENCH_CTL;
@@ -206,7 +225,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 182, AR 603, EI 81, IN 134, DEC 96.
+- Bookmarks: FA 183, AR 603, EI 81, IN 134, DEC 98.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
