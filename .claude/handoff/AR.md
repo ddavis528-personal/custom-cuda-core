@@ -233,6 +233,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   12 on the kill broadcast (Q-42 floorplan) -> Daniel; AR's view (b) costs
   no S1 (kill_ack 9 under RCU drain); SA chooses. WATCH: SA's choice; if
   (a) or credit >12, put to Daniel with SI's numbers.
+  SA-33 (SA rev 84; AR, TI, IN; crossed AR 594): SA chose (a) arrival 6
+  for kill_warp_mask and second kind at arrival 6 (15.3+6) for credits,
+  objecting a credit flop is a hidden stage + a cycle. AR 595 (.967190,
+  rev 605; SA, SI, TI notified): A1 granted (AR 594); A2 put to Daniel in
+  chat (kill broadcast wire, Q-42); B stands as AR 594 (2): no hidden
+  stage at a no-flop end (rev 310 is flopped ends only), PCA's flop-into-go
+  adds no cycle (AR 569). PENDING DANIEL on A2 -> DA row, notify SA/SI/TI/IN.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
