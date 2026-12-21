@@ -29,6 +29,12 @@ Build (worktree /home/user/ti-drain, branch ti-drain), mirroring no_stall:
 Then check-skel, check-kernel, check-top, check-sv-hosted, gate; answer
 WI-128 / TI-962 follow-up; ring WI MI MA WA.
 
-After that: CCV_RST_LAT (AR 597 (1), IN-156): explicit param 2; both hosts
-hold C++ blocks in reset LAT cycles (shim + Machine); wrappers pad PCA/RCU
-(depth 1) to 2; cycle pins counted from reset release; IN writes RST-2 check.
+Row naming the level commit for WI (WI-129): WI then drops rau_admit's
+credit/stall ties and the parent's wiring.
+
+After that: CCV_RST_LAT (AR 597 (1), AR 598 option (a), IN-156): explicit
+param 2. TI: rtl/phys repeater kinds add a second reset stage; both hosts
+hold C++ blocks in reset CCV_RST_LAT less the tree's stages (= LAT today)
+(shim + Machine); cycle pins counted from reset release. PI (PCA) and RI
+(RCU) add their own second stage; IN's RST-2 global check lands with them
+(sequence: TI's repeaters + hosts, PI, RI, then IN's check).
