@@ -21,7 +21,58 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
 
-## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 9e8d4a169, scratch, not pushed)
+## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at f928ceebc, scratch; backed up to gate-scratch/EI)
+- CURRENT (newest first; the older bullets below are history):
+  - EI-47 (EI rev 80; FA notified), answering FA rev 180 (DEC rev 94: try
+    X1 word copies w/o one-hot; outcomes 1/2/3; ack clear at kvq; credits
+    home made spec): f928ceebc = 16e9c421f (rh: xhl's own word copy, 48
+    flops, own ccv_op_slots, dec_slot_slh; rsz: reset copy for the maps'
+    ptz|rst select) + rename (mz_rst_r02h, CCV-L29). dec_slot 24.5 f2f /
+    25.0 sl_sm x4, ops cones <= 23.7 (scratchpad cone_max.py, over.py);
+    run-rtl PASS same counts; CG 108/123.3; lint known L23. => outcome 1:
+    land with sl_sm entry 25.1 (IN-149 form) once EI-43 clears.
+    Ack: clear at kvq not free (CG-5; still stale at kv+1). BUG to fix:
+    kill epoch is CCV_P_W_KILL_EPOCH = 2, dec_ctl/bench use fetch's 3.
+    Asked (P): ack (cleared by kill_valid, low at kv+1 = model), ka and
+    epoch copy in ccv_dec on core_clk (gate kv_q | ka!=0); dec_ctl keeps
+    wake hold + quiesced. vs (Q) keep kc. Building ccv_dec with (P)
+    unless FA says otherwise. Bar now (rev 179): ops-cone endpoints <=24.4
+    x3, others 25.0.
+  - EI-46 (EI rev 79; FA notified): rev 92 + dec_ctl results; dec_slot
+    25.1 f2f (xhl endpoint) / 25.1 sl_sm x3 on 50aa5d181 (run32), so the
+    rev 158 waiver entry for sl_sm is due at landing. xhl one-hot on it:
+    25.3 (receivers' loop cp -> select -> sel -> pov -> cp). Tried a
+    second receiver select for smv0 (smrb): 25.0/25.2 smn, +7.5k cells,
+    not kept (scratchpad var_xhl_smrb.patch). Findings: selected map bit
+    fo21 per selection; own pop bit 1 has no v0 term, so NV versions
+    collapse to one fo42 net (34 psg + 8 ps). Asked A (land 50aa5d181,
+    xhl 25.1 named for AR; recommended) / B (one-hot, 25.3) / C (own pop
+    twice). Also asked: ack clear at kc vs kvq; credits home in
+    quiesced. WAITING on FA; meanwhile step 5 (ccv_dec).
+  - 50aa5d181: kvq/kmq arrival 0.0 budgets (dec_slot, dec_emit ngd.json).
+  - 076d32648 / 685c08258: dec_ctl (D13 step 4, DEC rev 92): own kc
+    flop of kvq; ka (dec_slot's copy) + ack/ackp + ke/kep under one gate
+    (rst|kc|ka!=0, 10 flops); ack set at ka==2 (high at kv+3+LAT, the
+    model's ack_at), cleared at kc (kv+3: stale old-epoch level, the bench
+    allows kv+1..kv+2); epoch = keq at every enabled edge. wo/wop =
+    wkq | any ne; quiesced q = !(fv|bz|ebz|kvq|kc|ka|wkq|wo). dec_emit:
+    new ebz_cd03h (bz|bzq|want|link credit not home: a credit returned
+    while gated is lost; tell FA). dec_emit ct: full dec_ct flop again,
+    gated on change (ct_en = rst | cc != ctc; ctc 6-bit every cycle)
+    after the 6-bit cut gave 31.9 f2f / smn 25.1.
+  - 8850c83e9: DEC rev 92 kill rework in dec_slot/dec_emit (ports kvq,
+    kmq, kill_warp_mask; own kc <= kvq; kr/kx/kq/kqp/kxp every cycle; km
+    gone), dec_slot reset ternaries (CG form), bench models ccv_dec's
+    detector. CG at it (variant B): dec_slot 107/122.4, dec_emit
+    115/140.1 PASS.
+  - Bench: quiet windows (last 40 of every 1000 cycles) so quiesced is
+    exercised; bins acks and quiesced required; controls late-ack,
+    quietx, kax added; all caught; seed 1 223388 uops (stimulus changed).
+  - Lint: only ccp_cd01h's L23 (EI-43, waits on IN's copy_of form).
+  - In flight: scratchpad/run29.sh (run-rtl, check-cg dec_ctl/dec_emit/
+    dec_slot, check-ngd dec_ctl, dec_emit, dec_slot kept build). Then 2
+    more NGD runs each, row EI-46 to FA (results + credits-home in
+    quiesced + ack drop at kc), then step 5 (ccv_dec).
 - DEC rev 83 (FA-38, FA rev 160): no AR yet; EI closes both units inside
   the rules. Bar <=24.5 flop to flop, both units, two consecutive
   check-ngd runs. dec_emit: em select copies split by consumer (fewest
@@ -125,7 +176,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 176, AR 599, EI 75, IN 131, DEC 91.
+- Bookmarks: FA 180, AR 603, EI 80, IN 131, DEC 94.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
