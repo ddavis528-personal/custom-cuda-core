@@ -258,7 +258,9 @@ private:
       }
     }
 
-    if (cd.fixed_lat) return;   // and never stalls
+    // A fixed-latency receiver never stalls, nor does one that promises
+    // not to (schema no_stall; WA-40).
+    if (cd.fixed_lat || kChanNoStall[chan]) return;
     for (InGroup &g : gs)
       for (unsigned s = 0; s != cd.rate; ++s) {
         bool st;

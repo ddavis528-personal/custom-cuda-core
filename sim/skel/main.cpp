@@ -91,6 +91,7 @@
 //   syu-wait-ignores-guard  SYU waits a bar.wait's guard-false lanes too (OI-402)
 //   syu-wait-never-wakes    SYU never answers a nanowait or mwait, so its lanes stay parked
 //   syu-bar-uncounted       SYU's barrier completions go uncounted (barriers_end)
+//   syu-kphase-serial       SYU's model breaks its kernel-phase serial (SI-30, P13; the model's own)
 //   addr-wrap      MIU takes a .global address modulo 2^48, so F-ADDR never fires
 //   late-lead      the lane mask goes out with the operands, a cycle late
 //   cor-late       each credit-on-receipt slot's first message reaches its
@@ -98,6 +99,7 @@
 //   cor-drop       ...and never: the block drops it
 //   lead-copy-corrupt   OOE's issue lead_phys_dst differs from its payload
 //                  (RA-43): RCU refuses the copy by name
+//   copy-drift     a fanout copy (schema fanout_copies) differs from its field
 //   lead-guard-corrupt  OOE's moved guard lead (lead_guard_pred) names the
 //                  wrong predicate (RA 109 (a)): RCU reads the wrong guard
 //   lead-src-corrupt    R's moved source lead names the wrong first row
@@ -228,7 +230,16 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
     drive(bank, m);
     bank.clk = 0; bank.eval(); ctx.timeInc(5);
     bank.clk = 1; bank.eval(); ctx.timeInc(5);
-    m.step(c < KernelEnd::kReset);
+    // --break nostall-stall (WA-40): every no_stall slot's receiver stalls
+    // for one cycle at cycle 2000, and the kernel check must count exactly
+    // one stall on each.
+    if (brk == "nostall-stall" && c == 2000)
+      m.step(false, [&] {
+        for (unsigned s = 0; s != kNumSlots; ++s)
+          if (kChanNoStall[m.chanInstOf(s).chan]) m.rx(s).stall(true);
+      });
+    else
+      m.step(c < KernelEnd::kReset);
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
@@ -288,6 +299,7 @@ int main(int argc, char **argv) {
                         brk == "atomic-all" || brk == "lockstep-all" ||
                         brk == "fixed-all";
   const bool kbreak = brk == "corrupt-fetch" || brk == "corrupt-load" ||
+                      brk == "nostall-stall" ||
                       brk == "drop-store" || brk == "corrupt-req-id" ||
                       brk == "itlb-double" || brk == "corrupt-disp" ||
                       brk == "drop-negate" || brk == "drop-pred-data" ||
@@ -312,7 +324,7 @@ int main(int argc, char **argv) {
                       // DEC model controls (EI-10 (2)): its decoder and its credit borrow.
                       brk == "dec-no-sext" || brk == "dec-swap-src" || brk == "weak-borrow" || brk == "wrong-path-retire" || brk == "no-wrong-path" || brk == "corrupt-ctaid" ||
                       brk == "cta-per-warp" || brk == "cta-shared" || brk == "no-wait-mark" || brk == "bar-own-warp" || brk == "bar-no-exit" ||
-                      brk == "syu-wait-ignores-guard" || brk == "syu-wait-never-wakes" || brk == "timed-wait-no-park" || brk == "mig-bad-bounds" || brk == "refill-no-exec" || brk == "park-idle-unmarked" || brk == "park-idle-hold" || brk == "syu-wait-unarrived-parks" || brk == "syu-bar-uncounted" ||
+                      brk == "syu-wait-ignores-guard" || brk == "syu-wait-never-wakes" || brk == "timed-wait-no-park" || brk == "mig-bad-bounds" || brk == "refill-no-exec" || brk == "park-idle-unmarked" || brk == "park-idle-hold" || brk == "syu-wait-unarrived-parks" || brk == "syu-bar-uncounted" || brk == "syu-kphase-serial" ||
                       brk == "bar-full-last" || brk == "addr-wrap" ||
                       brk == "conflate-pred" || brk == "late-lead" || brk == "uop-late-lead" || brk == "cor-late" || brk == "cor-drop" || brk == "swap-prat0" || brk == "early-hit" || brk == "late-hit-data" || brk == "ce-close-first" || brk == "ue-no-track" || brk == "ue-dirty-recover" || brk == "mce-ignore" || brk == "mce-no-record" || brk == "mce-no-kill" || brk == "cru-twake-never" || brk == "twake-no-restore" || brk == "host-kill-no-prefix" || brk == "admit-per-warp" || brk == "mce-cause-0" || brk == "irq-early" || brk == "kill-drop-atomic" || brk == "kill-keeps-memops" || brk == "fet-reset-on-kill" || brk == "fet-kill-waits-exited" || brk == "pca-kill-keeps-late" || brk == "ue-answer" || brk == "ue-answer-merge" || brk == "ce-second-drop" || brk == "rs-echo" || brk == "corrupt-map" || brk == "mig-row-order" || brk == "resume-pc" || brk == "pca-place" || brk == "rewind-pc" || brk == "early-restore-done" || brk == "mig-beat-order" || brk == "at-end" || brk == "pca-row-order" || brk == "pca-early-done" || brk == "pca-ecc-off" || brk == "pca-kill-early-ack" || brk == "pca-interleave" || brk == "rau-pc-from-drained" || brk == "parked-full-width" || brk == "ue-close-first" || brk == "drop-replay" || brk == "replay-twice" || brk == "no-ready" || brk == "early-ready" || brk == "restore-share" || brk == "guard-at-restore" || brk == "demote-unwanted" || brk == "demote-no-place" || brk == "rau-mig-over-cap" || brk == "ignore-refused" || brk == "notice-wrong-id" || brk == "late-refill" || brk == "hint-wrong-tag" || brk == "safe-on-refill" || brk == "discard-after-safe" || brk == "hint-same-slot" || brk == "walk-no-dcu" || brk == "itlb-no-walk" || brk == "walk-before-faddr" || brk == "two-page-hit" || brk == "no-nohit" || brk == "late-cmpl" || brk == "no-rcu-bypass" || brk == "no-lane-bypass" || brk == "drop-src-valid" || brk == "arch-pred-srcs" ||
                       // WI-26 (1), TI-707: the host binds each context to an oracle
@@ -333,7 +345,7 @@ int main(int argc, char **argv) {
                       // completion (iii).
                       brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl" ||
                       brk == "deny-ownership" || brk == "local-no-ctx" || brk == "local-base-slot" ||
-                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
+                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "copy-drift" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
                       brk == "narrow-carry" || brk == "lane-unmasked" || brk == "wide-xfer" || brk == "no-chw-mark" ||
                       brk == "xfer-unsigned" || brk == "xfer-ignored" || brk == "chw-mark-always" ||
                       brk == "ret-no-stay" || brk == "pred-taken-any" || brk == "ret-held-by-lanes" ||

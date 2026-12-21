@@ -1015,6 +1015,8 @@
       "group": "memory",
       "payload_fields": [
         "req_id",
+        "req_id_k1",
+        "req_id_k2",
         "phys_addr",
         "size",
         "coh_op",
@@ -1022,12 +1024,56 @@
         "write_data",
         "byte_mask",
         "lead_set_index",
+        "lead_set_index_k1",
+        "lead_set_index_k2",
+        "lead_set_index_k3",
+        "lead_set_index_k4",
+        "lead_set_index_k5",
+        "lead_set_index_k6",
+        "lead_set_index_k7",
+        "lead_set_index_k8",
         "drop",
+        "drop_k1",
+        "drop_k2",
         "pa_fold",
-        "arm"
+        "pa_fold_k1",
+        "pa_fold_k2",
+        "arm",
+        "valid_k1",
+        "valid_k2",
+        "valid_k3",
+        "valid_k4",
+        "valid_k5",
+        "valid_k6",
+        "valid_k7",
+        "valid_k8"
       ],
+      "fanout_copies": {
+        "valid": 8,
+        "lead_set_index": 8,
+        "req_id": 2,
+        "pa_fold": 2,
+        "drop": 2
+      },
+      "fanout_copies_why": "MA 659 option (1), AR-591 under rev 285 (5) (DI-293, DI-294, MA 661, TI-947, TI-948): DCU loads these fields on more than 4 pins each, so the sender drives n extra copies, each from its own kept flop and equal to its field bit for bit, and each DCU child reads one copy on at most 4 pins. The field itself keeps its own loads. A copy is named <field>_k<j>, j = 1..n, right after its field in the payload; a copy of the slot's valid is the 1-bit lead field valid_k<j>, 1 on every message (and, as every lead field, zero when the slot's valid is clear). A copy of a lead field is a lead field. The skeleton's Block::send fills every copy from its field, and the receiving stub refuses a copy that differs, by name (control copy-drift). ccv_miu_dcu_req, per slot: valid and lead_set_index 8 copies, kj to bank j-1, the field itself to cap<n> (and rarb, for valid); req_id, pa_fold and drop 2 copies, k1 to banks 0-3 and k2 to banks 4-7, the field itself to cap<n> (DI-294).",
       "lead_fields": [
-        "lead_set_index"
+        "lead_set_index",
+        "lead_set_index_k1",
+        "lead_set_index_k2",
+        "lead_set_index_k3",
+        "lead_set_index_k4",
+        "lead_set_index_k5",
+        "lead_set_index_k6",
+        "lead_set_index_k7",
+        "lead_set_index_k8",
+        "valid_k1",
+        "valid_k2",
+        "valid_k3",
+        "valid_k4",
+        "valid_k5",
+        "valid_k6",
+        "valid_k7",
+        "valid_k8"
       ],
       "lead_why": "The L1 index lead (AR 362 Strawman B, AR 364, MA revs 64-68; DA rev 121): DCU starts its array read, speculatively, at H+2, a cycle before the PA's payload lands at H+3, which keeps CCV_LAT_L1_HIT at 7 at 512 KiB. On every slot that carries a lookup, lead_set_index is the lookup's set, physical address bits [log2 CCV_P_LINE_BYTES + CCV_W_DCU_SET - 1 : log2 CCV_P_LINE_BYTES] ([15:7] at 512 sets); its low clog2(CCV_DCU_BANKS) bits are the lookup's bank ([9:7], 8 half-rate banks, DA rev 123), so no bank field is sent (AR 364). It is page offset, the same in the VA and the PA, since a way fits in a page (CCV_DCU_SETS's require, AR 362 (1)), so MIU sends it from the address A1 finally forms for the slot's group leader, chosen by lane position, never by an address compare (AR 362 (2)). It launches with the slot's valid at H+1, from MIU's own flops (CG-5; the flop that also feeds A2 has a (* keep *) copy for the output, AR 362 (5)), a cycle ahead of the payload. COPY: the payload keeps the full phys_addr, which the tag compare uses, and the lead equals its bits, bit for bit; the DCU stub refuses a lead that differs, by name. DCU commits nothing on the valid and the lead alone: LRU, way-predictor training, MSHR or fill allocation and every counter wait for the payload, and a store writes on the PA-verified lookup (AR 362 (3), AR 400 (1)). A lookup whose payload sets drop (A2 found a TLB miss, a fault, a page split, a bank loser or a duplicate; MA-27, AR 400) leaves the arrays as they were: DCU reads no data on it, changes no state (LRU and way prediction included), allocates no queue entry, raises no CE count, no UE refetch entry and no core-fatal, and sends no response; its req_id is don't-care, MIU allocates no id for it, and MIU refunds its bank entry credit itself at A2 (DI-12, MA rev 143). The DCU stub refuses a dropped lookup that changes state or answers (dcu-drop-answers). MLC's probes and fills reach the arrays on their own payloads, unchanged (AR 362 (6)). DCU's capture flops, 9 a slot and 36 in all, are a lead waiver (\"lead\": true) counted in DCU's 2% (AR 362 (5), MA rev 68; DA's ruling on RI-15).",
       "doc": "Cache access, physically addressed, with the exclusive-ownership request for atomics, and the store data with its byte mask; the lookup's set index leads it by a cycle (AR 362, AR 364). pa_fold (MA-30, AR 405): the way predictor's CCV_DCU_WAYPRED_BITS-bit XOR fold of phys_addr's tag, PA[47:16] (the PFN), in k-bit chunks from bit 16 up, the last zero-extended: the one fold MIU and DCU share (sim/skel/wayfold.h, rtl/common/ccv_common_wayfold.sv, held together by check-skel). MIU keeps it beside each TLB entry's PFN, written at the fill, so A2 sends it at 0 NGD; DCU compares it with its flopped folds at H+3 and reads the lowest matching way, since it cannot fold the PA itself in H+3 within 25 NGD. A payload field, not a lead; unread when prediction is off (CCV_DCU_WAYPRED_BITS 0, the field then 1 bit). The DCU stub refuses a fold that is not its own of phys_addr, by name (miu-fold-flip). ARM (PF-64; MA 551-555, TI-798, TI-802): set on a monitor's lookup, the memop of mem_op 6 (the ops.json attribute arm), a read of its line: DCU arms dcu_mon's entry for arm_warp, an overlay on write_data, which a read leaves dead, at the looked-up set and way; one entry per context, a re-arm overwrites, and a miss or an already changed line wakes at once (dcu_mwake). Zero on every other lookup.",
@@ -1105,17 +1151,31 @@
       "group": "memory",
       "payload_fields": [
         "req_id",
+        "req_id_k1",
+        "req_id_k2",
         "line_data",
         "ownership",
-        "miss"
+        "miss",
+        "valid_k1",
+        "valid_k2"
       ],
+      "fanout_copies": {
+        "valid": 2,
+        "req_id": 2
+      },
+      "fanout_copies_why": "MA 659 option (1), AR-591 under rev 285 (5) (DI-293, DI-294, MA 661, TI-947, TI-948): DCU loads these fields on more than 4 pins each, so the sender drives n extra copies, each from its own kept flop and equal to its field bit for bit, and each DCU child reads one copy on at most 4 pins. The field itself keeps its own loads. A copy is named <field>_k<j>, j = 1..n, right after its field in the payload; a copy of the slot's valid is the 1-bit lead field valid_k<j>, 1 on every message (and, as every lead field, zero when the slot's valid is clear). A copy of a lead field is a lead field. The skeleton's Block::send fills every copy from its field, and the receiving stub refuses a copy that differs, by name (control copy-drift). ccv_mlc_dcu_rsp: valid and req_id 2 copies, k1 to mshr 0-3 and k2 to mshr 4-7, the field itself to fill (DI-294).",
       "doc": "Line fills and ownership grants back to L1.",
       "id_classes": [
         "txn"
       ],
       "field_widths": {
         "req_id": "CCV_P_W_REQ_DCU_MLC"
-      }
+      },
+      "lead_fields": [
+        "valid_k1",
+        "valid_k2"
+      ],
+      "lead_why": "The copies of valid (schema fanout_copies; MA 659, TI-948) are lead fields, 1-bit and 1 on every message, so each arrives with valid. MLC's stub drives them from its own flops. Zero when the slot's valid is clear."
     },
     {
       "name": "ccv_mlc_dcu_probe",
@@ -1298,6 +1358,7 @@
       "dst": "fet",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1318,6 +1379,7 @@
       "dst": "ooe",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1360,6 +1422,7 @@
       "dst": "ooe",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "squash_to_retirement"
@@ -1394,6 +1457,7 @@
       "dst": "rcu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "backpressure": "held: RA confirmed (RI-3, RA's rev 64) that the credit is taken at launch and is intended: RCU holds RAU's migration notice until OOE's map for the same warp and direction arrives, in either order, so a message sent against credit is outstanding for as long as the other is late, with no bound of its own. response_within_n holds it to CCV_P_TIMEOUT_BP, a watchdog; under CCV_P_TIMEOUT_N, RI's mwmiss run had 59 response_within_n failures",
       "payload_fields": [
         "warp_id",
@@ -1496,6 +1560,7 @@
       "dst": "fet",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "tier1_id",
@@ -1531,6 +1596,7 @@
       "dst": "pca",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "warp_id",
         "direction",
@@ -1562,6 +1628,7 @@
       "dst": "miu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "cta_slot",
         "spm_base",
@@ -1593,6 +1660,7 @@
         "held"
       ],
       "doc": "Barrier reports at retire (TI-40: AR's revs 161-164, OA's revs 200-204, DA 2026-10-23). OOE sends one for every retired bar.arrive, bar.wait and bar.wait.phase, and for every retired exit, partial or final; nothing leaves OOE before it retires, so no report is recalled. bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 a timed wait (nanowait), 5 a monitored wait (mwait) (PF-63/64, OA 665, TI-802; O-97), 6 a monitor arm (monitor, serial 8) and 7 a barrier init (bar.init, serial 9; TI-862 (9), OI-424, OI-425): the waiting lanes are issue_mask & guard_mask, which park at FET as a diverged barrier wait's do, and SYU releases them per lane on ccv_syu_fet_rel, at a wake or at once (mwait with no armed monitor, or with its wake-pending bit set). Each wait's operand, the lowest executing lane's, is an overlay on phase_mask: wait_count, nanowait's count (kind 4), and mwait_bound, mwait's bound (kind 5; 0, none). issue_mask is the uop's issue group; guard_mask its guard's lanes (all ones for an unguarded uop): an arrive's arriving lanes are issue_mask & guard_mask, an exit's exiting lanes issue_mask. A wait's lanes ask SYU for its answer; wait.phase's phase_mask is each lane's expected phase, its predicate source read at issue (O-27). A barrier init sets barrier_id's count at once (O-74): its phase completes on the init_count-th arrival, arrivals past it the next phase's, and 0 restores the every-live-lane rule; issue_mask and guard_mask are don't-care on it, as on a monitor arm, which tells SYU the warp has a monitor armed. held (DA's PF-44 variant, AR's rev 163/164): the wait carried FET's all_waiting mark, so its warp is converged and OOE holds rename behind it; SYU answers a held wait on ccv_syu_ooe_rel and every other wait per lane on ccv_syu_fet_rel. barrier_id is don't-care on an exit. SYU keeps the arrived lanes per (warp context, barrier id) and the live lanes per context, from the launch and the exits (SYU spec rev 7). A warp may be demoted while waiting, so the table tracks non-resident warps.",
+      "backpressure": "held: SYU's owner states the hold (SA-32, from SI-30), as TI-22 and RI-3 did for theirs: an arrive sent against credit is outstanding through M's holds (W <= 20), SYU's check hold (about 128 cycles) and the cru credit, which together do not fit CCV_P_TIMEOUT_N. response_within_n holds it to CCV_P_TIMEOUT_BP, a watchdog. No field or width changes",
       "id_classes": [
         "instr"
       ],
@@ -1689,6 +1757,7 @@
       "dst": "syu",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "cta_slot",
         "barrier_base",
@@ -1831,6 +1900,7 @@
       "dst": "cru",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "grid_evt",
         "grid_tag",
@@ -1847,6 +1917,7 @@
       "dst": "spm",
       "rate": 1,
       "group": "control",
+      "no_stall": "NO STALL (WA-40, from WI-106 (5): 0 stalls on all ten of RAU's outbound channels over 74 kernels at TB 1000 and TB 200): a promise the receiving block makes at its end of this channel. The receiver never asserts stall; it takes what RAU sends against its credits, which remain the only backpressure. A credit the receiver holds is not a stall (on ccv_rau_rcu_mig, RCU's credit-held backpressure, RI-3 and CCV_P_TIMEOUT_BP, is unchanged). Both hosts' checker banks fail a run on any stall on the channel (no_stall, ccv_common_chk_credit), and the skeleton's kernel check fails it at the sending end (Sender::stalled); --break nostall-stall stalls every such slot for one cycle at cycle 2000 and must count exactly one stall on each.",
       "payload_fields": [
         "spm_base",
         "spm_limit"

@@ -1087,7 +1087,9 @@ module ccv_top (
   logic rau_fet_launch_valid;
   ccv_rau_fet_launch_t rau_fet_launch_payload;
   logic rau_fet_launch_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_fet_launch_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_fet_launch_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_fet_launch_tid;
@@ -1096,7 +1098,9 @@ module ccv_top (
   logic rau_ooe_alloc_valid;
   ccv_rau_ooe_alloc_t rau_ooe_alloc_payload;
   logic rau_ooe_alloc_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_ooe_alloc_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_ooe_alloc_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_ooe_alloc_tid;
@@ -1114,7 +1118,9 @@ module ccv_top (
   logic rau_ooe_demote_valid;
   ccv_rau_ooe_demote_t rau_ooe_demote_payload;
   logic rau_ooe_demote_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_ooe_demote_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_ooe_demote_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_ooe_demote_tid;
@@ -1132,7 +1138,9 @@ module ccv_top (
   logic rau_rcu_mig_valid;
   ccv_rau_rcu_mig_t rau_rcu_mig_payload;
   logic rau_rcu_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_rcu_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_rcu_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_rcu_mig_tid;
@@ -1186,7 +1194,9 @@ module ccv_top (
   logic rau_fet_mig_valid;
   ccv_rau_fet_mig_t rau_fet_mig_payload;
   logic rau_fet_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_fet_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_fet_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_fet_mig_tid;
@@ -1204,7 +1214,9 @@ module ccv_top (
   logic rau_pca_mig_valid;
   ccv_rau_pca_mig_t rau_pca_mig_payload;
   logic rau_pca_mig_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_pca_mig_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_pca_mig_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_pca_mig_tid;
@@ -1222,7 +1234,9 @@ module ccv_top (
   logic rau_miu_cta_valid;
   ccv_rau_miu_cta_t rau_miu_cta_payload;
   logic rau_miu_cta_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_miu_cta_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_miu_cta_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_miu_cta_tid;
@@ -1276,7 +1290,9 @@ module ccv_top (
   logic rau_syu_alloc_valid;
   ccv_rau_syu_alloc_t rau_syu_alloc_payload;
   logic rau_syu_alloc_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_syu_alloc_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_syu_alloc_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_syu_alloc_tid;
@@ -1348,7 +1364,9 @@ module ccv_top (
   logic rau_cru_grid_evt_valid;
   ccv_rau_cru_grid_evt_t rau_cru_grid_evt_payload;
   logic rau_cru_grid_evt_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_cru_grid_evt_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_cru_grid_evt_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_cru_grid_evt_tid;
@@ -1357,7 +1375,9 @@ module ccv_top (
   logic rau_spm_zero_valid;
   ccv_rau_spm_zero_t rau_spm_zero_payload;
   logic rau_spm_zero_credit;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic rau_spm_zero_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic rau_spm_zero_wake;
 `ifdef CCV_TRACE
   logic [63:0] rau_spm_zero_tid;
@@ -3987,12 +4007,12 @@ module ccv_top (
     .rau_fet_launch_valid(rau_fet_launch_valid),
     .rau_fet_launch_payload(rau_fet_launch_payload),
     .rau_fet_launch_credit(rau_fet_launch_credit),
-    .rau_fet_launch_stall(rau_fet_launch_stall),
+    .rau_fet_launch_stall(1'b0),
     .rau_fet_launch_wake(rau_fet_launch_wake),
     .rau_ooe_alloc_valid(rau_ooe_alloc_valid),
     .rau_ooe_alloc_payload(rau_ooe_alloc_payload),
     .rau_ooe_alloc_credit(rau_ooe_alloc_credit),
-    .rau_ooe_alloc_stall(rau_ooe_alloc_stall),
+    .rau_ooe_alloc_stall(1'b0),
     .rau_ooe_alloc_wake(rau_ooe_alloc_wake),
     .ooe_rau_status_valid(ooe_rau_status_valid),
     .ooe_rau_status_payload(ooe_rau_status_payload),
@@ -4002,7 +4022,7 @@ module ccv_top (
     .rau_ooe_demote_valid(rau_ooe_demote_valid),
     .rau_ooe_demote_payload(rau_ooe_demote_payload),
     .rau_ooe_demote_credit(rau_ooe_demote_credit),
-    .rau_ooe_demote_stall(rau_ooe_demote_stall),
+    .rau_ooe_demote_stall(1'b0),
     .rau_ooe_demote_wake(rau_ooe_demote_wake),
     .ooe_rau_drained_valid(ooe_rau_drained_valid),
     .ooe_rau_drained_payload(ooe_rau_drained_payload),
@@ -4012,12 +4032,12 @@ module ccv_top (
     .rau_rcu_mig_valid(rau_rcu_mig_valid),
     .rau_rcu_mig_payload(rau_rcu_mig_payload),
     .rau_rcu_mig_credit(rau_rcu_mig_credit),
-    .rau_rcu_mig_stall(rau_rcu_mig_stall),
+    .rau_rcu_mig_stall(1'b0),
     .rau_rcu_mig_wake(rau_rcu_mig_wake),
     .rau_fet_mig_valid(rau_fet_mig_valid),
     .rau_fet_mig_payload(rau_fet_mig_payload),
     .rau_fet_mig_credit(rau_fet_mig_credit),
-    .rau_fet_mig_stall(rau_fet_mig_stall),
+    .rau_fet_mig_stall(1'b0),
     .rau_fet_mig_wake(rau_fet_mig_wake),
     .pca_rau_mig_done_valid(pca_rau_mig_done_valid),
     .pca_rau_mig_done_payload(pca_rau_mig_done_payload),
@@ -4027,7 +4047,7 @@ module ccv_top (
     .rau_pca_mig_valid(rau_pca_mig_valid),
     .rau_pca_mig_payload(rau_pca_mig_payload),
     .rau_pca_mig_credit(rau_pca_mig_credit),
-    .rau_pca_mig_stall(rau_pca_mig_stall),
+    .rau_pca_mig_stall(1'b0),
     .rau_pca_mig_wake(rau_pca_mig_wake),
     .miu_rau_ready_valid(miu_rau_ready_valid),
     .miu_rau_ready_payload(miu_rau_ready_payload),
@@ -4037,7 +4057,7 @@ module ccv_top (
     .rau_miu_cta_valid(rau_miu_cta_valid),
     .rau_miu_cta_payload(rau_miu_cta_payload),
     .rau_miu_cta_credit(rau_miu_cta_credit),
-    .rau_miu_cta_stall(rau_miu_cta_stall),
+    .rau_miu_cta_stall(1'b0),
     .rau_miu_cta_wake(rau_miu_cta_wake),
     .syu_rau_ready_valid(syu_rau_ready_valid),
     .syu_rau_ready_payload(syu_rau_ready_payload),
@@ -4047,7 +4067,7 @@ module ccv_top (
     .rau_syu_alloc_valid(rau_syu_alloc_valid),
     .rau_syu_alloc_payload(rau_syu_alloc_payload),
     .rau_syu_alloc_credit(rau_syu_alloc_credit),
-    .rau_syu_alloc_stall(rau_syu_alloc_stall),
+    .rau_syu_alloc_stall(1'b0),
     .rau_syu_alloc_wake(rau_syu_alloc_wake),
     .cru_rau_cfg_valid(cru_rau_cfg_valid),
     .cru_rau_cfg_payload(cru_rau_cfg_payload),
@@ -4062,12 +4082,12 @@ module ccv_top (
     .rau_cru_grid_evt_valid(rau_cru_grid_evt_valid),
     .rau_cru_grid_evt_payload(rau_cru_grid_evt_payload),
     .rau_cru_grid_evt_credit(rau_cru_grid_evt_credit),
-    .rau_cru_grid_evt_stall(rau_cru_grid_evt_stall),
+    .rau_cru_grid_evt_stall(1'b0),
     .rau_cru_grid_evt_wake(rau_cru_grid_evt_wake),
     .rau_spm_zero_valid(rau_spm_zero_valid),
     .rau_spm_zero_payload(rau_spm_zero_payload),
     .rau_spm_zero_credit(rau_spm_zero_credit),
-    .rau_spm_zero_stall(rau_spm_zero_stall),
+    .rau_spm_zero_stall(1'b0),
     .rau_spm_zero_wake(rau_spm_zero_wake),
     .spm_rau_zero_done_valid(spm_rau_zero_done_valid),
     .spm_rau_zero_done_payload(spm_rau_zero_done_payload),
