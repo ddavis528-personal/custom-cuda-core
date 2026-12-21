@@ -192,7 +192,7 @@ mutant_assert rau_ctx CCV_MUT_REFUND_TWICE cr_bound   # WA re:WI-117 (1a)(i): a 
 # edmf) at cycle 506 since 49ef082d3's stimulus; at 5fc1248e6 it was ooe_demote
 # valid at cycle 7867 (WI, the 0280cc7f3 gate)
 mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "counter 9"
-mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
+mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "syu_alloc valid"  # control P-on-wait-off: the demote's syu_alloc (op 2), a cycle ahead of its ooe_demote
 mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
 mutant rau_ctx CCV_MUT_WAKE_ID_LATE                             # twake/mwake ids are broadcasts: taken with their valid
 mutant rau_ctx CCV_MUT_FSEL_LAUNCH_ONLY                        # re:WI-112: fet_mig code_bounds need fsel at a restore pick

@@ -1051,11 +1051,13 @@ struct Bench {
                uint64_t(__builtin_ctz(uint32_t(d.rootp->rau_ctx__DOT__fbwh_q_ca02h))) : uint64_t(0xdead))
             : ~uint64_t(0),
           M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
-    // the channels: valid in t + 1, payload in t + 2
+    // the channels: valid in t + 1, payload in t + 2; syu_alloc and miu_cta
+    // a cycle earlier, valid in the decision's next cycle (WA: CCV_RAU_ADMIT_LAT
+    // 10), payload a cycle after
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
     chk("ooe_demote valid", d.dmv_ca02h, v1.dm);
-    chk("syu_alloc valid", d.syav_ca02h, v1.sy);
-    chk("miu_cta valid", d.mcv_ca02h, v1.mc);
+    chk("syu_alloc valid", d.syav_ca02h, d1.sy);
+    chk("miu_cta valid", d.mcv_ca02h, d1.mc);
     chk("fet_launch valid", d.flv_ca02h, v1.fl);
     chk("rcu_mig valid", d.rmv_ca02h, v1.mg);
     chk("fet_mig valid", d.fmv_ca02h, v1.mg);
@@ -1073,23 +1075,24 @@ struct Bench {
       chk("ooe_alloc slot", d.aos_ca03h, cta ? p.ao_s : 0);
     }
     if (p.dm) chk("ooe_demote warp", d.dmw_ca03h, p.dm_w);
-    if (p.sy) {
-      chk("syu_alloc op", d.syop_ca03h, p.sy_op);
-      chk("syu_alloc slot", d.sys_ca03h, p.sy_s);
-      chk("syu_alloc barrier_base", d.sybb_ca03h, p.sy_bb);
-      chk("syu_alloc barrier_count", d.sybc_ca03h, p.sy_bc);
-      chk("syu_alloc mask", d.sym_ca03h, p.sy_m);
-      chk("syu_alloc warp", d.syw_ca03h, p.sy_w);
-      chk("syu_alloc last_lanes", d.syll_ca03h, p.sy_ll);
+    const Sends &q = v1;   // syu_alloc's and miu_cta's payloads
+    if (q.sy) {
+      chk("syu_alloc op", d.syop_ca03h, q.sy_op);
+      chk("syu_alloc slot", d.sys_ca03h, q.sy_s);
+      chk("syu_alloc barrier_base", d.sybb_ca03h, q.sy_bb);
+      chk("syu_alloc barrier_count", d.sybc_ca03h, q.sy_bc);
+      chk("syu_alloc mask", d.sym_ca03h, q.sy_m);
+      chk("syu_alloc warp", d.syw_ca03h, q.sy_w);
+      chk("syu_alloc last_lanes", d.syll_ca03h, q.sy_ll);
     }
-    if (p.mc) {
-      chk("miu_cta slot", d.mcs_ca03h, p.mc_s);
-      chk("miu_cta spm_base", d.mcsb_ca03h, p.mc_sb);
-      chk("miu_cta spm_limit", d.mcsl_ca03h, p.mc_sl);
-      chk("miu_cta launch_block", d.mclb_ca03h, p.mc_lb);
-      chk("miu_cta const_base", d.mccb_ca03h, p.mc_cb);
-      chk("miu_cta const_limit", d.mccl_ca03h, p.mc_cl);
-      chk("miu_cta local_base", d.mclo_ca03h, p.mc_lo);
+    if (q.mc) {
+      chk("miu_cta slot", d.mcs_ca03h, q.mc_s);
+      chk("miu_cta spm_base", d.mcsb_ca03h, q.mc_sb);
+      chk("miu_cta spm_limit", d.mcsl_ca03h, q.mc_sl);
+      chk("miu_cta launch_block", d.mclb_ca03h, q.mc_lb);
+      chk("miu_cta const_base", d.mccb_ca03h, q.mc_cb);
+      chk("miu_cta const_limit", d.mccl_ca03h, q.mc_cl);
+      chk("miu_cta local_base", d.mclo_ca03h, q.mc_lo);
     }
     if (p.fl) {
       chk("fet_launch warp", d.flw_ca03h, p.fl_w);
@@ -1567,7 +1570,7 @@ int run(const std::string &scenario, const char *vcd) {
       const uint64_t c = b.cyc;
       In in = w.make(b.m, c);
       b.cycle(in, false);
-      w.respond(b.m, b.v1, c);
+      w.respond(b.m, b.v1, c);   // syu_alloc's and miu_cta's credits at least two cycles after their valid
     }
   }
   for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
