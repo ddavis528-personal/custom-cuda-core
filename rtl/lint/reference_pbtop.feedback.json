@@ -1,0 +1,23 @@
+{
+  "_comment": "bad_conn13.sv: u_w1's own loop does not close.",
+  "reads": {
+    "u_rd.l0_cy02h": {
+      "from": [
+        "u_w2.l0_cy06h",
+        "u_w1.l0_cy06h",
+        "u_w0.l0_cy06h"
+      ],
+      "ahead": 4,
+      "loop": [
+        "u_rd",
+        "u_m{i}",
+        "u_w{i}"
+      ],
+      "assert": "conn_pl_fresh",
+      "control": "conn-pl-dup",
+      "by": "OA",
+      "date": "2026-12-19",
+      "why": "a loop per writer through its own middle instance (DI-274, MA 633)"
+    }
+  }
+}

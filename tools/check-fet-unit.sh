@@ -15,6 +15,10 @@
 #                                       passes, each broken one must fail
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# The floor is the count the newest SWEEP source carries, never a count on
+# FI's branch alone: IN's branch merges that source, and a floor above it
+# fails there (77 on SWEEP-13's 76, 2026-12-18; IN-124). It rises once
+# FI's commit at the new count is swept.
 MIN_TOTAL=76
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 

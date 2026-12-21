@@ -1,0 +1,317 @@
+{
+ "module": "syu_bar_pipe",
+ "ports": {
+  "vb_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "qne_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "qhw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "bvl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "SYU's bar channel at the port (S17 (1), P6): the valid (re's lead) and the payload's warp in the landing cycle (D's read when front's queue is empty), each from the wrapper's boundary flop by wire through ccv_syu and syu_bar (S17: they arrive at 0). Budgeted at 3.0, as bar's other inputs, so the input side may take up to 22."
+  },
+  "bpw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "SYU's bar channel at the port (S17 (1), P6): the valid (re's lead) and the payload's warp in the landing cycle (D's read when front's queue is empty), each from the wrapper's boundary flop by wire through ccv_syu and syu_bar (S17: they arrive at 0). Budgeted at 3.0, as bar's other inputs, so the input side may take up to 22."
+  },
+  "frv_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's fr (R's register, P10: fx's lead), fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "frw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's fr (R's register, P10: fx's lead), fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "frsl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's fr (R's register, P10: fx's lead), fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxv_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxsl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxid_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxkd_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxis_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxgu_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxax_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxc_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxhd_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxent_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "fxoh_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "front's D lead, fx (its D/X register) and the op pipe's O1 and O2 (S17): sibling flops, each with its keep copy, arriving at 3.0 (S17's convention for bar's inputs from front), so the input side may take up to 22."
+  },
+  "kin_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "The kill's input is front's boundary flop (S17's kv/kmask, each with its keep copy), arriving at 3.0, so the input side may take up to 22."
+  },
+  "kinm_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "The kill's input is front's boundary flop (S17's kv/kmask, each with its keep copy), arriving at 3.0, so the input side may take up to 22."
+  },
+  "kmask_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "The kill's input is front's boundary flop (S17's kv/kmask, each with its keep copy), arriving at 3.0, so the input side may take up to 22."
+  },
+  "xhold_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "mdf_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "mclr_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "xhra_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-21",
+   "why": "cnt's xhold_r, a (* keep *) copy of xhold for the read address alone (xhold itself fans out to M's hold), arriving at 3.0 like xhold."
+  },
+  "mfl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-21",
+   "why": "cnt's mfl_k (P13: M's completion flips the parity, k odd), a (* keep *) flop arriving at 3.0 like mclr, so the input side may take up to 22."
+  },
+  "mcwa_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "mrem_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "par_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "smk_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "rv_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "live_cb00h": {
+   "arrival": 9.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "row's live_q, required at 9 (rtl/syu/syu_bar_row.ngd.json: its own uses run 8.1, and a copy would be 1024 flops); pipe's path from it is 10.8, 19.8 in all."
+  },
+  "cpo_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "rvo_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "row's flops (S18: rv, live and lnz, cov_pre and rv_other for M, the drain's test): a sibling's, each with its keep copy, arriving at 3.0, so the input side may take up to 22."
+  },
+  "mar_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mcv_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "ment_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mex_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mid_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "min_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mln_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mown_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "msl_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "msnz_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mv_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "mw_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "pe_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "pnh_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "pnl_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "pv_o_cb01h": {
+   "required": 3.0,
+   "by": "SA (re:SI-25, SYU tab rev 140)",
+   "date": "2026-12-20",
+   "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  }
+ }
+}

@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 731, IS 217, CP 169, OI 636, RA 249, RI 171, MA 648, FA 86, SA 32,
-DA 156, MI 256, WA 180, DI 334, TI 890, AR 585, SW 40, IN 55. MA 556
+Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 681, FA 86, SA 32,
+DA 156, MI 265, WA 180, DI 349, TI 940, AR 603, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -87,6 +87,12 @@ Full detail of every item, word for word: `MA/open-work.md`.
   worse and S1 within 0.2% of cap 1, then RTL; else MI reports first.
   AR recorded DA's adoption of MA 620 (DA .156640, MA-75 drop reversed);
   MA 629 (rung AR): the shape is cap 2 per MA 627/628, cite MA 628.
+  MI-242 (MI 261): cap-2 RTL local: +386k cells, +16.1k flops (miu_snd
+  x40 +345k/+16.1k, rec_rg x4 +36.6k at 238k/unit, pass +4.2k), over DA's
+  ~290k/~9k. MA 670 (rung MI): back to DA per MA 628 with numbers; MI models
+  the miu_pass room rule (way 1 drops when free < reserved+3) and reruns
+  S1/cm32/cm128, lists flop trims; tx1 rides tx's beat (NF 8); mt/mt1/ml1
+  arrival 2.0 signed. Told Daniel in chat. Wait: MI, then ask DA.
 - DI-270 (DI 317): phase 2d route. MA 630 (rung DI): interim ccv_dcu in
   a bench with tp ports (list only shrinks); 2d exit may keep tps off the
   L1-hit path, each checked idle (one-miss kernel fails), dcu_err landed,
@@ -118,6 +124,73 @@ Full detail of every item, word for word: `MA/open-work.md`.
   DI, TI): accepted; tp-idle is a per-cycle assert in ccv_dcu_svh.sv, cold
   and one-warm must fail on it first; TI's dpi_host teardown not needed
   for 2d. Off the branch until IN-132 (a).
+  OA 736 (OA 737): ld.pred/st.pred with a narrow base off P0 put their
+  address above ctz(pipes)=0, a latent mispair. MA 653 (rung OA, RI, OI,
+  MI): MIU pairs every address on ctz(pipes); RI moves no-GPR-data ops'
+  address to P0 (RI-130 agrees); OI widens their reservation to all four
+  and reports the S1 cost; MI then checks every memop, with a directed
+  ld.pred case. OI done: OI-458, 7a54b3564, S1 cost zero; MA 654
+  accepted (control pxfer-narrow is OA's to permit). RI done: RI-131,
+  16195bf3a (no-data address on P0, mem_nodata_p0, break addr-nodata-base
+  for MI's control); MA 655 accepted, sets agree with ops.json. MI-238:
+  fence check done (fa73753a4); MA 658 (rung MI) unblocks the pred-transfer
+  check and directed ld.pred case. MI-240: check done (a658b6234,
+  pxfer-pipes control); MA 665 accepted. Directed pxferpos2 kernel waits on
+  CP (LD_PRED_G/ST_PRED_G width-aware in ccv-sim), then TI's pin bump.
+  Wait: CP, TI. MI-244 (pin b79c766): OOE packs narrow names at pos 0, so
+  pxferpos2 held; narrow-base pred xfer memop sends pipes 1 but reserves f
+  (MIU check fails, no gated kernel shows it). MA 673 (rung OI, OA, MI):
+  rule (a), memop pipes = reservation 0xF; OI changes, OA confirms; MIU
+  check stays. OA 749/750 confirm (MA 674/675). Wait: OI.
+  MI-237: cap 2 is the model default (fa73753a4; cm128 -29.0%, S1 +0.147%).
+  MA 657 accepted (rung MI); MI names TI on check-kernel re-pins. Wait: MI
+  cap-2 RTL and its block sum.
+  DI-293 (DI 341): DCU internal budgets set (0fce21583, 50 MA entries
+  changed, accepted). Boundary fanout >4 on miu_dcu_req and mlc_dcu_rsp:
+  MA 659 (rung DI, TI, MI, AR) chose option (1), sender copies of >4-pin
+  fields, ceil(pins/4) by bank group, kept flops, stub-checked, arrival 0.
+  MA 660 (DI-294): 8 bank copies for valid/lead_set_index. MA 661 (TI-947,
+  fanout_copies form): k 9 / k 3, range 2-9, lead fields too.
+  AR-590: option (3) declined; option (2), a DCU wrapper flop (+1 cycle L1
+  hit/fill), is the default; zero-cycle only via DA-114 (<=0.2% S1 stays
+  flopped; 0.2-0.5% Daniel; >0.5% MA approves). AR-591 consents to sender
+  copies (432 flops) if zero-cycle wins. MA 662/663/664: MA 659-661
+  suspended; TI holds TI-947; DI runs DA-114 (S1, cm32, cm128) and the block
+  rerun. DI-296: flops cost +1.30% S1 (atomkill +5.7%, cm32 -1.7%,
+  cm128 +1.5% bounded); bctl fix 72fff3b9d clears option (2) too. MA 666
+  (rung TI, DI, AR): approved zero-cycle under DA-114 (>0.5%), option (1);
+  MA 659-661 resume; TI builds fanout_copies (432 flops). Wait: TI
+  fanout_copies, then DI rewire. AR-592 confirmed option (1); MA 667
+  closed it. DI-297: rewire done (gate-scratch/DI-fan 6158d4c03,
+  fanout 274->0); TI adds 4 no_flop_port_budget ends; rau_dcu_clr now
+  flopped (cq 32, CG-3 fails). MA 668 (rung DI): accepted; MIU arrivals 0;
+  cq waived to DCU block 2% (96 with valid/trig), (b) interface lead only
+  if the sweep shows no room. AR-593 agrees (MLC senders at 0;
+  lead_set_index arrival 2.2 at DCU, 22.8 inside, headroom 2.2 -> AR).
+  MA 669 (rung MI): MIU ngd.json required 0 on lead_set_index + copies.
+  MI-243: MIU ngd.json impossible while ccv_miu is TI's stub; MA 671
+  (rung MI): pending lead_cross line until MIU RTL top, 36 entries ride
+  that commit; IN only if DI's gate fails the default sum. DI-299 agrees
+  (MA 672 closed).
+  TI-953: fanout_copies + 4 no_flop ends landed (9c8c43a46); MA 676
+  MI-246: the 14% was the model's bug (two lines a pick; RTL asks one). MA 681: default back to cap 1 + room + one line a pick (if cm128 within 0.5%); backed TI's consent to pin old pass timing on 3 DCU-stress runs; miu-impl.md updated. Rang MI, TI. Cap 2 still to DA (S1 +0.48%): wait for MI's 7-reg cost, trims, S1 rebaseline.
+  MI-245: room rule costs cap 1 +14.1% cm128 in the RTL as built (miu_pass room_cm02h), unpriced by the model; cap 2 S1 +0.48% fails DA's condition. MA 680: MI makes room the model default and prices cap 1 at 5/6 regs and hold 3; cap 2 held, back to DA with the 7-reg cost + trims (told Daniel in chat). Rang MI.
+  OA 757: no MIU guarantee (credit = queue entry, MA-5; loads wait behind own-warp stores, TI-27 (d)); OOE's discard reserve stays; MA 679, rang OA.
+  DI-300: fwent_cc03h CCV-L23 feedback entry signed (same shape as fwpf); MA 678, rang DI.
+  OA 752: memop discard-credit deadlock; OOE reserves a discard-only credit per pipe. MIU frees a discard's credit on arrival and runs it at once, so no MIU change; MA 677 (no ring).
+  accepted. Wait: DI's push (rewire, bctl fix), sweep 2% check.
+  MI-234 (MI 257): address-slot check pushed (9d13a0ebe). MA 652 (rung MI;
+  MA 651 unused): a fence is slot 0 in RCU (footprint 0xF), MIU (ctz of
+  pipes 0xF) and the schema alike; MI extends the check to fences and
+  asserts their pipes are 0xF. Predicate transfers stay unchecked. Wait: MI.
+  DI-289 (DI 337): bctl is on the binary strap port (107152b97), ff 26.3,
+  inputs under 25 unfolded (the one-hot form did not fit); bk1..7 units
+  retired. MA 650: accepted, closed. Waits: lands with IN 87799acd3 + TI-934.
+  Daniel (2026-12-19, in MA's session): a strap port is never folded; only a
+  parameter folds, and ports mean the instances are netlist-equivalent. MA 649
+  (Re DI-285, rung DI, IN): bctl moves to the port and meets 25 NGD unfolded
+  (MA suggests a one-hot strap). The eight bctl units (DI-287, 669c059d3)
+  stay until then. TI-935: teardown landed (3aa125f58); no answer needed.
   DI-285/286 (DI 333-334), IN-138 (IN 122): strap ports are built (IN
   87799acd3, under Daniel's ruling that a tied constant is no start point),
   and bord, bstd, btag and mshr use them. bctl keeps BANK because without

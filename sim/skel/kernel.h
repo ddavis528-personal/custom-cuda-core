@@ -550,6 +550,10 @@ struct KernelEnd {
   static constexpr uint64_t kReset = 2, kTail = 8;
   uint64_t quiet = 0, finish = 0;
   bool finished = false;
+  /// Per slot, the cycles its sender saw a stall on a no_stall channel
+  /// (schema no_stall; WA-40): every one fails the run, and the control
+  /// --break nostall-stall must count exactly one on each such slot.
+  std::vector<uint64_t> nostall;
   /// True once the tail has run out.
   bool after(uint64_t c, Kernel &k, Machine &m);
 };
