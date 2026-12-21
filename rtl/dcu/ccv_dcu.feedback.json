@@ -302,6 +302,24 @@
       "date": "2026-12-19",
       "why": "the fill's F + 2 payload, captured under fl_q: the lead before the payload (DI-39, MA rev 177; DI-46); signed MA 633"
     },
+    "dcu_bctl[*].fwent_cc03h": {
+      "from": "u_mshr{i}.fwent_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-21",
+      "why": "the EvictR fill's entry, the fill payload's own back edge, held by the lead (DI-256); signed MA 678 (on DI-300)"
+    },
     "dcu_bctl[*].fwset_cc03h": {
       "from": "u_mshr{i}.fwpa_cc06h",
       "ahead": 3,
