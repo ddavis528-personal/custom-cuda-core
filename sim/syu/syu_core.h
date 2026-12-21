@@ -149,6 +149,38 @@ struct Knobs {
   /// S14 (P8): the drain's head, test and apply, two cycles after the bit
   /// is set. CCV_SYU_P8=0 drains as before, for the cycle comparison only.
   bool p8 = true;
+  /// SI-22 (P10): R between D and X. D reads the rows at t, R flops the
+  /// data at t+1 with W's write forwarded in, and X runs at t+2. D holds
+  /// while R holds, R while X holds, and X holds a cycle when M's
+  /// count-rule phase writes X's warp's row. CCV_SYU_P10=0 runs without R,
+  /// for the cycle comparison only.
+  bool p10 = true;
+  /// SI-21 (P9): a default arrive's newly arrived lanes are counted at M
+  /// into a pending-count flop with their entry, and cnt adds it into the
+  /// counter the next cycle; an init with n != 0 spends two cycles in M,
+  /// the first testing counter + the pending count (if its entry's) >= n,
+  /// the second applying n and any completion. CCV_SYU_P9=0 counts in
+  /// place, for the cycle comparison only.
+  bool p9 = true;
+  /// SI-24 (P12): a check bit M sets enters the check set at once (D's
+  /// P7 hold sees it), but becomes a drain candidate a cycle later, as an
+  /// ordinary bit. CCV_SYU_P12=0 lets it win the drain's head at once, for
+  /// the cycle comparison only.
+  bool p12 = true;
+  /// SI-26 (P13): a counted arrive that completes k >= 2 phases holds M a
+  /// fixed p13_hold cycles whatever k is, and applies all k in the last:
+  /// the parity flips k mod 2, the waiters move once, the counter is
+  /// r = rem mod n and the row takes the lanes ranked above p - r. A
+  /// report of one phase is unchanged. CCV_SYU_P13=0, or the control
+  /// SYU_KPHASE_SERIAL (CCV_BREAK=syu-kphase-serial), steps a phase a cycle.
+  bool p13 = true;
+  unsigned p13_hold = 3;
+  /// SI-28 (2) (P14): ccv_syu's detector takes cru_twake and dcu_mwake in
+  /// two core_clk stages (S19), so a slice's wake bit sets a cycle later
+  /// than in.twake/in.mwake did and a release goes at P+5, CCV_WAKE_LAT
+  /// after the outbound wake can rise. CCV_SYU_P14=0 takes them at once,
+  /// for the cycle comparison only.
+  bool p14 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -230,12 +262,20 @@ struct FrontRec {
   uint8_t o1_v, o1_op, o1_slot, o1_warp, o2_v, o2_op, o2_slot, o2_warp;
   uint32_t o1_mask, o2_mask;
   uint8_t o2_base, o2_count, o2_last, bq_n, bq_head, oq_n, bar_rel, op_rel;
-  uint8_t kill_pend, fhold, pad[6];
+  // xa_v: X after the kill that acts next cycle (kq_), as cnt, row and
+  // pipe read fx (the bar trace's fx_v, after the kill).
+  uint8_t kill_pend, fhold, xa_v, pad[5];
+  // P10's R (front's fr) as the cycle ends.
+  uint8_t r_v, r_warp, r_slot, r_id, r_kind, r_held, r_ent, pad1;
+  uint32_t r_issue, r_guard, r_aux;
+  // P10's X hold, as the cycle runs: M holds a count-rule arrive phase
+  // (cnt's mcwa), and its warp.
+  uint8_t mcw_v, mcw_w, pad2[2];
   uint8_t s_valid[8], s_base[8], s_count[8];
   uint32_t s_ctx[8];               ///< the slot's valid contexts
 };
 constexpr uint32_t kFrontMagic = 0x53594654u;   ///< "SYFT"
-constexpr uint32_t kFrontVersion = 1;
+constexpr uint32_t kFrontVersion = 3;
 
 /// syu_bar's trace (S18), a record a cycle: what syu_bar_row reads as the
 /// cycle starts (front's fx and op pipe, pipe's M register after the kill,
@@ -259,7 +299,9 @@ struct BarRec {
   // cnt.
   uint8_t s_valid[8];
   uint32_t s_mask[8];
-  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok, pad3[3];
+  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok;
+  uint8_t m_nfl;   ///< P13: M's completion flips no parity (k even; cnt's mq0f)
+  uint8_t pad3[2];
   // As the cycle ends: M's default completion, any M completion, the test.
   uint8_t e_dflt, e_mcomp, e_dtv, e_dtc;
   uint16_t rv[32], cov[32];
@@ -284,10 +326,30 @@ struct BarRec {
   // v4, for syu_bar_cnt's leads: a report lands this cycle (front's vb is
   // the next cycle's), the bar queue's size as the cycle ends (front's
   // qne), and O1's slot, base and count as the cycle starts.
-  uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count, pad7[3];
+  uint8_t b_land, e_bqn, o1_slot, o1_base, o1_count;
+  uint8_t b_warp;   ///< v10 (S19): the landing report's warp (SYU's port payload; D's read when front's queue is empty)
+  uint8_t pad7[2];
+  // v6 (P10): fr valid as the cycle starts (cnt's fx lead), and M holds a
+  // count-rule arrive phase this cycle (cnt's mcwa; X holds behind it
+  // when X's warp is M's).
+  uint8_t r_v, m_cw, r_kind, pad8;   ///< r_kind (v8): fr's kind (cnt's counted-kind lead)
+  // v7 (P9): the pending-count flop as the cycle starts (valid, entry,
+  // count), and M holds an init's first cycle (it tests, applying next).
+  uint8_t p_v, p_e, p_n, m_i1;
+  // v9, for syu_bar_pipe: fr's warp and slot, front's queue flop (qne,
+  // qhw: a report landed before this cycle, v10; D reads it, else the
+  // landing report's b_warp), fx's aux and
+  // held, M's view for the slices and ans (held, a wait's parity, aux,
+  // issue, guard, met), and M's array write as the cycle ends (W next
+  // cycle: valid, row, array, the row's 8 segments).
+  uint8_t r_warp, r_slot, q_ne, q_hw;
+  uint8_t fx_held, m_held, m_par, w_v;
+  uint8_t w_row, w_arr, pad9[2];
+  uint32_t fx_aux32, m_aux, m_issue, m_guard, m_met;
+  uint32_t w_data[8];
 };
 constexpr uint32_t kBarMagic = 0x53594252u;   ///< "SYBR"
-constexpr uint32_t kBarVersion = 5;
+constexpr uint32_t kBarVersion = 10;
 
 struct Stats {
   uint64_t reports = 0, ops = 0, completions = 0;
@@ -299,8 +361,11 @@ struct Stats {
   uint64_t tail_max = 0, tail_sum = 0, tail_n = 0;   ///< completion's report to its last answer
   uint64_t kill_ack_max = 0;
   uint64_t drain_yield = 0;            ///< cycles a check-set drain yielded C1 to M (S14 P3)
+  uint64_t x_hold_mcw = 0;             ///< cycles X held behind M's count-rule write to its row (P10)
   uint64_t check_wait_peak = 0;        ///< the longest a check bit waited for its drain
   uint64_t d_hold_check_peak = 0;      ///< the longest one check hold (S5a (j))
+  uint64_t op_wait_peak = 0;           ///< P11: the most takes an op waited at D behind reports
+  uint64_t bar_wait_peak = 0;          ///< P13: a report's longest wait, first eligible to D's take (its credit's part SYU sets)
   std::array<uint64_t, kChans> sent{}, credit_stall{};
   std::array<uint64_t, kChans> p5_wait{};   ///< cycles P5 kept the lowest candidate from winning
   uint64_t p5_wait_max = 0;                 ///< the longest run of cycles P5 kept one context from winning
@@ -409,12 +474,21 @@ private:
     uint32_t seg_new = 0;          ///< what M writes at the id
     unsigned phases = 0;           ///< phases a counted arrive completes (S4)
     unsigned phases_done = 0;
+    unsigned k = 0;                ///< phases the arrive completes
+    bool kat = false;              ///< P13: all k at once, after a hold of phases cycles
     uint32_t met = 0;              ///< a wait's lanes met at once
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};
     bool fwd_m = false, fwd_w = false;
+    bool meets = false;            ///< P9: an init's first cycle's test, flopped for its second
   };
-  Stage x_, m_;   ///< the report doing X, and the one doing M, this cycle
+  Stage r_, x_, m_;   ///< the report in R (P10), doing X, and doing M, this cycle
+  int mcw_ = -1;      ///< P10: the warp whose row M's count-rule phase writes this cycle
+  /// P9 (SI-21): the pending-count flop, a default arrive's newly arrived
+  /// lanes and their entry; pend_ as the cycle starts, pend_n_ what M
+  /// writes into it this cycle.
+  struct Pend { bool v = false; unsigned e = 0, n = 0; };
+  Pend pend_, pend_n_;
   /// C's input: a completion M applied last cycle.
   struct Completion {
     bool valid = false;
@@ -434,6 +508,7 @@ private:
   OpStage o1_, o2_;
   std::array<uint64_t, kCtx> op1_take_{};   ///< D's last op 1 take for a context, + 1 (0: none)
   std::array<std::array<uint64_t, kIds>, kSlots> check_since_{};   ///< when a check bit was set
+  std::array<uint16_t, kSlots> check_new_{};   ///< P12: the check bits M set this cycle (not yet drain candidates)
   /// S14 (P8): the drain's head (syu_bar_cnt's flop) and its test (row's
   /// flop): dead, the CTA's last warp gone (S5a (c)); comp, the default
   /// rule completes, with w the slot's first context.
@@ -454,6 +529,10 @@ private:
   std::deque<Report> barq_;
   std::deque<AllocOp> opq_;
   unsigned bar_taken_ = 0, op_taken_ = 0;
+  /// P11 (SI-23): an op D passed over for a report goes first at the next
+  /// take; op_wait_ counts the takes the front op has waited.
+  bool op_defer_ = false;
+  uint64_t op_wait_ = 0;
   std::deque<Send> cru_q_;          ///< A's cru slot: counts and 0s, in order
   unsigned cru_reserved_ = 0;       ///< cru messages D has promised a credit
   /// S16: what D reads, ans's flop: the cru credits less the queued
@@ -486,7 +565,7 @@ private:
   /// (valid, slot, exit or n = 0 init), the look-ahead.
   uint8_t chk0_ = 0;
   struct Ahead { bool v = false; unsigned slot = 0; };
-  Ahead fx0_, m0_;
+  Ahead fx0_, m0_, r0_;
 
   // Kill (S9).
   bool kill_pending_ = false, kill_acked_ = false;
@@ -523,6 +602,10 @@ private:
   TraceRec tr_{}, tr_last_{};
   struct KillQ { bool v = false; uint32_t mask = 0; unsigned epoch = 0; };
   KillQ kq_;   ///< front's kill-mask flop: the kill acts from it a cycle on (S14 P4)
+  /// P14: ccv_syu's stage-1 sideband flops (cru_twake, dcu_mwake raw);
+  /// stage 2, the slices' tw_hit/mw_hit, takes them a cycle on.
+  struct Wake1 { bool tw = false; unsigned tw_id = 0; bool mw = false; unsigned mw_id = 0; };
+  Wake1 w1_;
   void traceStart(const Inputs &in, const KillQ &kq);
   void traceEnd();
   std::FILE *ftrace_ = nullptr;

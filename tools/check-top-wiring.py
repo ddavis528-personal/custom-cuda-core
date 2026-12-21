@@ -23,8 +23,16 @@ to where it ends:
     valid flop, the last before the block's valid port, and runs from it,
     through as many flops as the valid crossed, to the sender's credit port;
 
+On a no-stall channel (schema no_stall; WA-40, re:TI-943) the sender's
+stall port must be tied to 0 and the receiver's stall must end on no block
+port (only the checker bank, absent here, reads it); an untied sender stall
+there is refused.
+
 and the resulting (channel, copy, slot) -> (producer, consumer, stages) map
 must equal the one ccv-skel --dump-wiring reports from the C++ skeleton.
+
+--mutate-nostall reconnects RAU's rau_fet_launch stall input to the net in
+a temporary copy; the check must then fail (an untied no-stall sender).
 
 --mutate first connects one lane's rcu->lane valid to another lane's net in a
 temporary copy of the top; the check must then fail. A cross-check that
@@ -62,6 +70,7 @@ def schema():
                    for f in c["payload_fields"])
         ch[c["name"][4:]] = dict(name=c["name"], src=c["src"], dst=c["dst"],
                                  rate=c["rate"], bits=bits,
+                                 no_stall=bool(c.get("no_stall")),
                                  copies=max(ninst[c["src"]], ninst[c["dst"]]))
     return ch, ninst
 
@@ -127,6 +136,7 @@ def coord_of(ch, ninst, endpoint, btype, port, bit):
 
 def main():
     mutate = "--mutate" in sys.argv
+    mutate_ns = "--mutate-nostall" in sys.argv
     dump = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--wiring=")),
                 os.path.join(ROOT, "build", "wiring.txt"))
     ch, ninst = schema()
@@ -138,16 +148,29 @@ def main():
         top_path = top_src
         if mutate:
             src = open(top_src).read()
-            want = ".rcu_lane_ops_s0_valid(rcu_lane_ops_c03_s0_valid)"
+            want = ".rcu_lane_ops_valid(rcu_lane_ops_c03_valid)"
             if want not in src:
-                sys.exit("mutation site not found")
+                print("mutation site not found")
+                sys.exit(3)
             top_path = os.path.join(t, "ccv_top.sv")
             open(top_path, "w").write(
-                src.replace(want, ".rcu_lane_ops_s0_valid(rcu_lane_ops_c07_s0_valid)", 1))
+                src.replace(want, ".rcu_lane_ops_valid(rcu_lane_ops_c07_valid)", 1))
+        elif mutate_ns:
+            src = open(top_src).read()
+            want = ".rau_fet_launch_stall(1'b0)"
+            if want not in src:
+                print("no-stall mutation site not found")
+                sys.exit(3)
+            top_path = os.path.join(t, "ccv_top.sv")
+            open(top_path, "w").write(
+                src.replace(want, ".rau_fet_launch_stall(rau_fet_launch_stall)", 1))
         top = elaborate(top_path, os.path.join(t, "top.json"))
 
     # Every endpoint bit -- a block port bit or a top port bit -- with its
     # coordinate, and whether it drives (a block output, a top input).
+    ns_names = {c["name"] for c in ch.values() if c["no_stall"]}
+    ns_chan = lambda name: name in ns_names
+    tied, untied = set(), []   # no-stall senders' stall bits
     ends = {}                  # net bit -> [(who, coord, drives)]
     loads = {}                 # net bit -> [(cell, port)] for every cell input
     flops = {}                 # cell name -> (D bit, Q bit)
@@ -163,7 +186,17 @@ def main():
             for port, bits in conns.items():
                 for i, b in enumerate(bits):
                     co = coord_of(ch, ninst, inst, btype, port, i)
-                    if co is None or isinstance(b, str):
+                    if co is None:
+                        continue
+                    if (co[3] == "stall" and ns_chan(co[0])
+                            and dirs.get(port) == "input"):
+                        # the no-stall sender's stall: tied to 0, or refused
+                        if b == "0":
+                            tied.add(co)
+                        else:
+                            untied.append((inst, co))
+                        continue
+                    if isinstance(b, str):
                         continue
                     ends.setdefault(b, []).append((inst, co, dirs.get(port) == "output"))
             continue
@@ -206,6 +239,13 @@ def main():
                     # Credit on receipt: the boundary valid flop also loads
                     # the credit stage. Followed below, from that flop.
                     branch, nxt = nxt[0], []
+                if (co[3] == "stall" and ns_chan(co[0]) and not sinks
+                        and not nxt and not other and co in tied):
+                    # a no-stall receiver's stall: its sender's port is tied
+                    # low, so the net ends here (the bank reads it)
+                    seen.add(co)
+                    path_ok = False
+                    break
                 if len(sinks) + len(nxt) != 1 or other:
                     errs.append("%s %s: %d endpoint(s), %d flop(s) and %d other load(s) at stage %d"
                                 % (who, co, len(sinks), len(nxt), len(other), n))
@@ -261,6 +301,13 @@ def main():
                 errs.append("%s: %s bit %d runs %s -> %s through %d stage(s), the slot's "
                             "other signals %s" % (key, sig, co[4], prod, cons, n, edge[key]))
 
+    for who, co in untied[:3]:
+        errs.append("no stall: %s's stall input %s is not tied to 0; its receiver "
+                    "promises never to stall (schema no_stall, WA-40)" % (who, co))
+    for co in sorted(tied - seen)[:3]:
+        errs.append("no stall: %s's sender stall is tied, but its receiver's stall "
+                    "does not end free" % (co,))
+
     # Wake runs sender to receiver of the same channel instance as its slots,
     # through as many stages.
     for (chan, copy), pc in wake.items():
@@ -284,7 +331,8 @@ def main():
     for x in sorted(sv - cpp)[:3]:
         errs.append("in the SV top, not the C++ skeleton: %s" % (x,))
 
-    label = "mutated top" if mutate else "SV top"
+    label = ("mutated top" if mutate else
+             "no-stall-untied top" if mutate_ns else "SV top")
     if errs:
         print("TOPWIRING %s: FAIL (%d problem(s))" % (label, len(errs)))
         for e in errs[:6]:

@@ -97,7 +97,11 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   };
   fx0_ = ahead(x_);
   m0_ = ahead(m_);
+  r0_ = ahead(r_);
+  mcw_ = -1;
   wr_ = Wr();
+  pend_ = pend_n_;
+  pend_n_ = Pend();
   std::vector<Send> out;
   // S14 (P4): the kill acts the cycle after its mask lands in front's
   // boundary flop, from that flop; the ack is withdrawn as it acts (kill():
@@ -105,7 +109,15 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   // reach, S16), and its epoch tells the old ack from the new.
   const KillQ kq = kq_;
   kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
-  if (trace_) traceStart(in, kq);
+  // P14 (re:SI-28 (2)): the twake and mwake the slices take this cycle are
+  // stage 1's, last cycle's pulses (syu-p14-one-stage takes them at once).
+  Inputs inw = in;
+  if (kn_.p14 && !brk("syu-p14-one-stage")) {
+    inw.twake = w1_.tw, inw.twake_id = w1_.tw_id, inw.mwake = w1_.mw, inw.mwake_id = w1_.mw_id;
+    w1_ = Wake1{in.twake, in.twake_id, in.mwake, in.mwake_id};
+    if (inw.twake || inw.mwake) hit("syu_p14_stage2");
+  }
+  if (trace_) traceStart(inw, kq);
   if (ftrace_) frontStart(in);
   // S14 (P5): the slices clocked this cycle are last cycle's leads and
   // winners and the wake bits as the cycle starts; then this cycle's leads.
@@ -132,9 +144,13 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   stageM();
   stageC();
   stageX();
-  wakes(in);
+  if (kn_.p10 && r_.valid && !x_.valid) { x_ = r_; r_ = Stage(); }
+  wakes(inw);
   stageOp();
   stageD(in);
+  // P9: cnt adds the pending-count flop into its entry's counter (a
+  // completion of that entry this cycle dropped it).
+  if (pend_.v) ent_[pend_.e].counter += pend_.n;
   // The array write lands at the cycle's end; W holds it for a cycle.
   w_ = W();
   if (wr_.valid) {
@@ -143,6 +159,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
     // A report X holds while M is busy captures the write to its row, as
     // its read would have returned it (the hold's capture; SI/model.md).
     if (x_.valid && x_.r.warp == wr_.row) x_.rd[wr_.arr] = wr_.data;
+    if (r_.valid && r_.r.warp == wr_.row) r_.rd[wr_.arr] = wr_.data;
   }
   if (in.ends) {
     std::array<bool, kChans> go{};
@@ -179,10 +196,10 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
 }
 
 bool Core::busy() const {
-  if (!barq_.empty() || !opq_.empty() || x_.valid || m_.valid || c1_.valid || c2_.valid ||
+  if (!barq_.empty() || !opq_.empty() || x_.valid || r_.valid || m_.valid || c1_.valid || c2_.valid ||
       o1_.valid || o2_.valid || !cru_q_.empty() || kq_.v)
     return true;
-  if (twake_mask_ || mwake_mask_) return true;
+  if (twake_mask_ || mwake_mask_ || w1_.tw || w1_.mw) return true;
   for (unsigned s = 0; s != kSlots; ++s)
     if (check_[s]) return true;
   for (unsigned c = 0; c != kCtx; ++c) {
@@ -196,7 +213,7 @@ bool Core::busy() const {
 }
 
 bool Core::holdsCtx(uint32_t mask) const {
-  return (x_.valid && (mask >> x_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
+  return (x_.valid && (mask >> x_.r.warp & 1u)) || (r_.valid && (mask >> r_.r.warp & 1u)) || (m_.valid && (mask >> m_.r.warp & 1u));
 }
 
 // S14 (P5): the slices this cycle's leads clock next cycle (syu_ctx's
@@ -395,6 +412,10 @@ void Core::writeRow(const Stage &s) {
 void Core::stageM() {
   if (!m_.valid) return;
   Stage &s = m_;
+  // P1: an op 0 applies at M after every report D took before it, so M
+  // never holds a report of a freed context.
+  if (!ctx_[s.r.warp].valid && !ctx_[s.r.warp].killed)
+    fail("M holds a report (kind %u) of context %u, which an op 0 freed ahead of it", s.r.kind, s.r.warp);
   switch (s.r.kind) {
   case kArrive: mArrive(s); break;
   case kWait:
@@ -432,7 +453,8 @@ void Core::mArrive(Stage &s) {
     // Default rule: OR in, recompute covered, and test the CTA (S4). The
     // counter counts the newly arrived lanes, so an init can test it
     // (S5a (h)); a second arrival in a phase changes nothing.
-    en.counter += pop(lanes & ~s.seg_old);
+    if (kn_.p9) pend_n_ = {true, e, pop(lanes & ~s.seg_old)};
+    else en.counter += pop(lanes & ~s.seg_old);
     writeRow(s);
     if (s.seg_new) row_valid_[c] |= uint16_t(1u << id);
     setCovered(c, id, s.seg_new);
@@ -466,12 +488,21 @@ void Core::mArrive(Stage &s) {
     return;
   }
   ++s.phases_done;
-  const bool first = s.phases_done == 1, final = s.phases_done == s.phases;
+  // P13: a report of k >= 2 phases holds M, then applies all k at once.
+  const bool k_at_once = s.kat;
+  if (k_at_once && s.phases_done < s.phases) {
+    hit("syu_p13_hold");
+    return;
+  }
+  const bool first = k_at_once || s.phases_done == 1, final = s.phases_done == s.phases;
   br_.m_clr = 1;
   br_.m_wr = final;
-  complete(sl, id, c, true);
+  mcw_ = int(c);
+  for (unsigned j = 0; j != (k_at_once ? s.k : 1u); ++j) complete(sl, id, c, true);
   en.counter = 0;
-  if (first && s.phases > 1) hit("syu_report_multiphase");
+  if (k_at_once) hit("syu_p13_kphase");
+  br_.m_nfl = k_at_once && s.k % 2 == 0;
+  if (first && (s.phases > 1 || k_at_once)) hit("syu_report_multiphase");
   if (first && s.seg_old != 0 && s.seg_new != 0) hit("syu_report_split");
   if (final) {
     // Only the last, partial phase's lanes are written, after the clear.
@@ -654,20 +685,42 @@ void Core::mTimed(Stage &s) {
 void Core::mInit(Stage &s) {
   const unsigned sl = s.r.slot, id = s.r.id, e = entryOf(sl, id);
   Entry &en = ent_[e];
-  s.phases = s.phases_done = 1;
+  const unsigned n = s.r.aux & kCountMax;
+  // P9 (SI-21): an init with n != 0 spends two cycles in M. The first
+  // tests counter + the pending count (if its entry's) >= n, from flops;
+  // the second applies n and any completion. The control applies in one
+  // cycle from the counter alone, and misses a count M made last cycle.
+  if (kn_.p9 && n != 0 && !brk("syu-init-one-cycle") && s.phases_done == 0) {
+    s.phases = 2;
+    s.phases_done = 1;
+    const unsigned pc = pend_.v && pend_.e == e ? pend_.n : 0;
+    if (pc) hit("syu_init_m2_pend");
+    s.meets = brk("init-at-arrivals-waits") ? en.counter + pc > n : en.counter + pc >= n;
+    br_.m_i1 = 1;
+    hit("syu_init_m2");
+    return;
+  }
+  const bool two = s.phases == 2;
+  s.phases = s.phases_done = two ? 2 : 1;
   // issue_mask and guard_mask are don't-care on kind 7 (the ccv_ooe_syu_bar
   // contract; OOE's sender, OI-424, sends them as it likes): an init always
   // applies. The control ignores one whose masks are empty, as the model did
   // before syu_initover ran on OOE's sender (SI-12).
   if (brk("syu-init-needs-lanes") && !(s.r.issue & s.r.guard)) return;
-  en.n = s.r.aux & kCountMax;
+  en.n = n;
   hit("syu_init");
   if (en.n != 0) counted_[sl] |= uint16_t(1u << id);
   if (en.n == 0) {
     setCheck(sl, id);
     return;
   }
-  const bool meets = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
+  // The second cycle applies the first's test; nothing reaches the counter
+  // between them (M held the init, so no count was made).
+  const bool now = brk("init-at-arrivals-waits") ? en.counter > en.n : en.counter >= en.n;
+  if (two && now != s.meets)
+    fail("CTA slot %u barrier %u: an init's test changed between its cycles (counter %u, n %u)", sl, id,
+         en.counter, en.n);
+  const bool meets = two ? s.meets : now;
   if (!meets) return;
   // O-102 (S5a (h)): an init at or below the arrivals made completes with
   // all of them and carries none.
@@ -727,7 +780,13 @@ void Core::complete(unsigned sl, unsigned id, unsigned warp, bool clear) {
       row_valid_[v] &= uint16_t(~(1u << id));
       setCovered(v, id, 0);
     }
-  if (clear) ent_[e].counter = 0;
+  if (clear) {
+    ent_[e].counter = 0;
+    // P9: a completion drops its entry's pending count, the one cnt adds
+    // this cycle and the one M wrote this cycle (a default completion's own).
+    if (pend_.v && pend_.e == e) pend_ = Pend();
+    if (pend_n_.v && pend_n_.e == e) pend_n_ = Pend();
+  }
   ent_[e].parity ^= 1u;
   ++done_[sl][id];
   ++st_.completions;
@@ -871,14 +930,25 @@ void Core::drainP8() {
     dt_ = drainTest(dh_.slot, dh_.id);
     dh_.v = false;
   }
-  if (!dh_.v)
+  // P12: a bit M set this cycle is a candidate from next cycle
+  // (syu-p12-m-wins lets it win at once, and must diverge).
+  const bool mwins = brk("syu-p12-m-wins");
+  bool late = false;
+  if (!dh_.v) {
     for (unsigned sl = 0; sl != kSlots; ++sl) {
       uint16_t b = check_[sl];
       if (dt_.v && dt_.slot == sl) b &= uint16_t(~(1u << dt_.id));
+      if (!mwins) {
+        late = late || (b & check_new_[sl]);
+        b &= uint16_t(~check_new_[sl]);
+      }
       if (!b) continue;
       dh_ = DrainHead{true, sl, unsigned(__builtin_ctz(b))};
       break;
     }
+    if (!dh_.v && late) hit("syu_drain_p12_late");   // the head waits a cycle for M's bit
+  }
+  check_new_.fill(0);
 }
 
 Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool final, uint64_t from,
@@ -898,14 +968,22 @@ Core::Completion Core::completion(unsigned sl, unsigned id, bool first, bool fin
 }
 
 void Core::setCheck(unsigned sl, unsigned id) {
-  if (!(check_[sl] >> id & 1u)) check_since_[sl][id] = now_;
+  if (!(check_[sl] >> id & 1u)) {
+    check_since_[sl][id] = now_;
+    if (kn_.p12) check_new_[sl] |= uint16_t(1u << id);
+  }
   check_[sl] |= uint16_t(1u << id);
 }
 
 // -------------------------------------------------------------------- X --
 
 void Core::stageX() {
-  fr_.xhold = m_.valid;   // bar's xhold: M busy as X would move (front's bench)
+  // bar's xhold (front's bench): M busy as X would move. P10's hold, M's
+  // count-rule arrive phase writing X's warp's row this cycle, front
+  // finds from M's flag and warp (cnt's mcwa, pipe's warp).
+  fr_.xhold = m_.valid;
+  fr_.mcw_v = kn_.p10 && mcw_ >= 0;
+  fr_.mcw_w = uint8_t(mcw_ >= 0 ? mcw_ : 0);
   if (x_.valid && m_.valid) {   // M holds a counted report: X, D and R hold too (S4)
     held_ = true;
     ++st_.d_hold_counted;
@@ -914,6 +992,12 @@ void Core::stageX() {
     return;
   }
   if (!x_.valid) return;
+  if (kn_.p10 && mcw_ == int(x_.r.warp)) {   // P10: X holds behind M's write to its row
+    held_ = true;
+    ++st_.x_hold_mcw;
+    hit("syu_x_hold_row_write");
+    return;
+  }
   Stage &s = x_;
   const unsigned c = s.r.warp, id = s.r.id;
   auto rowOf = [&](unsigned a) {
@@ -946,6 +1030,8 @@ void Core::stageX() {
     const Entry &en = ent_[entryOf(s.r.slot, id)];
     s.seg_new = s.seg_old | lanes;
     s.phases = 0;
+    s.k = 0;
+    s.kat = false;
     if (en.n != 0) {
       const unsigned p = pop(lanes), need = en.n > en.counter ? en.n - en.counter : 0;
       if (p >= need && need) {
@@ -954,6 +1040,10 @@ void Core::stageX() {
         unsigned r = p - need, k = 1;
         while (r >= en.n) { r -= en.n; ++k; }
         s.phases = brk("count-no-split") ? 1 : k;
+        s.k = s.phases;
+        // P13: k >= 2 phases hold M a fixed p13_hold cycles.
+        s.kat = s.k > 1 && kn_.p13 && !brk("syu-kphase-serial");
+        if (s.kat) s.phases = kn_.p13_hold;
         s.seg_new = above(lanes, p - r);
       }
     }
@@ -1088,7 +1178,14 @@ void Core::applyOp(const AllocOp &o) {
       ever_arrived_[v] = {};
       dflt_k_[v] = {};
     }
-    for (unsigned i = 0; i != o.count && i != kIds; ++i) ent_[(o.base + i) % kEntries] = Entry();   // O-88
+    for (unsigned i = 0; i != o.count && i != kIds; ++i) {
+      const unsigned e = (o.base + i) % kEntries;
+      // P9: an op 1's entries were a freed CTA's, whose reports all left M
+      // before its op 0 did (P1), so no pending count is of them.
+      if ((pend_.v && pend_.e == e) || (pend_n_.v && pend_n_.e == e))
+        fail("op 1 resets entry %u while a pending count is of it", e);
+      ent_[e] = Entry();   // O-88
+    }
     hit("syu_op_alloc");
     break;
   }
@@ -1195,7 +1292,7 @@ void Core::dIssue(const Report &r) {
   s.rd[1] = arr_[1][c];
   s.rv_at_d = row_valid_[c];
   if (cruNeeds(r)) { ++cru_reserved_; tr_.rsv_inc = 1; d_rsv_now_ = true; }
-  x_ = s;
+  (kn_.p10 ? r_ : x_) = s;
 }
 
 // S5a (j): D holds every report of a CTA slot while that slot has a check
@@ -1219,11 +1316,11 @@ bool Core::checkHold(const Report &r) const {
   }
   if (chk0_ >> sl & 1u) return true;
   if (brk("syu-check-hold-no-lookahead")) return false;
-  return (fx0_.v && fx0_.slot == sl) || (m0_.v && m0_.slot == sl);
+  return (fx0_.v && fx0_.slot == sl) || (m0_.v && m0_.slot == sl) || (r0_.v && r0_.slot == sl);
 }
 
 void Core::stageD(const Inputs &) {
-  if (x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
+  if (kn_.p10 ? r_.valid : x_.valid) return;   // X holds (counted in stageX): D holds, and the queues wait (S7)
   bool took_op = false, took_rpt = false, cru_block = false, check_block = false;
   for (;;) {
     // S17 (P6): a message is taken from arrived + 1 - bnd_rx, at landing
@@ -1231,8 +1328,13 @@ void Core::stageD(const Inputs &) {
     const bool bo = !opq_.empty() && opq_.front().arrived + 1 <= now_ + bndOp();
     const bool bb = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
     if (!bo && !bb) break;
-    // One ordered stream: arrival order, a report first at a tie (S7).
-    const bool rpt_next = bb && (!bo || barq_.front().arrived <= opq_.front().arrived);
+    // One ordered stream: arrival order, a report first at a tie (S7); an
+    // op passed over at the last take goes first (P11), unless X holds.
+    // syu-p11-no-age keeps the tie order for it; syu-p11-reports-first
+    // takes every report ahead of an op.
+    const bool op_first = bo && op_defer_ && !(kn_.p10 && held_) && !brk("syu-p11-no-age");
+    const bool rpt_next = bb && (brk("syu-p11-reports-first") ||
+                                 (!op_first && (!bo || barq_.front().arrived <= opq_.front().arrived)));
     if (rpt_next) {
       if (took_rpt) break;
       const Report &r = barq_.front();
@@ -1241,6 +1343,7 @@ void Core::stageD(const Inputs &) {
       const Report rr = r;
       barq_.pop_front();
       ++bar_taken_;
+      st_.bar_wait_peak = std::max(st_.bar_wait_peak, now_ + bndBar() - (rr.arrived + 1));
       took_rpt = true;
       // S14 (P1): no report of a context reaches D within 2 cycles after an
       // op 1 for it, so front's slot table needs no forward.
@@ -1251,10 +1354,18 @@ void Core::stageD(const Inputs &) {
       dIssue(rr);
     } else {
       if (took_op) break;
+      // P10: an op goes with X, not R. Taken behind a report, it would
+      // reach M a cycle ahead of that report (P1: the op applies after it),
+      // so it waits for the next take; and none is taken while X holds,
+      // since O1 holds with it.
+      if (kn_.p10 && ((took_rpt && !brk("syu-p10-op-with-report")) || held_)) break;
       const AllocOp o = opq_.front();
       opq_.pop_front();
       ++op_taken_;
       took_op = true;
+      st_.op_wait_peak = std::max(st_.op_wait_peak, op_wait_);
+      op_wait_ = 0;
+      op_defer_ = false;
       if (o.op == kAlloc)
         for (unsigned v = 0; v != kCtx; ++v)
           if (o.warp_mask >> v & 1u) op1_take_[v] = now_ + 1;
@@ -1264,6 +1375,12 @@ void Core::stageD(const Inputs &) {
       // it, so a report behind an op waits for the next take.
       if (!took_rpt) break;
     }
+  }
+  // P11: an eligible op D passed over for a report waits a take, and goes
+  // first at the next; it never waits more than 4.
+  if (took_rpt && !opq_.empty() && opq_.front().arrived + 1 <= now_ + bndOp()) {
+    op_defer_ = true;
+    if (++op_wait_ > 4) fail("an op waited %llu takes at D behind reports (P11)", (unsigned long long)op_wait_);
   }
   const bool waiting = !barq_.empty() && barq_.front().arrived + 1 <= now_ + bndBar();
   if (waiting && !took_rpt) {
@@ -1332,6 +1449,10 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   if (x_.valid && (mask >> x_.r.warp & 1u)) {
     if (cruNeeds(x_.r)) ++rsv_kdec_;
     x_ = Stage();
+  }
+  if (r_.valid && (mask >> r_.r.warp & 1u)) {
+    if (cruNeeds(r_.r)) ++rsv_kdec_;
+    r_ = Stage();
   }
   if (m_.valid && (mask >> m_.r.warp & 1u)) {
     if (m_.phases > 1) hit("syu_kill_multiphase");
@@ -1500,6 +1621,12 @@ void Core::frontEnd() {
     t.x_kind = uint8_t(r.kind); t.x_held = r.held; t.x_ent = uint8_t(entryOf(r.slot % kSlots, r.id));
     t.x_issue = r.issue; t.x_guard = r.guard; t.x_aux = r.aux;
   }
+  if (r_.valid) {   // P10's R (front's fr)
+    const Report &r = r_.r;
+    t.r_v = 1; t.r_warp = uint8_t(r.warp); t.r_slot = uint8_t(r.slot); t.r_id = uint8_t(r.id);
+    t.r_kind = uint8_t(r.kind); t.r_held = r.held; t.r_ent = uint8_t(entryOf(r.slot % kSlots, r.id));
+    t.r_issue = r.issue; t.r_guard = r.guard; t.r_aux = r.aux;
+  }
   t.rsv_inc = d_rsv_now_;
   auto op = [](const OpStage &o, uint8_t &v, uint8_t &k, uint8_t &w, uint8_t &sl, uint32_t &m) {
     if (!o.valid) return;
@@ -1514,7 +1641,8 @@ void Core::frontEnd() {
   t.bar_rel = uint8_t(bar_taken_ - fr_bar0_);
   t.op_rel = uint8_t(op_taken_ - fr_op0_);
   t.kill_pend = kill_pending_;
-  t.fhold = x_.valid && (kill_mask_ >> x_.r.warp & 1u);
+  t.fhold = (x_.valid && (kill_mask_ >> x_.r.warp & 1u)) || (r_.valid && (kill_mask_ >> r_.r.warp & 1u));
+  t.xa_v = x_.valid && !(kq_.v && (kq_.mask >> x_.r.warp & 1u));
   for (unsigned s = 0; s != kSlots; ++s) {
     t.s_valid[s] = slot_[s].valid; t.s_base[s] = uint8_t(slot_[s].base); t.s_count[s] = uint8_t(slot_[s].count);
   }
@@ -1542,7 +1670,11 @@ unsigned Core::flopCount() {
   const unsigned slots = kSlots * 44;
   const unsigned check = kSlots * kIds;
   const unsigned pipe = 1020;                     // S2's provisional pipeline and send flops
-  return row_valid + covered + context + lane_wait + pending + entries + slots + check + pipe;
+  // P10's R: both arrays' read data (2 x 256), rv[w] and live[w] (16 + 32)
+  // and the four forward compares (pipe's, provisional until pipe carries
+  // them), and front's fr as built (308 flops with its copies).
+  const unsigned r_stage = 2 * 256 + 16 + 32 + 4 + 308;
+  return row_valid + covered + context + lane_wait + pending + entries + slots + check + pipe + r_stage;
 }
 
 unsigned Core::areaRfBits() {
@@ -1565,10 +1697,20 @@ void Core::barStart() {
   BarRec &t = br_;
   t = BarRec();
   t.cycle = now_;
+  t.r_v = r_.valid;
+  t.r_kind = r_.valid ? uint8_t(r_.r.kind) : 0;
+  if (r_.valid) { t.r_warp = uint8_t(r_.r.warp); t.r_slot = uint8_t(r_.r.slot % kSlots); }
+  // front's queue flop as the cycle starts: a report landed before this
+  // cycle (v10, S19; at bnd_rx 1, D takes the one landing from the port).
+  if (!barq_.empty() && barq_.front().arrived + 1 <= now_) {
+    t.q_ne = 1; t.q_hw = uint8_t(barq_.front().warp);
+  }
+  t.p_v = pend_.v; t.p_e = uint8_t(pend_.e); t.p_n = uint8_t(pend_.n);
   if (x_.valid) {
     t.fx_v = 1; t.fx_warp = uint8_t(x_.r.warp); t.fx_slot = uint8_t(x_.r.slot % kSlots);
     t.fx_id = uint8_t(x_.r.id % kIds); t.fx_kind = uint8_t(x_.r.kind);
     t.fx_issue = x_.r.issue; t.fx_guard = x_.r.guard; t.fx_aux = uint16_t(x_.r.aux & 0xffffu);
+    t.fx_aux32 = x_.r.aux; t.fx_held = x_.r.held;
   }
   t.kin_v = kq_.v; t.kin_mask = kq_.v ? kq_.mask : 0u;
   // front's decode (R1): op 1 its mask, op 0 its slot's contexts (and, for
@@ -1594,7 +1736,7 @@ void Core::barStart() {
     t.o1_count = uint8_t(o1_.o.count);
   }
   for (const Report &r : barq_)
-    if (r.arrived == now_) t.b_land = 1;
+    if (r.arrived == now_) { t.b_land = 1; t.b_warp = uint8_t(r.warp); }
   if (o1_.valid && o1_.o.op == kFree && o2_.valid && o2_.o.op == kAlloc && o2_.o.slot % kSlots == o1_.o.slot % kSlots)
     t.o1_hit |= o2_.o.warp_mask;
   if (o2_.valid) {
@@ -1613,6 +1755,9 @@ void Core::barStart() {
     t.m_nxf = m_.r.kind == kArrive && m_.phases > 1 &&
               (m_.phases_done == 0 || m_.phases == m_.phases_done + 2);
     t.m_kind = uint8_t(m_.r.kind);
+    t.m_held = m_.r.held; t.m_aux = m_.r.aux; t.m_issue = m_.r.issue; t.m_guard = m_.r.guard;
+    t.m_met = m_.met;
+    t.m_par = m_.r.kind == kWait ? uint8_t(ent_[entryOf(m_.r.slot % kSlots, m_.r.id)].parity) : 0;
     if (m_.r.kind == kArrive) {
       t.m_new = uint8_t(pop(m_.r.issue & m_.r.guard & ~m_.seg_old));
       const unsigned sl = m_.r.slot % kSlots, id = m_.r.id % kIds;
@@ -1626,7 +1771,11 @@ void Core::barStart() {
       // cnt's remainder after this cycle's phase (S18's split): the
       // final's lanes left over, plus n for each phase after this one.
       const unsigned n = ent_[entryOf(sl, id)].n;
-      if (n && m_.phases)
+      // P13: a k-phase report holds its whole remainder, (k - 1) n + r,
+      // until its final cycle, which holds r (cnt divides it meanwhile).
+      if (n && m_.phases && m_.kat)
+        t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases_done + 1 < m_.phases ? (m_.k - 1) * n : 0));
+      else if (n && m_.phases)
         t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases - m_.phases_done - 1) * n);
     }
   }
@@ -1661,11 +1810,16 @@ void Core::barEnd() {
     t.live[c] = ctx_[c].live;
   }
   t.e_xhold = fr_.xhold;
+  t.m_cw = fr_.mcw_v;
   for (unsigned e = 0; e != kEntries; ++e) {
     t.n[e] = uint16_t(ent_[e].n); t.counter[e] = uint16_t(ent_[e].counter); t.parity[e] = uint8_t(ent_[e].parity);
   }
   for (unsigned sl = 0; sl != kSlots; ++sl) t.check[sl] = check_[sl];
   t.e_bqn = uint8_t(barq_.size());
+  if (wr_.valid) {
+    t.w_v = 1; t.w_row = uint8_t(wr_.row); t.w_arr = uint8_t(wr_.arr);
+    for (unsigned i = 0; i != kIdsPerArray; ++i) t.w_data[i] = wr_.data[i];
+  }
   std::fwrite(&t, sizeof t, 1, btrace_);
 }
 
