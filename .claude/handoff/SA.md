@@ -228,7 +228,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   W<=20, check hold ~128, cru credit). Model CHECKs: credit-counted W<=20,
   derived check-hold constant on credit-check. Also asks TI for
   syu-kphase-serial on skel --break.
-  Next from SA: P14 measurement, the cfree loop's signature, TI's SA-31/32.
+- TI-954: SA-32 landed (5cd82da25; bar channel held, CCV_P_TIMEOUT_BP;
+  syu-kphase-serial on --break); SA-32 closed. SA-31 agreed, lands with the
+  ccv_syu swap once SI's bench passes (SI names macro paths/geometry).
+  SI-27 fixed by TI (barCompleted uses ctx_last_).
+  Next from SA: P14 measurement, the cfree loop's signature.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -239,7 +243,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 75, SI 56, DA 155, WA 209. 
+  FA 51, SA 76, SI 56, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
