@@ -20,7 +20,9 @@
 // - ccv_common_csr_hdr: words 0-3 (CSR_TYPE_SYU), OWN 0. On core_clk, as
 //   RCU's: a request reaches it while the block sleeps, it flops csr_valid
 //   at the port and answers from its own flops. CG_CTRL is live: the gate's
-//   override and thresholds are its. STATUS.idle is ans's qsc.
+//   override and thresholds are its. STATUS.idle is ans's qsc. So
+//   csr_valid is no wake source, of the gate or the outbound wake: no gated
+//   flop reads a request (re:TI-958 (2b)).
 //
 // The wake detector (S19), on core_clk: each pulse that lands while the
 // block may sleep is captured on the ungated clock and the gated flops read
@@ -36,8 +38,8 @@
 //   1's valid or a hit still set (own flops, CG-5). Slice c's own wake
 //   bits hold them (S15). A twake at the port in P releases at P + 5.
 // - The outbound wake: one flop of OR(both inbound _wake, twake, mwake,
-//   kill_valid, csr_valid, !qsc, and sv: stage 1's valids or the kill's
-//   capture, this cycle or the two before), a keep copy for each of the
+//   kill_valid, !qsc, and sv: stage 1's valids or the kill's capture,
+//   this cycle or the two before), a keep copy for each of the
 //   four outbound _wake (NGD-7). Awake, it is high; asleep, it rises the
 //   cycle after any input that opens the gate (P + 1), CCV_WAKE_LAT ahead
 //   of a valid. sv covers the cycles between a sideband valid and qsc's
@@ -50,9 +52,10 @@
 // detector's flops need none (written every cycle, or enabled by one that
 // is).
 //
-// The bar macros' DFT pins wait on SA-31's ports (bist.json, TI); until
-// then syu_bar ties them, as before. Trace ids (CCV_TRACE) are not carried:
-// every _tid output is 0.
+// The bar macros' DFT pins (SA-31 (2), TI-958): ccv_syu_bist_ports.svh's
+// BIST group 1, the two spare rows, scan_en and test_en, after the port
+// list, go to syu_bar unchanged; ccv_syu_w ties them off (params/bist.json).
+// Trace ids (CCV_TRACE) are not carried: every _tid output is 0.
 //
 // Controls (test/syu/run-rtl.sh; each must fail the bench):
 // CCV_MUT_TOP_RAWTWAKE (the slices take the raw twake, no capture),
@@ -72,6 +75,7 @@
 /* verilator lint_off UNUSEDSIGNAL */
 module ccv_syu (
   `include "ccv_syu_ports.svh"
+  `include "ccv_syu_bist_ports.svh"
 );
   localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS;      // 32
   localparam int NL  = ccv_params_pkg::CCV_WARP_LANES;         // 32
@@ -87,7 +91,7 @@ module ccv_syu (
   localparam int BCW = ccv_params_pkg::CCV_L_W_BAR_COUNT;      // 5
   localparam int WC  = ccv_params_pkg::CCV_W_WAIT_COUNT;       // 32
   localparam int FW  = 6;                                      // ans's cfree, signed
-  localparam int NWAKE = 6;   // the two inbound _wake, twake, mwake, kill, csr
+  localparam int NWAKE = 5;   // the two inbound _wake, twake, mwake, kill (csr_hdr is on core_clk)
 
 `ifdef CCV_MUT_TOP_RAWTWAKE
   localparam bit M_RAWTWAKE = 1'b1;
@@ -122,7 +126,7 @@ module ccv_syu (
   logic [NWAKE-1:0] wake_cb00h;
   logic hdr_cg_ovr_cb01h;
   logic [HDR_HW-1:0] hdr_hyst_q_cb01h, hdr_hyst_s_cb01h;
-  assign wake_cb00h = {csr_valid, kill_valid, dcu_mwake_valid, cru_twake_valid,
+  assign wake_cb00h = {kill_valid, dcu_mwake_valid, cru_twake_valid,
                        rau_syu_alloc_wake, ooe_syu_bar_wake};
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (
     .clk         (core_clk),
@@ -217,7 +221,7 @@ module ccv_syu (
   end
   assign sv_cb01h     = s1_tv_cb01h || s1_mv_cb01h || kd_v_cb01h;
   assign wake_n_cb03h = !M_NOWAKEO && (ooe_syu_bar_wake || rau_syu_alloc_wake || cru_twake_valid ||
-                      dcu_mwake_valid || kill_valid || csr_valid || ((sv_cb01h || sv2_cb02h || sv3_cb03h) && !M_WAKESHORT) ||
+                      dcu_mwake_valid || kill_valid || ((sv_cb01h || sv2_cb02h || sv3_cb03h) && !M_WAKESHORT) ||
                       !qsc_cb03h);
   always_ff @(posedge core_clk) begin
     wake_ooe_cb04h <= wake_n_cb03h;
@@ -244,7 +248,7 @@ module ccv_syu (
   logic          f_fxv_cb01h, f_fxa_cb01h, f_fxhd_cb01h;
   logic [WW-1:0] f_fxw_cb01h, f_fxwr_cb01h;
   logic [SW-1:0] f_fxsl_cb01h, f_fxslr_cb01h;
-  logic [IW-1:0] f_fxid_cb01h, f_fxidr_cb01h;
+  logic [IW-1:0] f_fxid_cb01h, f_fxidr_cb01h, f_fxidc_cb01h;
   logic [NI-1:0] f_fxio_cb01h;
   logic [2:0]    f_fxkd_cb01h;
   logic [LM-1:0] f_fxis_cb01h, f_fxgu_cb01h, f_fxax_cb01h;
@@ -292,9 +296,11 @@ module ccv_syu (
   logic [NW-1:0] c_wp_cb03h, c_armed_cb03h, c_killed_cb03h, c_valid_cb03h;
   logic [NW*NL-1:0] c_pend_cb03h;
   // ans's
-  logic [2:0]    a_can_cb03h;
-  logic          a_cxok_cb03h;
+  logic [2:0]    a_cana_cb03h, a_cancr_cb03h;
+  logic          a_cxa_cb03h, a_cxb_cb03h, a_cxcr_cb03h;
   logic signed [FW-1:0] a_cfree_cb03h;
+  logic          a_cfcr_cb03h;
+  logic          a_kq_cb02h;
   logic [3:0]    a_credit_cb00h, a_stall_cb00h;
   logic [WW+NL-1:0] a_fetp_cb04h;
   logic [WW+WC-1:0] a_crup_cb04h;
@@ -318,10 +324,11 @@ module ccv_syu (
     .mcwa_cb00h           (b_mcwa_cb01h),
     .mw_cb00h             (b_mw_cb01h),
     .cfree_cb00h          (a_cfree_cb03h),
+    .cfcr_cb00h           (a_cfcr_cb03h),
     .killed_cb00h         (c_killed_cb03h),
     .fxv_o_cb01h (f_fxv_cb01h), .fxa_o_cb01h (f_fxa_cb01h), .fxw_o_cb01h (f_fxw_cb01h),
     .fxwr_o_cb01h(f_fxwr_cb01h), .fxsl_o_cb01h(f_fxsl_cb01h), .fxslr_o_cb01h(f_fxslr_cb01h),
-    .fxid_o_cb01h(f_fxid_cb01h), .fxidr_o_cb01h(f_fxidr_cb01h), .fxio_o_cb01h(f_fxio_cb01h),
+    .fxid_o_cb01h(f_fxid_cb01h), .fxidr_o_cb01h(f_fxidr_cb01h), .fxidc_o_cb01h(f_fxidc_cb01h), .fxio_o_cb01h(f_fxio_cb01h),
     .fxkd_o_cb01h(f_fxkd_cb01h), .fxis_o_cb01h(f_fxis_cb01h), .fxgu_o_cb01h(f_fxgu_cb01h),
     .fxax_o_cb01h(f_fxax_cb01h), .fxp_o_cb01h (f_fxp_cb01h), .fxc_o_cb01h (f_fxc_cb01h),
     .fxhd_o_cb01h(f_fxhd_cb01h), .fxent_o_cb01h(f_fxent_cb01h), .fxoh_o_cb01h(f_fxoh_cb01h),
@@ -352,7 +359,7 @@ module ccv_syu (
     .frv_cb00h(f_frv_cb01h), .frw_cb00h(f_frw_cb01h), .frsl_cb00h(f_frsl_cb01h), .frc_cb00h(f_frc_cb01h),
     .fxa_cb00h(f_fxa_cb01h), .fxw_cb00h(f_fxw_cb01h), .fxwr_cb00h(f_fxwr_cb01h),
     .fxsl_cb00h(f_fxsl_cb01h), .fxslr_cb00h(f_fxslr_cb01h), .fxid_cb00h(f_fxid_cb01h),
-    .fxidr_cb00h(f_fxidr_cb01h), .fxio_cb00h(f_fxio_cb01h), .fxkd_cb00h(f_fxkd_cb01h),
+    .fxidr_cb00h(f_fxidr_cb01h), .fxidc_cb00h(f_fxidc_cb01h), .fxio_cb00h(f_fxio_cb01h), .fxkd_cb00h(f_fxkd_cb01h),
     .fxis_cb00h(f_fxis_cb01h), .fxgu_cb00h(f_fxgu_cb01h), .fxax_cb00h(f_fxax_cb01h),
     .fxp_cb00h(f_fxp_cb01h), .fxc_cb00h(f_fxc_cb01h), .fxhd_cb00h(f_fxhd_cb01h),
     .fxent_cb00h(f_fxent_cb01h), .fxoh_cb00h(f_fxoh_cb01h),
@@ -370,7 +377,12 @@ module ccv_syu (
     .mmet_o_cb01h(b_mmet_cb01h), .maux_o_cb01h(b_maux_cb01h), .mt_o_cb01h(b_mt_cb01h),
     .bhold_o_cb01h(b_bhold_cb01h), .c1hit_o_cb01h(b_c1hit_cb01h), .c2hit_o_cb01h(b_c2hit_cb01h),
     .c2id_o_cb01h(b_c2id_cb01h), .c2par_o_cb01h(b_c2par_cb01h), .c2first_o_cb01h(b_c2first_cb01h),
-    .c2final_o_cb01h(b_c2final_cb01h), .busy_o_cb01h(b_busy_cb01h)
+    .c2final_o_cb01h(b_c2final_cb01h), .busy_o_cb01h(b_busy_cb01h),
+    .bist_g1_en_cb00h(bist_g1_en), .bist_g1_re_cb00h(bist_g1_re), .bist_g1_raddr_cb00h(bist_g1_raddr),
+    .bist_g1_we_cb00h(bist_g1_we), .bist_g1_waddr_cb00h(bist_g1_waddr), .bist_g1_wdata_cb00h(bist_g1_wdata),
+    .rep_bar_rf0_row_en_cb00h(rep_bar_rf0_row_en), .rep_bar_rf0_row_cb00h(rep_bar_rf0_row),
+    .rep_bar_rf1_row_en_cb00h(rep_bar_rf1_row_en), .rep_bar_rf1_row_cb00h(rep_bar_rf1_row),
+    .scan_en_cb00h(scan_en), .test_en_cb00h(test_en)
   );
 
   // ---- syu_ctx x 32 --------------------------------------------------------
@@ -379,7 +391,7 @@ module ccv_syu (
     syu_ctx #(.C(c)) u_ctx (
       .syu_core_clk, .rst_n,
       .xhit_cb01h (f_xhit_cb01h[c]), .o1hit_cb01h(f_o1hit_cb01h[c]), .c1hit_cb01h(b_c1hit_cb01h[c]),
-      .kv_cb01h   (f_kv_cb01h),
+      .kv_cb01h   (f_kv_cb01h), .kq_cb02h(a_kq_cb02h),
       .mhit_cb02h (b_mhit_cb01h[c]), .mkw_cb02h(b_mkw_cb01h), .mkp_cb02h(b_mkp_cb01h),
       .mkn_cb02h  (b_mkn_cb01h), .mkm_cb02h(b_mkm_cb01h), .mka_cb02h(b_mka_cb01h),
       .mid_cb02h  (b_mid_cb01h), .mheld_cb02h(b_mheld_cb01h), .mpar_cb02h(b_mpar_cb01h),
@@ -390,7 +402,8 @@ module ccv_syu (
       .c2hit_cb02h(b_c2hit_cb01h[c]), .c2id_cb02h(b_c2id_cb01h), .c2par_cb02h(b_c2par_cb01h),
       .c2first_cb02h(b_c2first_cb01h), .c2final_cb02h(b_c2final_cb01h),
       .kmask_cb02h(kd_km_cb01h),
-      .can_cb02h  (a_can_cb03h), .cxok_cb02h(a_cxok_cb03h),
+      .cana_cb02h (a_cana_cb03h), .cancr_cb02h(a_cancr_cb03h),
+      .cxa_cb02h  (a_cxa_cb03h), .cxb_cb02h(a_cxb_cb03h), .cxcr_cb02h(a_cxcr_cb03h),
       .twhit_cb02h(twhit_cb02h[c]), .mwhit_cb02h(mw_hit_cb02h[c]),
       .cfet_cb03h (c_cfet_cb03h), .cooe_cb03h(c_cooe_cb03h), .crdy_cb03h(c_crdy_cb03h),
       .ccx_cb03h  (c_ccx_cb03h), .wdr_cb03h(c_wdr_cb03h), .wdx_cb03h(c_wdx_cb03h),
@@ -433,7 +446,9 @@ module ccv_syu (
     .ccx_cb03h   (c_ccx_cb03h), .wdr_cb03h(c_wdr_cb03h), .wdx_cb03h(c_wdx_cb03h),
     .tw_cb03h    (c_tw_cb03h), .mw_cb03h(c_mw_cb03h), .ev_cb02h(c_ev_cb02h),
     .wp_cb03h    (c_wp_cb03h), .armed_cb03h(c_armed_cb03h), .pend_cb03h(c_pend_cb03h),
-    .can_o_cb03h (a_can_cb03h), .cxok_o_cb03h(a_cxok_cb03h), .cfree_o_cb03h(a_cfree_cb03h),
+    .cana_o_cb03h(a_cana_cb03h), .cancr_o_cb03h(a_cancr_cb03h),
+    .cxa_o_cb03h (a_cxa_cb03h), .cxb_o_cb03h(a_cxb_cb03h), .cxcr_o_cb03h(a_cxcr_cb03h), .cfree_o_cb03h(a_cfree_cb03h), .cfcr_o_cb03h(a_cfcr_cb03h),
+    .kq_o_cb02h(a_kq_cb02h),
     .ooe_v_o_cb03h     (syu_ooe_rel_valid),   .ooe_p_o_cb04h(syu_ooe_rel_payload),
     .fet_v_o_cb03h     (syu_fet_rel_valid),   .fet_p_o_cb04h(a_fetp_cb04h),
     .rau_v_o_cb03h     (syu_rau_ready_valid), .rau_p_o_cb04h(syu_rau_ready_payload),

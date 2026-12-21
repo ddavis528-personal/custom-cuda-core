@@ -82,7 +82,7 @@ case "$unit" in
     top=rtl/syu/ccv_syu.sv; [ -f "$top" ] || top=test/syu/top/ccv_syu.sv
     g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
     rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-top "$dir/trace" >/dev/null
-    vl syu_top_tb "-DCCV_CHECK -I$PWD/rtl/top/ports" "" "$PWD/rtl/generated/ccv_csr_pkg.sv" \
+    vl syu_top_tb "-DCCV_CHECK -I$PWD/rtl/top/ports -I$PWD/test/syu/top" "" "$PWD/rtl/generated/ccv_csr_pkg.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_clk.sv" \
       "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
       "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD"/rtl/common/ccv_common_{cr_dst,cr_nxt,cr_cnt,csr_hdr}.sv \

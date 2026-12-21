@@ -165,7 +165,24 @@ module syu_bar_pipe #(
   output logic                 bhold_o_cb01h,     // M holds a context of the kill's mask
   // To front: M's look-ahead (P7).
   output logic                 mla_o_cb01h,       // M holds an exit or an n = 0 init
-  output logic [SW-1:0]        mlsl_o_cb01h       //   its slot
+  output logic [SW-1:0]        mlsl_o_cb01h,      //   its slot
+  // DFT (params/bist.json; TI-958, SA-31 (2)): the two macros' broadcast
+  // BIST group 1, each macro's spare row, scan, and the array gate's scan
+  // override. Ported up unchanged to ccv_syu, whose wrapper ties them off
+  // until BIST insertion. Each is ccv_syu's port of bist.json's name, with
+  // its stage here (CCV-L23: a sequential child's ports say their stage).
+  input  logic                 bist_g1_en_cb00h,
+  input  logic                 bist_g1_re_cb00h,
+  input  logic [WW-1:0]        bist_g1_raddr_cb00h,
+  input  logic                 bist_g1_we_cb00h,
+  input  logic [WW-1:0]        bist_g1_waddr_cb00h,
+  input  logic [RW-1:0]        bist_g1_wdata_cb00h,
+  input  logic                 rep_bar_rf0_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf0_row_cb00h,
+  input  logic                 rep_bar_rf1_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf1_row_cb00h,
+  input  logic                 scan_en_cb00h,
+  input  logic                 test_en_cb00h
 );
   localparam logic [2:0] K_ARRIVE = 3'd0, K_WAIT = 3'd1, K_PHASE = 3'd2, K_EXIT = 3'd3,
                          K_NANO = 3'd4, K_MWAIT = 3'd5, K_ARM = 3'd6, K_INIT = 3'd7;
@@ -232,10 +249,16 @@ module syu_bar_pipe #(
   logic [RW-1:0]    mrow_q_cb01h;                      // the row M writes (the new segment in it)
   logic [NG*GW-1:0] mga_q_cb01h;                       // each group's count of the lanes above it
   logic [NW-1:0]    mhit_q_cb01h, mt_q_cb01h;
-  logic             mkw_q_cb01h, mkp_q_cb01h, mkn_q_cb01h, mkm_q_cb01h, mka_q_cb01h;
-  logic             mheld_q_cb01h, mpar_q_cb01h, maxz_q_cb01h, bhold_q_cb01h, mla_q_cb01h;
+  (* keep *) logic  mkw_q_cb01h, mkp_q_cb01h, mkn_q_cb01h, mkm_q_cb01h, mka_q_cb01h;
+  (* keep *) logic  mheld_q_cb01h, mpar_q_cb01h, maxz_q_cb01h;
+  logic             bhold_q_cb01h, mla_q_cb01h;
   logic [SW-1:0]    mlsl_q_cb01h;
-  logic [LM-1:0]    mis_q_cb01h, mgu_q_cb01h, mmet_q_cb01h, max_q_cb01h;
+  (* keep *) logic [LM-1:0] mis_q_cb01h, mgu_q_cb01h, mmet_q_cb01h, max_q_cb01h;
+  // The outputs' own copies (NGD-7, TI-958): each is loaded by its output
+  // alone; its hold reads the main register, which carries the rest. Both
+  // (* keep *), or synthesis merges them.
+  (* keep *) logic  mkw_k_cb01h, mkp_k_cb01h, mkn_k_cb01h, mkm_k_cb01h, mka_k_cb01h, mheld_k_cb01h, mpar_k_cb01h, maxz_k_cb01h;
+  (* keep *) logic [LM-1:0] mis_k_cb01h, mgu_k_cb01h, mmet_k_cb01h, max_k_cb01h;
   // The pending count (P9).
   (* keep *) logic  pv_q_cb01h, pv_k_cb01h;
   logic [EW-1:0]    pe_q_cb01h;
@@ -287,7 +310,7 @@ module syu_bar_pipe #(
   ccv_common_array_cg u_acg (
     .clk    (syu_core_clk),
     .en     (acg_en_cb01h),
-    .test_en(1'b0),
+    .test_en(test_en_cb00h),
     .gclk   (rf_clk)
   );
   for (genvar a = 0; a < 2; a++) begin : g_rf
@@ -298,7 +321,16 @@ module syu_bar_pipe #(
       .rdata (rd_cb01h[RW*a +: RW]),
       .we    (wv_q_cb01h && warr_q_cb01h == 1'(a)),
       .waddr (wrow_q_cb01h),
-      .wdata (wdat_q_cb01h)
+      .wdata (wdat_q_cb01h),
+      .bist_en   (bist_g1_en_cb00h),
+      .bist_re   (bist_g1_re_cb00h),
+      .bist_raddr(bist_g1_raddr_cb00h),
+      .bist_we   (bist_g1_we_cb00h),
+      .bist_waddr(bist_g1_waddr_cb00h),
+      .bist_wdata(bist_g1_wdata_cb00h),
+      .rep_row_en(a == 0 ? rep_bar_rf0_row_en_cb00h : rep_bar_rf1_row_en_cb00h),
+      .rep_row   (a == 0 ? rep_bar_rf0_row_cb00h : rep_bar_rf1_row_cb00h),
+      .scan_en   (scan_en_cb00h)
     );
   end
 
@@ -619,10 +651,15 @@ module syu_bar_pipe #(
       min_q_cb01h   <= 1'b0;
       min_k_cb01h   <= 1'b0;
       mkw_q_cb01h   <= 1'b0;
+      mkw_k_cb01h   <= 1'b0;
       mkp_q_cb01h   <= 1'b0;
+      mkp_k_cb01h   <= 1'b0;
       mkn_q_cb01h   <= 1'b0;
+      mkn_k_cb01h   <= 1'b0;
       mkm_q_cb01h   <= 1'b0;
+      mkm_k_cb01h   <= 1'b0;
       mka_q_cb01h   <= 1'b0;
+      mka_k_cb01h   <= 1'b0;
       mw_q_cb01h    <= '0;
       mw_k_cb01h    <= '0;
       mwf_k_cb01h   <= '0;
@@ -644,12 +681,19 @@ module syu_bar_pipe #(
       mrow_q_cb01h  <= '0;
       mga_q_cb01h   <= '0;
       mheld_q_cb01h <= 1'b0;
+      mheld_k_cb01h <= 1'b0;
       mpar_q_cb01h  <= 1'b0;
+      mpar_k_cb01h  <= 1'b0;
       maxz_q_cb01h  <= 1'b0;
+      maxz_k_cb01h  <= 1'b0;
       mis_q_cb01h   <= '0;
+      mis_k_cb01h   <= '0;
       mgu_q_cb01h   <= '0;
+      mgu_k_cb01h   <= '0;
       mmet_q_cb01h  <= '0;
+      mmet_k_cb01h  <= '0;
       max_q_cb01h   <= '0;
+      max_k_cb01h   <= '0;
     end else if (md_en_cb01h) begin
       mar_q_cb01h   <= (mar_q_cb01h && h_cb00h)   || (xar_cb00h && x_cb00h);
       mar_k_cb01h   <= (mar_q_cb01h && h_cb00h)   || (xar_cb00h && x_cb00h);
@@ -658,10 +702,15 @@ module syu_bar_pipe #(
       min_q_cb01h   <= (min_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_INIT && x_cb00h);
       min_k_cb01h   <= (min_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_INIT && x_cb00h);
       mkw_q_cb01h   <= (mkw_q_cb01h && h_cb00h)   || (xwt_cb00h && x_cb00h);
+      mkw_k_cb01h   <= (mkw_q_cb01h && h_cb00h)   || (xwt_cb00h && x_cb00h);
       mkp_q_cb01h   <= (mkp_q_cb01h && h_cb00h)   || (xph_cb00h && x_cb00h);
+      mkp_k_cb01h   <= (mkp_q_cb01h && h_cb00h)   || (xph_cb00h && x_cb00h);
       mkn_q_cb01h   <= (mkn_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_NANO && x_cb00h);
+      mkn_k_cb01h   <= (mkn_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_NANO && x_cb00h);
       mkm_q_cb01h   <= (mkm_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_MWAIT && x_cb00h);
+      mkm_k_cb01h   <= (mkm_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_MWAIT && x_cb00h);
       mka_q_cb01h   <= (mka_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_ARM && x_cb00h);
+      mka_k_cb01h   <= (mka_q_cb01h && h_cb00h)   || (fxkd_cb00h == K_ARM && x_cb00h);
       mw_q_cb01h    <= nw_cb01h;
       mw_k_cb01h    <= nw_cb01h;
       mwf_k_cb01h   <= nw_cb01h;
@@ -683,12 +732,19 @@ module syu_bar_pipe #(
       mrow_q_cb01h  <= (mrow_q_cb01h & {RW{h_cb00h}})  | (xrow_cb01h & {RW{x_cb00h}});
       mga_q_cb01h   <= (mga_q_cb01h & {(NG*GW){h_cb00h}}) | (xga_cb00h & {(NG*GW){x_cb00h}});
       mheld_q_cb01h <= (mheld_q_cb01h && h_cb00h) || (fxhd_cb00h && x_cb00h);
+      mheld_k_cb01h <= (mheld_q_cb01h && h_cb00h) || (fxhd_cb00h && x_cb00h);
       mpar_q_cb01h  <= (mpar_q_cb01h && h_cb00h)  || (xpar_cb01h && xwt_cb00h && x_cb00h);
+      mpar_k_cb01h  <= (mpar_q_cb01h && h_cb00h)  || (xpar_cb01h && xwt_cb00h && x_cb00h);
       maxz_q_cb01h  <= (maxz_q_cb01h && h_cb00h)  || ((|fxax_cb00h) && x_cb00h);
+      maxz_k_cb01h  <= (maxz_q_cb01h && h_cb00h)  || ((|fxax_cb00h) && x_cb00h);
       mis_q_cb01h   <= (mis_q_cb01h & {LM{h_cb00h}})   | (fxis_cb00h & {LM{x_cb00h}});
+      mis_k_cb01h   <= (mis_q_cb01h & {LM{h_cb00h}})   | (fxis_cb00h & {LM{x_cb00h}});
       mgu_q_cb01h   <= (mgu_q_cb01h & {LM{h_cb00h}})   | (fxgu_cb00h & {LM{x_cb00h}});
+      mgu_k_cb01h   <= (mgu_q_cb01h & {LM{h_cb00h}})   | (fxgu_cb00h & {LM{x_cb00h}});
       mmet_q_cb01h  <= (mmet_q_cb01h & {LM{h_cb00h}})  | (xmet_cb01h & {LM{x_cb00h && (xwt_cb00h || xph_cb00h)}});
+      mmet_k_cb01h  <= (mmet_q_cb01h & {LM{h_cb00h}})  | (xmet_cb01h & {LM{x_cb00h && (xwt_cb00h || xph_cb00h)}});
       max_q_cb01h   <= (max_q_cb01h & {LM{h_cb00h}})   | (fxax_cb00h & {LM{x_cb00h}});
+      max_k_cb01h   <= (max_q_cb01h & {LM{h_cb00h}})   | (fxax_cb00h & {LM{x_cb00h}});
     end
   end
 
@@ -770,18 +826,18 @@ module syu_bar_pipe #(
   assign pnl_o_cb01h    = pnl_q_cb01h;
   assign pnh_o_cb01h    = pnh_q_cb01h;
   assign mhit_o_cb01h   = mhit_q_cb01h;
-  assign mkw_o_cb01h    = mkw_q_cb01h;
-  assign mkp_o_cb01h    = mkp_q_cb01h;
-  assign mkn_o_cb01h    = mkn_q_cb01h;
-  assign mkm_o_cb01h    = mkm_q_cb01h;
-  assign mka_o_cb01h    = mka_q_cb01h;
-  assign mheld_o_cb01h  = mheld_q_cb01h;
-  assign mpar_o_cb01h   = mpar_q_cb01h;
-  assign maxz_o_cb01h   = maxz_q_cb01h;
-  assign missue_o_cb01h = mis_q_cb01h;
-  assign mguard_o_cb01h = mgu_q_cb01h;
-  assign mmet_o_cb01h   = mmet_q_cb01h;
-  assign maux_o_cb01h   = max_q_cb01h;
+  assign mkw_o_cb01h    = mkw_k_cb01h;
+  assign mkp_o_cb01h    = mkp_k_cb01h;
+  assign mkn_o_cb01h    = mkn_k_cb01h;
+  assign mkm_o_cb01h    = mkm_k_cb01h;
+  assign mka_o_cb01h    = mka_k_cb01h;
+  assign mheld_o_cb01h  = mheld_k_cb01h;
+  assign mpar_o_cb01h   = mpar_k_cb01h;
+  assign maxz_o_cb01h   = maxz_k_cb01h;
+  assign missue_o_cb01h = mis_k_cb01h;
+  assign mguard_o_cb01h = mgu_k_cb01h;
+  assign mmet_o_cb01h   = mmet_k_cb01h;
+  assign maux_o_cb01h   = max_k_cb01h;
   assign mt_o_cb01h     = mt_q_cb01h;
   assign bhold_o_cb01h  = bhold_q_cb01h;
   assign mla_o_cb01h    = mla_q_cb01h;
