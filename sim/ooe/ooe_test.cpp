@@ -3832,7 +3832,8 @@ void testA3CreditFree() {
 // OA 760 (b): cond 1 runs it under discard_reserve_cond (the reserve kept
 // only while a pipe holds a memop behind its own warp's uncommitted store);
 // cond 2 is its control, inject_reserve_cond_off, the condition never held
-// (with control true), which must hang as no-reserve does.
+// (with control true), which must hang as no-reserve does; cond 3 is OA 761
+// (1)'s, inject_reserve_cond_narrow (own-warp-blocked only), which must too.
 unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two = false, unsigned cond = 0) {
   Config c = baseConfig();
   c.l1_spec = false;
@@ -3840,6 +3841,7 @@ unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two =
   c.discard_reserve = control && cond == 0 ? 0 : 1;
   c.discard_reserve_cond = cond != 0;
   c.inject_reserve_cond_off = cond == 2;
+  c.inject_reserve_cond_narrow = cond == 3;
   Env e(c, 7);
   e.keep_log = true;
   e.miss_extra = 400;
@@ -3921,6 +3923,13 @@ void testDiscardReserve() {
     g_test = "discard reserve (control: reserve-cond-off-" + mode + ")";
     EXPECT(ocaught, "with the condition dropped the discard should wait for good (left after %d, %u discard_wait)",
            int(otook), oerrs);
+    unsigned nerrs = 0;
+    const unsigned ntook = discardReserve(sectioned, true, &nerrs, false, 3);
+    const bool ncaught = ntook == ~0u && nerrs != 0;
+    std::printf("  %-24s %s\n", ("control reserve-cond-narrow-" + mode).c_str(), ncaught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: reserve-cond-narrow-" + mode + ")";
+    EXPECT(ncaught, "with OA 760's narrower condition the discard should wait for good (left after %d, %u discard_wait)",
+           int(ntook), nerrs);
   }
 }
 

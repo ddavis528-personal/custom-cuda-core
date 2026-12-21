@@ -111,6 +111,10 @@ struct Config {
   /// condition never holds, so no reserve is kept and the unit case hangs.
   unsigned discard_reserve_cond = 0;
   bool inject_reserve_cond_off = false;
+  /// inject_reserve_cond_narrow (OA 761 (1), a control): OA 760's narrower
+  /// condition, a memop at MIU behind an uncommitted store of its own warp
+  /// (own-warp-blocked only), for discard_reserve_cond; it must hang.
+  bool inject_reserve_cond_narrow = false;
   /// OA 752's assertion: a queued bulk discard leaves within this many
   /// cycles of reaching the head of the discard queue.
   unsigned discard_wait_max = 64;

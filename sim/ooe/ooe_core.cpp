@@ -57,7 +57,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"owed_lag", &owed_lag},
                                      {"names_pool_lag", &names_pool_lag},
                                      {"full_rows", &full_rows},
-                                     {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early}, {"inject_reserve_cond_off", &inject_reserve_cond_off},
+                                     {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early}, {"inject_reserve_cond_off", &inject_reserve_cond_off}, {"inject_reserve_cond_narrow", &inject_reserve_cond_narrow},
                                      {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
@@ -4635,11 +4635,16 @@ void Core::memopCreditsNext() {
   resv_hold_ = 0;
   if (cfg_.discard_reserve_cond && !cfg_.inject_reserve_cond_off) {
     bool any = !discards_.empty() || cfg_.discard_reserve_cond == 2;   // 2: pipe 0 always (a price arm)
-    for (const Slot &s : slot_)
+    for (const Slot &s : slot_) {
+      bool store = false;
       for (unsigned k = 0; k != s.count && !any; ++k) {
         const RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
-        any = r.valid && r.is_store && !r.squashed;
+        if (!cfg_.inject_reserve_cond_narrow) { any = r.valid && r.is_store && !r.squashed; continue; }
+        if (!r.valid) continue;   // OA 761 (1)'s control: own-warp-blocked only
+        if (store && r.is_mem && r.at_miu && !r.miu_done) any = true;
+        if (r.is_store && r.at_miu) store = true;
       }
+    }
     resv_hold_ = any ? 1u : 0u;
   }
   unsigned nx = 0, dx = 0;
