@@ -61,7 +61,7 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full", "pass_merged", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
+                          "miu_memop_rec_full", "pass_merged", "pass_room_hold", "pass_way1_drop", "pass_way1_sent", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
@@ -132,6 +132,7 @@ private:
   struct LineReq {
     uint64_t line; Line data{}; std::array<bool, kLine> mask{}; uint16_t sub;
     bool sent = false;               ///< its request has gone to DCU
+    uint64_t room_at = 0;            ///< MA 670 (1a): a pair's way 1 dropped for room, asked again from here
     /// A record's pass (MIU spec rev 260, slice 2; MI-60): answered at
     /// ans_at under req_id rid, its data out at ans_at + kPassDelay or
     /// dropped and asked again; dsent once its data has gone.
@@ -3429,6 +3430,23 @@ private:
     const long n = v && *v ? std::strtol(v, nullptr, 10) : 2;
     return unsigned(n < 1 ? 1 : n);
   }();
+  /// miu_pass's room (MA 670 (1a), MA 680: in the RTL at cap 1, so the model's
+  /// default). CCV_MIU_PASS_ROOM=0 turns it off; CCV_MIU_PASS_HOLD
+  /// is a line's cycles from pick to take, CCV_MIU_PASS_DROP a dropped way
+  /// 1's cycles until it is asked again.
+  static unsigned envU(const char *n, unsigned d) {
+    const char *v = std::getenv(n);
+    return v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : d;
+  }
+  const bool pass_room_ = !envIs("CCV_MIU_PASS_ROOM", "0");
+  const unsigned pass_hold_ = envU("CCV_MIU_PASS_HOLD", 4);
+  const unsigned pass_drop_ = envU("CCV_MIU_PASS_DROP", 3);
+  const unsigned kPassRegs = envU("CCV_MIU_PASS_REGS", 4);  ///< miu_pass candidate registers
+  /// MA 680: miu_pass picks one entry and asks one line a pick (pick_one); a
+  /// job's further lines go on later picks, so by default a job that is not a
+  /// record asks one line a pick; CCV_MIU_PASS_ONE=0 lets it ask more (as before).
+  const bool pass_one_ = !envIs("CCV_MIU_PASS_ONE", "0");
+  std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
   static bool envIs(const char *n, const char *v) {
@@ -4150,6 +4168,14 @@ private:
     // Control pick-many lets a second job's go, which the check names.
     const Job *pick_job = nullptr;
     uint64_t pick_page = 0;
+    // MA 670 (1a), MA 680: miu_pass's room (miu_pass.sv room_cm02h). Each
+    // line a pick asks holds one of its kPassRegs candidate registers from
+    // the pick to its take (pass_hold_ cycles); a pick waits while all are
+    // held, and a pair's later line goes only while the spare rule holds
+    // (free >= reserved + 3: two registers left beyond it), else it is
+    // dropped as at A2 and asked again pass_drop_ cycles on (tx1).
+    pass_regs_.erase(pass_regs_.begin(), pass_regs_.upper_bound(now_));
+    const unsigned room_occ = unsigned(pass_regs_.size());
     for (Job &j : jobs_) {
       if (pick_job && !ctl("pick-many")) break;
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
@@ -4157,6 +4183,10 @@ private:
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
+      if (pass_room_ && room_occ >= kPassRegs) {
+        pbin("pass_room_hold");
+        break;
+      }
       // A record asks rec_cap_ lines a cycle at best (miu_rec: MA rev 272,
       // one; MA 627), a line whose hash matches the one asked just before it
       // after another. Above one line, S1 splits: H + 2.
@@ -4195,6 +4225,7 @@ private:
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
         if (recCapped(j)) break;
+        if (pass_room_ && j.lines[idx].room_at > now_) continue;
         if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
         // Two asks of one hash stay spaced within a cycle too.
@@ -4245,7 +4276,15 @@ private:
                   "slotted before it (MIU tab rev 319, MI-166)",
                   (unsigned long long)now_, footSecs(j) & a1_pre);
         j.lines[idx].a1_hold_from = 0;
+        if (pass_one_ && got && !j.rec) break;
+        if (pass_room_ && got && room_occ + got + 2 > kPassRegs) {
+          j.lines[idx].room_at = now_ + pass_drop_;
+          pbin("pass_way1_drop");
+          continue;
+        }
         request(j, idx, s);
+        if (pass_room_) pass_regs_.insert(now_ + pass_hold_);
+        if (got) pbin("pass_way1_sent");
         if (!got++) pick_page = ln >> 16;
         if (j.rec) a1_secs |= footSecs(j);
       }
