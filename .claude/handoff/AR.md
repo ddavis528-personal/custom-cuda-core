@@ -217,6 +217,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   the bound; no schema/params change; planned PF row dropped (none was in
   perf-register). SI measures h, NGD, flops, S1, then requires vs TIMEOUT_N
   to TI. SA-31 (needs TI) asks SYU's DPI no_flop exit. No reply.
+- SA-32 (SA rev 75; TI, AR/OA FYI): ccv_ooe_syu_bar to the held class
+  (CCV_P_TIMEOUT_BP), SA stating the receiver's hold (TI-22/RI-3/MA-12
+  precedent): k-phase W<=20 (CHECK) + check-bit drain ~128 (existing,
+  newly stated; SI's CHECK) + cru credit wait for nanowait/mwait. No RTL,
+  model or field change. P13 measured: h=3, 17.7 NGD, ~12 flops, S1
+  0.000%; no check-hold S1 cost. Within SA's authority. No reply.
 - SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
