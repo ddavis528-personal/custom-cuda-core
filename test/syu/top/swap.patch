@@ -1,5 +1,5 @@
 diff --git a/rtl/cg-waivers.json b/rtl/cg-waivers.json
-index 09188d74c..50fb0660c 100644
+index 09188d74c..7e88154d7 100644
 --- a/rtl/cg-waivers.json
 +++ b/rtl/cg-waivers.json
 @@ -943,6 +943,38 @@
@@ -14,7 +14,7 @@ index 09188d74c..50fb0660c 100644
 +   "max_flops": 1,
 +   "measured_flops": 1,
 +   "why": "The outbound wake to OOE (syu_ooe_rel_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_rau's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
-+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
++   "by": "SA (re:SI-32 (2), SA tab rev 81)",
 +   "date": "2026-12-21",
 +   "lead": true
 +  },
@@ -25,7 +25,7 @@ index 09188d74c..50fb0660c 100644
 +   "max_flops": 1,
 +   "measured_flops": 1,
 +   "why": "The outbound wake to RAU (syu_rau_ready_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_ooe's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
-+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
++   "by": "SA (re:SI-32 (2), SA tab rev 81)",
 +   "date": "2026-12-21",
 +   "lead": true
 +  },
@@ -36,7 +36,7 @@ index 09188d74c..50fb0660c 100644
 +   "floor_pct": {"medium": 26, "high": 26},
 +   "measured_pct": {"medium": 28, "high": 28},
 +   "why": "The kill's boundary flops, mask and epoch (34 flops; P4, CCV-L22: gated receivers, held until the next kill), on core_clk under kd_en = the kill valid's own capture flop, so a kill that lands while SYU sleeps is held. Every kill opens the gate once; the bench's kills repeat their mask and epoch, so they change on 28% of 40 enabled cycles (medium) and of 80 (high), idle none. No narrower enable exists: a compare against the held mask needs kill_warp_mask, an input (CG-5). Ungated they would be 34 flops written every cycle. Floors 2 under.",
-+   "by": "SI",
++   "by": "SA (re:SI-32 (3), SA tab rev 81)",
 +   "date": "2026-12-21"
    }
   ]
