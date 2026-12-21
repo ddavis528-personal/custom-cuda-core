@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_wait_max", &discard_wait_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -617,6 +617,10 @@ void Core::cycle(uint64_t now) {
   go_hold_.assign(slot_.size(), 0);
   go_hold_why_.assign(slot_.size(), "");
   for (unsigned si = 0; si != slot_.size(); ++si) {
+    if (slot_[si].chwidth_hold && now_ >= slot_[si].chwidth_rel) {
+      slot_[si].chwidth_hold = false;   // cw_hold_lag: its retired chwidth's hold lifts
+      count("hold.chwidth_lag_done");
+    }
     const Slot &x = slot_[si];
     // And its holds, as the go's registered bit reads them this cycle.
     go_hold_[si] = x.st != WarpState::kActive || x.fault_stop || x.chwidth_hold || x.bar_hold;
@@ -859,6 +863,14 @@ void Core::cycle(uint64_t now) {
             m.mem_op == 0xF ? "discard" : "memop", m.mem_op, m.row, m.rob_tag, (unsigned long long)now_,
             (unsigned long long)killed_at_[w]);
     }
+  // cw_rename_gap: a change this cycle before rename (a retire's, a
+  // restore-allocate's) counts from now, as one after it does.
+  if (cw_prev_.size() == slot_.size()) {
+    if (cw_at_.size() != slot_.size()) cw_at_.assign(slot_.size(), -1);
+    for (unsigned si = 0; si != slot_.size(); ++si)
+      if (!((cw_preset_ >> si) & 1u) && !std::equal(cw_prev_[si].begin(), cw_prev_[si].end(), slot_[si].cw.begin()))
+        cw_at_[si] = int64_t(now_);
+  }
   rename();            // the decode queue; uop() refills it after the clock
   // OA 540: rename's names and the cycle's late fills share its GPR ports.
   if (cfg_.late_fill_steal && ren_tot_[2] - late_stolen_ + late_fills_now_ > cfg_.rename_width)
@@ -869,9 +881,14 @@ void Core::cycle(uint64_t now) {
   for (unsigned si = 0; si != slot_.size(); ++si) {
     if (cw_prev_.size() != slot_.size()) cw_prev_.assign(slot_.size(), {});
     for (unsigned a = 0; a != kArchGprs; ++a) rlog_.cw[si][a] = slot_[si].cw[a];
-    if (rlog_.cw[si] != cw_prev_[si]) rlog_.cw_changed |= 1u << si;
+    if (rlog_.cw[si] != cw_prev_[si]) {
+      rlog_.cw_changed |= 1u << si;
+      if (cw_at_.size() != slot_.size()) cw_at_.assign(slot_.size(), -1);
+      if (!((cw_preset_ >> si) & 1u)) cw_at_[si] = int64_t(now_);
+    }
     cw_prev_[si] = rlog_.cw[si];
   }
+  cw_preset_ = 0;
   sendRedirect();
   mapQueueStep();
   readyRegister();
@@ -3074,7 +3091,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     }
     optbDrop(r);
     if (r.is_store && r.at_miu && !r.committed) stores_at_miu = true;
-    if (s.chwidth_hold && s.chwidth_rob == idx) s.chwidth_hold = false;
+    if (s.chwidth_hold && s.chwidth_rob == idx && s.chwidth_rel == ~uint64_t(0)) s.chwidth_hold = false;
     if (r.u.attr.serial == kSerBarrier) s.bar_hold = false;
     if (outstanding(r)) {
       // Keeps its destinations and rob_tag until the op lands (V-22).
@@ -3195,6 +3212,22 @@ void Core::sqTakeNote(unsigned si) {
   // after the act reads a map the RTL has not restored.
   if (gap < 2) err("OA 636: slot %u renamed %lld cycle(s) after its squash acted (sq_rename_gap: at least 2)", si, (long long)gap);
   sq_act_at_[si] = -1;
+}
+
+/// cw_rename_gap (piece (h), OI-469): ccv_ooe carries a width-table change
+/// (a width commit's retire, a launch's or release's clear, a
+/// restore-allocate's load) from ooe_rob_w and ooe_ratmap through ooe_rat to
+/// ooe_rename's copy two cycles later than rename_tb presents it (the
+/// declared loops u_rat.rwl_cq00h, ret_wc/wv_cq01h, pkl_cq00h, pk_w_cq01h),
+/// so a rename take of the slot under 3 cycles after the change would read
+/// a width the RTL has not yet written. Histogram width.rename_gap
+/// (CCV_OOE_STATS).
+void Core::cwTakeNote(unsigned si) {
+  if (si >= cw_at_.size() || cw_at_[si] < 0) return;
+  const int64_t gap = int64_t(now_) - cw_at_[si];
+  ++histograms["width.rename_gap"][uint64_t(gap)];
+  if (gap < 3) err("OI-469: slot %u renamed %lld cycle(s) after its width table changed (cw_rename_gap: at least 3)", si, (long long)gap);
+  cw_at_[si] = -1;
 }
 
 /// squash_act_lag: each slot's due squash takes every entry younger than
@@ -3341,6 +3374,8 @@ void Core::releaseSlot(unsigned slot) {
   rxlog_.rel |= 1u << slot;
   if (slot < squash_due_.size()) squash_due_[slot].on = false;
   rlog_.release |= 1u << slot;
+  if (cw_at_.size() != slot_.size()) cw_at_.assign(slot_.size(), -1);
+  cw_at_[slot] = int64_t(now_);   // cw_rename_gap: ooe_rat clears the slot's widths
   roblog_.release |= 1u << slot;
   slotlog_.release |= 1u << slot;
   const unsigned keep_epoch_warp = s.warp;
@@ -3488,6 +3523,12 @@ void Core::control() {
       // Every register 32 bits wide: at launch, and at restore-allocate
       // until the map carries the saved widths (A-64, OI-32).
       s.cw.fill(0);
+      // cw_rename_gap: ooe_rat clears a slot's widths at its release (counted
+      // there), so a launch's clear is no change it carries; a
+      // restore-allocate's load is.
+      if (a.op != kAllocRestoreAlloc) cw_preset_ |= 1u << a.slot;
+      rlog_.alloc |= 1u << a.slot;
+      if (a.op == kAllocRestoreAlloc) rlog_.alloc_rst |= 1u << a.slot;
       // TI-25: a restore takes the committed widths from the parked layout
       // (OI-57's table survives the park).
       if (a.op == kAllocRestoreAlloc && !cfg_.inject_park_layout_lost)
@@ -3780,6 +3821,7 @@ void Core::control() {
                                        [&](const Memop &d) { return d.warp == s.warp; }),
                         discards_.end());
         count("kill.discard_dropped", before - discards_.size());
+        if (before != discards_.size()) ++disc_sent_;   // OA 752: a new head, if any, starts its wait
       }
       killed_ |= 1u << (s.warp % kWarpIds);
       killed_at_[s.warp % kWarpIds] = now_;
@@ -4145,7 +4187,9 @@ void Core::retire() {
       RobEntry &r = s.rob[idx];
       // Commit the mapping; free the one it replaced: no older instruction
       // can still read it, and every younger one reads the new name.
-      if (r.alloc_gpr || r.u.pred_we) {
+      // A width commit (piece (h)): as the committed table's write below.
+      const bool wc = r.u.attr.serial == kSerChwidth || (r.u.attr.commit_width && !cfg_.inject_sibling_uncommitted);
+      if (r.alloc_gpr || r.u.pred_we || wc) {
         RatLog::Ret w;
         w.slot = si;
         w.gwe = r.alloc_gpr;
@@ -4154,6 +4198,8 @@ void Core::retire() {
         w.pwe = r.u.pred_we;
         w.pdst = r.u.pred_dst & 3;
         w.pname = r.ppnew;
+        w.wc = wc;
+        w.wv = r.u.imm & 3u;
         rlog_.ret.push_back(w);
       }
       {
@@ -4170,6 +4216,8 @@ void Core::retire() {
         q.pname = r.ppnew;
         q.pold = r.ppold;
         q.pfree = r.u.pred_we && cfg_.rename_preds && r.ppold != cfg_.pred_zero;
+        q.wc = wc;                       // piece (h): as RatLog's
+        q.wv = r.u.imm & 3u;
         roblog_.ret.push_back(q);
       }
       if (r.alloc_gpr) {
@@ -4191,7 +4239,10 @@ void Core::retire() {
       if (r.u.attr.serial == kSerChwidth) {
         s.chwidth = r.u.imm & 3u;     // temporary: A-75 names the field
         s.cw[r.u.dst & 15] = uint8_t(r.u.imm & 3u);   // the committed table (OI-57)
-        s.chwidth_hold = false;
+        // cw_hold_lag: the hold lifts cw_hold_lag cycles after the next
+        // cycle's start, which is when the retire alone would lift it.
+        if (cfg_.cw_hold_lag) s.chwidth_rel = now_ + 1 + cfg_.cw_hold_lag;
+        else s.chwidth_hold = false;
       } else if (r.u.attr.commit_width && !cfg_.inject_sibling_uncommitted) {
         // A chwidth.multi sibling (AR-24 (c)): its register's width commits
         // at its retire, before the last sibling's, which lifts the hold.
@@ -4555,6 +4606,7 @@ void Core::memopCreditsLeft() {
   const bool first = mprev_[0] == ~0u;
   for (unsigned p = 0; p != 4; ++p) {
     mleft_[p] = mcred_[p];
+    mdepth_[p] = std::max(mdepth_[p], mcred_[p]);   // the slot's depth: its most credits
     // What came back since last cycle: the credits now less last cycle's
     // A (its departures already out of it).
     if (!first && mcred_[p] > mprev_[p]) wlog_.sel_cret |= 1u << p;
@@ -4570,13 +4622,23 @@ void Core::memopCreditsLeft() {
 /// memopCredits()); A is mleft_, before this cycle's grants.
 void Core::memopCreditsNext() {
   if (!mcred_set_) return;
-  unsigned nx = 0;
+  unsigned nx = 0, dx = 0;
   for (unsigned p = 0; p != 4; ++p) {
     const unsigned a = mleft_[p];
-    nx |= unsigned(a >= 2 || (a == 1 && !((mcok_ >> p) & 1u))) << p;
+    // A grant on p this cycle, a memop's (any cycle its flag was up) or a
+    // discard's (one taken), is not out of A yet. An ordinary memop leaves
+    // discard_reserve credits (OA 752); a discard may take the last.
+    const bool g = ((mcok_ | disc_grant_) >> p) & 1u;
+    // A slot of one credit keeps none back (depth-1 benches; the
+    // product's CCV_MEMOP_CREDITS is 10).
+    const unsigned r = std::min(cfg_.discard_reserve, mdepth_[p] ? mdepth_[p] - 1 : 0u);
+    nx |= unsigned(a >= 2 + r || (a == 1 + r && !g)) << p;
+    dx |= unsigned(a >= 2 || (a == 1 && !g)) << p;
     mprev_[p] = a;
   }
   mcok_ = nx;
+  mdok_ = dx;
+  disc_grant_ = 0;
 }
 
 /// The pipes of a footprint (bit p for P<p>) whose slots may take a memop
@@ -4585,6 +4647,14 @@ unsigned Core::memopCredited(unsigned pipes) const {
   pipes &= 0xFu;
   if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
   return pipes & mcok_;
+}
+
+/// OA 752: the pipes a bulk discard may take this cycle, the reserved
+/// credit included.
+unsigned Core::discardCredited(unsigned pipes) const {
+  pipes &= 0xFu;
+  if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
+  return pipes & mdok_;
 }
 
 void Core::selectSectioned() {
@@ -4615,11 +4685,19 @@ void Core::selectSectioned() {
   std::vector<bool> memop_block(slot_.size(), false);
   // A bulk discard takes P0 for the cycle, and no memop of its warp goes
   // with it (V-23); it waits while P0 holds no MIU credit (MA-5).
-  if (!discards_.empty() && !memopCredited(1u)) count("select.discard_no_credit");
-  if (!discards_.empty() && memopCredited(1u)) {
+  if (!discards_.empty() && !discardCredited(1u)) count("select.discard_no_credit");
+  if (!discards_.empty() && discardCredited(1u)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
     d.port = 0;
+    disc_grant_ |= 1u;
+    // A coverage bin (OA 752, TI-957): the discard took the credit an
+    // ordinary memop must leave.
+    if (mcred_set_ && !(mcok_ & 1u)) {
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
     busy |= 1u << kP0;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -4883,6 +4961,16 @@ void Core::selectSectioned() {
 void Core::select() {
   unsigned reads = 0;   // this cycle's PRF operand reads (the non-sectioned select's)
   memopCreditsLeft();   // MA-5
+  // OA 752: a queued bulk discard leaves within discard_wait_max cycles of
+  // reaching the queue's head (the reserved credit; control no-reserve).
+  if (discards_.empty()) disc_head_at_ = 0;
+  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) disc_head_at_ = now_;
+  disc_sent_seen_ = disc_sent_;
+  if (disc_head_at_ && now_ - disc_head_at_ > cfg_.discard_wait_max && !disc_wait_err_) {
+    disc_wait_err_ = true;
+    err("OA 752: warp %u's bulk discard waited %llu cycles for a memop credit (discard_wait)", discards_.front().warp,
+        (unsigned long long)(now_ - disc_head_at_));
+  }
   // An atomic's read issuable but for the head (AR-21's head wait).
   for (Slot &s : slot_)
     for (unsigned k = 0; k != s.count; ++k) {
@@ -4898,9 +4986,15 @@ void Core::select() {
   std::vector<bool> memop_block(slot_.size(), false);
   // Bulk discards first: each takes a memop slot, and no memop of the same
   // warp goes in the same cycle (V-23).
-  while (!discards_.empty() && mports != cfg_.memop_width && memopCredited(1u << mports)) {
+  while (!discards_.empty() && mports != cfg_.memop_width && discardCredited(1u << mports)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
+    if (mcred_set_ && !((mcok_ >> mports) & 1u)) {   // OA 752's bin, as above
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
+    disc_grant_ |= 1u << mports;
     d.port = mports++;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -5153,8 +5247,11 @@ Issue Core::copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) co
 Issue Core::allocIssue(unsigned e, unsigned port) const {
   const RsEntry &x = rs_[e];
   const RobEntry &r = slot_[x.slot].rob[x.rob];
-  const Issue is = makeIssue(x.slot, x.rob, port);
-  return e == r.rs_copy ? copyIssue(r, is, port) : is;
+  Issue is = makeIssue(x.slot, x.rob, port);
+  if (e == r.rs_copy) return copyIssue(r, is, port);   // the copy's chwidth stays 0, as issueCopy's
+  // Its RS payload's chwidth (piece (h), OI-469): what select sets.
+  is.chwidth = opWidth(is);
+  return is;
 }
 
 /// The masked load's copy-only op (A-33, A-38): the load's issue under
@@ -5205,8 +5302,7 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     err("V-05: rob tag %u issues without merge under a partial mask or guard", tagOf(x.slot, x.rob));
 
   Issue is = makeIssue(x.slot, x.rob, port, x.atom);
-  // The op's width: its destination's, else its first source's (AR-24 (d)).
-  is.chwidth = !isZeroName(is.pdst) && is.pdst != noGpr() ? is.dst_w : is.src_w[0];
+  is.chwidth = opWidth(is);
   out.issues.push_back(is);
   if (r.u.attr.ret && !x.copy) ret_sel_at_ = now_;   // ret_hold
   const bool lane_step = x.atom == 2;
@@ -5827,7 +5923,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       w.fx = u.shape.exit && u.shape.final_exit;   // an exit's only (OA 711)
       rlog_.ren.push_back(w);
     }
-    if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
+    if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; s.chwidth_rel = ~uint64_t(0); }
     if (to_buf) {
       // OA 535 B: no RS row; it waits in the buffer on the buffered names.
       rlog_.ren.back().main = kNoEntry;
@@ -5959,6 +6055,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.rs = (r.rs_main != kNoEntry) + (r.rs_copy != kNoEntry) + (r.rs_a2 != kNoEntry) + (r.rs_a3 != kNoEntry);
     q.gnsec = r.alloc_gpr ? sectionsOf(r.pnew) : 0;
     q.store = r.is_store;
+    q.wc = u.attr.serial == kSerChwidth || u.attr.commit_width;   // piece (h): Rename 2's fill
+    q.wv = u.imm & 3u;
     q.fx = u.shape.exit && u.shape.final_exit;   // an exit's only (OA 711)
     q.fxr = u.shape.final_exit;
     q.br = !nop && u.attr.branch;
@@ -6580,6 +6678,7 @@ void Core::rename() {
       ++took_[si];
       ++took2_[si];
       sqTakeNote(si);
+      cwTakeNote(si);
       pend2[si] = 0;
       count("rename.cas_pair");
       return 1;
@@ -6684,6 +6783,7 @@ void Core::rename() {
     golog_.lanes.push_back({si, took_[si]});
     ++took_[si];
     sqTakeNote(si);
+    cwTakeNote(si);
     return 1;
   };
   auto takeAll = [&]() {

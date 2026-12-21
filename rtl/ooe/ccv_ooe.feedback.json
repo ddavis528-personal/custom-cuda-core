@@ -857,6 +857,125 @@
    "offset": 0,
    "lag": 3,
    "date": "2026-12-18"
+  },
+  "u_rat.rwl_cq00h": {
+   "from": [
+    "u_rob3.rwl_cq02h",
+    "u_rob2.rwl_cq02h",
+    "u_rob1.rwl_cq02h",
+    "u_rob0.rwl_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "width_led"
+   ],
+   "control": [
+    "no-cw-retire",
+    "no-wc",
+    "cw-hold-0"
+   ],
+   "by": "OA",
+   "why": "piece (h), OI-469: a width commit's retirement into the committed-width table from the four ROBs, writers most significant first; ccv_ooe carries it to ooe_rename's copy two cycles past what rename_tb presents, so the chwidth's hold lifts cw_hold_lag (2) cycles after its retire: cw_rename_gap (the model) holds every rename of the slot 3 cycles or more after its widths change (width-rename gap; control cw-hold-0), width_led (ooe_rat) the lead (no-cw-retire), and rob_tb the fill (no-wc)",
+   "lag": 4,
+   "offset": 2,
+   "date": "2026-12-20"
+  },
+  "u_rat.ret_wc_cq01h": {
+   "from": [
+    "u_rob3.ret_wc_cq03h",
+    "u_rob2.ret_wc_cq03h",
+    "u_rob1.ret_wc_cq03h",
+    "u_rob0.ret_wc_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "width_led"
+   ],
+   "control": [
+    "no-cw-retire",
+    "no-wc",
+    "cw-hold-0"
+   ],
+   "by": "OA",
+   "why": "piece (h), OI-469: a width commit's retirement into the committed-width table from the four ROBs, writers most significant first; ccv_ooe carries it to ooe_rename's copy two cycles past what rename_tb presents, so the chwidth's hold lifts cw_hold_lag (2) cycles after its retire: cw_rename_gap (the model) holds every rename of the slot 3 cycles or more after its widths change (width-rename gap; control cw-hold-0), width_led (ooe_rat) the lead (no-cw-retire), and rob_tb the fill (no-wc)",
+   "lag": 4,
+   "offset": 2,
+   "date": "2026-12-20"
+  },
+  "u_rat.ret_wv_cq01h": {
+   "from": [
+    "u_rob3.ret_wv_cq03h",
+    "u_rob2.ret_wv_cq03h",
+    "u_rob1.ret_wv_cq03h",
+    "u_rob0.ret_wv_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "width_led"
+   ],
+   "control": [
+    "no-cw-retire",
+    "no-wc",
+    "cw-hold-0"
+   ],
+   "by": "OA",
+   "why": "piece (h), OI-469: a width commit's retirement into the committed-width table from the four ROBs, writers most significant first; ccv_ooe carries it to ooe_rename's copy two cycles past what rename_tb presents, so the chwidth's hold lifts cw_hold_lag (2) cycles after its retire: cw_rename_gap (the model) holds every rename of the slot 3 cycles or more after its widths change (width-rename gap; control cw-hold-0), width_led (ooe_rat) the lead (no-cw-retire), and rob_tb the fill (no-wc)",
+   "lag": 4,
+   "offset": 2,
+   "date": "2026-12-20"
+  },
+  "u_rat.pkl_cq00h": {
+   "from": "u_ratmap.pk_l_cq03h",
+   "ahead": 5,
+   "loop": [
+    "u_rat",
+    "u_ratmap"
+   ],
+   "assert": [
+    "cw_pk_led"
+   ],
+   "control": [
+    "cw-park-lost"
+   ],
+   "by": "OA",
+   "why": "piece (h), OI-469: a restore-allocate's parked widths from ooe_ratmap into the committed-width table; cw_pk_led (ooe_rat) holds the lead (cw-park-lost), and cw_rename_gap (the model) the slot's first rename 3 cycles or more after the load",
+   "lag": 3,
+   "offset": 2,
+   "date": "2026-12-20"
+  },
+  "u_rat.pk_w_cq01h": {
+   "from": "u_ratmap.pk_w_cq04h",
+   "ahead": 5,
+   "loop": [
+    "u_rat",
+    "u_ratmap"
+   ],
+   "assert": [
+    "cw_pk_led"
+   ],
+   "control": [
+    "cw-park-lost"
+   ],
+   "by": "OA",
+   "why": "piece (h), OI-469: a restore-allocate's parked widths from ooe_ratmap into the committed-width table; cw_pk_led (ooe_rat) holds the lead (cw-park-lost), and cw_rename_gap (the model) the slot's first rename 3 cycles or more after the load",
+   "lag": 3,
+   "offset": 2,
+   "date": "2026-12-20"
   }
  }
 }
