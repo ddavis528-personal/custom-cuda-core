@@ -626,7 +626,7 @@ miu=model fet-kill-waits-exited scen=swap:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=lnorm1
-dcu=model kill-cmpl at=2000
+dcu=model kill-cmpl at=1160
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
@@ -3404,7 +3404,10 @@ done
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
-# 1940 sees too few completions at once, 2000 enough.
+# few kills leave enough completions at once. With OA 752's reserve, a scan
+# of 1000-4000 by 20 (OI-478, TI-958) catches kill-cmpl-across-slots at 1160
+# only (kill-cmpl-late at 1120-2420); 2000 had caught at no cycle even
+# before the reserve. A timing move there needs the same scan again.
 # OA 752's discard reserve (OI-476, TI-957) moved the default from 1960
 # to 2080.
 kca=$(impl_pins kill-cmpl at=2080); kca=${kca#at=}
