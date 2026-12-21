@@ -45,9 +45,9 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 1. Waiting on TI's swap only: SI-31 done (IN-151, 383953b79 merged),
    SI-32 signed (SA rev 81; swap.patch says by SA), TI rung "next" at
    rev 63. After the swap: check-sv-hosted with the RTL top.
-2. M0 with P13+P14 (scratchpad/m1): S1 79/79 under stub, model, P14 off,
-   P13 off; stub->model +0.641%; P14 and P13 +0.000%; cm32 1859788 both,
-   0 CHECKs. cm128 not rerun.
+2. M0 with P13+P14 done (scratchpad/m1): S1 79/79 under stub, model, P14
+   off, P13 off; stub->model +0.641%; P14 and P13 +0.000%; cm32 1859788
+   and cm128 2334018 cycles, stub = model, 0 CHECKs.
 3. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (si-top),
    p4 (s19-top-wip + main + the swap simulated, uncommitted: top in
    rtl/syu, unit, waivers), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
