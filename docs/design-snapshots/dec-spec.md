@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=97 exported=2026-12-21 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 97 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=98 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 98 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -439,6 +439,15 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
   - The maps’ none-load select has its own copy of the reset’s second stage, so the reset still reaches every endpoint in the same cycle.
   - Result: 24.5 flop to flop, every ops-generated cone at 23.7 or less, sl\_sm at 25.0, on three runs. Rev 93’s 24.4 bar on ops cones is met.
   - Daniel’s waiver for sl\_sm stays dormant unless check-ngd reports it over 25.0.
+
+**D11 (5) amended: the tier-1 pointer moves only on an occupied cycle (EI-48, FA rev 183; rev 98). This wins over D11 (5).**
+
+- *The rule:* the round-robin pointer over tier-1 slots advances one slot on each cycle in which some tier-1 slot holds an instruction, and holds otherwise. It is the same in the model and the RTL.
+- *Why:* the pointer is on dec\_core\_clk and freezes while the gate is shut, while the old free-running model pointer kept moving, so the two diverged after the first sleep.
+- *Why it is exact:* the gate shuts only when DEC is quiesced, and FET’s wake leads every instruction by WAKE\_LAT, so no tier-1 slot is occupied on a gated cycle. An assertion holds this, with a negative control.
+- *Refused:* a free-running core\_clk phase counter in ccv\_dec (it toggles in sleep, CCV-L22 forbids it, and it would fill ccv\_dec’s allowance), and a model of the gate in the cycle model.
+- *Cost:* the selection order moves slightly. The model’s M0 checks are rerun, and S1 or 74-kernel moves beyond 0.2% / 0.5% come back to FA.
+- *ccv\_dec:* two gates (CCV-L25 forbids a held mux). One is enabled by kv\_q and holds the 32 × 5 kept mask copies and the 2 epoch bits. The other is enabled by reset, kv\_q or ka != 0 and holds ka, its kept copy and the ack’s epoch, 8 flops. 6 of 7 flops sit outside a gate.
 
 * *ccv\_dec, on core\_clk:*
   - u\_cg and u\_csr\_hdr (CSR\_TYPE\_DEC, CG\_LIVE 1, OWN 0). The header’s cg\_override, hyst\_quiesce and hyst\_stall are item 8’s CSR group.

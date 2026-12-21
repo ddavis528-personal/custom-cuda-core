@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 97) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 98) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 182, FI 69, EI 80, OI 613, IN 134. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 183, FI 69, EI 81, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -174,6 +174,11 @@ source a1c70b703 (merged 83e12b252).
   waiver dormant). (P) accepted: ack/ka/epoch copy in ccv_dec on core_clk,
   ack <= !kill_valid && (ack||set); ccv_dec 6/7 outside (nothing more w/o
   FA); epoch 2 bits. Next: step 5 ccv_dec, landing on EI-43 form.
+- EI-48 (EI rev 81; FA rev 183, DEC rev 98 amends D11 (5)): ccv_dec built
+  with (P), two gates (CCV-L25). RR pointer froze under gate vs model ->
+  (B): advance only on a cycle with a tier-1 slot occupied (model + RTL);
+  assertion gated => none occupied; M0 rerun, S1<=0.2%/74<=0.5% FA's call.
+  (A) phase counter refused (sleep toggles, CCV-L22, 7/7); (C) refused.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
