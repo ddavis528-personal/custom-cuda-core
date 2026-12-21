@@ -21,8 +21,38 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
 
-## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at f928ceebc, scratch; backed up to gate-scratch/EI)
+## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at db41e6911, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
+  - FA rev 181/182 (DEC rev 96): outcome 1 accepted (sl_sm 25.0 meets
+    the rule: write its ratchet entry only if check-ngd reports it over
+    on the landed source); (P) accepted (ack/ackp ungated on core_clk,
+    dropped by kill_valid in D; ka + epoch copy gated in ccv_dec; dec_ctl
+    reads ka copy as data; 6 of 7 outside, nothing more without FA; kill
+    epoch 2 bits). FA rev 182 signs ccp_cd01h for dec_emit.feedback.json:
+    "ccp_cd01h": {"copy_of": "cc_cd01h", "by": "FA", "date": "2026-12-21",
+    "why": "cc_cd01h's (* keep *) port copy, which the depth rule requires
+    (a register that drives an output is copied); same next value, same
+    block and clock, no enable, so its reads are cc_cd01h's on the loop FA
+    signed (FA rev 144, EI-29; FA rev 177, EI-43; IN-152)."} -- stands
+    only if lint verifies it; needs IN-152 (a79ab452c, pushed 1defe4b0e on
+    ccr-3b6f25a5-rzr9cy) via a SWEEP or Daniel's one-off merge.
+  - STEP 5 WIP COMMITTED db41e6911 on ei-dec-emit (backed up to
+    gate-scratch/EI; probe reverted): rtl/dec/ccv_dec.sv interim top
+    (+ ccv_dec.tp.txt: tp_ctl, controls under CCV_DEC_BENCH_CTL;
+    CCV_MUT_DEC_NO_KILL_WAKE + dec_kill_wake assertion = nokw control,
+    caught at 20k), dec_ctl now wake hold + quiesced only, bench wraps
+    ccv_dec, csr_hdr_dec + ccv_dec CG units, nokw in run-rtl. Lint clean
+    but the known L23 on ccp_cd01h. run-rtl RED on the RR pointer: it
+    freezes while the gate is shut, the model's moves every cycle.
+    EI-48 (EI rev 81, FA notified) asks FA: (A) 2-bit core_clk phase
+    counter in ccv_dec, dec_emit ptr loads it (7 of 7; CCV-L22 needs IN),
+    (B) advance only when a tier-1 slot holds an instruction (D11 (5)
+    change, model too, rerun M0), (C) model models the gate. EI
+    recommends A else B. With the model following the RTL pointer: 3
+    seeds x 100k PASS, all controls caught. NEXT after FA's ruling:
+    implement, run-rtl, check-cg (ccv_dec, csr_hdr_dec, dec_ctl),
+    check-ngd, lint, cells.
+    Stray file /dec_core.h.orig (bash $S unset; rm refused): tell Daniel.
   - EI-47 (EI rev 80; FA notified), answering FA rev 180 (DEC rev 94: try
     X1 word copies w/o one-hot; outcomes 1/2/3; ack clear at kvq; credits
     home made spec): f928ceebc = 16e9c421f (rh: xhl's own word copy, 48
@@ -176,7 +206,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 180, AR 603, EI 80, IN 131, DEC 94.
+- Bookmarks: FA 182, AR 603, EI 81, IN 134, DEC 96.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
