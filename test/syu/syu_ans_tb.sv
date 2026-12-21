@@ -23,6 +23,7 @@ module syu_ans_tb (
   // ans's other sources: bar's X and M, front's flops, the ends' credits.
   input  logic [31:0]       xr, input logic [31:0] mt,
   input  logic              frsv, input logic fhold, input logic bhold,
+  input  logic              bv, input logic ov, input logic fbusy, input logic bbusy,   // qsc's (S19)
   input  logic [3:0]        credit, input logic [3:0] stall,
   // The slices' state, as syu_ctx_tb's.
   output logic [31:0]       cfet, output logic [31:0] cooe, output logic [31:0] crdy, output logic [31:0] ccx,
@@ -40,7 +41,8 @@ module syu_ans_tb (
   output logic [3:0]        go, output logic [3:0] ok, output logic [3:0][2:0] cnt,
   output logic [8:0]        qv, output logic [8:0][4:0] qw, output logic [8:0][31:0] qc, output logic [80:0] qa,
   output logic [2:0]        rsv, output logic push, output logic push0, output logic pop,
-  output logic              px, output logic [3:0] pi
+  output logic              px, output logic [3:0] pi,
+  output logic              qsc, output logic kq, output logic kpend, output logic [3:0] vld
 );
   logic [31:0] wp, armed;
   for (genvar i = 0; i < 32; i++) begin : g
@@ -80,16 +82,23 @@ module syu_ans_tb (
   end
   syu_ans a (
     .syu_core_clk, .rst_n,
-    .kv_cb01h(kv),
+    .kv_cb01h(kv), .bv_cb01h(bv), .ov_cb01h(ov), .fbusy_cb02h(fbusy), .bbusy_cb02h(bbusy),
     .xr_cb02h(xr), .mt_cb02h(mt), .mkn_cb02h(mk[2]), .mkm_cb02h(mk[3]), .maux_cb02h(maux),
     .frsv_cb02h(frsv), .fhold_cb02h(fhold), .bhold_cb02h(bhold), .kmask_cb02h(kmask), .kep_cb02h(kep),
     .credit_cb02h(credit), .stall_cb02h(stall),
     .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx), .wdr_cb03h(wdr), .wdx_cb03h(wdx),
     .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev), .wp_cb03h(wp), .armed_cb03h(armed), .pend_cb03h(pend),
     .can_o_cb03h(can), .cxok_o_cb03h(cxok), .cfree_o_cb03h(cfree),
-    .ooe_v_o(pv[0]), .ooe_p_o(ooe_p), .fet_v_o(pv[1]), .fet_p_o(fet_p), .rau_v_o(pv[2]), .rau_p_o(rau_p),
-    .cru_v_o(pv[3]), .cru_p_o(cru_p), .kill_ack_o(kill_ack), .kill_ack_epoch_o(kill_ack_epoch)
+    .ooe_v_o_cb03h(pv[0]), .ooe_p_o_cb04h(ooe_p), .fet_v_o_cb03h(pv[1]), .fet_p_o_cb04h(fet_p), .rau_v_o_cb03h(pv[2]), .rau_p_o_cb04h(rau_p),
+    .cru_v_o_cb03h(pv[3]), .cru_p_o_cb04h(cru_p), .kill_ack_o_cb03h(kill_ack), .kill_ack_epoch_o_cb03h(kill_ack_epoch),
+    .qsc_o_cb03h(qsc)
+`ifdef CCV_CHECK
+    , .cqn_o_cb03h()
+`endif
   );
+  assign kq = a.kq_q_cb02h;
+  assign kpend = a.kpend_q_cb03h;
+  assign vld = a.vld_cb03h;
   assign go = a.go_cb03h;
   assign ok = a.ok_q_cb03h;
   for (genvar k = 0; k < 4; k++) begin : gk

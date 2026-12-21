@@ -19,7 +19,9 @@
 // sent, the slices' can and cxok, M's push (its 0 and count) against the
 // model's cruSend, the cru FIFO's entries in order, the reservation,
 // cfree, kill_ack and its epoch; and every slice's state, as syu_ctx's
-// bench checks it.
+// bench checks it. qsc (S19): the bench drives front's and bar's busy and
+// the two landing valids from its own random stream (they reach nothing
+// but qsc), and checks qsc against S19's terms as the cycle started.
 //
 // Usage: tb [--vcd <file>] <trace.syct>...
 //        tb --cg <idle|medium|high> <vcd>   (tools/check-cg.py; the traces
@@ -64,15 +66,24 @@ struct Cov {
 Cov g_cov[] = {{"send_ooe"}, {"send_fet"}, {"send_rau"}, {"send_cancel"}, {"pop_count"}, {"pop_zero"},
                {"push"}, {"push_zero"}, {"fifo_2"}, {"fifo_kill_void"}, {"kill"}, {"kill_ack"},
                {"credit_stall"}, {"rsv_kill_release"}, {"cancel_short"},
-               {"two_candidates"}, {"deferred_rel"}};
+               {"two_candidates"}, {"deferred_rel"}, {"qsc"}, {"qsc_wake_bit"}};
 enum { kSendOoe, kSendFet, kSendRau, kSendCx, kPopN, kPop0, kPush, kPush0, kFifo2, kFifoKill, kKill, kKillAck,
-       kCreditStall, kRsvKill, kCxShort, kTwoCand, kDefRel, kNCov };
+       kCreditStall, kRsvKill, kCxShort, kTwoCand, kDefRel, kQsc, kQscWake, kNCov };
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
   std::unique_ptr<Vsyu_ans_tb> dut;
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, checked = 0, fails = 0, cycles = 0;
+  uint32_t lfsr = 0xace1u;   // qsc's other terms (S19): front's and bar's busy, the landing valids
+  unsigned rnd() {           // a bit, set one cycle in eight
+    unsigned v = 0;
+    for (int i = 0; i != 3; ++i) {
+      lfsr = (lfsr >> 1) ^ (-(lfsr & 1u) & 0xb400u);
+      v = v << 1 | (lfsr & 1u);
+    }
+    return v == 7;
+  }
 
   explicit Bench(const char *vcd_path) {
     ctx->commandArgs(g_argc, g_argv);
@@ -107,6 +118,7 @@ struct Bench {
     d.xr = d.mt = 0;
     d.frsv = d.fhold = d.bhold = 0;
     d.credit = d.stall = 0;
+    d.bv = d.ov = d.fbusy = d.bbusy = 0;
   }
   void reset() {
     zero();
@@ -221,7 +233,21 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     d.bhold = state.stage_hold || hold_left;   // the control "hold": bar holds the kill two cycles
     if (hold_left) --hold_left;
     d.kv = N && N->kill;
+    d.bv = b.rnd(), d.ov = b.rnd(), d.fbusy = b.rnd(), d.bbusy = b.rnd();
     b.half(0);
+    // qsc after this cycle (S19), from its terms as the cycle starts.
+    bool qsc_exp;
+    {
+      uint32_t sl = d.cfet | d.cooe | d.crdy | d.ccx | d.wdr | d.wdx | d.ev | d.tw | d.mw;
+      bool away = false;
+      for (unsigned k = 0; k != 4; ++k) away = away || ((d.cnt >> (3 * k)) & 7u) != 4u;
+      qsc_exp = !(d.bv || d.ov || d.fbusy || d.bbusy || d.kv || d.kq || d.kpend || d.qv || d.px || d.vld ||
+                  away || sl);
+      if (qsc_exp && d.qsc) ++g_cov[kQsc].n;
+      if (!qsc_exp && !(sl & ~(d.tw | d.mw)) && !(d.bv || d.ov || d.fbusy || d.bbusy || d.kv || d.kq ||
+                                                   d.kpend || d.qv || d.px || d.vld || away))
+        ++g_cov[kQscWake].n;   // a wake bit alone holds SYU awake
+    }
     // ---- As the cycle starts: the ends, the credit flops, the sends ----
     if (R) {
       for (unsigned k = 0; k != 4; ++k) {
@@ -304,6 +330,8 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     if (d.wdr) ++g_cov[kDefRel].n;
     b.half(1);
     ++b.cycles;
+    ++b.checked;
+    if (bool(d.qsc) != qsc_exp) b.fail(cyc, "qsc %u, S19's terms %u", d.qsc, qsc_exp);
     // ---- After the cycle: ans's state against the model's ----
     if (R) {
       const bool ack_rise = R->kill_ack && !state.kill_ack;
@@ -371,6 +399,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.syct") != std::string::npos || n.find("-bound.syct") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".syct") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);

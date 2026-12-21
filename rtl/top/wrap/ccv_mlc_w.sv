@@ -165,7 +165,7 @@ module ccv_mlc_w #(
   end
   // ccv_mlc_dcu_rsp, source end, no-flop (params/links.json no_flop)
   if (RPT_MLC_DCU_RSP > 0) begin : g_rpt_mlc_dcu_rsp
-    ccv_common_rpt #(.STAGES(RPT_MLC_DCU_RSP), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1033)) u_rpt_mlc_dcu_rsp (
+    ccv_common_rpt #(.STAGES(RPT_MLC_DCU_RSP), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1049), .LEAD_MASK(1049'h3)) u_rpt_mlc_dcu_rsp (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_mlc_dcu_rsp_valid}), .src_payload({b_mlc_dcu_rsp_payload}),
       .src_wake(b_mlc_dcu_rsp_wake), .src_credit({b_mlc_dcu_rsp_credit}), .src_stall({b_mlc_dcu_rsp_stall}),

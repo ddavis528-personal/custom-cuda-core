@@ -146,10 +146,10 @@
    "why": "OA's response OI-83 (OA tab rev 273): ooe_rat's capture of rename's group (OI-83 (b)), straight from its flops, as pw_* into ooe_rat"
   },
   "po_dst_cq02h": {
-   "arrival": 1.5,
+   "arrival": 1.0,
    "by": "OI",
-   "date": "2026-12-12",
-   "why": "OI, owner (Who may move a budget): ooe_rat drives po_dst_cq02h straight from its capture flops; 1.5 to match ooe_rat's required (was OA's 2, OI-83)"
+   "date": "2026-12-21",
+   "why": "OI, owner (Who may move a budget): ooe_rat drives po_dst_cq02h straight from its capture's (* keep *) flops, measured 0.0 out; 1.0 to match ooe_rat's required (was 1.5, OI-83; piece (h), rename's po_dst at 25.0)"
   },
   "po_gwe_cq02h": {
    "arrival": 2.0,
@@ -480,6 +480,12 @@
    "by": "OI",
    "date": "2026-12-15",
    "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_wake's fin_cq02h, its fio register (required 0 there); its path here 14.1"
+  },
+  "c_wset_cq01h": {
+   "arrival": 2.0,
+   "by": "OA",
+   "date": "2026-12-21",
+   "why": "OA 754 (re OI-472), signed: decq's output register, as c_src and c_dst (OA's response OI-66); 2.0 + 12.2 = 14.2. When the top wires a real producer to this tp_ port, the 2.0 becomes decq's required budget on that output; if decq cannot meet it, it returns to OA"
   }
  }
 }
