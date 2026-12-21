@@ -1,5 +1,5 @@
 {
-  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios. syu_bar_pipe (S18) is syu_bar's two row arrays (ccv_common_rf_1r1w, hard macros, read as blackboxes, with their array gate), W, X's datapath and the M register with its outputs to row, cnt, ctx, ans and front; its bench (test/syu/pipe_tb.cpp) replays the same bar trace into syu_bar_pipe alone, with the same scenarios.",
+  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios. syu_bar_pipe (S18) is syu_bar's two row arrays (ccv_common_rf_1r1w, hard macros, read as blackboxes, with their array gate), W, X's datapath and the M register with its outputs to row, cnt, ctx, ans and front; its bench (test/syu/pipe_tb.cpp) replays the same bar trace into syu_bar_pipe alone, with the same scenarios. ccv_syu (S19) is SYU's top: the wake detector, the two-stage twake/mwake capture, the outbound wake, the kill's lag and the CCV_CHECK shadow, with its children, its clock gate and its CSR header as black boxes; its bench (test/syu/top_tb.cpp) replays syu-test --trace-top at SYU's ports, with the same scenarios.",
   "units": [
     {
       "name": "syu_ctx_c0",
@@ -120,6 +120,41 @@
       "reset": "!rst_n",
       "bench": {
         "build": "test/syu/cg-build.sh syu_bar_pipe {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    },
+    {
+      "name": "ccv_syu",
+      "module": "ccv_syu",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/generated/ccv_csr_pkg.sv",
+        "rtl/syu/ccv_syu.sv"
+      ],
+      "blackbox": {
+        "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+        "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+        "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+        "syu_front": "rtl/syu/syu_front.sv",
+        "syu_bar": "rtl/syu/syu_bar.sv",
+        "syu_ctx": "rtl/syu/syu_ctx.sv",
+        "syu_ans": "rtl/syu/syu_ans.sv",
+        "syu_bar_row": "rtl/syu/syu_bar_row.sv",
+        "syu_bar_cnt": "rtl/syu/syu_bar_cnt.sv",
+        "syu_bar_pipe": "rtl/syu/syu_bar_pipe.sv",
+        "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+        "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv",
+        "ccv_common_array_scan": "rtl/common/ccv_common_array_scan.sv",
+        "ccv_common_cr_dst": "rtl/common/ccv_common_cr_dst.sv",
+        "ccv_common_cr_nxt": "rtl/common/ccv_common_cr_nxt.sv",
+        "ccv_common_cr_cnt": "rtl/common/ccv_common_cr_cnt.sv"
+      },
+      "params": {},
+      "clock": "core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh ccv_syu {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
         "scope": "u"
       }

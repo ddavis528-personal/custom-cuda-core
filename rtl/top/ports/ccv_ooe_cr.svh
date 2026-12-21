@@ -61,11 +61,11 @@
   localparam CR_OOE_RCU_MAP_AVAIL = "REG_LATE";
   // ccv_ooe_syu_bar, sending end (ooe -> syu)
   localparam bit CR_OOE_SYU_BAR_FLOPPED = 1'b0;
-  localparam int CR_OOE_SYU_BAR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_OOE_SYU_BAR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 2;
   localparam CR_OOE_SYU_BAR_AVAIL = "REG_LATE";
   // ccv_syu_ooe_rel, receiving end (syu -> ooe)
   localparam bit CR_SYU_OOE_REL_FLOPPED = 1'b0;
-  localparam int CR_SYU_OOE_REL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_SYU_OOE_REL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 1;
   // ccv_ooe_cru_fault, sending end (ooe -> cru)
   localparam bit CR_OOE_CRU_FAULT_FLOPPED = 1'b0;
   localparam int CR_OOE_CRU_FAULT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
