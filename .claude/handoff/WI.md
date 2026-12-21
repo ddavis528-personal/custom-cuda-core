@@ -43,7 +43,10 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 186, next WI-125. Bookmarks: WA 261, IN 132.
+  merged; OI-477 model check in). WI tab rev 187, next WI-126. Bookmarks: WA 262, IN 132.
+  - WI-125 (rev 187; WA, IN): fallback block-waiver list (22 one-flop CG-1: 11 reset stages,
+    rau_kill stc/sendc, 9 input-valid leads), held for WA's signature after TI. IN asked for a
+    block-overage waiver kind ("block": true charges, does not excuse).
   - WI-124 (rev 186; WA, TI): WA re:WI-123 ruled (6) intended; fsq/msq drop prototyped: NGD-5
     (fsel/msel 5.3 straight to the 7 payload outputs), so 16 stay; residue ~22 waits on TI
     (cr_src gate or clk/hdr), then a block waiver with a reason per flop.
