@@ -634,6 +634,7 @@ module dcu_bctl #(
   // The EvictR's read (G, DI-256): acc's, mc's, and the ports' (vr, evr)
   (* keep *) logic gev_q_cc04h, gevm_q_cc04h, gevo_q_cc04h, gevr_q_cc04h;
   (* keep *) logic gfam_q_cc04h;     // its copy for mc's cone (NGD-7)
+  (* keep *) logic gfar_q_cc04h;     // its copy for the reservations (rhv; NGD-1: gfa drove 79 loads)
   (* keep *) logic gfs_q_cc04h;      // the same, for tag-stale marking (DI-70)
   (* keep *) logic [WQ-1:0] qhs_q_cc04h;   // the queue's head, the same, for its stale flag
   logic            pw_cc02h;         // the head writes now
@@ -2503,6 +2504,7 @@ module dcu_bctl #(
   // stamp), and its way when its snapshot was taken at F+2.
   (* keep *) logic fl2_q_cc04h;
   (* keep *) logic fl2p_q_cc04h;      // fl2 again, for the reservations' set compares (NGD-1)
+  (* keep *) logic [NFW-1:0] fl2s_q_cc04h;   // fl2 again, a copy per slot for sn (NGD-1: fl2 drove 244 loads)
   logic [NFW-1:0]  nsl_q_cc04h;        // the slot F+2 took
   logic [WR-1:0]   fsn_q_cc04h;        // its set
   logic [WF-1:0]   ffd_q_cc04h;        // its fold
@@ -2562,7 +2564,7 @@ module dcu_bctl #(
   logic [WF-1:0]   sfe_cc04h [NFW];
   logic [WFB-1:0]  sbe_cc04h [NFW];
   logic [NSP-1:0]  spe_cc04h [NFW];
-  assign sn_cc04h = nsl_q_cc04h & {NFW{fl2_q_cc04h}};   // the payload's slot
+  assign sn_cc04h = nsl_q_cc04h & fl2s_q_cc04h;   // the payload's slot
   assign vn_cc04h = tsl_q_cc04h & {NFW{vt_q_cc04h && hv_cc04h}};   // the way's
   logic [NFW-1:0] vtn_cc04h;           // the slot picking its victim now
   assign vtn_cc04h = tsl_q_cc04h & {NFW{vt_q_cc04h}};
@@ -2907,7 +2909,7 @@ module dcu_bctl #(
 `ifdef CCV_CTL_BCTL_REL_AT_GRANT
   assign rhv_cc04h = 1'b0;             // the control: released at the grant
 `else
-  assign rhv_cc04h = gfa_q_cc04h;
+  assign rhv_cc04h = gfar_q_cc04h;
 `endif
   logic [NFW-1:0]  rk_cc04h;           // the slots that reserve
 `ifdef CCV_CTL_BCTL_REL_AT_GRANT
@@ -3016,8 +3018,8 @@ module dcu_bctl #(
     exv1_q_cc04h <= !rst_r01h && rdx_cc04h;
   end
   // The one-cycle copies of this module's own flops share one gate, open
-  // only in a cycle one of them changes (9 flops; each alone was under no
-  // enable, CG-1): vs2r (vs a cycle on), fl2 and its copy fl2p (fl), exv2
+  // only in a cycle one of them changes (each alone was under no
+  // enable, CG-1): vs2r (vs a cycle on), fl2 and its copies fl2p and fl2s (fl), exv2
   // (exv1), rg2 (rg1) and d3v (a D2 lookup held back, wn or lq). Each takes
   // its source every cycle the gate opens, so the exact change is its enable.
   logic cpy_en_cc04h;
@@ -3029,6 +3031,7 @@ module dcu_bctl #(
       vs2r_q_cc04h <= rst_r01h ? '0 : vs_q_cc04h;
       fl2_q_cc04h  <= !rst_r01h && fl_q_cc04h;
       fl2p_q_cc04h <= !rst_r01h && fl_q_cc04h;
+      fl2s_q_cc04h <= {NFW{!rst_r01h && fl_q_cc04h}};
       exv2_q_cc04h <= !rst_r01h && exv1_q_cc04h;
       rg2_q_cc04h  <= !rst_r01h && rg1_q_cc04h;
       d3v_q_cc04h  <= !rst_r01h && (wn_q_cc04h || lq_q_cc04h);
@@ -3315,6 +3318,7 @@ module dcu_bctl #(
       fu_q_cc04h   <= 1'b0;
       gfa_q_cc04h  <= 1'b0;
       gfam_q_cc04h <= 1'b0;
+      gfar_q_cc04h <= 1'b0;
       gev_q_cc04h  <= 1'b0;
       gevm_q_cc04h <= 1'b0;
       gevo_q_cc04h <= 1'b0;
@@ -3335,6 +3339,7 @@ module dcu_bctl #(
       fu_q_cc04h   <= vt_q_cc04h && hv_cc04h && !(ilru_cc04h && |(tsl_q_cc04h & spfe_cc04h));
       gfa_q_cc04h  <= tfw_cc04h;
       gfam_q_cc04h <= tfw_cc04h;
+      gfar_q_cc04h <= tfw_cc04h;
       gev_q_cc04h  <= te_cc04h;
       gevm_q_cc04h <= te_cc04h;
       gevo_q_cc04h <= te_cc04h;
