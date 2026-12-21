@@ -33,6 +33,7 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
+- WA-42 OPEN (WA rev 257; TI then WI): SYU's own kill_warp_mask net (per-destination broadcast in gen-top), then rau_kill NMC 3->4, keep copy at required 0. Then WA states AR 596 (2a) in the RAU tab kill section. re:AR-596 (WA 257, Needs AR) and re:SA re:AR-596 (WA 258, no ring): (2a) accepted, unmet today; SYU arrival-9 budget pending; fallback AR (2c) CCV_SYU_KILL_ACK_BOUND 8->9. Bookmarks: AR 607, SA 88, WA 258, WI 182.
 DA 145, AR 537, OA 739, IS 250,  OI 666, CP 169, RA 256, RI 184, MA 552, MI 221,
 DI 275, Conv 24, WA 256, WI 182, PI 87, SW 60, IN 75, TI 932, FA 147, SA 64 (12-21). RAU tab 216, PCA tab 100.
 WI-118 RULED at re:WI-118 (WA rev 253, row .505433; WI rung): accepted drop_excl + CCV_MUT_REFUND_TWICE, fsel_q/fselo_q split (fs_en = fnv | d1v_q, fsel_copy, CCV_MUT_FSEL_LAUNCH_ONLY), pf_en = stc | pf_q, one RST-1 copy; CG-3 waiver g_slf[1] (46 flops) floor medium 66, high must pass; ue keeps arrival 11 while DPI host, becomes 25 minus parent driver depth when ccv_rau lands. Await WI: push, RAU block-level CG with module waivers disregarded (DA 218: pass makes them permanent, fail needs block waiver). Folded RAU tab rev 214 (para .241526).
