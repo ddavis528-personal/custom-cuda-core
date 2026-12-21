@@ -43,7 +43,12 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 191, next WI-130. Bookmarks: WA 269, IN 137, TI 949.
+  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 269, IN 137, TI 949.
+  - WI-130 (rev 192; WA, TI): svh diagnostic (t9; $S/t9-diag/*.diff, uncommitted drain-credit
+    patch in t9 rau_admit): admission +1 (u_mc/u_sy cr_src flop after mcv_q/esyv_q) and +4
+    (ooe_alloc/fet_launch), free +2/+3, kill_valid RTL 1 early vs model. Asked WA (a) timing
+    reference (WI proposes RTL's; then align model, re-price S1), TI (b) kill_valid convention.
+    WI's own: build the parent per config (EVICT/CONCURRENT/MIG_MAX) in svh.py; contend untraced.
   - WA rev 269 (AR 597 (2)): drain valid-on-change, no credit; WI-129 (rev 191, TI): RTL/model
     already capture on valid; drop dl_cr/dl_sl + parent wiring when TI names the commit.
   - TI-962: correction - TI builds a level attribute for miu_rau_drain (no credit, no stall
