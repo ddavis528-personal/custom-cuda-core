@@ -43,7 +43,10 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 190, next WI-129. Bookmarks: WA 268, IN 137, TI 947.
+  merged; OI-477 model check in). WI tab rev 190, next WI-129. Bookmarks: WA 268, IN 137, TI 948.
+  - TI-961 (TI rev 948): reset unbalanced, Q-37 unbuilt, TI proposes CCV_RST_LAT (IN/AR);
+    drain to be credit-free as fixed_latency on MA consent. Until both land, svh runs need
+    --rst0 + drain mask (diagnostic only; never a pass).
   - WA rev 268 (re:WI-128): drain a credit-free level (TI schema form, else 1 credit flop in
     rau_admit); reset: WA prefers the SV top release every block at the deepest RTL depth. Wait TI.
   - TI-960 (TI rev 947): cr_src/clk can't be cut (CG-5, RST-1); csr_hdr ~5 maybe (one gate);
