@@ -112,7 +112,7 @@ struct Bench {
     m->fxis_cb00h = 0; m->fxgu_cb00h = 0; m->fxax_cb00h = 0; m->fxc_cb00h = 0; m->fxhd_cb00h = 0; m->fxent_cb00h = 0;
     m->fxoh_cb00h = 1;
     m->kin_cb00h = 0; m->kinm_cb00h = 0;
-    m->xhold_cb00h = 0; m->mcwa_cb00h = 0; m->mdf_cb00h = 0; m->mclr_cb00h = 0; m->mrem_cb00h = 0;
+    m->xhold_cb00h = 0; m->mcwa_cb00h = 0; m->mdf_cb00h = 0; m->mclr_cb00h = 0; m->mfl_cb00h = 0; m->xhra_cb00h = 0; m->mrem_cb00h = 0;
     m->cpo_cb00h = 0; m->rvo_cb00h = 0;
     for (int s = 0; s != 8; ++s) m->smk_cb00h[s] = 0;
   }
@@ -191,8 +191,8 @@ void drive(Bench &b, const BarRec &R, const BarRec *P, const BarRec *N) {
   m->fxoh_cb00h = uint64_t(1) << m->fxent_cb00h;
   m->kin_cb00h = R.kin_v; m->kinm_cb00h = R.kin_mask;
   m->kmask_cb00h = b.kmf;   // front's kmask flop: the mask of the last kill before this cycle's
-  m->xhold_cb00h = R.e_xhold; m->mcwa_cb00h = R.m_cw;
-  m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr; m->mrem_cb00h = R.m_rem;
+  m->xhold_cb00h = R.e_xhold; m->xhra_cb00h = R.e_xhold; m->mcwa_cb00h = R.m_cw;
+  m->mdf_cb00h = R.m_dflt; m->mclr_cb00h = R.m_clr; m->mfl_cb00h = R.m_clr && !R.m_nfl; m->mrem_cb00h = R.m_rem;
   m->cpo_cb00h = R.m_cpo; m->rvo_cb00h = R.m_rvo;
   for (int s = 0; s != 8; ++s) m->smk_cb00h[s] = R.s_mask[s];
   if (P) {
@@ -228,7 +228,9 @@ void checkStart(Bench &b, const BarRec &R) {
   b.eq<unsigned>(cyc, "M id (the slices' copy)", m->mic_o_cb01h, R.m_id);
   b.eq<unsigned>(cyc, "M entry", m->ment_o_cb01h, entOf(R, R.m_slot, R.m_id));
   b.eq<uint32_t>(cyc, "M lanes", m->mln_o_cb01h, R.m_issue & R.m_guard);
-  if (R.m_arr && !R.m_clr) {
+  // Row reads these only on M's write, cnt only on a default arrive's (P13:
+  // a counted report's hold cycles write nothing, and pipe holds X's flags).
+  if (R.m_arr && !R.m_clr && R.m_wr) {
     b.eq<unsigned>(cyc, "M segment not 0", m->msnz_o_cb01h, R.m_snz);
     b.eq<unsigned>(cyc, "M covers its live lanes", m->mown_o_cb01h, R.m_own);
   }
@@ -308,6 +310,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.sybr") != std::string::npos || n.find("-bound.sybr") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".sybr") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);

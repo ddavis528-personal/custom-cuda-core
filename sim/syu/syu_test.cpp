@@ -379,6 +379,41 @@ void tCheckDrain(Rig &t, Result &res) {
   EXPECT(t.bin("syu_check_cta_dead") == 0);
 }
 
+// P13 (SA re:SI-26): every count-rule report that completes, exhaustively:
+// n 1..31, and rem = p - need 0..31 (need 1, so p = 1 + rem). Each case on
+// a fresh slot: an init, n - 1 lanes from warp 0, then 1 + rem from warp 1.
+// Checked against the stepped reference, one phase at a time: the phases
+// completed, the parity and the counter left. cnt's bench replays the
+// trace, so cnt's divide sees every case.
+void tP13Sweep(Rig &t, Result &res) {
+  for (unsigned n = 1; n != 32; ++n)
+    for (unsigned rem = 0; rem != 32; ++rem) {
+      const unsigned p = 1 + rem;
+      if (p > 32) continue;
+      t.cta(2);
+      const uint64_t before = t.core.completionsAt(0, 0);
+      t.report(0, kInit, 0, ~0u, ~0u, n); t.step();
+      if (n > 1) { t.report(0, kArrive, 0, (1u << (n - 1)) - 1); t.step(); }
+      t.report(1, kArrive, 0, p == 32 ? ~0u : (1u << p) - 1); t.step(12);
+      unsigned need = 1, left = p, k = 0;   // the stepped reference
+      while (left >= need) { left -= need; need = n; ++k; }
+      const uint64_t done = t.core.completionsAt(0, 0) - before;
+      if (done != k || t.core.parity(0) != (k & 1u) || t.core.counter(0) != left) {
+        if (res.ok) {
+          res.ok = false;
+          res.why = "n " + std::to_string(n) + " rem " + std::to_string(rem) + ": " + std::to_string(done) +
+                    " phases, parity " + std::to_string(t.core.parity(0)) + ", counter " +
+                    std::to_string(t.core.counter(0)) + "; stepped " + std::to_string(k) + ", " +
+                    std::to_string(k & 1u) + ", " + std::to_string(left);
+        }
+        return;
+      }
+      t.op(kFree, 0); t.step(4);
+    }
+  EXPECT(t.bin("syu_p13_kphase") >= 400);
+  EXPECT(t.fails.empty());
+}
+
 // P13 (SA re:SI-26): ccv_ooe_syu_bar's send-to-credit, the part SYU sets: a
 // report's wait from its first eligible cycle to D's take (bar_wait_peak),
 // at the receiver's depth. put() sends one a cycle whenever the queue has
@@ -388,6 +423,21 @@ template <class... A> static void put(Rig &t, A... a) {
   t.report(a...);
   t.step();
 }
+
+// SA re:SI-30 (i): ccv_ooe_syu_bar is in the held class (SA-32), and SYU's
+// own part of a report's hold is bounded by two model CHECKs. The counted
+// path, every hold but the check set's and the cru's: the credits ahead
+// each hold M h + 1 cycles (P13), plus P11's deferred ops (an op waits at
+// most 4 takes).
+constexpr unsigned kCountedHoldW = ccv::kCreditDepth * (3u /* p13_hold */ + 1u) + 4u;   // 20
+// The check-set path, with no cru-tested report ahead: every entry's check
+// bit set (kEntries), then each report ahead of it an exit adding its
+// slot's kIds bits, the drain clearing one a cycle; each of those reports
+// holding M h + 1; and the drain's own latency, head, test, apply (P12, L = 3).
+constexpr unsigned kDrainL = 3u;
+constexpr unsigned kCheckHoldW = kEntries + (ccv::kCreditDepth - 1u) * kIds +
+                                 (ccv::kCreditDepth - 1u) * (3u + 1u) + kDrainL;   // 127
+static_assert(kCountedHoldW == 20u && kCheckHoldW == 127u, "SI-30's constants");
 
 // Every hold but the check hold: counted arrives at n = 1 (P13's hold, and
 // P10's row-write hold, the same warp back to back), an init with n != 0
@@ -402,13 +452,13 @@ void tCreditCounted(Rig &t, Result &res) {
   }
   t.step(80);
   if (getenv("SYU_TEST_PROBE"))
-    fprintf(stderr, "credit-counted: bar_wait_peak %llu d_hold_peak %llu op_wait_peak %llu\n",
+    fprintf(stderr, "credit-counted-bound: bar_wait_peak %llu d_hold_peak %llu op_wait_peak %llu\n",
             (unsigned long long)t.core.stats().bar_wait_peak,
             (unsigned long long)t.core.stats().d_hold_peak, (unsigned long long)t.core.stats().op_wait_peak);
   EXPECT(t.core.completionsAt(0, 1) == 12 * 32);
   // The four M holds ahead of a take (in M, X, R and the next queued), each
   // h + 1 (P13's hold, then P10's), and a P11 deferral at each of 4 takes.
-  EXPECT(t.core.stats().bar_wait_peak <= 4 * (3 + 1) + 4);
+  EXPECT(t.core.stats().bar_wait_peak <= kCountedHoldW);   // SA re:SI-30: a model CHECK
   EXPECT(t.fails.empty());
 }
 
@@ -427,7 +477,7 @@ void tCreditCheck(Rig &t, Result &res) {
   put(t, 12u, unsigned(kArrive), 0u, 0x2u, ~0u, 0u, false, 3u);
   t.step(400);
   if (getenv("SYU_TEST_PROBE"))
-    fprintf(stderr, "credit-check: bar_wait_peak %llu d_hold_check_peak %llu check_wait_peak %llu\n",
+    fprintf(stderr, "credit-check-bound: bar_wait_peak %llu d_hold_check_peak %llu check_wait_peak %llu\n",
             (unsigned long long)t.core.stats().bar_wait_peak,
             (unsigned long long)t.core.stats().d_hold_check_peak,
             (unsigned long long)t.core.stats().check_wait_peak);
@@ -436,6 +486,7 @@ void tCreditCheck(Rig &t, Result &res) {
   // its slot's exits' 16 each: the wait is the drain's, far past
   // CCV_P_TIMEOUT_N (SI-30).
   EXPECT(t.core.stats().bar_wait_peak >= 64 + 2 * 16);
+  EXPECT(t.core.stats().bar_wait_peak <= kCheckHoldW);   // SA re:SI-30: a model CHECK
   EXPECT(t.fails.empty());
 }
 
@@ -1129,7 +1180,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
-    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"credit-counted", tCreditCounted}, {"credit-check", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
     {"drain-stale", tDrainStale}, {"row-write-hold", tRowWriteHold},

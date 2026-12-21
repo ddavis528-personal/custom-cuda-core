@@ -142,7 +142,7 @@ module syu_bar #(
   logic [EW-1:0]    pe_cb01h;
   logic [PW-2:0]    pnl_cb01h, pnh_cb01h;
   // cnt's, to row and pipe.
-  logic             mdf_cb01h, mclr_cb01h, mnxf_cb01h, mi1_cb01h, xhs_cb01h;
+  logic             mdf_cb01h, mclr_cb01h, mfl_cb01h, mnxf_cb01h, mi1_cb01h, xhs_cb01h, xhr_cb01h;
   logic [PW-1:0]    mrem_cb01h;
   logic [NE-1:0]    par_cb01h;
   logic [NS-1:0]    sv_cb01h;
@@ -162,8 +162,8 @@ module syu_bar #(
     .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h,
     .fxis_cb00h, .fxgu_cb00h, .fxax_cb00h, .fxc_cb00h, .fxhd_cb00h, .fxent_cb00h, .fxoh_cb00h,
     .kin_cb00h, .kinm_cb00h, .kmask_cb00h,
-    .xhold_cb00h(xhs_cb01h), .mcwa_cb00h(mcwa_o_cb01h), .mdf_cb00h(mdf_cb01h),
-    .mclr_cb00h(mclr_cb01h), .mrem_cb00h(mrem_cb01h), .par_cb00h(par_cb01h), .smk_cb00h(smk_cb01h),
+    .xhold_cb00h(xhs_cb01h), .xhra_cb00h(xhr_cb01h), .mcwa_cb00h(mcwa_o_cb01h), .mdf_cb00h(mdf_cb01h),
+    .mclr_cb00h(mclr_cb01h), .mfl_cb00h(mfl_cb01h), .mrem_cb00h(mrem_cb01h), .par_cb00h(par_cb01h), .smk_cb00h(smk_cb01h),
     .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h), .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h),
     .mv_o_cb01h(mv_cb01h), .mar_o_cb01h(mar_cb01h), .mex_o_cb01h(mex_cb01h), .min_o_cb01h(min_cb01h),
     .mw_o_cb01h(mw_cb01h), .msl_o_cb01h(msl_cb01h), .mid_o_cb01h(mid_cb01h), .mic_o_cb01h(mid_o_cb01h), .ment_o_cb01h(ment_cb01h),
@@ -186,10 +186,10 @@ module syu_bar #(
     .mown_cb00h(mown_cb01h), .msnz_cb00h(msnz_cb01h), .mln_cb00h(mln_cb01h),
     .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h), .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h),
     .lnz_cb00h(lnz_cb01h), .dtc_cb00h(dtc_cb01h),
-    .mdf_o_cb01h(mdf_cb01h), .mclr_o_cb01h(mclr_cb01h), .mnxf_o_cb01h(mnxf_cb01h), .mi1_o_cb01h(mi1_cb01h),
+    .mdf_o_cb01h(mdf_cb01h), .mclr_o_cb01h(mclr_cb01h), .mfl_o_cb01h(mfl_cb01h), .mnxf_o_cb01h(mnxf_cb01h), .mi1_o_cb01h(mi1_cb01h),
     .mrem_o_cb01h(mrem_cb01h), .par_o_cb01h(par_cb01h), .sv_o_cb01h(sv_cb01h), .smk_o_cb01h(smk_cb01h),
     .dhv_o_cb01h(dhv_cb01h), .dhsl_o_cb01h(dhsl_cb01h), .dhid_o_cb01h(dhid_cb01h), .dhn0_o_cb01h(dhn0_cb01h),
-    .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
+    .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .xhr_o_cb01h(xhr_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
     .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h,
     .busy_o_cb01h);
 

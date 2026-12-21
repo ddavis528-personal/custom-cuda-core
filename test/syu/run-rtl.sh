@@ -96,7 +96,7 @@ done
 test/syu/cg-build.sh syu_bar_cnt "$out/cnt" >"$out/cnt-build.log" 2>&1 || { tail -20 "$out/cnt-build.log"; exit 1; }
 ctraces=("$out"/cnt/trace/*.sybr "$out"/cnt/trace1/*.sybr)
 "$out/cnt/tb" "${ctraces[@]}" | tail -1
-for m in CNT_BUSYNODRAIN CNT_NOFWD CNT_NOMORE CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
+for m in CNT_BUSYNODRAIN CNT_NOFWD CNT_NODIV CNT_P13PAR CNT_HEADSELF CNT_EXITLIVE CNT_LEADHOLD CNT_NOPEND; do
   test/syu/cg-build.sh syu_bar_cnt "$out/cnt-$m" "CCV_MUT_$m" >"$out/cnt-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/cnt-$m-build.log"; exit 1; }
   if "$out/cnt-$m/tb" "${ctraces[@]}" >"$out/cnt-$m.log" 2>&1; then
@@ -127,7 +127,7 @@ done
 test/syu/cg-build.sh syu_bar "$out/bar" >"$out/bar-build.log" 2>&1 || { tail -20 "$out/bar-build.log"; exit 1; }
 btraces=("$out"/bar/trace/*.sybr "$out"/bar/trace1/*.sybr)
 "$out/bar/tb" "${btraces[@]}" | tail -1
-for m in BAR_OWNSWAP ROW_NOTHERM CNT_NOMORE PIPE_NOW2; do
+for m in BAR_OWNSWAP ROW_NOTHERM CNT_NODIV PIPE_NOW2; do
   test/syu/cg-build.sh syu_bar "$out/bar-$m" "CCV_MUT_$m" >"$out/bar-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/bar-$m-build.log"; exit 1; }
   if "$out/bar-$m/tb" "${btraces[@]}" >"$out/bar-$m.log" 2>&1; then

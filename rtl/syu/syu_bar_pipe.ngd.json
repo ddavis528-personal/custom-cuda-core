@@ -157,6 +157,18 @@
    "date": "2026-12-20",
    "why": "cnt's flops (S18: xhold, the entry's rule and count split, the threshold, the parities and the slot copy), each with its keep copy, arriving at 3.0, so the input side may take up to 22."
   },
+  "xhra_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-21",
+   "why": "cnt's xhold_r, a (* keep *) copy of xhold for the read address alone (xhold itself fans out to M's hold), arriving at 3.0 like xhold."
+  },
+  "mfl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-21",
+   "why": "cnt's mfl_k (P13: M's completion flips the parity, k odd), a (* keep *) flop arriving at 3.0 like mclr, so the input side may take up to 22."
+  },
   "mcwa_cb00h": {
    "arrival": 3.0,
    "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",

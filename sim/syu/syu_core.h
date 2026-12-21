@@ -293,7 +293,9 @@ struct BarRec {
   // cnt.
   uint8_t s_valid[8];
   uint32_t s_mask[8];
-  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok, pad3[3];
+  uint8_t dh_v, dh_slot, dh_id, dh_n0, dt_ok;
+  uint8_t m_nfl;   ///< P13: M's completion flips no parity (k even; cnt's mq0f)
+  uint8_t pad3[2];
   // As the cycle ends: M's default completion, any M completion, the test.
   uint8_t e_dflt, e_mcomp, e_dtv, e_dtc;
   uint16_t rv[32], cov[32];
@@ -466,7 +468,8 @@ private:
     uint32_t seg_new = 0;          ///< what M writes at the id
     unsigned phases = 0;           ///< phases a counted arrive completes (S4)
     unsigned phases_done = 0;
-    unsigned k = 0;                ///< phases the arrive completes (P13: phases is then M's hold)
+    unsigned k = 0;                ///< phases the arrive completes
+    bool kat = false;              ///< P13: all k at once, after a hold of phases cycles
     uint32_t met = 0;              ///< a wait's lanes met at once
     uint32_t new_live = 0;
     std::array<Row, 2> exit_rows{};

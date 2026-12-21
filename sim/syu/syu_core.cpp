@@ -481,7 +481,7 @@ void Core::mArrive(Stage &s) {
   }
   ++s.phases_done;
   // P13: a report of k >= 2 phases holds M, then applies all k at once.
-  const bool k_at_once = s.k > 1 && s.phases != s.k;
+  const bool k_at_once = s.kat;
   if (k_at_once && s.phases_done < s.phases) {
     hit("syu_p13_hold");
     return;
@@ -493,6 +493,7 @@ void Core::mArrive(Stage &s) {
   for (unsigned j = 0; j != (k_at_once ? s.k : 1u); ++j) complete(sl, id, c, true);
   en.counter = 0;
   if (k_at_once) hit("syu_p13_kphase");
+  br_.m_nfl = k_at_once && s.k % 2 == 0;
   if (first && (s.phases > 1 || k_at_once)) hit("syu_report_multiphase");
   if (first && s.seg_old != 0 && s.seg_new != 0) hit("syu_report_split");
   if (final) {
@@ -1022,6 +1023,7 @@ void Core::stageX() {
     s.seg_new = s.seg_old | lanes;
     s.phases = 0;
     s.k = 0;
+    s.kat = false;
     if (en.n != 0) {
       const unsigned p = pop(lanes), need = en.n > en.counter ? en.n - en.counter : 0;
       if (p >= need && need) {
@@ -1032,7 +1034,8 @@ void Core::stageX() {
         s.phases = brk("count-no-split") ? 1 : k;
         s.k = s.phases;
         // P13: k >= 2 phases hold M a fixed p13_hold cycles.
-        if (s.k > 1 && kn_.p13 && !brk("syu-kphase-serial")) s.phases = kn_.p13_hold;
+        s.kat = s.k > 1 && kn_.p13 && !brk("syu-kphase-serial");
+        if (s.kat) s.phases = kn_.p13_hold;
         s.seg_new = above(lanes, p - r);
       }
     }
@@ -1760,7 +1763,11 @@ void Core::barStart() {
       // cnt's remainder after this cycle's phase (S18's split): the
       // final's lanes left over, plus n for each phase after this one.
       const unsigned n = ent_[entryOf(sl, id)].n;
-      if (n && m_.phases)
+      // P13: a k-phase report holds its whole remainder, (k - 1) n + r,
+      // until its final cycle, which holds r (cnt divides it meanwhile).
+      if (n && m_.phases && m_.kat)
+        t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases_done + 1 < m_.phases ? (m_.k - 1) * n : 0));
+      else if (n && m_.phases)
         t.m_rem = uint8_t(pop(m_.seg_new) + (m_.phases - m_.phases_done - 1) * n);
     }
   }

@@ -938,11 +938,11 @@
    "rule": "CG-3",
    "target": "c1v_q_cb01h",
    "enable": "c1_en_cb01h",
-   "floor_pct": {"medium": 64, "high": 64},
-   "measured_pct": {"medium": 66, "high": 66},
-   "why": "C1, the cycle's completion and its contexts to the slices (S14 P2; 43 flops: valid, slot, id, parity, first, final and the 32-bit hit), enabled one cycle ahead on its lead: M's count-rule clear (mclr_q, exact), a default-rule arrive at M next cycle, the drain's test next cycle, and C1's own valid to clear. A default-rule arrive completes only if row's cov_pre, pipe's mown and row's rv_other or pipe's msnz hold at M (S18: complete = M valid AND arrive AND cov_pre AND the own bit), flops of the other two units that arrive with M, and the test only if row's dtc does, so no flop of cnt's names either a cycle ahead, and CG-5 keeps those inputs out of the enable. Every default arrive but a barrier's last opens the gate with nothing changed: 66% of 279 enabled cycles (medium) and of 558 (high), idle none (default arrives change it on 33 of 157). Costed: the hit from the slot copy at the output (smk_q[c1sl_q], 32 flops fewer) moves C1's lead to the slices past 3.0 (S18's keep copies; SA's budget); the module's allowance (63.1 flops) holds the leads and M's flags (59), not 43 more. Floors 2 under.",
+   "floor_pct": {"medium": 59, "high": 59},
+   "measured_pct": {"medium": 61, "high": 61},
+   "why": "C1, the cycle's completion and its contexts to the slices (S14 P2; 43 flops: valid, slot, id, parity, first, final and the 32-bit hit), enabled one cycle ahead on its lead: M's count-rule clear (mclr_q, exact), a default-rule arrive at M next cycle, the drain's test next cycle, and C1's own valid to clear. A default-rule arrive completes only if row's cov_pre, pipe's mown and row's rv_other or pipe's msnz hold at M (S18: complete = M valid AND arrive AND cov_pre AND the own bit), flops of the other two units that arrive with M, and the test only if row's dtc does, so no flop of cnt's names either a cycle ahead, and CG-5 keeps those inputs out of the enable. Every default arrive but a barrier's last opens the gate with nothing changed: 66% of 279 enabled cycles (medium) and of 558 (high), idle none (default arrives change it on 33 of 157). P13 (SA, SYU tab rev 154) makes a counted arrive's k phases one completion record, so 42 changes go and the idle enables stay: 61% of 277 (medium) and of 552 (high). Costed: the hit from the slot copy at the output (smk_q[c1sl_q], 32 flops fewer) moves C1's lead to the slices past 3.0 (S18's keep copies; SA's budget); the module's allowance (63.1 flops) holds the leads and M's flags (59), not 43 more. Floors 2 under.",
    "by": "SI",
-   "date": "2026-12-20"
+   "date": "2026-12-21"
   }
  ]
 }

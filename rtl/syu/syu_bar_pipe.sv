@@ -114,9 +114,11 @@ module syu_bar_pipe #(
   input  logic [NW-1:0]        kmask_cb00h,
   // cnt's flops.
   input  logic                 xhold_cb00h,       // M keeps its report next cycle (another phase, an init's second)
+  input  logic                 xhra_cb00h,        //   the same, cnt's copy for the read address alone (NGD-8)
   input  logic                 mcwa_cb00h,        // M holds a count-rule arrive phase (P10: X holds behind it)
   input  logic                 mdf_cb00h,         // M's entry is under the default rule (n = 0)
   input  logic                 mclr_cb00h,        // M completes a count-rule phase or an init
+  input  logic                 mfl_cb00h,         //   and flips its entry's parity (P13: not when k is even)
   input  logic [PW-1:0]        mrem_cb00h,        //   a phase's remainder after it (the final's: lanes left over)
   input  logic [NE-1:0]        par_cb00h,         // each entry's parity
   input  logic [NS*NW-1:0]     smk_cb00h,         // the slot copy's contexts
@@ -278,7 +280,7 @@ module syu_bar_pipe #(
   assign dw_cb00h  = (qne_cb00h || M_NOPORTW) ? qhw_cb00h : bpw_cb00h;
   assign rap_cb01h = rpr_cb01h ? frw_cb00h : dw_cb00h;
   assign ram_cb01h = rpm_cb01h ? frw_cb00h : dw_cb00h;
-  assign ra_cb01h  = xhold_cb00h ? rap_cb01h : ram_cb01h;
+  assign ra_cb01h  = xhra_cb00h ? rap_cb01h : ram_cb01h;   // (xhold's own copy: M's hold fans xhold out)
   logic [2*RW-1:0] rd_cb01h;
   logic acg_en_cb01h, rf_clk;
   assign acg_en_cb01h = re_q_cb01h || wv_q_cb01h;
@@ -301,10 +303,10 @@ module syu_bar_pipe #(
   end
 
   // ---- M this cycle, as row and cnt find it ----
-  // M writes its row: an arrive, but not a count-rule phase before the
-  // final (cnt keeps M for another: xhold).
+  // M writes its row: an arrive, but not while cnt keeps M for its final
+  // (xhold: P13's M1 and M2, which write nothing).
   logic we_cb01h, mph_cb00h;
-  assign we_cb01h  = mva_q_cb01h && mar_q_cb01h && !(mclr_cb00h && xhold_cb00h);
+  assign we_cb01h  = mva_q_cb01h && mar_q_cb01h && !xhold_cb00h;
   assign mph_cb00h = mclr_cb00h;   // with an arrive: a count-rule phase (an init writes nothing)
   // The default completion (S18): the same as row's and cnt's.
   logic dflt_cb01h, mcomp_cb01h, mset_cb01h;
@@ -451,7 +453,11 @@ module syu_bar_pipe #(
                                                                   : rb_cb01h[RW*fxid_cb00h[IW-1] + LM*s +: LM];
   // The entry's parity after this cycle's M (the drain never reaches X's slot, P7).
   logic xpar_cb01h;
-  assign xpar_cb01h = (|(par_cb00h & fxoh_cb00h)) ^ (mcomp_cb01h && ment_q_cb01h == fxent_cb00h);
+  // M's flip forwarded: a default completion's, or cnt's mfl (P13: a
+  // report of k phases flips the parity k mod 2 times).
+  logic mflp_cb01h;
+  assign mflp_cb01h = dflt_cb01h || (mva_q_cb01h && mfl_cb00h);
+  assign xpar_cb01h = (|(par_cb00h & fxoh_cb00h)) ^ (mflp_cb01h && ment_q_cb01h == fxent_cb00h);
   // A wait's met lanes: the segment's (a clear bit: its phase completed,
   // or never arrived, O-99); a wait.phase's: the expected phase is not
   // the entry's.
@@ -783,6 +789,7 @@ module syu_bar_pipe #(
 
   // ---- Assertions ----
   `CCV_ASSERT_KNOWN(syu_bar_pipe_xhold_known, xhold_cb00h)
+  `CCV_ASSERT(syu_bar_pipe_xhra, xhra_cb00h == xhold_cb00h)
   `CCV_ASSERT_KNOWN(syu_bar_pipe_fxv_known, fxv_cb00h)
   // cnt keeps M only with a report in it.
   `CCV_ASSERT(syu_bar_pipe_hold, !xhold_cb00h || mva_q_cb01h)
