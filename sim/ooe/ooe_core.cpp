@@ -4692,6 +4692,12 @@ void Core::selectSectioned() {
     ++disc_sent_;
     d.port = 0;
     disc_grant_ |= 1u;
+    // A coverage bin (OA 752, TI-957): the discard took the credit an
+    // ordinary memop must leave.
+    if (mcred_set_ && !(mcok_ & 1u)) {
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
     busy |= 1u << kP0;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -4984,6 +4990,10 @@ void Core::select() {
     Memop d = discards_.front();
     discards_.pop_front();
     ++disc_sent_;
+    if (mcred_set_ && !((mcok_ >> mports) & 1u)) {   // OA 752's bin, as above
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
     disc_grant_ |= 1u << mports;
     d.port = mports++;
     const int si = slotOf(d.warp);

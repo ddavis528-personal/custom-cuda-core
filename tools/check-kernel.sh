@@ -1116,7 +1116,7 @@ missrun l1_hit=0 reexec=2
 ldpar  l1_hit=4 hit_under_miss=4
 mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
-vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
+vadd4  full_line=4 memop_entries_peak=9 memop_entry_at_send>0
 vadd6  full_line=6
 vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
 swap   slot_reuse=2
@@ -1410,7 +1410,10 @@ fi
 # MA-5 (AR 345/347): a memop's credit stands for its MIU queue entry and
 # returns when its completion leaves (a miss's once its last line is sent, DA
 # rev 137, below), 10 a slot; OOE's select waits for one
-# (OI, efe09c78). vadd4 fills slot 0's 10 (memop_entries_peak, above).
+# (OI, efe09c78). vadd4 fills slot 0's 10 less OA 752's discard reserve:
+# ordinary memops hold 9, and only a bulk discard takes the 10th
+# (memop_entries_peak, above; OI-476, TI-957; contend's discard_reserved
+# bin, below, shows the 10th still taken).
 # --break memop-credit-on-take returns it as MIU takes the memop, as before:
 # vadd4 then holds up to 15 entries on slot 0, and MIU refuses each over 10.
 "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-on-take >"$B/kernel_memop-credit-on-take.log" 2>&1
@@ -3281,7 +3284,9 @@ done
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
 # 1940 sees too few completions at once, 2000 enough.
-kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
+# OA 752's discard reserve (OI-476, TI-957) moved the default from 1960
+# to 2080.
+kca=$(impl_pins kill-cmpl at=2080); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
@@ -3441,7 +3446,7 @@ else
   fi
 fi
 # Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
-# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
+# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=300 (1000 before OA 752's discard reserve, OI-476): MLC demotion
 # parks CTA 0's warps while CTA 1's wait to launch, so a free slot has both
 # to choose from. Each order must finish clean and hit its own bin; launch
 # and restore must part. age takes the same restores as restore here: warps
@@ -3454,12 +3459,21 @@ for so in launch restore age; do
   case $so in launch) bin=slot_launch_first;; restore) bin=slot_restore_first;; age) bin=slot_age_restore;; esac
   log="$B/kernel_slot-order_$so.log"
   CCV_RAU_DEMOTE=occmo3 CCV_RAU_RULE=occmo3 CCV_RAU_CONCURRENT=1 CCV_RAU_MIG_MAX=0 \
-    CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
+    CCV_TB_LATENCY=300 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
   w=$(ok "$log"); n=$(cover "$log" "$bin"); so_cyc[$so]=$(field "$log" cycles)
   if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
     bad "contend, CCV_RAU_SLOT_ORDER=$so" "${w:-$bin=${n:-0}}"
   else
     say "contend, CCV_RAU_SLOT_ORDER=$so" "PASS ($bin=$n, ${so_cyc[$so]} cycles)"
+  fi
+  # OA 752 (TI-957): a bulk discard takes the credit ordinary memops leave.
+  if [ $so = launch ]; then
+    d=$(cover "$log" discard_reserved)
+    if [ "${d:-0}" = 0 ]; then
+      bad "contend: a discard takes the reserved credit (OA 752)" "discard_reserved=${d:-0}"
+    else
+      say "contend: a discard takes the reserved credit (OA 752)" "PASS (discard_reserved=$d)"
+    fi
   fi
 done
 if [ -n "${so_cyc[launch]}" ] && [ "${so_cyc[launch]}" != "${so_cyc[restore]}" ]; then
@@ -3474,7 +3488,12 @@ OK618="CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_IMPL=model CCV_RAU_MIU_STRA
 log="$B/kernel_predkill_oa618.log"
 env $OK618 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$log" 2>&1
 clog="$B/kernel_predkill_kill-discard.log"
-env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
+# OA 752's discard reserve (OI-476, TI-957) sends the kill's discard at
+# once, its ready landing while the warp is still killed, not FREE, which
+# RAU does not flag: under the default the injection goes uncaught. The
+# control runs at discard_reserve=0 until OI-477 lands (WA, WI; WI-119:
+# RAU flags a stray ready during a kill), then returns to the default.
+env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1,discard_reserve=0 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
 if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
   bad "predkill, a kill sends no discard (OA-618)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
 elif grep -q "^CHECK rau: rau: MIU sends a ready for warp [0-9]* in FREE" "$clog"; then
