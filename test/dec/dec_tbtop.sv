@@ -123,6 +123,7 @@ module dec_tbtop
       .hcnt_cd02h(hcnt[4*k +: 4]), .ne_cd02h(ne[k])
     );
   end
+  logic ebz, kvd;
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
     .kvq(kvq && !ctl[1]), .kmq, .kill_warp_mask,
@@ -136,7 +137,6 @@ module dec_tbtop
   // its counter differs from the dec_slots' copies (dec_ctl_ka_copy).
   // Control quietx (ctl[5]): dec_emit's busy hidden from it, so it
   // reports quiesced with work or credits out (the bench's quiesced check).
-  logic ebz, kvd;
   always_ff @(posedge dec_core_clk) kvd <= kvq;
   dec_ctl u_ctl (
     .dec_core_clk, .rst_n, .kvq(ctl[4] ? kvd : kvq), .keq, .wkq, .fv, .ne, .bz(bzs),
