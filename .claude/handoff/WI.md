@@ -41,7 +41,7 @@ approved). Wake only on notices or Daniel.
   copies into RST-1 chain; gate stc/sendc on valids or hold in allowance;
   waive only the rest. (3b) slr row 0 floor 64; why did row 0 drop? (3c)
   fsel floors high 64 medium 68; can it gate only on restore picks?
-- PROGRESS on re:WI-117 (w2, uncommitted): (1a)(i) mutant
+- BLOCKED on WA's answer to WI-118 (WI tab rev 180, WA notified): re:WI-117 all done and committed in w2 89feb9f49 (unpushed; origin 5fc1248e6); run-rtl exit 0, 86 caught. Only open cg finding: rau_admit slot row 1 (g_slf[1].slr_en_ca02h, 68% of 22 medium), waiver floor 66 asked. On grant: wadd.py the waiver, rerun cg rau_admit, commit, gate-push from wk. Also asked: ue arrival 11 ruling. (Older PROGRESS text follows.)
   CCV_MUT_REFUND_TWICE caught by cr_src cr_bound (seeds 1,2; run-rtl line);
   (ii) assertion drop_excl; (iii) bin drop_at_kill_valid required (33 of 37
   drops at kv, ctx seeds 1-5); (iv) measured: 0 trio wants waited; dropped
@@ -65,7 +65,7 @@ approved). Wake only on notices or Daniel.
   grant: write waivers (rtl/cg-waivers.json), re-run check-cg --unit, then
   gate-push from wk (detach to c5ebb254e+). Then: clean wk, remove t5
   worktree, ccv_rau.ngd.json budgets, SVH bench, #25.
-- Register: WI tab rev 179, last minted WI-117, next WI-118 (bookmarks WA 251, RAU tab 198,
+- Register: WI tab rev 180, last minted WI-118, next WI-119 (bookmarks WA 252, RAU tab 198,
   FA 147, TI 932, IN 130, PI 65, SW 60, SI 15, OA 733). Steps 172+173
   PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
   formal failure owed with #25.
