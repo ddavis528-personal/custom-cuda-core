@@ -43,7 +43,12 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 193, next WI-132. Bookmarks: WA 271, IN 137, TI 950.
+  merged; OI-477 model check in). WI tab rev 193, next WI-132. Bookmarks: WA 273, IN 137, TI 950.
+  - WA rev 273 re:WI-131 (not yet accepted): (a) syu ops 2/3 keep pair cycle (tab inv (f),
+    WI-6 (6)); price pair-moves vs syu-waits; op 0 may lead. (b) join 2 stands, WI-62 recorded
+    wrong. (c) bypass ADOPTED, price it. (d) is aev_q<=admc_q row write needed? (e) per
+    free/retire stage NGD, which can go; S1 < 0.2% or a reason per cycle. Agents: model pricing
+    in t10 ($S/t10-model-v2.diff), RTL protos in t11 ($S/t11-proto-*.diff). Then WI-132.
   - WI-131 (rev 193; WA): answers (1)-(4) + asks syu_alloc op order; cm128 TB4 2,336,827->834
     (+7). Waits on WA's launch/free ruling, then: model kill fix (TI-963), model/bench to the
     ruled table, gate-push w2 (e398ed9c0 + handoffs).
