@@ -3447,7 +3447,9 @@ private:
   /// job's further lines go on later picks, so by default a job that is not a
   /// record asks one line a pick; CCV_MIU_PASS_ONE=0 lets it ask more (as before).
   const bool pass_one_ = !envIs("CCV_MIU_PASS_ONE", "0");
-  const bool s1_bypass_ = envIs("CCV_MIU_S1_BYPASS", "1");  ///< MA 685, model-only
+  /// MA 685, model-only: 1, a record with no same-page pair among its unsent
+  /// lines; 2, only a record with one unsent line (the cheaper RTL test).
+  const unsigned s1_bypass_ = envU("CCV_MIU_S1_BYPASS", 0);
   std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
@@ -4201,8 +4203,9 @@ private:
         bool pair = false;
         if (s1_bypass_) {
           std::map<uint64_t, unsigned> pg;
+          unsigned left = 0;
           for (const LineReq &lr : j.lines)
-            if (!lr.sent && ++pg[lr.line >> 16] > 1) { pair = true; break; }
+            if (!lr.sent && (++pg[lr.line >> 16] > 1 || (s1_bypass_ == 2 && ++left > 1))) { pair = true; break; }
         }
         if (!s1_bypass_ || pair) continue;
         s1_byp = true;
