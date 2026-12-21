@@ -43,7 +43,11 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 190, next WI-129. Bookmarks: WA 266, IN 137.
+  merged; OI-477 model check in). WI tab rev 190, next WI-129. Bookmarks: WA 267, IN 137, TI 947.
+  - TI-960 (TI rev 947): cr_src/clk can't be cut (CG-5, RST-1); csr_hdr ~5 maybe (one gate);
+    ~17 residue. WA rev 267: block waiver for the residue on 14bbad6f0 after the 11 + TI's hdr
+    gate, TI's per-flop reasons, WA signs; floors to Daniel. NB IN-155: no block-overage
+    mechanism exists (a Daniel rule change) - the residue waiver needs DA's ruling first.
   - WA rev 266 (re:WI-127): split kept, no measurement; WA signs all 11 (DA 218, WA-33). WRITE
     the 11 reset-stage waivers as soon as IN's (2) form lands (no wait on TI); residue is TI's.
   - WI-127 (rev 189; WA): rsts/rsto mergeable (3 flops) but no block gain under IN-155 (2);
