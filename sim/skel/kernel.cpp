@@ -9576,6 +9576,11 @@ std::string kernelName(const std::string &path) {
 }
 
 bool KernelEnd::after(uint64_t c, Kernel &k, Machine &m) {
+  // A no_stall channel's receiver never stalls (WA-40): count what the
+  // sender sees, per slot; printKernelReport fails each slot that saw one.
+  if (nostall.empty()) nostall.assign(kNumSlots, 0);
+  for (unsigned s = 0; s != kNumSlots; ++s)
+    if (kChanNoStall[m.chanInstOf(s).chan] && m.tx(s).stalled()) ++nostall[s];
   bool in_flight = false;
   for (unsigned s = 0; s != kNumSlots && !in_flight; ++s)
     in_flight = m.tx(s).sent() != m.rx(s).received();
@@ -9596,7 +9601,18 @@ bool KernelEnd::after(uint64_t c, Kernel &k, Machine &m) {
 
 void Kernel::barCompleted(unsigned hw, unsigned id) {
   if (brk == "syu-bar-uncounted") return;
-  ++bar_done[{orcs[orcIdx(hw)].ctaid, id}];
+  // SYU may complete an exited warp's queued arrive after RAU's free has
+  // unbound its context (SI-27: an exited warp's arrive still counts), so an
+  // unbound context resolves through its last oracle, which the free keeps
+  // (ctx_last_); with none, orcIdx says so (WI-26).
+  unsigned o;
+  if (auto b = ctx_orc_.find(hw); b != ctx_orc_.end() || brk == "orc-by-hw")
+    o = orcIdx(hw);
+  else if (auto l = ctx_last_.find(hw); l != ctx_last_.end())
+    o = l->second;
+  else
+    o = orcIdx(hw);
+  ++bar_done[{orcs[o].ctaid, id}];
   hit("bar_epoch_counted");
 }
 
@@ -9659,6 +9675,15 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
       k.fail("%s: slot %u: %llu message(s) taken as credit-exempt where no credit is withheld",
              nm, sl, (unsigned long long)n);
   }
+  // No stall (schema no_stall; WA-40): each slot that saw one fails the
+  // run, named, with its count.
+  for (unsigned s = 0; s != e.nostall.size(); ++s)
+    if (const uint64_t n = e.nostall[s]) {
+      const ChanInst &ci = m.chanInstOf(s);
+      k.fail("%s: no stall, slot %u: stalled %llu cycle(s); its receiver promises never "
+             "to stall (schema no_stall, WA-40)",
+             kChans[ci.chan].name, s - ci.slot_base, (unsigned long long)n);
+    }
   k.cut_short = !e.finished;
   if (k.cut_short)
     std::fprintf(stderr, "kernel %s: stopped at the cycle cap before it finished; "

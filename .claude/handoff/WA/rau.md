@@ -49,9 +49,6 @@ Read before answering WI or writing the RAU tab.
    OPEN with WI: hchg/kpc no-start counts and the R7 entry-copy port's cost
    on S1/cm128/cm32 (<1% to move efc/ecc to intake), CG-3 remeasure after
    C1-C3, Qb2/Qb3, L1-L3. rau_admit 2,831 flops, flop-flop 23.6.
-   Still to fold into the RAU/PCA tabs: WI-33 (d), (f) and controls
-   fault-id-overwrite, victim-exited; WI-39 admit-per-warp text (round-robin
-   per-warp contexts, widebar 3x12); DA's WI-41 ruling (M0 launch allowance
-   kernels x 13, WA rev 97); TI-734 kill fixes (3273ca2f); grid_cause note
-   (TI-713, 256c1e16); PCA tab: RA 210 restore-row credit L = 21, RA 204
-   citations. WI-45 rau_rtl gate job waits on WI's test/rau/run-rtl.sh.
+   Folded into the RAU tab (rev 196) and PCA tab (rev 100): WI-33 (d)(f),
+   WI-39, WI-41, TI-734, TI-713, RA 210/204, PI-31, fill buffer, credit form,
+   cclr, waiting warps, code bounds, formal #25. WI-45 rau_rtl gate job waits on WI's test/rau/run-rtl.sh.
