@@ -222,7 +222,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   exports FIFO count (CCV_CHECK), syu_top_cru_room; sign only once a
   directed cru-credits-0 test makes the top bench catch the ans frsv mutant
   AND FRONT_NOFRSV.
-  Next from SA: P13/P14 measurements, the cfree loop's signature, TI's SA-31.
+- P13 measured, accepted (h=3, 17.7 NGD over M1+M2, ~12 flops, S1 0.000%).
+  SI-30 ruled (i) (SA rev 75; SYU tab rev 154): SA-32 (TI; AR, OA FYI)
+  states ccv_ooe_syu_bar's hold -> held class, CCV_P_TIMEOUT_BP (M holds
+  W<=20, check hold ~128, cru credit). Model CHECKs: credit-counted W<=20,
+  derived check-hold constant on credit-check. Also asks TI for
+  syu-kphase-serial on skel --break.
+  Next from SA: P14 measurement, the cfree loop's signature, TI's SA-31/32.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -233,7 +239,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 73, SI 55, DA 155, WA 209. 
+  FA 51, SA 75, SI 56, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
