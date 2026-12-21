@@ -27,15 +27,16 @@
 //   - the queue: 2d entries written once at X2's end, freed by the read
 //     pointer, never moved (D13 (4)); the entry's channel slot (qch) and
 //     the queue's warp (qw) beside it;
-//   - the kill: kill_valid's capture (kl), the mask a cycle later (km), the
-//     clear a cycle after that (kc, t+2 from kill_valid), the warps it
+//   - the kill: ccv_dec's kill_valid flop (kvq, t+1) and its mask flop
+//     (kmq, t+2, held to the next kill; DEC rev 92 (2)), this module's own
+//     flop of kvq, the clear (kc, t+2 from kill_valid), the warps it
 //     tests (kr for rp, kx for X1, kq for the queue), the held mask
 //     (hm) and this module's copy of the ack-time counter (ka);
 //   - each channel slot's credit return (ccv_common_cr_dst).
 //
 // TIMING (dec_core.h). An arrival's valid is on the wire at t-1 and its
 // payload at t (CCV_LAT_HOP's landing); it is taken at t's edge into rp. A
-// warp in the held mask at t (hm, or km in the clear's own cycle) is
+// warp in the held mask at t (hm, or kmq in the clear's own cycle) is
 // dropped instead, its credit returned as it lands. At t+1 X1 decodes rp
 // into its register; at t+2 X2 builds the entry from it and writes it at
 // t+2's edge, unless the clear takes it in either cycle; the selection
@@ -56,7 +57,7 @@
 //
 // Clock gating (D13 (8)): each queue entry is a gate, enabled by X2's
 // write to it (x1v x write pointer); X1's register by rv; each receiver
-// flop by its lead; the slot's warp (sw) by rv; the kill mask by kl; the held mask by the clear or the ack. The leads,
+// flop by its lead; the slot's warp (sw) by rv; the kill's warps every cycle; the held mask by the clear or the ack. The leads,
 // rv, x1v, the pointers, the count, the pop flop, kc and ka are ungated
 // control within the 2%.
 //
@@ -89,9 +90,12 @@ module dec_slot
 ) (
   input  logic                     dec_core_clk,
   input  logic                     rst_n,
-  // The kill by wire: kill_valid, then the mask a cycle after.
-  input  logic                     kill_valid,
+  // The kill (DEC rev 92 (2)): ccv_dec's kill_valid flop (kvq, t+1), the
+  // mask by wire at t+1, and ccv_dec's mask flop (kmq, t+2, held to the
+  // next kill), this module's kept copy of it.
+  input  logic                     kvq,
   input  logic [NW-1:0]            kill_warp_mask,
+  input  logic [NW-1:0]            kmq,
   // ccv_fet_dec_instr slots 2s and 2s+1: the valid at t-1, the payload at t.
   input  logic [1:0]               fv,
   input  ccv_fet_dec_instr_t       fp0,
@@ -157,36 +161,27 @@ module dec_slot
   logic [2*WW-1:0] rw_cd00h;       // the receivers' warps
   logic [2*WW-1:0] lw_cd00h;       // the leads' warps, flopped: the landing payloads'
 
-  // ---- Leads: each slot's valid and kill_valid (ungated) -----------------
+  // ---- Leads: each slot's valid and the kill's own flop (ungated) -------
   (* keep *) logic [1:0] lv_cd00h;   // kept, so it is not merged with its port copy (NGD-7)
   (* keep *) logic [1:0] lvp_cd00h;  // its copy for the ports (bz)
-  (* keep *) logic kl_cd00h;
-  (* keep *) logic kc_cd00h;      // the clear: kill_valid two cycles ago
+  (* keep *) logic kc_cd00h;      // the clear: this module's flop of kvq, kill_valid two cycles ago
   (* keep *) logic kcp_cd00h;   // its copy for the ports (NGD-7)
-  (* keep *) logic kln_cd00h;   // kl's copies for nnf's kill term (its fanout apart from smf's):
-  (* keep *) logic klm_cd00h;   // nnf 0-8 and 9-16
   always_ff @(posedge dec_core_clk) begin
     if (rst_r02h) begin
       lv_cd00h <= '0;
       lvp_cd00h <= '0;
-      kl_cd00h <= 1'b0;
       kc_cd00h <= 1'b0;
       kcp_cd00h <= 1'b0;
-      kln_cd00h <= 1'b0;
-      klm_cd00h <= 1'b0;
     end else begin
       lv_cd00h <= fv;
       lvp_cd00h <= fv;
-      kl_cd00h <= kill_valid;
-      kln_cd00h <= kill_valid;
-      klm_cd00h <= kill_valid;
-      kc_cd00h <= kl_cd00h;
-      kcp_cd00h <= kl_cd00h;
+      kc_cd00h <= kvq;
+      kcp_cd00h <= kvq;
     end
   end
 
-  // ---- The kill mask (kl's cycle + 1), the held mask and the ack copy ---
-  logic [NW-1:0] km_cd00h;
+  // ---- The kill's warps (kvq's cycle), the held mask and the ack copy ---
+  // kmq, ccv_dec's mask flop, stands where this module's own mask was.
   // kq: the kill names the queue's warp, taken with the mask. The slot
   // holds one warp (D10), its last arrival's, so the slot's warp after this
   // cycle (swd) is the queue's at the clear, a cycle on (the clear reads a
@@ -203,17 +198,15 @@ module dec_slot
   logic [WW-1:0] qwd_cd02h;
   logic [WW-1:0] swd_cd01h;
   logic kws_cd01h;                   // kill_warp_mask[swd] (below)
-  logic km_en_cd00h;
-  assign km_en_cd00h = kl_cd00h;
+  // Written every cycle (8 flops, from the module's allowance): only the
+  // own flop kc may enable here (CG-5), and kc is a cycle late for the
+  // capture; the values are read only in kc's cycle, the one after kvq's.
   always_ff @(posedge dec_core_clk) begin
-    if (km_en_cd00h) begin
-      km_cd00h <= kill_warp_mask;
-      kq_cd02h <= kws_cd01h;
-      kr_cd00h <= {kill_warp_mask[lw_cd00h[WW +: WW]], kill_warp_mask[lw_cd00h[0 +: WW]]};
-      kx_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
-      kqp_cd02h <= kws_cd01h;
-      kxp_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
-    end
+    kq_cd02h <= kws_cd01h;
+    kr_cd00h <= {kill_warp_mask[lw_cd00h[WW +: WW]], kill_warp_mask[lw_cd00h[0 +: WW]]};
+    kx_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
+    kqp_cd02h <= kws_cd01h;
+    kxp_cd01h <= {kill_warp_mask[rw_cd00h[WW +: WW]], kill_warp_mask[rw_cd00h[0 +: WW]]};
   end
   // ka: the cycles to the ack, loaded at the clear with 1 + lat and
   // counted down; the held mask goes at the end of the cycle ka is 1.
@@ -231,16 +224,16 @@ module dec_slot
   logic hm_en_cd00h;
   assign hm_en_cd00h = kc_cd00h | ack_cd00h | rst_r02h;
   logic [NW-1:0] hmd_cd00h;        // hm's next value
-  assign hmd_cd00h = !hm_en_cd00h ? hm_cd00h : (kc_cd00h && !rst_r02h) ? km_cd00h : '0;
+  assign hmd_cd00h = !hm_en_cd00h ? hm_cd00h : (kc_cd00h && !rst_r02h) ? kmq : '0;
   always_ff @(posedge dec_core_clk) begin
     if (hm_en_cd00h) hm_cd00h <= hmd_cd00h;
   end
   // The held mask an arrival meets as it lands: the new mask in the clear's
-  // own cycle (kc, a cycle after kl, when km takes kill_warp_mask), else
-  // hm. A lead looks it up a cycle ahead, for its own landing: kl's mask
+  // own cycle (kc, a cycle after kvq, when kmq holds the mask), else
+  // hm. A lead looks it up a cycle ahead, for its own landing: kvq's mask
   // now, else hm's next value (D13 (12), FA-35 (1)).
   logic [NW-1:0] hml_cd00h;
-  assign hml_cd00h = kl_cd00h ? kill_warp_mask : hmd_cd00h;
+  assign hml_cd00h = kvq ? kill_warp_mask : hmd_cd00h;
 
   // ---- Receivers (R: landing at t) ---------------------------------------
   // At the lead (t-1): the warp (lw) and whether it is held as it lands
@@ -298,10 +291,8 @@ module dec_slot
     assign drop_cd00h[j] = lv_cd00h[j] && dl_cd00h[j];
   end
   always_ff @(posedge dec_core_clk) begin
-    if (rst_r02h) rv_cd00h <= '0;
-    else          rv_cd00h <= lv_cd00h & ~drop_cd00h;
-    if (rst_r02h) rvp_cd00h <= '0;
-    else          rvp_cd00h <= lv_cd00h & ~drop_cd00h;
+    rv_cd00h <= rst_r02h ? '0 : lv_cd00h & ~drop_cd00h;
+    rvp_cd00h <= rst_r02h ? '0 : lv_cd00h & ~drop_cd00h;
   end
 
   // The slot's warp: its last arrival's (the receivers', slot 2s+1's the
@@ -488,22 +479,14 @@ module dec_slot
     assign xw_cd01h[j] = x1v_cd01h[j] && !xq_cd01h[j];
   end
   always_ff @(posedge dec_core_clk) begin
-    if (rst_r02h) x1v_cd01h <= '0;
-    else          x1v_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1vp_cd01h <= '0;
-    else          x1vp_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1vh_cd01h <= '0;
-    else          x1vh_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1r_cd01h <= '0;
-    else          x1r_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1q_cd01h <= '0;
-    else          x1q_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1y_cd01h <= '0;
-    else          x1y_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1t_cd01h <= '0;
-    else          x1t_cd01h <= rv_cd00h & ~xk_cd00h;
-    if (rst_r02h) x1u_cd01h <= '0;
-    else          x1u_cd01h <= rv_cd00h & ~xk_cd00h;
+    x1v_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1vp_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1vh_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1r_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1q_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1y_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1t_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
+    x1u_cd01h <= rst_r02h ? '0 : rv_cd00h & ~xk_cd00h;
   end
 
   logic [QW-1:0] wp_cd02h;             // the write pointer
@@ -520,18 +503,18 @@ module dec_slot
   assign clr_cd02h = kc_cd00h && cnt_cd02h != '0 && kq_cd02h;
   // The clear takes the slot's warp: its queue entries and X1's (kq is
   // X1's warp when X1 holds one, the slot's one warp; dec_slot_kxq).
-  // kc && kq as flops, from kl's cycle (both load there): three copies,
+  // kc && kq as flops, from kvq's cycle (both load there): three copies,
   // for the step maps' select, the head state and the rest, and two for
   // the selection's no-offer, this module's and the ports' (the clear's
   // fanout off the maps' path; EI-27).
   // Each its own register: the bits of one vector merge into one flop.
   (* keep *) logic kal0_cd02h, kal1_cd02h, kal2_cd02h, kal3_cd02h, kal4_cd02h;
   always_ff @(posedge dec_core_clk) begin
-    kal0_cd02h <= !rst_r02h && kl_cd00h && kws_cd01h;
-    kal1_cd02h <= !rst_r02h && kl_cd00h && kws_cd01h;
-    kal2_cd02h <= !rst_r02h && kl_cd00h && kws_cd01h;
-    kal3_cd02h <= !rst_r02h && kl_cd00h && kws_cd01h;
-    kal4_cd02h <= !rst_r02h && kl_cd00h && kws_cd01h;
+    kal0_cd02h <= !rst_r02h && kvq && kws_cd01h;
+    kal1_cd02h <= !rst_r02h && kvq && kws_cd01h;
+    kal2_cd02h <= !rst_r02h && kvq && kws_cd01h;
+    kal3_cd02h <= !rst_r02h && kvq && kws_cd01h;
+    kal4_cd02h <= !rst_r02h && kvq && kws_cd01h;
   end
   logic [4:0] kal_cd02h;
   assign kal_cd02h = {kal4_cd02h, kal3_cd02h, kal2_cd02h, kal1_cd02h, kal0_cd02h};
@@ -1318,7 +1301,7 @@ module dec_slot
     (* keep *) logic smq_cd02h;      // each copy its own register (merged, they'd be one)
     always_ff @(posedge dec_core_clk) begin
       smq_cd02h <= !rst_r02h && ((sl_en_cd02h ? !kall_cd02h && ptg_cd02h[0] : ptp_cd02h) ||
-                                 (kl_cd00h && kws_cd01h));
+                                 (kvq && kws_cd01h));
     end
     assign smf_cd02h[q] = smq_cd02h;
   end
@@ -1329,12 +1312,11 @@ module dec_slot
     (* keep *) logic nnq_cd02h;      // each copy its own register
     always_ff @(posedge dec_core_clk) begin
       nnq_cd02h <= !rst_r02h && ((sl_en_cd02h ? !kall_cd02h && ptg_cd02h[q < 13 ? 1 : 2] : ptp_cd02h) ||
-                                 ((q < 9 ? kln_cd00h : klm_cd00h) && kws_cd01h));
+                                 (kvq && kws_cd01h));
     end
     assign nnf_cd02h[q] = nnq_cd02h;
   end
   `CCV_ASSERT(dec_slot_nnf, nnf_cd02h == {(DEC_NSN + 1){nn_cd02h}})
-  `CCV_ASSERT(dec_slot_kln, kln_cd00h == kl_cd00h && klm_cd00h == kl_cd00h)
   assign smn_cd02h = smf_cd02h;
   always_ff @(posedge dec_core_clk) begin
     if (ct_en_cd01h) begin
@@ -1664,10 +1646,10 @@ module dec_slot
   `CCV_ASSERT(dec_slot_copy, hc_cd02h == cnt_cd02h && qsi_cd02h == qso_cd02h)
   `CCV_ASSERT(dec_slot_scnt, scnt_cd02h <= cnt_cd02h)
   `CCV_ASSERT(dec_slot_kr, !kc_cd00h || (rv_cd00h & kr_cd00h) ==
-              (rv_cd00h & {km_cd00h[rw_cd00h[WW +: WW]], km_cd00h[rw_cd00h[0 +: WW]]}))
+              (rv_cd00h & {kmq[rw_cd00h[WW +: WW]], kmq[rw_cd00h[0 +: WW]]}))
   `CCV_ASSERT(dec_slot_kx, !kc_cd00h || (x1v_cd01h & kx_cd01h) ==
-              (x1v_cd01h & {km_cd00h[x1w_cd01h[WW +: WW]], km_cd00h[x1w_cd01h[0 +: WW]]}))
-  `CCV_ASSERT(dec_slot_kq, !kc_cd00h || cnt_cd02h == '0 || kq_cd02h == km_cd00h[qw_cd02h])
+              (x1v_cd01h & {kmq[x1w_cd01h[WW +: WW]], kmq[x1w_cd01h[0 +: WW]]}))
+  `CCV_ASSERT(dec_slot_kq, !kc_cd00h || cnt_cd02h == '0 || kq_cd02h == kmq[qw_cd02h])
   `CCV_ASSERT(dec_slot_kxq, !kc_cd00h || (x1v_cd01h & kx_cd01h) == (x1v_cd01h & {2{kq_cd02h}}))
   `CCV_ASSERT(dec_slot_occ, !rstd_cr02h_n ||
               (QW + 1)'(g_cr[0].occ_cd02h) + (QW + 1)'(g_cr[1].occ_cd02h) == cnt_cd02h)

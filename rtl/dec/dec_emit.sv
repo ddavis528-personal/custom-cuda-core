@@ -46,9 +46,10 @@
 //
 // THE KILL (D15 (3)). dec_slot's kx says its clear takes the slot this
 // cycle: the selection offers nothing of it (sel_fn). E's sends are this
-// module's own: it captures kill_valid (kl, t+1, the mask on its wire) and
-// holds the mask from t+2 through the ack (dm, the ack counted by ka as
-// dec_slot counts it). Each head carries a killed bit (kd), set as it
+// module's own: ccv_dec's kv_q says the mask is on its wire (t+1), this
+// module's own flop of it (kc) is the clear (t+2), and from t+2 through
+// the ack (ka, counted as dec_slot counts it) the held mask is ccv_dec's
+// mask flop, read as data (DEC rev 92). Each head carries a killed bit (kd), set as it
 // loads from its dec_slot: at t+1 (when every head loads, held or not) if
 // the wire's mask names its warp, from t+2 to the ack if dm names it. E's picks of a killed head neither go (want)
 // nor lead (lead_d), so want and lead_d read only this module's flops.
@@ -86,12 +87,16 @@ module dec_emit
   localparam int WP = WU - WL,                                 // the payload past the lead
   localparam int CW = $clog2(DO + 1),
   localparam int NW = 32,                                      // kill_warp_mask's warps
-  localparam int LAT = ccv_params_pkg::CCV_LAT_HOP             // lat(ccv_fet_dec_instr): the ack's
+  localparam int LAT = ccv_params_pkg::CCV_LAT_HOP,            // lat(ccv_fet_dec_instr): the ack's
+  localparam bit GE_FLOP = 1'b0                                // ct's ge flopped (1) or made from ct (0)
 ) (
   input  logic                     dec_core_clk,
   input  logic                     rst_n,
-  // The kill by wire (D15 (3)): kill_valid, then the mask a cycle after.
-  input  logic                     kill_valid,
+  // The kill (DEC rev 92): ccv_dec's detector, its kv_q (kill_valid a
+  // cycle late) and its mask flop (from t+2, held to the next kill), each
+  // this module's kept copy; and the mask on its wire at t+1, read as data.
+  input  logic                     kvq,
+  input  logic [NW-1:0]            kmq,
   input  logic [NW-1:0]            kill_warp_mask,
   // From each dec_slot k: its four candidate maps and its none (the
   // selection's input, selected here, DEC rev 77 (i)), its
@@ -236,9 +241,26 @@ module dec_emit
   assign sl_older_cd02h = olp_cd02h;
   // The view's tables, made a cycle early and flopped (ct): the
   // composition's and the picks'.
-  dec_ct_t ct_cd02h;
+  // ct: the view flopped, six bits; its tables made from it here, beside
+  // the selection (EI-45: 55 flops written every cycle were over the
+  // module's 2%). ge may be flopped instead (GE_FLOP).
+  logic [NO-1:0] ct_cd02h;
   always_ff @(posedge dec_core_clk) begin
-    ct_cd02h <= dec_ct(cc_cd01h);
+    ct_cd02h <= cc_cd01h;
+  end
+  dec_ct_t ctv_cd02h;
+  if (GE_FLOP) begin : g_ge
+    logic [4*DEC_NP-1:0] ctg_cd02h;
+    always_ff @(posedge dec_core_clk) begin
+      ctg_cd02h <= dec_ge(cc_cd01h);
+    end
+    always_comb begin
+      ctv_cd02h = dec_ct(ct_cd02h);
+      ctv_cd02h.ge = ctg_cd02h;
+    end
+    `CCV_ASSERT(dec_emit_ge, ctg_cd02h == dec_ge(ct_cd02h))
+  end else begin : g_nge
+    assign ctv_cd02h = dec_ct(ct_cd02h);
   end
   // Each slot's map, selected here from its four candidates by this
   // module's own copies of its pop and flag (DEC rev 77 (i), EI-33; below,
@@ -269,8 +291,8 @@ module dec_emit
   // ct) and selected after, by its own receiver copies (g_rx's g_wg), not
   // through the selected map (whose em bits drove 66 loads).
   logic [4*NT*DEC_NP-1:0] w1v_cd02h;
-  assign sel_cd02h = dec_sel(ptr_cd02h, ct_cd02h, fv_cd02h, fvw_cd02h, old_cd02h, smv_cd02h, w1v_cd02h);
-  `CCV_ASSERT(dec_emit_w1v, w1v_cd02h == dec_w1(ct_cd02h, smv_cd02h))
+  assign sel_cd02h = dec_sel(ptr_cd02h, ctv_cd02h, fv_cd02h, fvw_cd02h, old_cd02h, smv_cd02h, w1v_cd02h);
+  `CCV_ASSERT(dec_emit_w1v, w1v_cd02h == dec_w1(ctv_cd02h, smv_cd02h))
   logic [NT*3-1:0] pov_cd02h [NV];
   logic [NT-1:0] flv_cd02h [NV];
   for (genvar v = 0; v < NV; v++) begin : g_pov
@@ -317,7 +339,7 @@ module dec_emit
     epf_cd02h = sel_cd02h.ep;
     epf_cd02h.es = '0;
   end
-  assign pf_cd02h = dec_pick(epf_cd02h, ct_cd02h);
+  assign pf_cd02h = dec_pick(epf_cd02h, ctv_cd02h);
   // The picks' hold, each slot's rows from its own copy (the pointer copy
   // ptv[k]: each its own gate, its fanout a slot's rows).
   logic [NT-1:0] hv_cd02h;
@@ -337,7 +359,7 @@ module dec_emit
     assign ohn_cd02h[s] = ohf_cd02h[s*NT*NH +: NT*NH];
   end
 `ifndef SYNTHESIS
-  assign px_cd02h = dec_pick(sel_cd02h.ep, ct_cd02h);
+  assign px_cd02h = dec_pick(sel_cd02h.ep, ctv_cd02h);
   for (genvar s = 0; s < NO; s++) begin : g_ohx
     `CCV_ASSERT(dec_emit_poh, ohn_cd02h[s] == px_cd02h[s*DEC_W_PICK + 4 +: NT*NH])
   end
@@ -350,7 +372,7 @@ module dec_emit
       ep_cd03h  <= rst_r02h ? '0 : sel_cd02h.ep;
       for (int s = 0; s < NO; s++)
         oh_cd03h[s] <= rst_r02h ? '0 : ohn_cd02h[s];
-      cve_cd03h <= rst_r02h ? '0 : ct_cd02h.cr;
+      cve_cd03h <= rst_r02h ? '0 : ct_cd02h;
       fl_cd02h  <= rst_r02h ? '0 : sel_cd02h.flag;
       flp_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
       flb_cd02h <= rst_r02h ? '0 : sel_cd02h.flag;
@@ -404,7 +426,7 @@ module dec_emit
       dec_sm_t cs_cd02h;
       assign cs_cd02h = sm_cd02h[(k*4 + c)*DEC_W_SM +: DEC_W_SM];
       for (genvar n = 0; n < 4; n++) begin : g_n
-        assign w1c_cd02h[c][n*DEC_NP +: DEC_NP] = dec_ap7(ct_cd02h.ge[n*DEC_NP +: DEC_NP], cs_cd02h.em);
+        assign w1c_cd02h[c][n*DEC_NP +: DEC_NP] = dec_ap7(ctv_cd02h.ge[n*DEC_NP +: DEC_NP], cs_cd02h.em);
       end
     end
     for (genvar g = 0; g < NWG; g++) begin : g_wg
@@ -425,7 +447,7 @@ module dec_emit
                         ({(HR-LR){cn_cd02h[1]}} & w1c_cd02h[1][HR-1:LR]) |
                         ({(HR-LR){cn_cd02h[2]}} & w1c_cd02h[2][HR-1:LR]) |
                         ({(HR-LR){cn_cd02h[3]}} & w1c_cd02h[3][HR-1:LR]);
-      assign w1s_cd02h[HR-1:LR] = smn_cd02h[k*DEC_NSN + 13 + g % 3] ? ct_cd02h.ge[HR-1:LR] : ws_cd02h;
+      assign w1s_cd02h[HR-1:LR] = smn_cd02h[k*DEC_NSN + 13 + g % 3] ? ctv_cd02h.ge[HR-1:LR] : ws_cd02h;
     end
     for (genvar n = 0; n < 4; n++) begin : g_w1v
       assign w1v_cd02h[(n*NT + k)*DEC_NP +: DEC_NP] = w1s_cd02h[n*DEC_NP +: DEC_NP];
@@ -468,16 +490,15 @@ module dec_emit
   always_ff @(posedge dec_core_clk) begin
     ar_cd03h <= rst_r02h ? '0 : arn_cd02h;
   end
-  // ---- The kill (D15 (3)): this module's capture, the held mask --------
-  // kl: kill_valid a cycle late, the mask then on its wire (t+1); kc a
-  // cycle after (the clear, t+2). dm: the mask held from t+2 through the
-  // ack, which ka counts as dec_slot's does (loaded at the clear with
-  // 1 + lat, the mask dropped at the end of the cycle it is 1).
-  logic kl_cd00h;
-  logic kc_cd00h;
+  // ---- The kill (D15 (3), DEC rev 92): the clear and the held mask -----
+  // kvq: ccv_dec's kv_q, the mask then on its wire (t+1); kc this
+  // module's own flop of it (the clear, t+2), the only kill term in an
+  // enable. dm: the mask held from t+2 through the ack, which ka counts as
+  // dec_slot's does (loaded at the clear with 1 + lat, the mask dropped at
+  // the end of the cycle it is 1).
+  logic kc_cd00h;                      // this module's own flop of kv_q
   always_ff @(posedge dec_core_clk) begin
-    kl_cd00h <= !rst_r02h && kill_valid;
-    kc_cd00h <= !rst_r02h && kl_cd00h;
+    kc_cd00h <= !rst_r02h && kvq;
   end
   localparam int KAW = $clog2(LAT + 2);
   logic [KAW-1:0] ka_cd00h;
@@ -489,36 +510,37 @@ module dec_emit
   end
   logic ack_cd00h;
   assign ack_cd00h = !kc_cd00h && ka_cd00h == KAW'(1);
+  // The held mask, t+2 through the ack: ccv_dec's mask flop while the
+  // clear or the count says so (kc, then ka from LAT + 1 down to the ack).
+  logic hld_cd00h;
+  assign hld_cd00h = kc_cd00h | (ka_cd00h != '0);
   logic [NW-1:0] dm_cd00h;
-  logic dm_en_cd00h;
-  assign dm_en_cd00h = rst_r02h | kl_cd00h | ack_cd00h;
-  always_ff @(posedge dec_core_clk) begin
-    if (dm_en_cd00h) dm_cd00h <= (kl_cd00h && !rst_r02h) ? kill_warp_mask : '0;
-  end
+  assign dm_cd00h = {NW{hld_cd00h}} & kmq;
 
   // The heads, each with its killed bit (kd, D15 (3)), marked as it loads
   // if the mask it meets names its warp (dec_slot's hw, its warp_id alone,
-  // the D side): the wire's at t+1 (kl), the held mask's from t+2 through
-  // the ack (dm), none after. Every head loads at t+1, so a head held
-  // through it is marked too: dec_slot still offers it (a head unchanged
-  // since its load, or one not offered). kd loads with its head, in its
-  // slot's gate, so it is never stale.
+  // the D side): the wire's at t+1 (kv_q), the held mask's from t+2
+  // through the ack (dm), none after. kd is marked at t+1 whether its head
+  // loads or not, so a head held through it is marked too: dec_slot still
+  // offers it. kv_q is ccv_dec's flop, never in an enable (CG-5, DEC rev
+  // 92), so kd is written every cycle, holding unless its head loads or
+  // the mask is on its wire (8 flops, from the allowance).
   logic [NT*NH*WE-1:0] hd_cd03h;
   logic [NT*NH-1:0] kd_cd03h;          // the head is killed: E sends none of it
   for (genvar k = 0; k < NT; k++) begin : g_hd
     logic hd_en_cd03h;
-    assign hd_en_cd03h = pf_cd03h[k] | ar_cd03h[k] | kl_cd00h;
+    assign hd_en_cd03h = pf_cd03h[k] | ar_cd03h[k];
     logic [NH-1:0] kdn_cd02h;
     for (genvar i = 0; i < NH; i++) begin : g_kd
       logic [WW-1:0] hwi_cd02h;
       assign hwi_cd02h = hw_cd02h[(k*NH+i)*WW +: WW];
-      assign kdn_cd02h[i] = kl_cd00h ? kill_warp_mask[hwi_cd02h] : dm_cd00h[hwi_cd02h];
+      assign kdn_cd02h[i] = kvq ? kill_warp_mask[hwi_cd02h] : dm_cd00h[hwi_cd02h];
     end
     always_ff @(posedge dec_core_clk) begin
-      if (hd_en_cd03h) begin
-        hd_cd03h[k*NH*WE +: NH*WE] <= hd_cd02h[k*NH*WE +: NH*WE];
-        kd_cd03h[k*NH +: NH]       <= kdn_cd02h;
-      end
+      if (hd_en_cd03h) hd_cd03h[k*NH*WE +: NH*WE] <= hd_cd02h[k*NH*WE +: NH*WE];
+    end
+    always_ff @(posedge dec_core_clk) begin
+      kd_cd03h[k*NH +: NH] <= (hd_en_cd03h | kvq) ? kdn_cd02h : kd_cd03h[k*NH +: NH];
     end
   end
 

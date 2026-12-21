@@ -11,8 +11,8 @@
 // receiver's copies of the other slots' pops and flags, and the maps it
 // selects with them, are held to theirs below (dec_rx_copy, DEC rev 77
 // (i)). Its negative control, ctl[0], perturbs slot 2's copy of the
-// credit view (bit 0), which the checker must catch. ctl[1] hides kill_valid
-// from dec_emit (control killx), which then marks no head killed and sends
+// credit view (bit 0), which the checker must catch. ctl[1] hides the kill
+// (kvq) from dec_emit (control killx), which then marks no head killed and sends
 // a killed slot's picks: dec_emit_kill_held must catch it, and the
 // marking bin (kmark) stays empty.
 // dec_emit's gated heads (D15 (1)) are held to an ungated shadow of the
@@ -87,11 +87,20 @@ module dec_tbtop
   assign hdf = {NT*NH{{(WE-1){1'b0}}, ctl[2]}};
   assign hlf = {NT*NH{lx}};
   logic [NT*NH*ccv_params_pkg::CCV_W_WARP_ID-1:0] hw;
+  // ccv_dec's kill detector (DEC rev 92 (2)): kill_valid's flop (kvq,
+  // written every cycle) and the mask flopped under it (kmq, t+2, held to
+  // the next kill). Each child takes kvq, the wire's mask and kmq.
+  logic kvq;
+  logic [31:0] kmq;
+  always_ff @(posedge dec_core_clk) begin
+    kvq <= kill_valid;
+    if (kvq) kmq <= kill_warp_mask;
+  end
   for (genvar k = 0; k < NT; k++) begin : g_s
     logic [NO-1:0] cr;
     assign cr = (k == 2) ? (sl_cc ^ NO'(ctl[0])) : sl_cc;
     dec_slot #(.S(k)) u_slot (
-      .dec_core_clk, .rst_n, .kill_valid, .kill_warp_mask,
+      .dec_core_clk, .rst_n, .kvq, .kill_warp_mask, .kmq,
       .fv(fv[2*k +: 2]), .fp0(fp[2*k]), .fp1(fp[2*k + 1]),
       .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(cr), .sl_flag_cd02h(sl_flag),
       .sl_older_cd02h(sl_older), .sl_sm_cd02h(sm), .sl_smn_cd02h(smn), .sl_bz_cd02h(bzs),
@@ -104,7 +113,7 @@ module dec_tbtop
   end
   dec_emit u_emit (
     .dec_core_clk, .rst_n,
-    .kill_valid(kill_valid && !ctl[1]), .kill_warp_mask,
+    .kvq(kvq && !ctl[1]), .kmq, .kill_warp_mask,
     .sm_cd02h(sm), .smn_cd02h(smn), .kx_cd02h(kx), .qs_cd02h(qs), .xn_cd01h(xn), .hd_cd02h(hd ^ hdf ^ hlf),
     .hw_cd02h(hw), .sl_ptr_cd02h(sl_ptr), .sl_cc_cd01h(sl_cc), .sl_flag_cd02h(sl_flag),
     .sl_older_cd02h(sl_older),
@@ -122,7 +131,7 @@ module dec_tbtop
     logic ctg;
     always_ff @(posedge dec_core_clk) ctg <= g_s[k].u_slot.ct_en_cd01h;
     assign same[k] = g_s[k].u_slot.po_cd02h == u_emit.sel_cd02h.pop[k*3 +: 3] &&
-                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ct_cd02h) &&
+                     (!ctg || g_s[k].u_slot.ctq_cd02h == u_emit.ctv_cd02h) &&
                      g_s[k].u_slot.fss_cd02h == u_emit.fl_cd02h[k] &&
                      g_s[k].u_slot.g_cn[0].fsg_cd02h == u_emit.fl_cd02h[k];
   end
@@ -200,13 +209,13 @@ module dec_tbtop
   end
 
   // dec_emit_kill_held (D15 (3)): from the clear (t+2) through the ack, E
-  // sends no warp the held mask names (dec_slot 0's: km in the clear's
+  // sends no warp the held mask names (dec_slot 0's: kmq in the clear's
   // cycle, then hm; every dec_slot holds the same).
   localparam int WEP = ccv_prov_pkg::CCV_P_W_FETCH_EPOCH;
   localparam int WW = ccv_params_pkg::CCV_W_WARP_ID;
   localparam int WL = WW + WEP;
   logic [31:0] hmk;
-  assign hmk = g_s[0].u_slot.kc_cd00h ? g_s[0].u_slot.km_cd00h : g_s[0].u_slot.hm_cd00h;
+  assign hmk = g_s[0].u_slot.kc_cd00h ? kmq : g_s[0].u_slot.hm_cd00h;
   always_comb begin
     kheld = 1'b0;
     for (int s = 0; s < NO; s++)
@@ -218,7 +227,7 @@ module dec_tbtop
   logic [NT*NH-1:0] kl_ld;
   always_ff @(posedge dec_core_clk)
     for (int h = 0; h < NT*NH; h++)
-      kl_ld[h] <= u_emit.kl_cd00h && (u_emit.pf_cd03h[h / NH] || u_emit.ar_cd03h[h / NH]);
+      kl_ld[h] <= u_emit.kvq && (u_emit.pf_cd03h[h / NH] || u_emit.ar_cd03h[h / NH]);
   always_comb begin
     kmark = 1'b0;
     for (int s = 0; s < NO; s++)
