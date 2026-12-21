@@ -37,7 +37,8 @@
 #     (every lane on the lead slot), nomerge (a memop's second pass yields),
 #     passslot (a pass's data on its lookup slot) and mq-read-after-free (a
 #     pass's echo, A1 bits and lane map from its MQ entry, reused under it,
-#     not its record's copy; MI-187),
+#     not its record's copy; MI-187) and overlap (a merged pass's mask takes
+#     a lane another pass of its record holds: merge_disjoint, MA 620),
 #   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
@@ -217,6 +218,7 @@ control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
 control miu_rsp mq-read-after-free
+assert_control miu_rsp overlap merge_disjoint
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy
 control miu_late nomlc

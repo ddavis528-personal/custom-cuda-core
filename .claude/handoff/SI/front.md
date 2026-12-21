@@ -29,3 +29,15 @@ Bench: 52 traces, 1706 cycles, 19684 checks exact; 6 mutants caught.
 scratchpad/tools/ngdcrit.py <repo> build/ngd/u_syu_front/map.blif [N] [START]: critical
 paths by endpoint (after CCV_KEEP_UNIT_BUILD=1 check-ngd). ngdpath.py is cruder.
 Logs: scratchpad/p7run (cg*.log, ngd*.log, rtl2.log, tests2.log, s1-*).
+- P9: output frc_o_cb01h, a (* keep *) frc_k flop in frd's gate (fr's
+  kind 0, 3 or 7, held under rhold_d); assertion syu_front_frc (with
+  frv_q). Pre-edit copy scratchpad/front.pre-frc.sv.
+
+## P11 and the p split
+- P11: opd_q (queue gate group), tko/rf take a deferred op first unless X
+  holds; mutant FRONT_NOAGE; assertions syu_front_p11_first, p11_valid.
+- p split (SA-30 withdrawn if it fits; it does): pl at landing (four 8-lane
+  counts of issue & guard), pq per entry (16 flops), sp through the take's
+  select into frp (16), R adds into fxp_q (6, held with fx), output fxp_o to
+  cnt. Measured in p3: landing 17.3, fr 21.3, R 17.9. Mutant FRONT_PGRP
+  (top group not counted); the bench checks fxp_o = pop(issue & guard).

@@ -89,6 +89,8 @@ module ooe_ren1_tb #(
   logic [R*GW-1:0]   po_gname;
   logic [R*2-1:0]    po_pdst;
   logic [R*PW-1:0]   po_pname;
+  logic [S*16*2-1:0] rat_cw_unused;   // piece (h): rat_tb checks the width table
+  logic [S-1:0]      rat_cwl_unused;
   ooe_rat #(.S(S), .A(R), .R(RP), .C(C), .GW(GW), .PW(PW), .GZERO(GZERO), .PZERO(PZERO)) ooe_rat (
     .ooe_core_clk, .ooe_rst_r00h, .tk_cq00h, .hbr_cq00h, .hck_cq00h, .rstl_cq00h,
     .pw_v_cq01h(q_v), .pw_slot_cq01h(q_slot), .pw_rst_cq01h('0), .pw_dst_cq01h(q_dst), .pw_gwe_cq01h(q_gwe),
@@ -97,7 +99,10 @@ module ooe_ren1_tb #(
     .ret_gname_cq01h, .ret_pwe_cq01h, .ret_pdst_cq01h, .ret_pname_cq01h, .restore_cq00h, .restore_ckpt_cq00h,
     .squash_cq00h, .release_cq00h, .po_v_cq02h(po_v), .po_slot_cq02h(po_slot), .po_dst_cq02h(po_dst),
     .po_gwe_cq02h(po_gwe), .po_gname_cq02h(po_gname), .po_pdst_cq02h(po_pdst), .po_pwe_cq02h(po_pwe),
-    .po_pname_cq02h(po_pname), .rat_cq02h, .crat_cq02h, .ckpt_cq02h);
+    .po_pname_cq02h(po_pname), .rat_cq02h, .crat_cq02h, .ckpt_cq02h,
+    // The committed width table (piece (h)) is rat_tb's: idle here.
+    .rwl_cq00h('0), .ret_wc_cq01h('0), .ret_wv_cq01h('0), .pkl_cq00h('0), .pk_v_cq01h(1'b0), .pk_s_cq01h('0),
+    .pk_w_cq01h('0), .cw_cq02h(rat_cw_unused), .cwl_cq01h(rat_cwl_unused));
 
   logic [S*R*4*GW-1:0] c_gv;
   logic [S*R*4*R-1:0]  c_gw;

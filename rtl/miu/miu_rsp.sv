@@ -38,7 +38,8 @@
 // in a cycle whose first passes' footprints miss the pass memop's, so a
 // hitting pass never shares a data slot with a first pass (assertion
 // pass_beside_hit). Several passes of one memop hitting in one cycle go as
-// one message, their masks ORed; a pass of another memop on the same data
+// one message, their masks ORed (disjoint: assertion merge_disjoint); a
+// pass of another memop on the same data
 // slot yields (the lowest lookup slot's memop wins): yv/yt name it, and
 // miu_rec clears sent on its lanes so it is requested again (bin
 // pass_ra28_yield). Responses that read their id (refills, re-reads, UE
@@ -471,6 +472,18 @@ module miu_rsp #(
   always_comb
     for (int a = 0; a < NS; a++) both_cm12h[a] = (|m_cm12h[a]) && (|q_cm12h[a]);
   `CCV_ASSERT(pass_beside_hit, both_cm12h == '0)
+  // MA 620 (shape A): a record's passes merged into one write own disjoint
+  // lanes (a lane sits on one line, so on one pass); masks that overlap on
+  // one data slot are a CHECK, as the model's (bench control overlap).
+  logic [NS-1:0] ovl_cm12h;
+  always_comb
+    for (int a = 0; a < NS; a++) begin
+      ovl_cm12h[a] = 1'b0;
+      for (int k = 0; k < NS; k++)
+        for (int j = k + 1; j < NS; j++)
+          ovl_cm12h[a] |= w_cm12h[a][k] && w_cm12h[a][j] && (|(pm_cm12h[k*NL +: NL] & pm_cm12h[j*NL +: NL]));
+    end
+  `CCV_ASSERT(merge_disjoint, ovl_cm12h == '0)
   // MI-187: no pass reads an MQ entry (its entry may be freed and reused
   // under it, MA-54); it reads only its record's copy. hd names no entry for
   // a pass, and hr names one record, and only for a pass.
