@@ -102,6 +102,15 @@ struct Config {
   /// keeps behind the discard's own store could return (cm128's hang at
   /// 2fbae874e, OI-471). 0 is the control no-reserve, which must hang.
   unsigned discard_reserve = 1;
+  /// discard_reserve_cond 1 (OA 760 (b), priced; OI-479): the reserve is
+  /// kept, on pipe 0 (a discard's) only, while some warp holds an
+  /// uncommitted store in its ROB, the only case in which every credit can
+  /// wait on a discard (MA 679), or while a discard is queued; otherwise an
+  /// ordinary memop may take any pipe's last credit. 2 (a price arm): pipe 0
+  /// keeps it always, the other pipes never. inject_reserve_cond_off (the control): the
+  /// condition never holds, so no reserve is kept and the unit case hangs.
+  unsigned discard_reserve_cond = 0;
+  bool inject_reserve_cond_off = false;
   /// OA 752's assertion: a queued bulk discard leaves within this many
   /// cycles of reaching the head of the discard queue.
   unsigned discard_wait_max = 64;
@@ -3207,6 +3216,7 @@ private:
   uint64_t disc_head_at_ = 0;          ///< OA 752: the cycle the discard queue's head got there; 0 none
   uint64_t disc_sent_ = 0, disc_sent_seen_ = 0;   ///< OA 752: discards sent, and as last checked
   bool disc_wait_err_ = false;
+  unsigned resv_hold_ = 0;              ///< OA 760 (b): pipes holding a memop behind an own-warp store
   unsigned disc_grant_ = 0;             ///< OA 752: the pipes a bulk discard took this cycle
   unsigned memop_pick_ = ~0u;          ///< MA-5: the slot doIssue sends the granted memop on
   void memopCreditsLeft();
