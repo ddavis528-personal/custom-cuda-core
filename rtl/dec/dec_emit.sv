@@ -10,7 +10,10 @@
 // D13 ITEM 11, STEP 3 (with step 2, sel_fn and dec_slot's pop).
 //
 // What it holds:
-//   - the round-robin pointer (ptr), a tier-1 slot a cycle (D11 (5));
+//   - the round-robin pointer (ptr), a tier-1 slot on each cycle some
+//     tier-1 slot holds an instruction, held otherwise (D11 (5) as DEC
+//     rev 98 amends it: it is on dec_core_clk, which sleeps only when no
+//     slot holds one, so it stays the model's through any sleep);
 //   - the pair-wait flags and their order (fl, old; D12 (5));
 //   - each output slot's credit view for the selection (cv): the credit E
 //     will hold next cycle, from its sender's count;
@@ -108,6 +111,7 @@ module dec_emit
   input  logic [NT*DEC_W_XN-1:0]   xn_cd01h,
   input  logic [NT*NH*WE-1:0]      hd_cd02h,     // slot k head i at [(k*NH+i)*WE +: WE]
   input  logic [NT*NH*WW-1:0]      hw_cd02h,     // and its warp_id, at [(k*NH+i)*WW +: WW]
+  input  logic [NT-1:0]            ne_cd02h,     // slot k holds an entry (the pointer's step, DEC rev 98)
   // To every dec_slot: the selection's inputs of this module's, kept
   // copies; the credit view a cycle early (the maps are made from it).
   output logic [1:0]               sl_ptr_cd02h,
@@ -139,9 +143,11 @@ module dec_emit
   // ---- The pointer: a tier-1 slot a cycle, two copies (* keep *) --------
   (* keep *) logic [1:0] ptr_cd02h;
   (* keep *) logic [1:0] ptp_cd02h;    // the ports'
+  logic [1:0] pst_cd02h;                // the step: 1 on a cycle some tier-1 slot holds an entry
+  assign pst_cd02h = {1'b0, ne_cd02h != '0};
   always_ff @(posedge dec_core_clk) begin
-    ptr_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;
-    ptp_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;   // from ptr: two self-counting copies merge
+    ptr_cd02h <= rst_r02h ? '0 : ptr_cd02h + pst_cd02h;
+    ptp_cd02h <= rst_r02h ? '0 : ptr_cd02h + pst_cd02h;   // from ptr: two self-counting copies merge
   end
   // The pops' copies, each set of the receivers' groups from its own copy
   // of the pointer (dec_pov: each its own last gates, so a pop's fanout to
@@ -152,7 +158,7 @@ module dec_emit
   for (genvar v = 0; v <= NV; v++) begin : g_ptv
     (* keep *) logic [1:0] pq_cd02h;
     always_ff @(posedge dec_core_clk) begin
-      pq_cd02h <= rst_r02h ? '0 : ptr_cd02h + 2'd1;
+      pq_cd02h <= rst_r02h ? '0 : ptr_cd02h + pst_cd02h;
     end
     assign ptv_cd02h[v] = pq_cd02h;
     `CCV_ASSERT(dec_emit_ptv, pq_cd02h == ptr_cd02h)

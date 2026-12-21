@@ -393,6 +393,12 @@ void Core::receive(uint64_t t, const In &in, Out &out) {
 Out Core::cycle(uint64_t t, const In &in) {
   Out out;
   ++st_.cycles;
+  // The pointer's step (D11 (5) as DEC rev 98 amends it): one tier-1 slot
+  // on a cycle some tier-1 slot's buffer holds an entry at the cycle's
+  // start (dec_slot's held count, ne), held otherwise. DEC's clock sleeps
+  // only when none does, so the RTL's pointer stays this one through it.
+  bool occupied = false;
+  for (const auto &b : buf_) occupied |= !b.empty();
 
   for (const Arrival &a : late_) release(a, out);
   late_.clear();
@@ -481,7 +487,7 @@ Out Core::cycle(uint64_t t, const In &in) {
     }
   }
 
-  ptr_ = (ptr_ + 1) % kTier1;
+  if (occupied || brk == "free-pointer") ptr_ = (ptr_ + 1) % kTier1;
   return out;
 }
 

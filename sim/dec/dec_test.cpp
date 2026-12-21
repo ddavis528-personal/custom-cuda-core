@@ -304,6 +304,29 @@ Result pointerSends(const std::string &brk) {
   return {true, ""};
 }
 
+// D11 (5) as DEC rev 98 amends it (EI-48, FA rev 183): the pointer steps
+// on a cycle some tier-1 slot's buffer holds an entry at its start, and
+// holds otherwise, so DEC's RTL pointer, which sleeps with its clock, stays
+// the model's. Its control steps it every cycle (the old rule).
+Result pointerHolds(const std::string &brk) {
+  Bench b({}, brk);
+  b.run(6);
+  EXPECT(b.core.pointer() == 0, "empty cycles hold the pointer");
+  b.ooe.fill(0);                            // no credits: the entry stays held
+  b.land(0, 0);
+  b.run(4);
+  const unsigned p0 = b.core.pointer();
+  b.run(3);
+  EXPECT(b.core.pointer() == (p0 + 3) % kTier1, "a held entry steps it a slot a cycle");
+  b.ooe.fill(1);                            // it drains
+  b.run(10);
+  const unsigned p1 = b.core.pointer();
+  b.run(5);
+  CLEAN(b);
+  EXPECT(b.core.pointer() == p1, "empty again, it holds");
+  return {true, ""};
+}
+
 // D11 (6): uops held for a warp <= CCV_P_DECQ_WARP_MAX; past it, a failure.
 Result warpQueue(const std::string &brk) {
   (void)brk;
@@ -392,7 +415,9 @@ Result oldest(const std::string &brk) {
   const uint64_t a = b.land(6, 3);          // tier-1 slot 3, at 0
   b.step();
   const uint64_t bb = b.land(2, 1);         // tier-1 slot 1, at 1
-  b.run(4);                                 // to t=5: the pointer is at 1
+  b.run(4);                                 // both held (the pointer steps while one is, DEC rev 98)
+  for (unsigned i = 0; i != kTier1 && b.core.pointer() != 1; ++i) b.step();
+  EXPECT(b.core.pointer() == 1, "the pointer at 1, before slot 3 under rr");
   b.ooe[0] = 1;
   b.run(4);
   CLEAN(b);
@@ -612,6 +637,7 @@ int main(int argc, char **argv) {
       {"kill-bound", killBound, {}},
       {"full-share", fullShare, {"no-credit-view"}},
       {"pointer", pointerSends, {"skip-pointer"}},
+      {"pointer-holds", pointerHolds, {"free-pointer"}},
       {"walk-reach", walkReach, {"b2-p3", "b2-never", "beta-p2"}},
       {"warp-queue", warpQueue, {}},
       {"borrow", borrow, {"weak-borrow"}},

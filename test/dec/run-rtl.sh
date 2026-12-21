@@ -16,6 +16,8 @@
 # and lstx (list entry 0 of each head flipped), which dec_emit_lst must stop;
 # and copyx, a build (CCV_CTL_DEC_COPYX) with one receiver's copy of a
 # slot's pop and flag wrong (DEC rev 77 (i)), which dec_rx_copy must stop;
+# and qheld, a build (CCV_MUT_DEC_QUIESCE_HELD) whose gate shuts on a
+# held entry, which dec_gated_empty must catch (DEC rev 98),
 # and nokw, a build (CCV_MUT_DEC_NO_KILL_WAKE) with kill_valid out of
 # ccv_dec's wake (DEC rev 92 (2)), which dec_kill_wake must stop.
 # Then EI-28's directed run and its controls (no-hold, c1-rem1).
@@ -95,6 +97,18 @@ elif ! "$B/nokw/tb" --cycles 20000 >"$B/dec.nokw.log" 2>&1 &&
   say "dec control nokw" "caught (dec_kill_wake)"
 else
   say "dec control nokw" "NOT CAUGHT ($B/dec.nokw.log)"; fail=1
+fi
+# The pointer's control (DEC rev 98): quiesced ignores what the slots hold
+# (CCV_MUT_DEC_QUIESCE_HELD), so the gate can shut on a held entry, where
+# the pointer would freeze while the model's steps.
+if ! DEC_VL_DEFINES="${DEC_VL_DEFINES:-} +define+CCV_MUT_DEC_QUIESCE_HELD" \
+     test/dec/cg-build.sh dec "$B/qheld" >"$B/qheld.build.log" 2>&1; then
+  say "dec control qheld" "FAIL (build; $B/qheld.build.log)"; fail=1
+elif ! "$B/qheld/tb" --cycles 20000 >"$B/dec.qheld.log" 2>&1 &&
+     grep -q dec_gated_empty "$B/dec.qheld.log"; then
+  say "dec control qheld" "caught (dec_gated_empty)"
+else
+  say "dec control qheld" "NOT CAUGHT ($B/dec.qheld.log)"; fail=1
 fi
 # The marking bin's control: with dec_emit's kill hidden (killx), no head
 # is marked, so the bin is empty (and the full run's coverage, which needs

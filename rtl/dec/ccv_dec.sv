@@ -43,7 +43,9 @@
 // CCV_DEC_BENCH_CTL, where tp_ctl selects them; without it tp_ctl is read
 // by nothing and the children are wired straight. CCV_MUT_DEC_NO_KILL_WAKE
 // (the gated-kill control, DEC rev 92 (2)) drops kill_valid from the wake:
-// dec_kill_wake must fail.
+// dec_kill_wake must fail. CCV_MUT_DEC_QUIESCE_HELD (dec_ctl; the
+// gated-occupancy control, DEC rev 98) lets quiesced ignore what the slots
+// hold: dec_gated_empty must fail.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `include "ccv_interfaces.svh"
@@ -288,7 +290,7 @@ module ccv_dec (
     .dec_core_clk, .rst_n,
     .kvq(kve_cd01h), .kmq(kill_detect_km_cd02h[NT]), .kill_warp_mask,
     .sm_cd02h, .smn_cd02h, .kx_cd02h, .qs_cd02h, .xn_cd01h, .hd_cd02h(hde_cd02h),
-    .hw_cd02h, .sl_ptr_cd02h, .sl_cc_cd01h, .sl_flag_cd02h, .sl_older_cd02h,
+    .hw_cd02h, .ne_cd02h, .sl_ptr_cd02h, .sl_cc_cd01h, .sl_flag_cd02h, .sl_older_cd02h,
     .ebz_cd03h,
     .uop_valid(uv_cd03h), .uop_payload(up_cd03h), .uop_credit(ucr_cd00h), .uop_stall(ust_cd00h)
   );
@@ -339,6 +341,13 @@ module ccv_dec (
   assign dec_ooe_uop_s4_tid = '0;
   assign dec_ooe_uop_s5_tid = '0;
 `endif
+`ifdef CCV_CHECK
+  // The pointer under the gate (DEC rev 98): it steps only on a cycle some
+  // tier-1 slot holds an entry, so it is the model's through a sleep only
+  // if no slot holds one on a gated cycle.
+  `CCV_ASSERT(dec_gated_empty, !cg_gated_cd01h || ne_cd02h == '0)
+`endif
+
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
