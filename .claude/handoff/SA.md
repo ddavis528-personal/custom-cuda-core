@@ -272,7 +272,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   fall back to (b): the kill acts a cycle later, with an SA row to TI for
   CCV_SYU_KILL_ACK_BOUND 8->9. No in-side credit budget was granted: the
   credits stay in PCA's form.
-  Next from SA: AR's answer to SA-34; IN's lists; SI's fixes; TI's re-gate.
+- AR 596 (AR rev 607) answered SA-34: Daniel's DA row is SA's to write (done:
+  DA tab rev 159, row .159013); the 9 outside SYU is confirmed on (a) WA:
+  RAU's own keep flop for SYU's copy, required 0, only SYU's pins; (b) Q-42
+  (TI's open-items.md): SYU within 9 NGD of it, no repeater; (c) fallback (b),
+  bound 8->9, if (b) can't be met. SA-34 agreed; re:AR-596 (SA rev 88)
+  notified TI and WA. SYU tab P15 names the conditions (rev 171).
+  Next from SA: WA's (a); TI's Q-42 edit; IN's lists; SI's fixes; TI's re-gate.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -283,7 +289,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 87, SI 64, DA 155, WA 209. 
+  FA 51, SA 88, SI 64, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
