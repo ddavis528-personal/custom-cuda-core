@@ -51,6 +51,7 @@
 `include "ccv_interfaces.svh"
 `include "ccv_csr_pkg.sv"
 `include "dec_types.svh"
+`include "dec_sel.svh"            // DEC_NT, DEC_NO and the widths
 `define CCV_CLK core_clk
 `define CCV_RST rst_r02h
 module ccv_dec (
