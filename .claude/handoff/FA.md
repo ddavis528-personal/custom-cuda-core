@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 91) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 92) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 177, FI 69, EI 76, OI 613, IN 128. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 178, FI 69, EI 77, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -150,6 +150,14 @@ source a1c70b703 (merged 83e12b252).
   lands at 24.9/24.9 after EI-36 SWEEP, no entry (IN-149 dormant; keys NGD-3
   sl_sm/sl_smn/sl_flag_cd02h). Re-roll from elsewhere (ops.json) -> EI, not
   its maker; named path >25.1 with no in-rules fix -> FA -> AR.
+- EI-44 (EI rev 77; FA rev 178, DEC rev 92 amends D13 items 3/8/9):
+  u_cg + CSR hdr + wake flop in ccv_dec on core_clk (CCV-L22); dec_ctl keeps
+  wake hold, ack counter, quiesced. Kill: RCU's core_clk detector in ccv_dec
+  (kv_q, mask/epoch under kv_q, kill_valid in wake); each child re-flops kv_q
+  into its OWN flop = the enable (CG-5 as written; FA does not read CG-5 to
+  admit a parent flop). Timing unchanged. Gated-kill control at ccv_dec.
+- EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
+  copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
   RAU_STATS, FB_RESV_LAT=1, TB 1000, --cycles 100000) contend 30672 at
   81dfc317d -> 34022 after FA-8's ti-mig merges (+10.9%: decline_P 203->302,
