@@ -748,7 +748,7 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: the CSR map (Q-47)
   localparam int CCV_CG_HYST_W = 6;
 
-  // Block clock gate (ccv_common_clk): consecutive quiesced cycles before the gate closes -- the reset value of the block's hysteresis CSR (Q-47). Placeholder. Too short and a block thrashes between sleep and wake on bursty traffic, paying the wake hold each time; too long and it burns clock power idling. A block programs its own through the CSR.
+  // Block clock gate (ccv_common_clk): consecutive quiesced cycles before the gate closes -- the reset value of the block's hysteresis CSR (Q-47). Placeholder. Too short and a block thrashes between sleep and wake on bursty traffic, paying the wake hold each time; too long and it burns clock power idling. A block programs its own through the CSR. Over 3 (WA-41, WI-114 (6)): RAU's rau_kill drops a reset term that is redundant only while the gate stays open through the 3 cycles after rst_n rises, which the reset value alone governs, since no CSR write lands that early.  Requires: CCV_CG_HYST_QUIESCE > 3.
   // PROVISIONAL -- decided by: power analysis, with the first real block
   localparam int CCV_CG_HYST_QUIESCE = 8;
 

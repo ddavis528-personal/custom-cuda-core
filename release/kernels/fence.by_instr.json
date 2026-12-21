@@ -3463,8 +3463,8 @@
     "instr_uid": 11529215046068469763,
     "unit": "txn 0",
     "channel_id": 16,
-    "payload_lo": 4294950918,
-    "payload_hi": 4294967295
+    "payload_lo": 112383,
+    "payload_hi": 0
    }
   },
   {
@@ -3495,7 +3495,7 @@
     "instr_uid": 11529215046068469763,
     "unit": "txn 0",
     "channel_id": 19,
-    "payload_lo": 2,
+    "payload_lo": 11,
     "payload_hi": 0
    }
   },
@@ -3532,22 +3532,6 @@
    }
   },
   {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1113,
-   "pid": 1005,
-   "tid": 0,
-   "args": {
-    "instr_uid": 11529215046068469765,
-    "unit": "txn 0",
-    "channel_id": 16,
-    "payload_lo": 6,
-    "payload_hi": 0
-   }
-  },
-  {
    "name": "EV_RETIRE",
    "cat": "arbitration_sensitive",
    "ph": "i",
@@ -3568,7 +3552,23 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1115,
+   "ts": 1114,
+   "pid": 1005,
+   "tid": 0,
+   "args": {
+    "instr_uid": 11529215046068469765,
+    "unit": "txn 0",
+    "channel_id": 16,
+    "payload_lo": 112383,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1116,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3584,7 +3584,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1118,
+   "ts": 1119,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3600,7 +3600,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1119,
+   "ts": 1120,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3616,7 +3616,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1122,
+   "ts": 1123,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3632,7 +3632,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1122,
+   "ts": 1123,
    "pid": 1006,
    "tid": 0,
    "args": {
@@ -3648,7 +3648,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1122,
+   "ts": 1123,
    "pid": 1006,
    "tid": 0,
    "args": {

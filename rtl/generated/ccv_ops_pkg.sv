@@ -194,6 +194,7 @@ package ccv_ops_pkg;
   localparam logic [W_CLS-1:0] CLS_TIMED_WAIT = 4'd12;
   localparam logic [W_CLS-1:0] CLS_MON_WAIT = 4'd13;
   localparam logic [W_CLS-1:0] CLS_BAR_INIT = 4'd14;
+  localparam logic [W_CLS-1:0] CLS_MONITOR = 4'd15;
 
   // imm_kind (ccv_dec_ooe_uop; immKindOf in sim/skel/stub.h).
   localparam int W_IMM_KIND = 3;
@@ -399,7 +400,7 @@ package ccv_ops_pkg;
       OP_C_RECONV: a = {4'd11, 3'd0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00028, 3'd0};
       OP_PMOV: a = {4'd5, 3'd0, 1'b0, 1'b1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h15200, 3'd1};
       OP_NANOWAIT: a = {4'd12, 3'd1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd5, 22'h01030, 3'd0};
-      OP_MONITOR: a = {4'd11, 3'd0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00028, 3'd0};
+      OP_MONITOR: a = {4'd15, 3'd0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h201000, 3'd0};
       OP_MWAIT: a = {4'd13, 3'd1, 1'b0, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd5, 22'h01038, 3'd0};
       OP_SRD_SEL4: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
       OP_SRD_SEL5: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
@@ -4982,7 +4983,7 @@ package ccv_ops_pkg;
     t_opcode[147] = ({W_OPCODE{h[147]}} & OP_MONITOR);
     t_format[147] = ({W_FMT{h[147]}} & FMT_EMON);
     t_bytes[147] = ({3{h[147]}} & 3'd4);
-    t_attr[147] = ({W_ATTR{h[147]}} & {4'hb, 3'h0, 1'h0, 1'h1, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h28, 3'h0});
+    t_attr[147] = ({W_ATTR{h[147]}} & {4'hf, 3'h0, 1'h0, 1'h1, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h201000, 3'h0});
     t_info[147] = ({W_INFO{h[147]}} & 46'h3ffffffffc40);
     t_qual0[38] = ({W_QUAL{h[147]}} & {1'b0, w[29], w[28], w[27]});
     t_gin0[119] = ({W_GIN{h[147]}} & {w[14], w[13], w[12], w[11]});

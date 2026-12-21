@@ -120,10 +120,23 @@ module ooe_rat #(
   input  logic [S*LC-1:0]   restore_ckpt_cq00h,
   input  logic [S-1:0]      squash_cq00h,      // a squash to retirement
   input  logic [S-1:0]      release_cq00h,     // the slot freed
+  // The committed width table (piece (h), AR-24 (d), OI-57): a retire
+  // port's width commit (a chwidth's or chwidth.multi sibling's), its lead a
+  // cycle ahead as rgl's; and ooe_ratmap's parked read (its pk_l lead by
+  // slot, then the slot and the parked widths), a restore-allocate's load.
+  input  logic [S*R-1:0]    rwl_cq00h,
+  input  logic [S*R-1:0]    ret_wc_cq01h,
+  input  logic [S*R*2-1:0]  ret_wv_cq01h,
+  input  logic [S-1:0]      pkl_cq00h,
+  input  logic              pk_v_cq01h,
+  input  logic [LS-1:0]     pk_s_cq01h,
+  input  logic [NG*2-1:0]   pk_w_cq01h,
 `ifdef CCV_CHECK_RAT
   // Read only by the benches (CCV_CHECK_RAT): the control pend-over-event
   // lets a captured group's writes win over its slot's event.
   input  logic              ctl_pkeep,
+  // cw-release-kept (OA 746 (c)): a release leaves the width table as it is.
+  input  logic              ctl_cwkeep,
 `endif
   // The captured group (OI-83 (b)): rename's register of the group a cycle
   // on, written into the maps at the next edge; the reads' older pending.
@@ -138,7 +151,12 @@ module ooe_rat #(
   // The maps after the last edge.
   output logic [S*MW-1:0]   rat_cq02h,         // speculative
   output logic [S*MW-1:0]   crat_cq02h,        // committed (the demotion map)
-  output logic [S*C*MW-1:0] ckpt_cq02h
+  output logic [S*C*MW-1:0] ckpt_cq02h,
+  // The committed width tables (piece (h)): ooe_ratmap's demotion map reads
+  // them with crat; ooe_rename keeps its copy from cwl, the lead of an
+  // edge that may change slot s's table, and the table after it.
+  output logic [S*NG*2-1:0] cw_cq02h,
+  output logic [S-1:0]      cwl_cq01h
 );
 
   // The reset, flopped before any use (RST-1).
@@ -159,6 +177,10 @@ module ooe_rat #(
   `CCV_ASSERT_KNOWN(restore_known, restore_cq00h)
   `CCV_ASSERT_KNOWN(squash_known, squash_cq00h)
   `CCV_ASSERT_KNOWN(release_known, release_cq00h)
+  `CCV_ASSERT_KNOWN(rwl_known, rwl_cq00h)
+  `CCV_ASSERT_KNOWN(ret_wc_known, ret_wc_cq01h)
+  `CCV_ASSERT_KNOWN(pkl_known, pkl_cq00h)
+  `CCV_ASSERT_KNOWN(pk_v_known, pk_v_cq01h)
 
   // -- leads and events, this module's flops ----------------------------------
   // wl: slot s's group writes its maps at the next edge (a take or a
@@ -593,6 +615,88 @@ module ooe_rat #(
   end
   `CCV_ASSERT(pw_conserve, cs_ok_cq01h)
 `endif
+
+  // -- the committed width tables (piece (h)) --------------------------------
+  // Per slot, each GPR's committed width code (0: 32 bits). Written an edge
+  // after the model, as crat: a retire port's width commit from the
+  // retire-stage register (its lead a cycle ahead, rw), a restore-
+  // allocate's parked widths from ooe_ratmap's read (its lead by slot,
+  // pk), a release zeros it (a launch's table, every register 32 bits:
+  // A-64). Precedence as crat's: the restore's load, then the retire
+  // ports in order, then the release. One gate per slot, enabled by this
+  // module's flops of the leads (CG-5).
+  logic [S*R-1:0] wc_cq01h;
+  logic [S-1:0]   pkw_cq01h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      wc_cq01h  <= '0;
+      pkw_cq01h <= '0;
+    end else begin
+      wc_cq01h  <= rwl_cq00h;
+      pkw_cq01h <= pkl_cq00h;
+    end
+  end
+  `CCV_ASSERT(width_led, ret_wc_cq01h == wc_cq01h)
+  `CCV_ASSERT(cw_pk_led, pkw_cq01h == (pk_v_cq01h ? S'(1) << pk_s_cq01h : S'(0)))
+  logic [S*NG*2-1:0] cw_nx_cq01h;
+  logic [S-1:0]      rlw_cq01h;                // the releases that zero the table
+`ifdef CCV_CHECK_RAT
+  assign rlw_cq01h = rl_cq01h & {S{!ctl_cwkeep}};
+`else
+  assign rlw_cq01h = rl_cq01h;
+`endif
+  always_comb
+    for (int t = 0; t < S; t++)
+      cwl_cq01h[t] = rl_cq01h[t] || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
+  // The gate's enable (g_cw): cwl, but a release only of a table that may hold a
+  // width (CG-3: zeroing a zero table was a third of its enabled cycles).
+  // cwnz is 1 whenever the table is nonzero, conservatively: a write of a
+  // nonzero width or a restore of a nonzero table sets it, a release clears
+  // it (OR-reducing the next table instead put ret_wc at 26.7 NGD).
+  logic [S-1:0] cwnz_cq02h, cwnz_nx_cq01h;
+  always_comb
+    for (int t = 0; t < S; t++) begin
+      logic nzw;
+      nzw = 1'b0;
+      for (int r = 0; r < R; r++)
+        nzw = nzw || (ret_wc_cq01h[t * R + r] && ret_wv_cq01h[(t * R + r) * 2 +: 2] != 2'd0);
+      cwnz_nx_cq01h[t] = pkw_cq01h[t] ? pk_w_cq01h != '0 : (!rlw_cq01h[t] && cwnz_cq02h[t]) || nzw;
+    end
+  always_comb
+    for (int t = 0; t < S; t++) begin
+      for (int a = 0; a < NG; a++) begin
+        logic       wr;
+        logic [1:0] v;
+        wr = 1'b0;
+        v  = 2'd0;
+        for (int r = 0; r < R; r++)
+          if (ret_wc_cq01h[t * R + r] && ret_dst_cq01h[(t * R + r) * 4 +: 4] == 4'(a)) begin
+            wr = 1'b1;
+            v  = ret_wv_cq01h[(t * R + r) * 2 +: 2];
+          end
+        // AND-OR on D (rtl-coding-style, "A field held inside a group"):
+        // a mux back to the field would give each 2-bit field its own
+        // enable, under the slot's 8.
+        cw_nx_cq01h[(t * NG + a) * 2 +: 2] =
+            ({2{pkw_cq01h[t]}} & pk_w_cq01h[a * 2 +: 2]) |
+            ({2{!pkw_cq01h[t] && wr}} & v) |
+            ({2{!pkw_cq01h[t] && !wr && !rlw_cq01h[t]}} & cw_cq02h[(t * NG + a) * 2 +: 2]);
+      end
+    end
+  for (genvar t = 0; t < S; t++) begin : g_cw
+    logic cw_en_cq01h;
+    // Read only by the gate's flops (CCV-L23's D-side feedback on cwnz).
+    assign cw_en_cq01h = (rl_cq01h[t] && cwnz_cq02h[t]) || pkw_cq01h[t] || wc_cq01h[t * R +: R] != '0;
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h) begin
+        cw_cq02h[t * NG * 2 +: NG * 2] <= '0;
+        cwnz_cq02h[t]                  <= 1'b0;
+      end else if (cw_en_cq01h) begin
+        cw_cq02h[t * NG * 2 +: NG * 2] <= cw_nx_cq01h[t * NG * 2 +: NG * 2];
+        cwnz_cq02h[t]                  <= cwnz_nx_cq01h[t];
+      end
+    end
+  end
 
 endmodule
 `undef CCV_CLK

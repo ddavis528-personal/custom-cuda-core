@@ -561,8 +561,8 @@
     "instr_uid": 11529495434418454529,
     "unit": "txn 65283",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -577,8 +577,8 @@
     "instr_uid": 11529495430123487233,
     "unit": "txn 65282",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -593,8 +593,8 @@
     "instr_uid": 11529495425828519937,
     "unit": "txn 65281",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -609,8 +609,8 @@
     "instr_uid": 11529495421533552641,
     "unit": "txn 65280",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {

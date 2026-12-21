@@ -1116,19 +1116,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {15, -1, 2, DpiSig::TID, 64, false},  // spm_miu_rsp_s2_tid
   {15, -1, 3, DpiSig::TID, 64, false},  // spm_miu_rsp_s3_tid
   {16, -1, 0, DpiSig::VALID, 1, true},  // miu_dcu_req_s0_valid
-  {16, -1, 0, DpiSig::PAYLOAD, 1230, true},  // miu_dcu_req_s0_payload
+  {16, -1, 0, DpiSig::PAYLOAD, 1334, true},  // miu_dcu_req_s0_payload
   {16, -1, 0, DpiSig::CREDIT, 1, false},  // miu_dcu_req_s0_credit
   {16, -1, 0, DpiSig::STALL, 1, false},  // miu_dcu_req_s0_stall
   {16, -1, 1, DpiSig::VALID, 1, true},  // miu_dcu_req_s1_valid
-  {16, -1, 1, DpiSig::PAYLOAD, 1230, true},  // miu_dcu_req_s1_payload
+  {16, -1, 1, DpiSig::PAYLOAD, 1334, true},  // miu_dcu_req_s1_payload
   {16, -1, 1, DpiSig::CREDIT, 1, false},  // miu_dcu_req_s1_credit
   {16, -1, 1, DpiSig::STALL, 1, false},  // miu_dcu_req_s1_stall
   {16, -1, 2, DpiSig::VALID, 1, true},  // miu_dcu_req_s2_valid
-  {16, -1, 2, DpiSig::PAYLOAD, 1230, true},  // miu_dcu_req_s2_payload
+  {16, -1, 2, DpiSig::PAYLOAD, 1334, true},  // miu_dcu_req_s2_payload
   {16, -1, 2, DpiSig::CREDIT, 1, false},  // miu_dcu_req_s2_credit
   {16, -1, 2, DpiSig::STALL, 1, false},  // miu_dcu_req_s2_stall
   {16, -1, 3, DpiSig::VALID, 1, true},  // miu_dcu_req_s3_valid
-  {16, -1, 3, DpiSig::PAYLOAD, 1230, true},  // miu_dcu_req_s3_payload
+  {16, -1, 3, DpiSig::PAYLOAD, 1334, true},  // miu_dcu_req_s3_payload
   {16, -1, 3, DpiSig::CREDIT, 1, false},  // miu_dcu_req_s3_credit
   {16, -1, 3, DpiSig::STALL, 1, false},  // miu_dcu_req_s3_stall
   {16, -1, 0, DpiSig::TID, 64, true},  // miu_dcu_req_s0_tid
@@ -1299,19 +1299,19 @@ inline constexpr DpiPort kDpiPorts_dcu[] = {
   {7, -1, 0, DpiSig::FABRIC, 5, true},  // dcu_mwake_id
   {10, -1, 0, DpiSig::FABRIC, 32, false},  // rau_dcu_clr
   {16, -1, 0, DpiSig::VALID, 1, false},  // miu_dcu_req_s0_valid
-  {16, -1, 0, DpiSig::PAYLOAD, 1230, false},  // miu_dcu_req_s0_payload
+  {16, -1, 0, DpiSig::PAYLOAD, 1334, false},  // miu_dcu_req_s0_payload
   {16, -1, 0, DpiSig::CREDIT, 1, true},  // miu_dcu_req_s0_credit
   {16, -1, 0, DpiSig::STALL, 1, true},  // miu_dcu_req_s0_stall
   {16, -1, 1, DpiSig::VALID, 1, false},  // miu_dcu_req_s1_valid
-  {16, -1, 1, DpiSig::PAYLOAD, 1230, false},  // miu_dcu_req_s1_payload
+  {16, -1, 1, DpiSig::PAYLOAD, 1334, false},  // miu_dcu_req_s1_payload
   {16, -1, 1, DpiSig::CREDIT, 1, true},  // miu_dcu_req_s1_credit
   {16, -1, 1, DpiSig::STALL, 1, true},  // miu_dcu_req_s1_stall
   {16, -1, 2, DpiSig::VALID, 1, false},  // miu_dcu_req_s2_valid
-  {16, -1, 2, DpiSig::PAYLOAD, 1230, false},  // miu_dcu_req_s2_payload
+  {16, -1, 2, DpiSig::PAYLOAD, 1334, false},  // miu_dcu_req_s2_payload
   {16, -1, 2, DpiSig::CREDIT, 1, true},  // miu_dcu_req_s2_credit
   {16, -1, 2, DpiSig::STALL, 1, true},  // miu_dcu_req_s2_stall
   {16, -1, 3, DpiSig::VALID, 1, false},  // miu_dcu_req_s3_valid
-  {16, -1, 3, DpiSig::PAYLOAD, 1230, false},  // miu_dcu_req_s3_payload
+  {16, -1, 3, DpiSig::PAYLOAD, 1334, false},  // miu_dcu_req_s3_payload
   {16, -1, 3, DpiSig::CREDIT, 1, true},  // miu_dcu_req_s3_credit
   {16, -1, 3, DpiSig::STALL, 1, true},  // miu_dcu_req_s3_stall
   {16, -1, 0, DpiSig::TID, 64, false},  // miu_dcu_req_s0_tid
@@ -1344,7 +1344,7 @@ inline constexpr DpiPort kDpiPorts_dcu[] = {
   {18, -1, 0, DpiSig::STALL, 1, false},  // dcu_mlc_req_stall
   {18, -1, 0, DpiSig::TID, 64, true},  // dcu_mlc_req_tid
   {19, -1, 0, DpiSig::VALID, 1, false},  // mlc_dcu_rsp_valid
-  {19, -1, 0, DpiSig::PAYLOAD, 1033, false},  // mlc_dcu_rsp_payload
+  {19, -1, 0, DpiSig::PAYLOAD, 1049, false},  // mlc_dcu_rsp_payload
   {19, -1, 0, DpiSig::CREDIT, 1, true},  // mlc_dcu_rsp_credit
   {19, -1, 0, DpiSig::STALL, 1, true},  // mlc_dcu_rsp_stall
   {19, -1, 0, DpiSig::TID, 64, false},  // mlc_dcu_rsp_tid
@@ -1406,7 +1406,7 @@ inline constexpr DpiPort kDpiPorts_mlc[] = {
   {18, -1, 0, DpiSig::STALL, 1, true},  // dcu_mlc_req_stall
   {18, -1, 0, DpiSig::TID, 64, false},  // dcu_mlc_req_tid
   {19, -1, 0, DpiSig::VALID, 1, true},  // mlc_dcu_rsp_valid
-  {19, -1, 0, DpiSig::PAYLOAD, 1033, true},  // mlc_dcu_rsp_payload
+  {19, -1, 0, DpiSig::PAYLOAD, 1049, true},  // mlc_dcu_rsp_payload
   {19, -1, 0, DpiSig::CREDIT, 1, false},  // mlc_dcu_rsp_credit
   {19, -1, 0, DpiSig::STALL, 1, false},  // mlc_dcu_rsp_stall
   {19, -1, 0, DpiSig::TID, 64, true},  // mlc_dcu_rsp_tid
@@ -1742,10 +1742,10 @@ inline constexpr DpiType kDpiTypes[] = {
   {"ooe", kDpiPorts_ooe, 265, 10232, 5790},
   {"rcu", kDpiPorts_rcu, 461, 42121, 28201},
   {"lane", kDpiPorts_lane, 10, 551, 140},
-  {"miu", kDpiPorts_miu, 266, 41419, 17541},
+  {"miu", kDpiPorts_miu, 266, 41835, 17957},
   {"spm", kDpiPorts_spm, 55, 10815, 4495},
-  {"dcu", kDpiPorts_dcu, 104, 14076, 7520},
-  {"mlc", kDpiPorts_mlc, 40, 6984, 3470},
+  {"dcu", kDpiPorts_dcu, 104, 14508, 7520},
+  {"mlc", kDpiPorts_mlc, 40, 7000, 3486},
   {"rau", kDpiPorts_rau, 105, 2338, 1452},
   {"syu", kDpiPorts_syu, 39, 706, 351},
   {"pca", kDpiPorts_pca, 40, 3040, 1537},

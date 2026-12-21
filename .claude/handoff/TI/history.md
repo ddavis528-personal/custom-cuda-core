@@ -116,3 +116,14 @@ carry spare/BIST, array_scan), MI-12 order. Bare task numbers 142, 48,
   TI-884 controls once OI reads final_exit on waits; TI-881 FET merges.
 - Register: TI tab's last row is TI-916 at rev 903 (re:WI-91, THR_OUT landed, TI-914 corrected; rung WI). TI-915 rev 902 (FA-36). EI re:TI-913 (EI rev 54) needs nothing. SW route (TI-910) answered.
 
+- FA-34 sizing (on 5cd82da25, pin b79c766): gen-ops --complete finds 283
+  unclaimed records. 33 of them appear as mnemonics in the pin's 99 .s files
+  (release/kernels + test), so they come first: FADD, FADD_F1, FADD_P, FMUL,
+  FMUL_F1, FFMA_ACC_F1, SETP_EQ_F1_NP, SETP_EQ_F_NP, SETP_NE_F1, MIN_S, SHL,
+  CVT_D0_S0_R0; SFU SIN/COS/EX2/LG2/RCP/SQRT_F32 (ride TI-845's SFU batch);
+  C_BALLOT, C_VOTE_ALL, C_VOTE_ANY, C_CALL, C_FADD_F1, C_FMUL_F1,
+  C_LD_SHARED, C_ST_SHARED, C_MAX_SI, C_MIN_SI, C_MOVI, C_SUBI;
+  SZ_SHARED_LD_S16, SZ_SHARED_LD_U8, SZ_SHARED_ST_16. None is in a
+  test/kernels kernel (they all run). Each row's cls (OOE class) and FET/DEC
+  fields need OA/RA/FA input for the FP and vote ops; raise a TI row
+  proposing the 33 with cls per op before writing them.

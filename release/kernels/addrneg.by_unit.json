@@ -1179,8 +1179,8 @@
     "instr_uid": 11529495434418454529,
     "unit": "ccv_miu_dcu_req",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -1195,8 +1195,8 @@
     "instr_uid": 11529495430123487233,
     "unit": "ccv_miu_dcu_req",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -1211,8 +1211,8 @@
     "instr_uid": 11529495425828519937,
     "unit": "ccv_miu_dcu_req",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -1227,8 +1227,8 @@
     "instr_uid": 11529495421533552641,
     "unit": "ccv_miu_dcu_req",
     "channel_id": 16,
-    "payload_lo": 16374,
-    "payload_hi": 0
+    "payload_lo": 4294817535,
+    "payload_hi": 4294967295
    }
   },
   {

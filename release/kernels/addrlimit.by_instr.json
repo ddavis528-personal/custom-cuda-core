@@ -963,8 +963,8 @@
     "instr_uid": 11529215046068469763,
     "unit": "txn 0",
     "channel_id": 16,
-    "payload_lo": 16358,
-    "payload_hi": 0
+    "payload_lo": 4292982527,
+    "payload_hi": 4294967295
    }
   },
   {
@@ -1075,7 +1075,7 @@
     "instr_uid": 11529215046068469763,
     "unit": "txn 0",
     "channel_id": 19,
-    "payload_lo": 3,
+    "payload_lo": 15,
     "payload_hi": 0
    }
   },

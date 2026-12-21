@@ -482,7 +482,7 @@ fi
 # traces move (no-copy, at CCV_P_DECQ 15: first caught at seed 6).
 for c in drop-free no-copy no-lead fill-order nop-real two-in-a-cycle wrong-row flip-taken right-always branch-off-slot \
          no-branch-lead no-miu no-store drop-killed-fill late-fill shared-ports store-shift no-fault fault-cause fault-any-port fault-port0 no-fault-lead fault-addr no-alloc-lag no-free-lag \
-         redir-warp redir-epoch redir-ntm rd-unled ckf-unled al-take al-late pcn-late sqm-off sqk-off alb-off sqr-early no-fx fx-raw rt-late hr-early xr-late rob-en-late; do
+         redir-warp redir-epoch redir-ntm rd-unled ckf-unled al-take al-late pcn-late sqm-off sqk-off alb-off sqr-early no-fx fx-raw rt-late hr-early xr-late rob-en-late no-wc; do
   if ROB_CONTROL=$c "$dir/rob_tb" "$seeds" >/dev/null 2>&1; then
     say "  control $c (rob)" "MISSED"; fail=1
   else
@@ -787,7 +787,7 @@ if out=$("$dir/rat_tb" "$seeds" 2>&1); then
 else
   say "rat == model, live" "FAIL"; echo "$out" | tail -8; fail=1
 fi
-for c in port-reverse drop-restore drop-retire drop-squash no-pending no-lead pend-over-event ret-late; do
+for c in port-reverse drop-restore drop-retire drop-squash no-pending no-lead pend-over-event ret-late no-cw-retire cw-park-lost cw-release-kept; do
   if RAT_CONTROL=$c "$dir/rat_tb" 3 >/dev/null 2>&1; then
     say "  control $c (rat)" "MISSED"; fail=1
   else
@@ -895,7 +895,7 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late,front-two-hot,restore-late-start" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm,restore-slow,rbusy-late,no-pk-byp,rstl-drop,rq-late,front-two-hot,restore-late-start,no-wset,cw-hold-0" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8,no-tqa" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer,park-lost,restore-kept,no-rsl-lead,no-pk-lead,no-pk-byp,restore-cand,restore-rt,rq-late,front-two-hot,restore-late-start"; do

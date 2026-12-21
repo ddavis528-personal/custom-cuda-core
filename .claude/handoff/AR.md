@@ -110,11 +110,23 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   merged write; ~290k cells, 9k flops, cm32 -23.6% vs base; units <=220k.
   Daniel approved in MA's chat if cm128 no worse than cap 1 and S1 within
   0.2% of cap 1 (MA 628). AR appended a correction citing MA 628 to the DA
-  row (DA rev 157), as MA 629 asked; no AR row. Watch MI's cm128/S1 at cap 2.
+  row (DA rev 157), as MA 629 asked; no AR row. MI-237 (MI rev 259, FYI,
+  no AR row; cite it in the next AR row's ref): cap-2 model default at
+  fa73753a4; cm128 -29.0% vs cap 1, cm32 -23.6%, S1 +0.147% vs cap 1 (within
+  0.2%). RTL next (miu_snd split S1, miu_pass pair, rec_rg marks, merged
+  write): watch miu_pass NGD/flops/cells against ~290k and units <=220k.
 - FA-37 (FA rev 129): FET v1 predictor now BTFN (F17 (4); S1 -15.3%, 63
   clean -4.14% vs uniform NT; ~+2 NGD at D). AR 581 (.945122, rev 590; FA
   notified): A-42's uniform not-taken superseded; A-42's interface stands.
   Closed for AR.
+- TI-944 (TI rev 931; WA-40 no_stall on 10 RAU outbound channels, WA
+  adopted TI-943's tie of the sender stall to 0 in the top): check-top-pure
+  R2 (no constant on a cell port) and R4 (every driven bit read) refused it.
+  AR 586 (.951468, rev 595; TI notified) picks (a): an exception owned by
+  schema no_stall, like credit on receipt (AR rev 322). R2 accepts 0 only on
+  a no_stall sender stall; R4 accepts the receiver's stall read only by the
+  bank. Controls: the two mutants plus a tie to 1. TI lands TI-nstie. Closed
+  for AR.
 - FA-38 (FA rev 151, Needs AR, high): DEC pop loop 28.5 (dec_slot) / 29.2
   (dec_emit) NGD after (i) receiver-side select (22.4/24.7 without fanout);
   in-scope fanout fixes may leave 2-3 over; EI prices (alpha) m2 from a flop
@@ -125,6 +137,93 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   last), and fanout <=4 per copy. alpha/beta go by the S1 bar; a 25 NGD
   exception is Daniel's, via AR. Preference (1), alpha, beta, exception.
   Waits on EI's prices; then AR may need to put a residual to Daniel.
+  FA rev 164: (gamma) = AR 585's precompute plus fanout fixes closed flop
+  to flop (dec_slot 24.8, dec_emit 23.1, no cycle moved). Residual dec_slot
+  sl_sm/sl_flag input 25.4 (pop 21.8, v0v 23.9, fo11 + enable); ABC spread
+  ~1.4. beta priced +0.59% 74k, +2.98% multi-warp. EI tries (c) (copies'
+  enable off, in the 2% allowance). AR 587 (.952983, rev 597; FA, EI
+  notified): agrees; if (c) misses AR puts a declared exception to Daniel
+  the same turn, conditions: spread over >=3 seeds (cap = worst), one named
+  cross-unit path in the ratchet only after Daniel, deferred v0v split.
+  Daniel 12-20: "We can put in a ratchet NGD waiver for this case. We'll
+  revisit after top level block construction" -> DA row .158192 (DA rev
+  158; FA, EI, IN notified). Waiver at worst of EI's runs; none if (c)
+  fits. Revisit after top-level block construction (v0v split first).
+  EI-40 (EI rev 73): (c) doesn't fit (64-128 flops over vs 24 left); spread
+  4 variants, worst 25.4. AR 588 (.954809, rev 598; EI notified; cites
+  TI-945, AR 586 landed a455a74b8): conditions met; EI enters the path in
+  ngd-ratchet at 25.4 citing DA .158192 + AR 588 when DEC lands; IN
+  confirms form; drop it if x1dm/bz fixes bring it within 25. Closed for AR.
+  EI-41 (EI rev 74): 9e8d4a169 (lv kept) 24.9/24.9 three runs + seed 1;
+  variants worst 25.5 f2f on xhl_cd01h (v1), 25.1 inputs; ABC ~0.6 vs 0.1
+  margin. AR 589 (.955736, rev 599; EI, FA notified; cites MI-237): (A),
+  no ratchet entry now; DA .158192 waiver kept for named sl_* path only,
+  cap 25.1, entered only if a later change exceeds 25.0 there; xhl one-hot
+  first if xhl trips; X1 copies not now; 'every variant' is FA's to rule.
+  Notice slip: two stray messages and the FA notice went to EI's session;
+  EI told to ignore, FA re-sent to its own session (roster).
+  FA rev 171 (cap 25.4, crossed AR 589) then FA rev 173 (re AR 589; no AR
+  row, cite in next AR ref): bar = 25.0 on landed source x3 runs, 'every
+  variant' withdrawn; cap 25.1 replaces 25.4, sl_* inputs only; FA keeps
+  xhl one-hot BEFORE landing (ops.json cone; no flops). Closed for AR;
+  watch EI's DEC landing (after SWEEP with EI-36 fix 332ab4021).
+  EI-42 (EI rev 75; FYI, cite in next AR ref): xhl one-hot 4a81c82e9
+  (ei-xhl-oh) re-rolls base to 25.2 f2f (slp_cd02h) / 25.5 in (sl_sm), so
+  9e8d4a169 lands without it (FA rev 171 (1)), 24.9/24.9; no ratchet entry;
+  IN-149 dormant, keys NGD-3 sl_sm/sl_smn/sl_flag_cd02h at cap 25.1 (IN's
+  +0.05 form 25.15). One-hot parked until a later change needs it.
+- DI-293 (DI rev 341): DCU internal budgets set (158, 0fce21583); 274
+  boundary findings left: miu_dcu_req s0..3 / mlc_dcu_rsp nets fan out >4
+  (26/25/9 pins). Options (1) copies, (2) capture flop +1 L1-hit, (3) AR
+  excusal. AR 590 (.957196, rev 600; DI, MA notified; cites FA rev 173):
+  (3) declined; (2) is the default when DCU's RTL top leaves the DPI
+  no_flop list (findings should clear: fanout term is the arrival); a
+  zero-cycle end goes by DA-114 measurement; if approved, (1) with the
+  copies as the crossing's receiving register and flops quoted (payload
+  1230/slot x4, rsp 1033). Watch DI/MA's S1 run.
+  MA 659 / TI-947 (crossed AR 590): option (1) as sender copies (each from
+  own kept flop, bit-equal, --break copy-drift), schema key fanout_copies;
+  MA 660/661: valid+lead_set_index k9, req_id/pa_fold/drop k3, mlc k3.
+  AR 591 (.959452, rev 601; MA, TI, DI notified): consent; ~432 flops and
+  wires; amends AR 590 (d); condition: DA-114 flopped vs zero-cycle run on
+  both channels (CCV_LAT_L1_HIT counts bnd_rx('miu_dcu_req')); DCU no_flop
+  entry cites it. TI may land the form now. Watch the run.
+  DI-295 (DI rev 343; FYI, crossed AR 591; cite in next AR ref): copy
+  counts and 432 flops confirmed; DA-114 run under way (local links.json
+  bnd_rx 1 in a worktree); asks TI to hold fanout_copies until the run
+  (AR 591 lets TI land the form now: TI's sequencing); flopped-case block
+  check rerun pending. Next DI row carries the S1 numbers.
+  DI-296 (DI rev 344): DA-114, both channels flopped: S1 170,158 ->
+  172,361 (+1.30%; atomkill +5.7%), cm32 retired -1.7%, cm128 +1.5%
+  (bounded). Flopped block check clears 263/264 + bctl fix 72fff3b9d.
+  AR 592 (.961373, rev 602; DI, MA, TI notified; cites EI-42): condition
+  met, MA's band; option (1) confirmed; TI lands fanout_copies; DCU no_flop
+  entry cites DI-296 + MA + AR 592. MA 666 (MA rev 661; crossed AR 592,
+  cite in next AR ref): MA approved zero-cycle under DA-114. Closed for AR.
+  DI-297 (DI rev 346; TI, MA, AR): DCU rewired to fanout_copies, fanout
+  findings 274 -> 0; 12 zero-cycle ends 0.7-2.6 NGD before first flop,
+  asks TI for 4 no_flop_port_budget entries; rau_dcu_clr 12.6 to MA.
+  AR 593 (.962490, rev 603; DI, TI, MA notified; cites MA 666): second
+  kind, not first (corrects AR 591 (d)); senders all at 0 (MIU kept
+  copies + lead keep copy; MLC rsp/probe and probe_ack credit from MLC's
+  flops, AR's MLC spec); lead_set_index 22.8 NGD into bctl lsb_cc01h
+  takes the lead-field budget (arrival 2.2 DCU, required 0 MIU) as DA
+  rev 121's Strawman B path, not a new over-12 ruling (cf. AR 572);
+  told Daniel in chat (his 12-17 floorplan remark, abutted case).
+  rau_dcu_clr: MA's (rev 564 (b) or interface row). Closed for AR.
+- SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
+  (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
+  syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
+  the bound; no schema/params change; planned PF row dropped (none was in
+  perf-register). SI measures h, NGD, flops, S1, then requires vs TIMEOUT_N
+  to TI. SA-31 (needs TI) asks SYU's DPI no_flop exit. No reply.
+- SA-32 (SA rev 75; TI, AR/OA FYI): ccv_ooe_syu_bar to the held class
+  (CCV_P_TIMEOUT_BP), SA stating the receiver's hold (TI-22/RI-3/MA-12
+  precedent): k-phase W<=20 (CHECK) + check-bit drain ~128 (existing,
+  newly stated; SI's CHECK) + cru credit wait for nanowait/mwait. No RTL,
+  model or field change. P13 measured: h=3, 17.7 NGD, ~12 flops, S1
+  0.000%; no check-hold S1 cost. Within SA's authority. No reply.
+- SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
   ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI

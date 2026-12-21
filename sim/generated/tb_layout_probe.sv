@@ -211,18 +211,40 @@ module tb_layout_probe (
   output logic [4:0] c15_f0,
   output logic [1023:0] c15_f1,
   output logic [5:0] c15_f2,
-  input  logic [1229:0] c16,
+  input  logic [1333:0] c16,
   output logic [7:0] c16_f0,
-  output logic [47:0] c16_f1,
-  output logic [2:0] c16_f2,
-  output logic [3:0] c16_f3,
-  output logic c16_f4,
-  output logic [1023:0] c16_f5,
-  output logic [127:0] c16_f6,
-  output logic [8:0] c16_f7,
-  output logic c16_f8,
-  output logic [2:0] c16_f9,
-  output logic c16_f10,
+  output logic [7:0] c16_f1,
+  output logic [7:0] c16_f2,
+  output logic [47:0] c16_f3,
+  output logic [2:0] c16_f4,
+  output logic [3:0] c16_f5,
+  output logic c16_f6,
+  output logic [1023:0] c16_f7,
+  output logic [127:0] c16_f8,
+  output logic [8:0] c16_f9,
+  output logic [8:0] c16_f10,
+  output logic [8:0] c16_f11,
+  output logic [8:0] c16_f12,
+  output logic [8:0] c16_f13,
+  output logic [8:0] c16_f14,
+  output logic [8:0] c16_f15,
+  output logic [8:0] c16_f16,
+  output logic [8:0] c16_f17,
+  output logic c16_f18,
+  output logic c16_f19,
+  output logic c16_f20,
+  output logic [2:0] c16_f21,
+  output logic [2:0] c16_f22,
+  output logic [2:0] c16_f23,
+  output logic c16_f24,
+  output logic c16_f25,
+  output logic c16_f26,
+  output logic c16_f27,
+  output logic c16_f28,
+  output logic c16_f29,
+  output logic c16_f30,
+  output logic c16_f31,
+  output logic c16_f32,
   input  logic [1114:0] c17,
   output logic [7:0] c17_f0,
   output logic [1023:0] c17_f1,
@@ -237,11 +259,15 @@ module tb_layout_probe (
   output logic [3:0] c18_f2,
   output logic [1:0] c18_f3,
   output logic [1023:0] c18_f4,
-  input  logic [1032:0] c19,
+  input  logic [1048:0] c19,
   output logic [6:0] c19_f0,
-  output logic [1023:0] c19_f1,
-  output logic c19_f2,
-  output logic c19_f3,
+  output logic [6:0] c19_f1,
+  output logic [6:0] c19_f2,
+  output logic [1023:0] c19_f3,
+  output logic c19_f4,
+  output logic c19_f5,
+  output logic c19_f6,
+  output logic c19_f7,
   input  logic [50:0] c20,
   output logic [1:0] c20_f0,
   output logic [47:0] c20_f1,
@@ -674,16 +700,38 @@ module tb_layout_probe (
   ccv_miu_dcu_req_t s16;
   assign s16 = c16;
   assign c16_f0 = s16.req_id;
-  assign c16_f1 = s16.phys_addr;
-  assign c16_f2 = s16.size;
-  assign c16_f3 = s16.coh_op;
-  assign c16_f4 = s16.exclusive_req;
-  assign c16_f5 = s16.write_data;
-  assign c16_f6 = s16.byte_mask;
-  assign c16_f7 = s16.lead_set_index;
-  assign c16_f8 = s16.drop;
-  assign c16_f9 = s16.pa_fold;
-  assign c16_f10 = s16.arm;
+  assign c16_f1 = s16.req_id_k1;
+  assign c16_f2 = s16.req_id_k2;
+  assign c16_f3 = s16.phys_addr;
+  assign c16_f4 = s16.size;
+  assign c16_f5 = s16.coh_op;
+  assign c16_f6 = s16.exclusive_req;
+  assign c16_f7 = s16.write_data;
+  assign c16_f8 = s16.byte_mask;
+  assign c16_f9 = s16.lead_set_index;
+  assign c16_f10 = s16.lead_set_index_k1;
+  assign c16_f11 = s16.lead_set_index_k2;
+  assign c16_f12 = s16.lead_set_index_k3;
+  assign c16_f13 = s16.lead_set_index_k4;
+  assign c16_f14 = s16.lead_set_index_k5;
+  assign c16_f15 = s16.lead_set_index_k6;
+  assign c16_f16 = s16.lead_set_index_k7;
+  assign c16_f17 = s16.lead_set_index_k8;
+  assign c16_f18 = s16.drop;
+  assign c16_f19 = s16.drop_k1;
+  assign c16_f20 = s16.drop_k2;
+  assign c16_f21 = s16.pa_fold;
+  assign c16_f22 = s16.pa_fold_k1;
+  assign c16_f23 = s16.pa_fold_k2;
+  assign c16_f24 = s16.arm;
+  assign c16_f25 = s16.valid_k1;
+  assign c16_f26 = s16.valid_k2;
+  assign c16_f27 = s16.valid_k3;
+  assign c16_f28 = s16.valid_k4;
+  assign c16_f29 = s16.valid_k5;
+  assign c16_f30 = s16.valid_k6;
+  assign c16_f31 = s16.valid_k7;
+  assign c16_f32 = s16.valid_k8;
   ccv_dcu_miu_rsp_t s17;
   assign s17 = c17;
   assign c17_f0 = s17.req_id;
@@ -703,9 +751,13 @@ module tb_layout_probe (
   ccv_mlc_dcu_rsp_t s19;
   assign s19 = c19;
   assign c19_f0 = s19.req_id;
-  assign c19_f1 = s19.line_data;
-  assign c19_f2 = s19.ownership;
-  assign c19_f3 = s19.miss;
+  assign c19_f1 = s19.req_id_k1;
+  assign c19_f2 = s19.req_id_k2;
+  assign c19_f3 = s19.line_data;
+  assign c19_f4 = s19.ownership;
+  assign c19_f5 = s19.miss;
+  assign c19_f6 = s19.valid_k1;
+  assign c19_f7 = s19.valid_k2;
   ccv_mlc_dcu_probe_t s20;
   assign s20 = c20;
   assign c20_f0 = s20.req_id;

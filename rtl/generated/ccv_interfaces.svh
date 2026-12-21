@@ -447,6 +447,8 @@ typedef struct packed {
 // rest of the payload (schema lead_fields).
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id_k1;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id_k2;
   logic [ccv_prov_pkg::CCV_P_W_PA-1:0]           phys_addr;
   logic [ccv_params_pkg::CCV_W_ACCESS_SIZE-1:0]  size;
   logic [ccv_prelim_pkg::CCV_L_W_COH_OP-1:0]     coh_op;
@@ -454,9 +456,29 @@ typedef struct packed {
   logic [ccv_params_pkg::CCV_W_DATA-1:0]         write_data;
   logic [ccv_params_pkg::CCV_W_DATA/8-1:0]       byte_mask;
   logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k1;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k2;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k3;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k4;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k5;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k6;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k7;  // LEAD
+  logic [ccv_prov_pkg::CCV_W_DCU_SET-1:0]        lead_set_index_k8;  // LEAD
   logic                                          drop;
+  logic                                          drop_k1;
+  logic                                          drop_k2;
   logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold;
+  logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold_k1;
+  logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold_k2;
   logic                                          arm;
+  logic [1-1:0]                                  valid_k1;  // LEAD
+  logic [1-1:0]                                  valid_k2;  // LEAD
+  logic [1-1:0]                                  valid_k3;  // LEAD
+  logic [1-1:0]                                  valid_k4;  // LEAD
+  logic [1-1:0]                                  valid_k5;  // LEAD
+  logic [1-1:0]                                  valid_k6;  // LEAD
+  logic [1-1:0]                                  valid_k7;  // LEAD
+  logic [1-1:0]                                  valid_k8;  // LEAD
 } ccv_miu_dcu_req_t;
 // OVERLAY arm_warp: write_data[0 +: CCV_W_WARP_ID], valid only when arm == 1.
 localparam int CCV_MIU_DCU_REQ_ARM_WARP_LSB = 0;
@@ -482,11 +504,17 @@ typedef struct packed {
   logic [8*ccv_prov_pkg::CCV_P_LINE_BYTES-1:0]   writeback_data;
 } ccv_dcu_mlc_req_t;
 
+// LEAD fields are driven with valid, one cycle ahead of the
+// rest of the payload (schema lead_fields).
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_REQ_DCU_MLC-1:0]  req_id;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_DCU_MLC-1:0]  req_id_k1;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_DCU_MLC-1:0]  req_id_k2;
   logic [8*ccv_prov_pkg::CCV_P_LINE_BYTES-1:0]   line_data;
   logic                                          ownership;
   logic                                          miss;
+  logic [1-1:0]                                  valid_k1;  // LEAD
+  logic [1-1:0]                                  valid_k2;  // LEAD
 } ccv_mlc_dcu_rsp_t;
 
 typedef struct packed {

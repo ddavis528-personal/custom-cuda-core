@@ -276,20 +276,42 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_spm_miu_rsp", "conflict_serialization", p.c15_f2, b, 0, 6);
   }
   {
-    const Bits b = randomBits(1230, seed ^ 126704u);
+    const Bits b = randomBits(1334, seed ^ 126704u);
     put(p.c16, b);
     p.eval();
-    bad += check("ccv_miu_dcu_req", "req_id", p.c16_f0, b, 1222, 8);
-    bad += check("ccv_miu_dcu_req", "phys_addr", p.c16_f1, b, 1174, 48);
-    bad += check("ccv_miu_dcu_req", "size", p.c16_f2, b, 1171, 3);
-    bad += check("ccv_miu_dcu_req", "coh_op", p.c16_f3, b, 1167, 4);
-    bad += check("ccv_miu_dcu_req", "exclusive_req", p.c16_f4, b, 1166, 1);
-    bad += check("ccv_miu_dcu_req", "write_data", p.c16_f5, b, 142, 1024);
-    bad += check("ccv_miu_dcu_req", "byte_mask", p.c16_f6, b, 14, 128);
-    bad += check("ccv_miu_dcu_req", "lead_set_index", p.c16_f7, b, 5, 9);
-    bad += check("ccv_miu_dcu_req", "drop", p.c16_f8, b, 4, 1);
-    bad += check("ccv_miu_dcu_req", "pa_fold", p.c16_f9, b, 1, 3);
-    bad += check("ccv_miu_dcu_req", "arm", p.c16_f10, b, 0, 1);
+    bad += check("ccv_miu_dcu_req", "req_id", p.c16_f0, b, 1326, 8);
+    bad += check("ccv_miu_dcu_req", "req_id_k1", p.c16_f1, b, 1318, 8);
+    bad += check("ccv_miu_dcu_req", "req_id_k2", p.c16_f2, b, 1310, 8);
+    bad += check("ccv_miu_dcu_req", "phys_addr", p.c16_f3, b, 1262, 48);
+    bad += check("ccv_miu_dcu_req", "size", p.c16_f4, b, 1259, 3);
+    bad += check("ccv_miu_dcu_req", "coh_op", p.c16_f5, b, 1255, 4);
+    bad += check("ccv_miu_dcu_req", "exclusive_req", p.c16_f6, b, 1254, 1);
+    bad += check("ccv_miu_dcu_req", "write_data", p.c16_f7, b, 230, 1024);
+    bad += check("ccv_miu_dcu_req", "byte_mask", p.c16_f8, b, 102, 128);
+    bad += check("ccv_miu_dcu_req", "lead_set_index", p.c16_f9, b, 93, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k1", p.c16_f10, b, 84, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k2", p.c16_f11, b, 75, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k3", p.c16_f12, b, 66, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k4", p.c16_f13, b, 57, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k5", p.c16_f14, b, 48, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k6", p.c16_f15, b, 39, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k7", p.c16_f16, b, 30, 9);
+    bad += check("ccv_miu_dcu_req", "lead_set_index_k8", p.c16_f17, b, 21, 9);
+    bad += check("ccv_miu_dcu_req", "drop", p.c16_f18, b, 20, 1);
+    bad += check("ccv_miu_dcu_req", "drop_k1", p.c16_f19, b, 19, 1);
+    bad += check("ccv_miu_dcu_req", "drop_k2", p.c16_f20, b, 18, 1);
+    bad += check("ccv_miu_dcu_req", "pa_fold", p.c16_f21, b, 15, 3);
+    bad += check("ccv_miu_dcu_req", "pa_fold_k1", p.c16_f22, b, 12, 3);
+    bad += check("ccv_miu_dcu_req", "pa_fold_k2", p.c16_f23, b, 9, 3);
+    bad += check("ccv_miu_dcu_req", "arm", p.c16_f24, b, 8, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k1", p.c16_f25, b, 7, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k2", p.c16_f26, b, 6, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k3", p.c16_f27, b, 5, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k4", p.c16_f28, b, 4, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k5", p.c16_f29, b, 3, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k6", p.c16_f30, b, 2, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k7", p.c16_f31, b, 1, 1);
+    bad += check("ccv_miu_dcu_req", "valid_k8", p.c16_f32, b, 0, 1);
   }
   {
     const Bits b = randomBits(1115, seed ^ 134623u);
@@ -314,13 +336,17 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_dcu_mlc_req", "writeback_data", p.c18_f4, b, 0, 1024);
   }
   {
-    const Bits b = randomBits(1033, seed ^ 150461u);
+    const Bits b = randomBits(1049, seed ^ 150461u);
     put(p.c19, b);
     p.eval();
-    bad += check("ccv_mlc_dcu_rsp", "req_id", p.c19_f0, b, 1026, 7);
-    bad += check("ccv_mlc_dcu_rsp", "line_data", p.c19_f1, b, 2, 1024);
-    bad += check("ccv_mlc_dcu_rsp", "ownership", p.c19_f2, b, 1, 1);
-    bad += check("ccv_mlc_dcu_rsp", "miss", p.c19_f3, b, 0, 1);
+    bad += check("ccv_mlc_dcu_rsp", "req_id", p.c19_f0, b, 1042, 7);
+    bad += check("ccv_mlc_dcu_rsp", "req_id_k1", p.c19_f1, b, 1035, 7);
+    bad += check("ccv_mlc_dcu_rsp", "req_id_k2", p.c19_f2, b, 1028, 7);
+    bad += check("ccv_mlc_dcu_rsp", "line_data", p.c19_f3, b, 4, 1024);
+    bad += check("ccv_mlc_dcu_rsp", "ownership", p.c19_f4, b, 3, 1);
+    bad += check("ccv_mlc_dcu_rsp", "miss", p.c19_f5, b, 2, 1);
+    bad += check("ccv_mlc_dcu_rsp", "valid_k1", p.c19_f6, b, 1, 1);
+    bad += check("ccv_mlc_dcu_rsp", "valid_k2", p.c19_f7, b, 0, 1);
   }
   {
     const Bits b = randomBits(51, seed ^ 158380u);

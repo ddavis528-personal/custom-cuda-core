@@ -269,11 +269,13 @@ inline constexpr OpInfo kOps[] = {
   // as a hint.
   {"NANOWAIT",        kTimedWait,  1, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, false, 0, false, false, false, kSlotsOne, kFetTimedWait},  // 147
   // monitor rbase, rindex (O-97, Format E 00110): arms the line at (rbase <<
-  // 16) + rindex from the lowest executing lane. Staged as a no-op (CP-96:
-  // ccv-sim reads no data, mem []). The arm, mem_op 6 on ccv_ooe_miu_memop
-  // and arm on ccv_miu_dcu_req, and its F-ADDR follow when MIU takes mem_op 6
-  // (TI-802).
-  {"MONITOR",         kNop,        0, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, true},  // 148
+  // 16) + rindex from the lowest executing lane. Serial 8, control class
+  // (kMonitor; OI-425, OA 704): OOE completes it and reports it at retire on
+  // ccv_ooe_syu_bar as kind 6, barrier_id and phase_mask 0. Its operands stay
+  // unread (CP-96: ccv-sim reads no data, mem []); they, the arm (mem_op 6 on
+  // ccv_ooe_miu_memop, arm on ccv_miu_dcu_req) and its F-ADDR follow when MIU
+  // takes mem_op 6 (TI-802).
+  {"MONITOR",         kMonitor,    0, false, true, false, true, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, true},  // 148
   // mwait rs (O-97, Format E 00111): serial 7, monitored wait (OI-386,
   // TI-815). RCU executes it, writing nothing, and returns the lowest
   // executing lane's rs in aux (as a ret's; 0 when no lane executes); OOE

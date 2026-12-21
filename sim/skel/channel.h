@@ -284,6 +284,11 @@ public:
       // the previous message's payload left in the rest of it.
       if (s_.has_lead && !s_.late_lead)
         s_.src().nxt.payload.mergeFrom(msg, s_.lead_mask);
+    } else if (s_.has_lead && !s_.late_lead) {
+      // A lead field is zero when the slot's valid is clear (schema
+      // fanout_copies; DI-301): valid_k<j> copies are read without valid.
+      // late_lead keeps its old slice so --break late-lead stays caught.
+      s_.src().nxt.payload.mergeFrom(Bits(s_.lead_mask.size()), s_.lead_mask);
     }
     // Same accounting as the RTL reference. In the REG form a credit
     // arriving this cycle is not usable for a launch decided this cycle; in
@@ -305,6 +310,9 @@ public:
   void forceValid(const Bits &msg) { promised_ = msg; s_.src().nxt.valid = true; }
 
   uint64_t sent() const { return sent_; }
+  /// The stall this end sees this cycle (WA-40: a no_stall channel's
+  /// kernel check counts it, KernelEnd).
+  bool stalled() const { return s_.src().cur.stall; }
   unsigned credits() const { return credits_; }
   unsigned depth() const { return depth_; }
   /// Credit-free launches, under the declared exemption.
