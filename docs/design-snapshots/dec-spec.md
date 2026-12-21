@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=98 exported=2026-12-21 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 98 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=99 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 99 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -442,7 +442,7 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 
 **D11 (5) amended: the tier-1 pointer moves only on an occupied cycle (EI-48, FA rev 183; rev 98). This wins over D11 (5).**
 
-- *The rule:* the round-robin pointer over tier-1 slots advances one slot on each cycle in which some tier-1 slot holds an instruction, and holds otherwise. It is the same in the model and the RTL.
+- *The rule:* the round-robin pointer over tier-1 slots advances one slot on each cycle in which some tier-1 slot holds an instruction, and holds otherwise. It is the same in the model and the RTL. The test is each tier-1 slot’s held-entry flag (ne) at the cycle’s start: dec\_emit reads ne from every dec\_slot, and the model reads every buffer at the start of cycle(). That point alone matched the RTL bit for bit (EI-49, FA rev 184; rev 99). Built and measured: S1 0.0%, the 79 kernels -0.388%.
 - *Why:* the pointer is on dec\_core\_clk and freezes while the gate is shut, while the old free-running model pointer kept moving, so the two diverged after the first sleep.
 - *Why it is exact:* the gate shuts only when DEC is quiesced, and FET’s wake leads every instruction by WAKE\_LAT, so no tier-1 slot is occupied on a gated cycle. An assertion holds this, with a negative control.
 - *Refused:* a free-running core\_clk phase counter in ccv\_dec (it toggles in sleep, CCV-L22 forbids it, and it would fill ccv\_dec’s allowance), and a model of the gate in the cycle model.

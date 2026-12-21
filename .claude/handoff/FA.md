@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 98) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 183, FI 69, EI 81, OI 613, IN 134. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 185, FI 69, EI 82, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -179,6 +179,15 @@ source a1c70b703 (merged 83e12b252).
   (B): advance only on a cycle with a tier-1 slot occupied (model + RTL);
   assertion gated => none occupied; M0 rerun, S1<=0.2%/74<=0.5% FA's call.
   (A) phase counter refused (sleep toggles, CCV-L22, 7/7); (C) refused.
+- EI-49 (EI rev 82; FA rev 184, DEC rev 99): (B) built on ei-dec-emit
+  192f0a613 (gate-scratch/EI). S1 0.0%, 79 kernels -0.388% (contend -8.2%,
+  vadd4 +0.17, vadd6 +0.15): ACCEPTED. Kernel bound now read on all of
+  build/oracle (79). Sample point = ne at cycle start (into D11 (5)).
+  dec_kill_wake widened to kvq||ka!=0, ka+kac both kept (8-flop gate),
+  children measured with CG_LIVE override open: all accepted (IN FYI).
+  ccv_dec 176 flops, 170 in 2 gates, 6/7 outside, NGD 5.0/3.2, 211 cells.
+  Landing row (FA rev 184 (7)) must carry: ccv_dec nums, dec_emit ops-cone
+  vs 24.4, dec_slot 3-run figures, lint verdict on ccp_cd01h, contend trace.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
