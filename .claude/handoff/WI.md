@@ -31,7 +31,29 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- NOW: BLOCKED on WA's answer to WI-117 (WI tab rev 179, WA notified). The
+- WA re:WI-117 (WA rev 252, bookmark WA 252) RULED, do before push:
+  (1a) drop+refund accepted; answer: (i) count <= DEPTH when refund meets
+  return (assertion + double-count mutant); (ii) receiver never sees a
+  dropped valid; (iii) MIG_IN_KILL covers go in kill_valid's own cycle?;
+  (iv) 2-cycle credit hole never starves the forced trio? (1b) arrival
+  budgets kph/kv/kwait/ue in rau_admit.ngd.json, matching required budgets
+  on rau_kill outputs; report drivers' depths. (3a) pf_q own enable; reset
+  copies into RST-1 chain; gate stc/sendc on valids or hold in allowance;
+  waive only the rest. (3b) slr row 0 floor 64; why did row 0 drop? (3c)
+  fsel floors high 64 medium 68; can it gate only on restore picks?
+- PROGRESS on re:WI-117 (w2, uncommitted): (1a)(i) mutant
+  CCV_MUT_REFUND_TWICE caught by cr_src cr_bound (seeds 1,2; run-rtl line);
+  (ii) assertion drop_excl; (iii) bin drop_at_kill_valid required (33 of 37
+  drops at kv, ctx seeds 1-5); (iv) measured: 0 trio wants waited; dropped
+  kind's credit view 0 in 2 of 48 refund cycles. (1b) kph/kv/kwait arrival
+  3.0 in rau_admit.ngd.json (NGD-3 gone); ue still 14.0 (arrival 11, R6) ->
+  report. (3a) rau_kill: one reset copy, pf_q own enable (pf_en), waivers
+  stc/sendc (lead) + pf_q written; 12 findings vs 9.8. (3b) sb_q row 0
+  floor 64 written; ROW 1 (g_slf[1], 68% of 22) needs a waiver: ASK WA.
+  At 5fc1248e6 row0 68%/25, row1 84%. (3c) fsel split: fsel_q in fl_en gate
+  (launch only), fselo at fs_en; fsel waiver (fselo only, floors med 68,
+  high 64) still to write after re-measure. Running $S/recheck5.sh -> $S/rc5.
+- WAS: BLOCKED on WA's answer to WI-117 (WI tab rev 179, WA notified). The
   gate on 0280cc7f3 (261a6c0e9..fe7b4c9f1) was red in cg, ngd, rau_rtl;
   nothing pushed, origin still 5fc1248e6. Fixed in w2 c5ebb254e: rau_ctx
   drops a kill-warp send after go with a cr_src refund (ctx 24.5), rau_admit

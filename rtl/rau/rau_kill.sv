@@ -186,23 +186,20 @@ module rau_kill #(
   localparam logic [NK-1:0] NEED_ALL = {NK{1'b1}};
   localparam logic [NK-1:0] NEED_MC  = ~(NK'(1) << KMIU);
 
-  // ---- Reset (RST-1, WA-33: two stages, the second a kept copy per group)
+  // ---- Reset (RST-1: two stages; WA re:WI-117 (3a) folds the second
+  // stage's three group copies into one kept flop, the chain's own)
   logic rst_cr01h_n;
-  (* keep *) logic rstk_cr02h_n;   // kill state, captures, pending
-  (* keep *) logic rstm_cr02h_n;   // mask and its copies
-  (* keep *) logic rstc_cr02h_n;   // CSRs, counters, responder, fault identity
+  (* keep *) logic rstk_cr02h_n;
   always_ff @(posedge rau_core_clk) begin
     rst_cr01h_n  <= rst_n;
     rstk_cr02h_n <= rst_cr01h_n;
-    rstm_cr02h_n <= rst_cr01h_n;
-    rstc_cr02h_n <= rst_cr01h_n;
   end
   logic rst_r02h;
   assign rst_r02h = !rstk_cr02h_n;
   logic m_rst_r02h;
-  assign m_rst_r02h = !rstm_cr02h_n;
+  assign m_rst_r02h = rst_r02h;
   logic c_rst_r02h;
-  assign c_rst_r02h = !rstc_cr02h_n;
+  assign c_rst_r02h = rst_r02h;
 
   // ---- Lead captures (1 flop each, ungated, D from the input; WA-33) ----
   logic cfgc_ca01h, stc_ca01h, mdc_ca01h, sendc_ca01h;
@@ -461,6 +458,14 @@ module rau_kill #(
   logic pfd_ca02h;
   assign pfd_ca02h = (pf_q_ca02h | fault_ca02h) & !fst_ca02h & !mcr_ca02h;
   (* keep *) logic [2:0] kindo_q_ca02h;
+  // pf_q's own gate (WA re:WI-117 (3a)): it moves only at a status capture
+  // (a fault sets it) or while it is set (a start or a machine check clears it)
+  logic pf_en_ca02h;
+  assign pf_en_ca02h = stc_ca01h | pf_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) pf_q_ca02h <= 1'b0;
+    else if (pf_en_ca02h) pf_q_ca02h <= pfd_ca02h;
+  end
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       kv_q_ca02h    <= 1'b0;
@@ -468,7 +473,6 @@ module rau_kill #(
       hk0_q_ca02h   <= 1'b0;
       hk0o_q_ca02h  <= 1'b0;
       fl_q_ca02h    <= 1'b0;
-      pf_q_ca02h    <= 1'b0;
       pfo_q_ca02h   <= 1'b0;
       kind_q_ca02h  <= '0;
       kindo_q_ca02h <= '0;
@@ -478,7 +482,6 @@ module rau_kill #(
       hk0_q_ca02h   <= hk0d_ca02h;
       hk0o_q_ca02h  <= hk0d_ca02h;
       fl_q_ca02h    <= fault_ca02h;
-      pf_q_ca02h    <= pfd_ca02h;
       pfo_q_ca02h   <= pfd_ca02h;
       kind_q_ca02h  <= kndd_ca02h;
       kindo_q_ca02h <= kndd_ca02h;
@@ -518,9 +521,9 @@ module rau_kill #(
   (* keep *) logic kmay_q_ca02h;
   logic kmayd_ca02h;
 `ifdef CCV_MUT_KMAY_NOPH   // control: the pending host kill left out
-  assign kmayd_ca02h = st_en_ca02h ? pfd_ca02h : pf_q_ca02h;
+  assign kmayd_ca02h = pf_en_ca02h ? pfd_ca02h : pf_q_ca02h;
 `else
-  assign kmayd_ca02h = (st_en_ca02h ? pfd_ca02h : pf_q_ca02h) |
+  assign kmayd_ca02h = (pf_en_ca02h ? pfd_ca02h : pf_q_ca02h) |
                        (|(ph_en_ca02h ? phd_ca02h[NG-1:0] : ph_q_ca02h[NG-1:0]));
 `endif
   always_ff @(posedge rau_core_clk) begin

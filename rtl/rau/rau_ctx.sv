@@ -2878,8 +2878,11 @@ module rau_ctx #(
   // it, when u_fl and u_fm sample their pay_d.
   logic [WW-1:0]  flw_q_ca02h;
   logic [WT1-1:0] flt_q_ca02h;
-  (* keep *) logic [NG-1:0]  fsel_q_ca02h;
-  (* keep *) logic [NG-1:0]  fselo_q_ca02h;   // fsel's copy (NGD-7)
+  // fsel_q, this module's own (fet_launch's live mask), loads at a launch
+  // pick only, in the launch's gate; fselo_q, the output (rau_intake's PC and
+  // fet_mig's code bounds), at a launch or a restore pick (WA re:WI-117 (3c))
+  logic [NG-1:0]  fsel_q_ca02h;
+  (* keep *) logic [NG-1:0]  fselo_q_ca02h;
   logic [NG-1:0]  fseln_ca02h; logic [WSL-1:0] fctn_ca02h; logic [4:0] fwin_ca02h;
   always_comb begin
     fseln_ca02h = '0; fctn_ca02h = '0; fwin_ca02h = '0;
@@ -2890,22 +2893,21 @@ module rau_ctx #(
     end
   end
   logic [WSL-1:0] fct_q_ca02h; logic [4:0] fwi_q_ca02h;
-  logic  [NG-1:0]  fsel_v_ca02h;
-  assign fsel_v_ca02h = fsel_q_ca02h;
   logic fl_en_ca02h;
   assign fl_en_ca02h = fnv_ca02h;
   logic fs_en_ca02h;   // a launch pick or a restore pick
-`ifdef CCV_MUT_FSEL_LAUNCH_ONLY   // run-rtl.sh's mutant: fsel loads at a launch only
+`ifdef CCV_MUT_FSEL_LAUNCH_ONLY   // run-rtl.sh's mutant: the output fsel loads at a launch only
   assign fs_en_ca02h = fnv_ca02h;
 `else
   assign fs_en_ca02h = fnv_ca02h | d1v_q_ca02h;
 `endif
   always_ff @(posedge rau_core_clk) begin
-    if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; fct_q_ca02h <= fctn_ca02h; fwi_q_ca02h <= fwin_ca02h; end
+    if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; fct_q_ca02h <= fctn_ca02h; fwi_q_ca02h <= fwin_ca02h;
+                           fsel_q_ca02h <= fseln_ca02h; end
   end
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) begin fsel_q_ca02h <= '0; fselo_q_ca02h <= '0; end
-    else if (fs_en_ca02h) begin fsel_q_ca02h <= fseln_ca02h; fselo_q_ca02h <= fseln_ca02h; end
+    if (rst_r02h) fselo_q_ca02h <= '0;
+    else if (fs_en_ca02h) fselo_q_ca02h <= fseln_ca02h;
   end
   // syu_alloc's slot: an admission's is rau_admit's held payload
   logic [WSL-1:0] psys_ca02h;
@@ -3028,6 +3030,24 @@ module rau_ctx #(
       pmdr_q_ca02h <= pmgo_ca02h & mgk_ca02h;
     end
   end
+  // the receiver never sees a dropped send: a go is a valid or a drop, never both
+  `CCV_ASSERT(drop_excl, !(aovq_q_ca02h & aodr_q_ca02h) && !(rmvq_q_ca02h & rmdr_q_ca02h) &&
+                         !(fmvq_q_ca02h & fmdr_q_ca02h) && !(pmvq_q_ca02h & pmdr_q_ca02h))
+  // the refunds as the ends take them (run-rtl.sh's mutant CCV_MUT_REFUND_TWICE,
+  // WA re:WI-117 (1a)(i): the go's own cycle refunds too, so a drop counts its
+  // credit twice and the count leaves [0, DEPTH], cr_src's cr_bound)
+  logic aorf_ca02h, rmrf_ca02h, fmrf_ca02h, pmrf_ca02h;
+`ifdef CCV_MUT_REFUND_TWICE
+  assign aorf_ca02h = aodr_q_ca02h | (aogo_ca02h & aok_ca02h);
+  assign rmrf_ca02h = rmdr_q_ca02h | (rmgo_ca02h & mgk_ca02h);
+  assign fmrf_ca02h = fmdr_q_ca02h | (fmgo_ca02h & mgk_ca02h);
+  assign pmrf_ca02h = pmdr_q_ca02h | (pmgo_ca02h & mgk_ca02h);
+`else
+  assign aorf_ca02h = aodr_q_ca02h;
+  assign rmrf_ca02h = rmdr_q_ca02h;
+  assign fmrf_ca02h = fmdr_q_ca02h;
+  assign pmrf_ca02h = pmdr_q_ca02h;
+`endif
   `CCV_ASSERT_T(mig_in_kill, !(aovq_q_ca02h && `CCV_PAST(aogo_ca02h && aokx_ca02h)) &&
                              !(rmvq_q_ca02h && `CCV_PAST(rmgo_ca02h && mgkx_ca02h)) &&
                              !(fmvq_q_ca02h && `CCV_PAST(fmgo_ca02h && mgkx_ca02h)) &&
@@ -3077,7 +3097,7 @@ module rau_ctx #(
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
     .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .REFUND_W(1)) u_ao (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
-    .refund_n(aodr_q_ca02h), .lead_d(1'b0),
+    .refund_n(aorf_ca02h), .lead_d(1'b0),
     .pay_d(pdq_u_ao_ca02h),
     .go(aogo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[0]), .thr_q(aothr_ca02h));
@@ -3119,7 +3139,7 @@ module rau_ctx #(
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_rm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
-    .refund_n(rmdr_q_ca02h), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
+    .refund_n(rmrf_ca02h), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
     .go(rmgo_ca02h), .valid_o(), .lead_o(), .pay_o(), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
   logic [WW:0] rmpy_q_ca03h;
   // the trio's three payloads share one gate (rm's alone is 6 flops, CG-4)
@@ -3137,7 +3157,7 @@ module rau_ctx #(
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WAS + 1 + WT1 + WW + 64),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_fm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
-    .refund_n(fmdr_q_ca02h), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
+    .refund_n(fmrf_ca02h), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
     .go(fmgo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
   logic [WAS + 1 + WT1 + WW + 64 - 1:0] fmpy_q_ca03h;
@@ -3148,7 +3168,7 @@ module rau_ctx #(
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),
     .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_pm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
-    .refund_n(pmdr_q_ca02h), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
+    .refund_n(pmrf_ca02h), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
     .go(pmgo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[7]), .thr_q(pmthr_ca02h));
   logic [WW + 1 + WPL - 1:0] pmpy_q_ca03h;
@@ -3418,7 +3438,8 @@ module rau_ctx #(
     `CCV_ASSERT(cslot_copy, rst_r02h || ccto_q_ca02h[c] == ccta_q_ca02h[c])
   end
   `CCV_ASSERT(clive_copy, rst_r02h || clive_q_ca02h == live_dv_ca02h)
-  `CCV_ASSERT(fsel_copy, rst_r02h || fselo_q_ca02h == fsel_q_ca02h)
+  // the two agree from each launch pick (fsel_q holds until the next)
+  `CCV_ASSERT_T(fsel_copy, rst_r02h || !`CCV_PAST(fl_en_ca02h && !rst_r02h) || fselo_q_ca02h == fsel_q_ca02h)
   `CCV_ASSERT(rf_copy, rst_r02h || rfo_q_ca02h == rf_x_ca02h)
   for (genvar c = 0; c < NW; c++) begin : g_tcp
     `CCV_ASSERT(crst_form, rst_r02h || !row_en_ca02h[c] ||

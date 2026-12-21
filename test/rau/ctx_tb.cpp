@@ -317,6 +317,7 @@ struct Model {
     dmg = lo.mg && inkill(lo.mg_w);
     if (dao) hit("restore_alloc_in_kill");
     if (dmg) hit(lo.mg_d ? "dir1_in_kill" : "dir0_in_kill");
+    if ((dao || dmg) && in.kv) hit("drop_at_kill_valid");   // WA re:WI-117 (1a)(iii): a go in kill_valid's own cycle
     const Rows V = pvv ? pv : Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
     const bool fbr0 = fbr;
     const unsigned fbrw0 = fbrw, fbrt0 = fbrt;
@@ -1581,7 +1582,9 @@ int run(const std::string &scenario, const char *vcd) {
                         "bu_restore_off", "cwic_after_exit", "wake_lead_wait", "wake_lapsed",
                         // PF-63/64 (RAU tab rev 182)
                         "wait_demoted", "wait_no_competitor", "wait_p_declined", "wake_dropped",
-                        "wake_with_trigger", "wait_demoted_woken", "wake_ready", "dcu_clr_sent"};
+                        "wake_with_trigger", "wait_demoted_woken", "wake_ready", "dcu_clr_sent",
+                        // WA re:WI-117 (1a)(iii): a send dropped at go in kill_valid's own cycle
+                        "drop_at_kill_valid"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};

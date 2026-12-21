@@ -186,6 +186,7 @@ mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): th
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
 mutant_assert rau_ctx CCV_MUT_MIG_IN_KILL mig_in_kill   # WA re:WI-113 (4): no restore-allocate or trio for a warp in the kill leaves after kill_valid
+mutant_assert rau_ctx CCV_MUT_REFUND_TWICE cr_bound   # WA re:WI-117 (1a)(i): a drop refunded twice leaves [0, DEPTH]
 # PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
 # control wait-no-competitor-demotes. Its first divergence is ocnt 9 (edmv &
 # edmf) at cycle 506 since 49ef082d3's stimulus; at 5fc1248e6 it was ooe_demote
