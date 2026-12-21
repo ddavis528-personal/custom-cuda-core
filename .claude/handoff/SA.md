@@ -235,7 +235,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
 - P14 accepted (SA rev 77; SYU tab rev 156): 0 lead failures, S1 identical
   (no S1 timed/monitor wakes). cfree loop SIGNED (ANS_NOFRSV control,
   syu_top_cru_room count <= 2 x CCV_CREDIT_DEPTH). Both ccv_syu loops signed.
-  Next from SA: SI's ccv_syu bench pass -> TI's SA-31 swap; SI's further rows.
+- P13 RTL (SI 8a32d975b; SA rev 78): mfl_o/xhr_o confirmed under S18 output
+  rule; kCountedHoldW 20, kCheckHoldW 127; cnt c1v_q waiver floor 64->59
+  approved. cnt 24.4 NGD > 24.0 margin: SI names the path; divide/apply ->
+  h=4 (free in S1), else SA accepts 24.4 and records it in P13.
+  Next from SA: the 24.4 path answer; ccv_syu bench pass -> TI's SA-31 swap.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -246,7 +250,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 77, SI 57, DA 155, WA 209. 
+  FA 51, SA 78, SI 58, DA 155, WA 209. 
 - Newest SWEEP source merged: 352776bde (2026-12-20).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
