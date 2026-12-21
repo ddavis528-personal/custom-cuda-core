@@ -1040,7 +1040,7 @@ def cond_regions(body):
     return out
 
 
-ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\])?\s*"
+ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\]\s*)*"
                        r"(<<<=|>>>=|<<=|>>=|<=|[|&^+\-*/%]?=)(?!=)\s*([^;]+);")
 
 
@@ -2352,7 +2352,9 @@ def check_file(path, rel):
             reads = [m.start() for m in re.finditer(r"\b%s\b" % re.escape(net), src)
                      # an assignment's target is no read, a compound one
                      # ("x |= y") included (MI-225)
-                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?"
+                     # ("x |= y") included (MI-225), and a target with
+                     # any number of indices, "x[i][j] =" (EI-43, DI-303)
+                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)*"
                                      r"(?:<<<|>>>|<<|>>|[|&^+\-*/%])?=(?!=)",
                                      src[m.end():])]
             reads = [r for r in reads if not re.search(r"\blogic\b[^;]*$", src[max(0, r - 200):r])]

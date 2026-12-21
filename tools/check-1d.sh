@@ -41,6 +41,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_compound.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_midx.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
@@ -176,7 +177,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
-         rtl/lint/reference_cmpdd.sv \
+         rtl/lint/reference_cmpdd.sv rtl/lint/reference_midxd.sv \
          rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
          rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
          rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
@@ -356,6 +357,16 @@ if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,0
   say "CCV-L23 reads a compound assignment's inputs" "PASS"
 else
   bad "CCV-L23 reads a compound assignment's inputs" "no finding for bad_compound.sv's acc_cy01h"
+fi
+
+# A target with two indices, "x[i][j] = y" (EI-43 (1)): bad_midx.sv writes
+# a stage-01 net so over a stage-04 register, and is refused. And
+# reference_midxd.sv builds a D-side net so (DI-303): such a target is no
+# read of it, so the net stays D-side; it is in the compliant list above.
+if grep -qF "m_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
+  say "CCV-L23 reads a write with two indices" "PASS"
+else
+  bad "CCV-L23 reads a write with two indices" "no finding for bad_midx.sv's m_cy01h"
 fi
 
 # reference_cnp.sv: a "from" cone over two listed parent registers (OA-495
