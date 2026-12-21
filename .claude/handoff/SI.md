@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 61 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 63 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-32. SA tab rev 79 read, TI tab 941.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
@@ -31,9 +31,9 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 593, OA 735, IS 250, TI 941, SA 79, IN 125, OI 641, CP 191,
+- Bookmarks: AR 593, OA 735, IS 250, TI 941, SA 81, IN 133, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 61, SYU 158, Conventions 24.
+  FA 147, SI 63, SYU 160, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
@@ -42,10 +42,9 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
    (syu_rtl benches it), and e8d13f485: tw/mw stage 2 gated on stage 1
    (no ungated masks) plus test/syu/top/swap.patch (ccv_syu's cg unit + 3
    waivers) for TI's swap commit to git apply. SI/s19.md, last section.
-1. Waiting: IN's SI-31 (check-cg RST-1 through the wiring-only syu_bar;
-   rung "next"), then TI's swap (re:TI-954 rev 60 + second, rev 61), SA's
-   SI-32 signature (wake_ooe/rau lead waivers, kd CG-3 floors 26). Merge
-   IN's branch when rung. After the swap: check-sv-hosted with the RTL top.
+1. Waiting on TI's swap only: SI-31 done (IN-151, 383953b79 merged),
+   SI-32 signed (SA rev 81; swap.patch says by SA), TI rung "next" at
+   rev 63. After the swap: check-sv-hosted with the RTL top.
 2. M0 with P13+P14 (scratchpad/m1): S1 79/79 under stub, model, P14 off,
    P13 off; stub->model +0.641%; P14 and P13 +0.000%; cm32 1859788 both,
    0 CHECKs. cm128 not rerun.
