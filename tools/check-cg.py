@@ -3468,25 +3468,53 @@ def block_reset(name, top, files, blackbox, units):
     return out, l
 
 
-def reset_global(units, blocks):
-    """The global balance, report-only until the reset tree is modelled
-    (Q-37: ccv_top fans rst_n to every block unflopped): each block's
-    latency and each repeater kind's, and the spread."""
+def rst_lat():
+    """CCV_RST_LAT from params, the one reset depth every RTL block top and
+    every repeater kind must reach (TI-961, AR 597 (1), Q-37), or None
+    while params holds none: then the global balance is report-only."""
+    try:
+        return int(param("CCV_RST_LAT"))
+    except KeyError:
+        return None
+
+
+def reset_global(units, blocks, want=None):
+    """The global balance (RST-2 across blocks, Q-37): each block's latency
+    and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
+    TI-961, AR 597 (1): a block's own reset stages, the tree's common depth
+    aside), every one must equal it, a shallower one padding itself, and a
+    block whose latency is not measured fails too; without, report-only.
+    Returns (lines, failures)."""
     lat = {}
     for name, l in sorted(blocks.items()):
-        if l is not None:
+        if l is not None or want is not None:
             lat["block " + name] = l
     for u in units:
         if u.module == RPT and getattr(u, "rst_own", None):
             lat["repeater %s" % u.name] = max(u.rst_own)
-    lines = ["RST-2 global: %-40s reset arrives at cycle %d" % (k, v)
+    lines = ["RST-2 global: %-40s reset arrives at cycle %s" % (k, v)
              for k, v in sorted(lat.items())]
-    vals = set(lat.values())
-    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, not "
-                 "failed, until the reset tree is modelled (Q-37)"
-                 % ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
-                    if vals else "unknown", len(lat)))
-    return lines
+    vals = {v for v in lat.values() if v is not None}
+    spread = ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
+              if vals else "unknown")
+    if want is None:
+        lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, "
+                     "not failed, until params holds CCV_RST_LAT (Q-37)" % (spread, len(lat)))
+        return lines, []
+    fails = []
+    for k, v in sorted(lat.items()):
+        if v is None:
+            fails.append("RST-2 global: %s: its reset depth is not measured, so it cannot be "
+                         "held to CCV_RST_LAT %d (AR 597 (1), Q-37)" % (k, want))
+        elif v != want:
+            fails.append("RST-2 global: %s: reset arrives at cycle %d, CCV_RST_LAT is %d: %s "
+                         "(every RTL top and repeater at the one depth, a shallower one padding "
+                         "itself; AR 597 (1), Q-37)"
+                         % (k, v, want, "needs +%d reset stage(s)" % (want - v) if v < want
+                            else "%d reset stage(s) over" % (v - want)))
+    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s), held to "
+                 "CCV_RST_LAT %d (Q-37)" % (spread, len(lat), want))
+    return lines, fails
 
 
 INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
@@ -3967,7 +3995,8 @@ def load(path, key):
 
 
 def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE, parts=(),
-           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None):
+           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None, reset_parts=(),
+           want_lat=None):
     """Apply each module's budget, then the waivers, then the ratchets: a
     budget leaves what a waiver takes to that waiver (RI-75, RA-167 for a
     lead- or credit-marked one; WI-125, IN-155 for any), and a waiver that
@@ -3982,8 +4011,15 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in parts:
         more, blats[name] = block_reset(name, top, files, bbs, units)
         findings.extend(more)
+    # An interim top (RAU's, today) is in no block sum, but its reset depth
+    # is held to the global one all the same (TI-961); its own RST-2 inside
+    # the block waits for it to be assembled.
+    for name, top, files, bbs in reset_parts:
+        _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    lines += reset_global(units, blats)
+    glines, gfails = reset_global(units, blats, rst_lat() if want_lat is None else want_lat)
+    lines += glines
+    fails += gfails
     for f in findings:
         if f.status != "open":
             continue
@@ -4273,8 +4309,11 @@ def main_check(only=None, verbose=False):
                                        "budget and the other units aside"))
         return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
+    have = {p[0] for p in parts}
+    every = type("every", (), {"__contains__": lambda self, b: True})()
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
-                          fratchet=fratchet)
+                          fratchet=fratchet,
+                          reset_parts=[p for p in partitions(modules, every) if p[0] not in have])
     sums, ifails = interim_sums()
     more, ilines = interim_sums_check(sums, interim_state())
     fails += ifails + more
@@ -4697,6 +4736,32 @@ def scenario_charge_selftest(expect):
         bl, bf = block(fs, 400)
         expect(bool(bf) and any("16 flops auto-waived" in x for x in bf),
                "%s taken were not charged 16 in the block: %s; %s" % (what, bl, bf))
+
+
+def reset_global_selftest(expect):
+    """RST-2 across blocks against CCV_RST_LAT (TI-961, AR 597 (1), Q-37),
+    in pure Python: with the depth 2, a block at 2 and a repeater kind at 2
+    pass; a block at 1 fails needing +1, one at 3 fails one over, and one
+    not measured fails. The controls: with no CCV_RST_LAT the same
+    latencies are report-only, and at the depth they pass."""
+    class _R:
+        module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
+
+    blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
+    lines, fails = reset_global([_R()], blocks, 2)
+    expect(len(fails) == 3
+           and any("block bb: reset arrives at cycle 1" in x and "needs +1" in x for x in fails)
+           and any("block cc" in x and "1 reset stage(s) over" in x for x in fails)
+           and any("block dd" in x and "not measured" in x for x in fails)
+           and not any("block aa" in x or "rpt_x" in x for x in fails),
+           "RST-2 global against CCV_RST_LAT 2: %s" % fails)
+    _, fails = reset_global([_R()], blocks, None)
+    expect(not fails, "RST-2 global failed with no CCV_RST_LAT: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 2)
+    expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 1)
+    expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
+           "RST-2 global missed a repeater kind over the depth: %s" % fails)
 
 
 def bench_selftest(expect):
@@ -6002,6 +6067,7 @@ def selftest():
     bench_selftest(expect)
     charged_budget_selftest(expect)
     scenario_charge_selftest(expect)
+    reset_global_selftest(expect)
     reset_or_selftest(expect)
     common_factor_selftest(expect)
     macro_selftest(expect)
