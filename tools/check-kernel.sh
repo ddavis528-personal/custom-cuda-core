@@ -2255,19 +2255,26 @@ fi
 # holds it with its controls dcu-park-ce-unmerged-kept and ce-drop-keeps-pin
 # (check-dcu-unit; DI-181 to DI-184, MA rev 504/507, TI-779).
 ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
+# MI-246, TI-956: the MIU model with its old pass timing (CCV_MIU_PASS_ROOM=0
+# CCV_MIU_PASS_ONE=0: no miu_pass room, two later-pass lines of one MQ entry in
+# one cycle). The RTL's MIU never sends that, but it is a legal MIU->DCU pattern
+# on ccv_miu_dcu_req's contract (rate 4 a cycle, within the bank credits), so
+# it stays a valid DCU stress: since MA 680's room and one line a pick, no
+# kernel here reaches a CE on a parked line under merges without it. Pins and controls unchanged.
+OLDPASS="CCV_MIU_PASS_ROOM=0 CCV_MIU_PASS_ONE=0"
 if [ ! -f "$ecco" ]; then
   bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
 else
   why=""
   L="$B/kernel_cm128_ecc7.log"
-  CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  env $OLDPASS CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
   mr=$(cover "$L" dcu_park_ce_merge_reread)
   [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
   [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
   ctl=""
   for brk in dcu-park-ce-merge-owed-only; do
     C="$B/kernel_cm128_ecc7_$brk.log"
-    CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
+    env $OLDPASS CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
     n=$(field "$C" check_failures)
     if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
   done
@@ -3114,8 +3121,15 @@ bank_ok() {   # $1 label, $2 kernel, then env; one line each
 # The holds and both controls run under both MIUs, whichever the rest of
 # the run uses: the MIU model spends the credits too since MI's step 5
 # (d639adb2; MI-13).
+# MI-246, TI-956: the MIU model with its old pass timing (CCV_MIU_PASS_ROOM=0
+# CCV_MIU_PASS_ONE=0: no miu_pass room, two later-pass lines of one MQ entry in
+# one cycle). The RTL's MIU never sends that, but it is a legal MIU->DCU pattern
+# on ccv_miu_dcu_req's contract (rate 4 a cycle, within the bank credits), so
+# it stays a valid DCU stress: since MA 680's room and one line a pick, no
+# kernel here reaches a store-data credit hold on gather (both runs below) without it. Pins and controls unchanged.
 for m in stub model; do
-  bank_ok "bank store-data credits 1, $m MIU" gather CCV_MIU_IMPL=$m CCV_DCU_BANK_STDATA=1
+  op=""; [ "$m" = model ] && op="CCV_MIU_PASS_ROOM=0 CCV_MIU_PASS_ONE=0"
+  bank_ok "bank store-data credits 1, $m MIU" gather $op CCV_MIU_IMPL=$m CCV_DCU_BANK_STDATA=1
   bank_ok "bank entry credits 2, $m MIU" transp4 CCV_MIU_IMPL=$m CCV_DCU_BANK_QDEPTH=2 CCV_DCU_BANK_STDATA=1
   bank_ok "bank credits 2/1, DCU model, $m MIU" gather CCV_MIU_IMPL=$m CCV_DCU_IMPL=model CCV_DCU_BANK_QDEPTH=2 CCV_DCU_BANK_STDATA=1
   # --break bank-credit-ignore: MIU sends without its credits; at one
@@ -3126,7 +3140,7 @@ for m in stub model; do
   # DCU, whichever the run uses: each DCU's refusal and break (DI-11).
   for d in stub model; do
     log="$B/kernel_bank-credit-ignore_${m}_$d.log"
-    CCV_MIU_IMPL=$m CCV_DCU_IMPL=$d CCV_DCU_BANK_STDATA=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break bank-credit-ignore >"$log" 2>&1
+    env $op CCV_MIU_IMPL=$m CCV_DCU_IMPL=$d CCV_DCU_BANK_STDATA=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break bank-credit-ignore >"$log" 2>&1
     n=$(grep -c '^CHECK dcu: bank [0-9]* holds [0-9]* lookup entries and [0-9]* store-data entries, past its credits' "$log")
     if [ "$n" -gt 0 ] && [ "$(field "$log" check_failures)" = "$n" ]; then
       say "--break bank-credit-ignore, $m MIU, $d DCU: refused" "PASS (gather, $n over STDATA 1)"
