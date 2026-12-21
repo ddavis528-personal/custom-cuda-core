@@ -626,15 +626,15 @@ module rau_admit #(
   logic succ_ca02h;
   assign succ_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & !apend_ca02h) & !abue_ca01h;
   logic hold_ca02h;
-  assign hold_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & apend_ca02h) & !abue_ca01h;
+  assign hold_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & apend_ca02h;
   logic fail_ca02h;
-  assign fail_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & !allok_ca02h) & !abue_ca01h;
+  assign fail_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h | dead_ca01h) & !kabort_ca02h & !allok_ca02h;
   logic exh_now_ca02h;
   assign exh_now_ca02h = succ_ca02h & hl1_q_ca02h;
   // the exhaust were dead low: the order's next value is split on dead,
   // which only selects (IN-29, NGD-3); dead forces abort, so no exhaust
   logic exh_nd_ca02h;
-  assign exh_nd_ca02h = !abue_ca01h & jl_ca02h & !abk_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h &
+  assign exh_nd_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h) & !kabort_ca02h & allok_ca02h & !apend_ca02h &
                         hl1_q_ca02h;
 
   // The new CTA's slot: the lowest FREE.
