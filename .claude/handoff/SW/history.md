@@ -135,3 +135,15 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   can be rung. Row at SW rev 63. CI on release: run 50630181735 green
   (13:17 to 18:47 UTC), synth-cache published; complete at SW rev 65.
 - Route 9 (after SWEEP-16): rang MA (TI-935) and TI (OI-450, RA 272, RI-122, RI-123); ring check dropped none; 100 rows waiting; bookmarks moved to route 9's revs.
+- **SWEEP-17 (12-21, regular, the daily task).** Pre-check green (lint 0;
+  regen, check-skel, gen-oracle rc 0; FET 45, DEC 18, SYU 111 unit tests and
+  pca_stats 48 PASS; no tip moved before launch). Gate PASS on the first
+  attempt (the first gate-wait hit its 2 h limit, the second returned 0).
+  Release 826b3f35b from c9a0d266a. Merged 15: SA 20, TI 51, IN 20, WA 22,
+  MI 9, FA 14, SI 34, AR 17, RI 6, OA 30, RH 11, PI 1, EI 12 (carries
+  EI-36, 332ab4021), MA 40, OI 12. Dropped: WI ccr-5f99894c-6m6fgl (15) on
+  rtl/cg-waivers.json; the owner merges origin/release and settles. None
+  moved after the fetch. Row at SW rev 66. CI on release: pending.
+  Route 10 after it: rang DI (IN-143), EI (11: AR 583, FA rev 165 set), SI
+  (4: SA rev 67 set), TI (SA rev 67, 67b), WI (IN-146); 7 pairs dropped on
+  the ring check; 117 rows waiting.
