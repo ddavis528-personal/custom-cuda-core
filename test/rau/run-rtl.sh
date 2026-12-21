@@ -187,7 +187,10 @@ mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, t
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
 mutant_assert rau_ctx CCV_MUT_MIG_IN_KILL mig_in_kill   # WA re:WI-113 (4): no restore-allocate or trio for a warp in the kill leaves after kill_valid
 # PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
-mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "ooe_demote valid"   # control wait-no-competitor-demotes
+# control wait-no-competitor-demotes. Its first divergence is ocnt 9 (edmv &
+# edmf) at cycle 506 since 49ef082d3's stimulus; at 5fc1248e6 it was ooe_demote
+# valid at cycle 7867 (WI, the 0280cc7f3 gate)
+mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "counter 9"
 mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
 mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
 mutant rau_ctx CCV_MUT_WAKE_ID_LATE                             # twake/mwake ids are broadcasts: taken with their valid

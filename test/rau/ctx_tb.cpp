@@ -207,7 +207,7 @@ struct Model {
   // restore-allocate or trio for a warp in the kill now does not go; its
   // credit, counted spent for this cycle's decisions, comes back after them
   Sends lo{};
-  bool dao = false, dmg = false, dao1 = false, dmg1 = false;
+  bool dao = false, dmg = false, dao1 = false, dmg1 = false, dao2 = false, dmg2 = false;
   // outputs held in flops
   bool sfv = false, rf = false;
   unsigned sfs = 0, fsel = 0, fw = 0;
@@ -920,8 +920,11 @@ struct Model {
     if (in.st) fw = in.stw, fwv = true;
     // credits: a send spends now; a credit returned now counts next cycle
     const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
-    // control dropkeep: the dropped send's credit given back a cycle late (two declined cycles)
-    const bool bao = g_ctl == "dropkeep" ? dao1 : dao, bmg = g_ctl == "dropkeep" ? dmg1 : dmg;
+    // a send dropped after go (rau_ctx's own valid flop) spends at go and its
+    // refund, the drop's flop, counts the cycle after: its credit is back two
+    // cycles after the want (control dropkeep: a cycle later still)
+    const bool bao = g_ctl == "dropkeep" ? dao2 : dao1, bmg = g_ctl == "dropkeep" ? dmg2 : dmg1;
+    dao2 = dao1, dmg2 = dmg1;
     dao1 = dao, dmg1 = dmg;
     const bool back[kNCr] = {bao, false, false, false, false, bmg, bmg, bmg};
     for (unsigned ch = 0; ch < kNCr; ++ch) {
@@ -957,10 +960,11 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
-  // WA re:WI-114 (4b): a send dropped at the send stage costs exactly one
-  // declined cycle. Every cycle, each channel's credit count equals the
-  // model's, which gives the dropped send's credit back after its cycle
-  // (control dropkeep: a cycle late)
+  // WA re:WI-114 (4b): a send dropped at the send stage costs only its own
+  // credit's round: spent at go, refunded the cycle after (rau_ctx's drop
+  // after go). Every cycle, each channel's credit count equals the model's,
+  // which gives the dropped send's credit back then (control dropkeep: a
+  // cycle late)
   bool dropAo = false, dropMg = false;
   uint64_t drops = 0, dropChecks = 0;
   Model m;
@@ -1592,7 +1596,7 @@ int run(const std::string &scenario, const char *vcd) {
       }
   if (std::getenv("CTX_TB_HITS"))
     for (auto &kv : hits_all) std::fprintf(stderr, "  %-24s %u\n", kv.first.c_str(), kv.second);
-  std::printf("rau_ctx: dropped sends %llu, each checked one declined cycle: %llu\n", (unsigned long long)b.drops,
+  std::printf("rau_ctx: dropped sends %llu, each checked through its refund: %llu\n", (unsigned long long)b.drops,
               (unsigned long long)b.dropChecks);
   const bool ok = b.fails == 0 && miss == 0;
   // decline_cap needs CONC = 0: at MIG_MAX = 4 the migrations hold every

@@ -237,7 +237,10 @@ module rau_kill #(
   (* keep *) logic          wt_q_ca02h, dead_q_ca02h;
   (* keep *) logic [1:0]    rk_q_ca02h;
   (* keep *) logic [WE-1:0] ep_q_ca02h;
-  logic          kend_q_ca02h, wdge_q_ca02h;
+  logic          wdge_q_ca02h;
+  // kend's output and its own uses (the enable, the quiesced flop's qk) are
+  // two copies (NGD-7: the output is required at 3)
+  (* keep *) logic kend_q_ca02h, kendo_q_ca02h;
   logic [NG-1:0] fpv_q_ca02h;  // pending host kills whose entries went free (kc's group)
   logic [NK-1:0] ack_q_ca02h;
   logic [15:0]   wd_q_ca02h;
@@ -552,6 +555,7 @@ module rau_kill #(
       wt_q_ca02h    <= 1'b0;
       wto_q_ca02h   <= 1'b0;
       kend_q_ca02h  <= 1'b0;
+      kendo_q_ca02h <= 1'b0;
       dead_q_ca02h  <= 1'b0;
       deado_q_ca02h <= 1'b0;
       rk_q_ca02h    <= '0;
@@ -569,6 +573,7 @@ module rau_kill #(
       wt_q_ca02h    <= wtd_ca02h;
       wto_q_ca02h   <= wtd_ca02h;
       kend_q_ca02h  <= allin_ca02h;
+      kendo_q_ca02h <= allin_ca02h;
       dead_q_ca02h  <= deadd_ca02h;
       deado_q_ca02h <= deadd_ca02h;
       rk_q_ca02h    <= rkd_ca02h;
@@ -833,17 +838,18 @@ module rau_kill #(
 `else
   localparam logic QSC_C = 1'b0;
 `endif
+`ifdef CCV_MUT_QSC_ZERO   // control c2: never quiesced (passes; costs only power)
+  localparam logic QSC_Z = 1'b1;
+`else
+  localparam logic QSC_Z = 1'b0;
+`endif
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       qbusy_q_ca02h <= 1'b0;
       qsc_q_ca02h   <= 1'b1;
     end else begin
       qbusy_q_ca02h <= qbusy_ca02h;
-`ifdef CCV_MUT_QSC_ZERO   // control c2: never quiesced (passes; costs only power)
-      qsc_q_ca02h   <= 1'b0;
-`else
-      qsc_q_ca02h   <= qscd_ca02h | QSC_C;
-`endif
+      qsc_q_ca02h   <= !QSC_Z & (qscd_ca02h | QSC_C);
     end
   end
   assign qsc_ca02h = qsc_q_ca02h;
@@ -864,7 +870,7 @@ module rau_kill #(
   assign kph_ca02h   = pho_q_ca02h;
   assign kwait_ca02h = wto_q_ca02h;
   assign krk_ca02h   = rko_q_ca02h;
-  assign kend_ca02h  = kend_q_ca02h;
+  assign kend_ca02h  = kendo_q_ca02h;
   assign dead_ca02h  = deado_q_ca02h;
   assign kpf_ca02h   = pfo_q_ca02h;
   assign kmay_ca02h  = kmay_q_ca02h;

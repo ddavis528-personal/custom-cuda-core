@@ -427,11 +427,13 @@ module rau_admit #(
   always_comb
     for (int k = 1; k < CFL; k++)
       amh_en_ca02h[k] = (k == 1 ? admv_q_ca02h : |admm_h_q_ca02h[k-1]) | (|admm_h_q_ca02h[k]);
-  always_ff @(posedge rau_core_clk)
-    for (int k = 1; k < CFL; k++)
+  for (genvar k = 1; k < CFL; k++) begin : g_amh   // a register per cycle, each its own gate
+    always_ff @(posedge rau_core_clk) begin
       if (o_rst_r02h) admm_h_q_ca02h[k] <= '0;
       else if (amh_en_ca02h[k])
-        admm_h_q_ca02h[k] <= k == 1 ? (admv_q_ca02h ? admm_q_ca02h : NW'(0)) : admm_h_q_ca02h[k-1];
+        admm_h_q_ca02h[k] <= (k == 1) ? (admv_q_ca02h ? admm_q_ca02h : NW'(0)) : admm_h_q_ca02h[k-1];
+    end
+  end
   // Mutation control CCV_MUT_COPY1 (never defined by a unit, an ngd run or
   // the SV-hosted build): every cycle after adm_v's dropped;
   // CCV_MUT_COPY2 (run-rtl.sh's mutant): the last alone.
@@ -499,26 +501,44 @@ module rau_admit #(
   // warp_in_cta: each picked context's rank among the picked, from fct_q
   // (the groups' counts in a tree, then the rank within a group). The lowest
   // free contexts in context order are warp_in_cta 0, 1, ... (option D).
-  logic [NW*5-1:0] wkn_ca02h;
+  // Two stages (NGD-1: 33.5 as one, 29.7 with the prefixes in the first):
+  // at j = 3 the groups' counts (pg) and each context's rank within its
+  // group (lk) are registered, fct_q holding from j = 3 through the capture
+  // at j = SL (a hold included); the prefix and the sum are taken on the way
+  // into admwk_q.
+  logic [3:0]      pgn_ca02h [NW / 8];
+  logic [NW*3-1:0] lkn_ca02h;
   always_comb begin
-    logic [3:0] pg [NW / 8];
-    logic [4:0] pp [NW / 8];
     logic [2:0] lk;
-    for (int g = 0; g < NW / 8; g++) pg[g] = pc8(fct_q_ca02h[g * 8 +: 8]);
-    pp[0] = '0;
-    pp[1] = 5'(pg[0]);
-    pp[2] = 5'(pg[0]) + 5'(pg[1]);
-    pp[3] = pp[2] + 5'(pg[2]);
+    for (int g = 0; g < NW / 8; g++) pgn_ca02h[g] = pc8(fct_q_ca02h[g * 8 +: 8]);
     for (int c = 0; c < NW; c++) begin
       lk = '0;
       for (int k = (c / 8) * 8; k < c; k++) lk = lk + 3'(fct_q_ca02h[k]);
-`ifdef CCV_MUT_WK_GROUP   // control: the groups below dropped, so a CTA past a group of 8 is misnumbered
-      wkn_ca02h[c * 5 +: 5] = 5'(lk);
-`else
-      wkn_ca02h[c * 5 +: 5] = pp[c / 8] + 5'(lk);
-`endif
+      lkn_ca02h[c * 3 +: 3] = lk;
     end
   end
+  logic          c3_en_ca02h;
+  assign c3_en_ca02h = (sc_q_ca02h == WSC'(3));
+  logic [3:0]      pgr_q_ca02h [NW / 8];
+  logic [NW*3-1:0] lkr_q_ca02h;
+  always_ff @(posedge rau_core_clk)
+    if (c3_en_ca02h) begin
+      pgr_q_ca02h <= pgn_ca02h;
+      lkr_q_ca02h <= lkn_ca02h;
+    end
+  logic [4:0]      pp_ca02h [NW / 8];
+  assign pp_ca02h[0] = '0;
+  assign pp_ca02h[1] = 5'(pgr_q_ca02h[0]);
+  assign pp_ca02h[2] = 5'(pgr_q_ca02h[0]) + 5'(pgr_q_ca02h[1]);
+  assign pp_ca02h[3] = 5'(pgr_q_ca02h[0]) + 5'(pgr_q_ca02h[1]) + 5'(pgr_q_ca02h[2]);
+  logic [NW*5-1:0] wkn_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++)
+`ifdef CCV_MUT_WK_GROUP   // control: the groups below dropped, so a CTA past a group of 8 is misnumbered
+      wkn_ca02h[c * 5 +: 5] = 5'(lkr_q_ca02h[c * 3 +: 3]);
+`else
+      wkn_ca02h[c * 5 +: 5] = pp_ca02h[c / 8] + 5'(lkr_q_ca02h[c * 3 +: 3]);
+`endif
 
   // ---- SPM: one candidate a cycle (j = 1..9) ----------------------------------
   // The candidate is registered a cycle ahead (a slot's limit does not move

@@ -366,14 +366,18 @@ module rau_ctx #(
   // lands in a flop of its own beside the valid's capture. Written every
   // cycle (an input valid may not enable it, CG-5): counted in the allowance.
   logic [WW-1:0] tww_ca01h, mww_ca01h;
-  always_ff @(posedge rau_core_clk) begin
+  // (the mutant's hold is a mux on the D, so the register keeps one form)
+  logic [WW-1:0] twwd_ca00h, mwwd_ca00h;
 `ifdef CCV_MUT_WAKE_ID_LATE   // run-rtl.sh's mutant: the id not taken with its valid (the wire's id of another cycle)
-    if (!twv_ca00h) tww_ca01h <= tww_ca00h;
-    if (!mwv_ca00h) mww_ca01h <= mww_ca00h;
+  assign twwd_ca00h = twv_ca00h ? tww_ca01h : tww_ca00h;
+  assign mwwd_ca00h = mwv_ca00h ? mww_ca01h : mww_ca00h;
 `else
-    tww_ca01h <= tww_ca00h;
-    mww_ca01h <= mww_ca00h;
+  assign twwd_ca00h = tww_ca00h;
+  assign mwwd_ca00h = mww_ca00h;
 `endif
+  always_ff @(posedge rau_core_clk) begin
+    tww_ca01h <= twwd_ca00h;
+    mww_ca01h <= mwwd_ca00h;
   end
   logic admc_q_ca02h, kvq_q_ca02h, ccc_q_ca02h;
   // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest
@@ -2976,25 +2980,58 @@ module rau_ctx #(
   // after kill_valid, so a restore-allocate (op 2) or a migration trio for a
   // warp in the kill (kin: the kill's own mask at kv, kmask_c through kwait
   // and kend) does not go. The forced direction-1 trio, its want a cycle
-  // before kv, leaves with kill_valid as before. The decisions' credit views
-  // (aocr_q, rmcr_q, fmcr_q, pmcr_q) count a dropped send as spent for its
-  // cycle: a cycle's decline, never an overdraw.
-  logic          aok_ca02h;   // ooe_alloc's restore-allocate is for a warp in the kill
-  logic          mgk_ca02h;   // the trio is for a warp in the kill
+  // before kv, leaves with kill_valid as before.
+  // The drop is taken after go, not at the want (the 0280cc7f3 gate: kin at
+  // the senders' wants was 15.2 against the 7.25 a want is required at, and
+  // the kill ports ran through to them, NGD-5): each of the four senders'
+  // valid and payload registers are this module's own (the no_flop end's
+  // form, ccv_common_cr_src FLOPPED 0), its valid a flop of go less the
+  // drop, and a dropped send's credit comes back as the end's refund the
+  // cycle after (REFUND_W 1). The decisions' credit views (aocr_q, rmcr_q,
+  // fmcr_q, pmcr_q) see it spent for the two cycles: a decline, never an
+  // overdraw.
+  logic          aokx_ca02h;  // ooe_alloc's restore-allocate is for a warp in the kill
+  logic          mgkx_ca02h;  // the trio is for a warp in the kill
+  assign aokx_ca02h = |(hpk_q_ca02h & ~qsq0_ca02h & kin_ca02h);
+  assign mgkx_ca02h = |((d1oh_q_ca02h | hd0_q_ca02h) & kin_ca02h);
+  logic          aok_ca02h, mgk_ca02h;   // the drops as taken
 `ifdef CCV_MUT_MIG_IN_KILL   // run-rtl.sh's mutant: the sends decided before the kill leave after kill_valid
   assign aok_ca02h = 1'b0;
   assign mgk_ca02h = 1'b0;
 `else
-  assign aok_ca02h = |(hpk_q_ca02h & ~qsq0_ca02h & kin_ca02h);
-  assign mgk_ca02h = |((d1oh_q_ca02h | hd0_q_ca02h) & kin_ca02h);
+  assign aok_ca02h = aokx_ca02h;
+  assign mgk_ca02h = mgkx_ca02h;
 `endif
-  logic          eaos_ca02h;   // ooe_alloc's want
-  assign eaos_ca02h = eaov_s_ca02h & !aok_ca02h;
-  logic          emgs_ca02h;   // the trio's want
-  assign emgs_ca02h = emgv_q_ca02h & !mgk_ca02h;
-  `CCV_ASSERT(mig_in_kill, rst_r02h || !killing_ca01h ||
-                           !((eaos_ca02h & (|(hpk_q_ca02h & ~qsq0_ca02h & kin_ca02h))) |
-                             (emgs_ca02h & (|((d1oh_q_ca02h | hd0_q_ca02h) & kin_ca02h)))))
+  logic aogo_ca02h, rmgo_ca02h, fmgo_ca02h, pmgo_ca02h;   // the ends' go
+  // the valid flops (each a flop of go less the drop) and the drops (the
+  // refund), reset with the ends
+  logic aovq_q_ca02h, rmvq_q_ca02h, fmvq_q_ca02h, pmvq_q_ca02h;
+  logic aodr_q_ca02h, rmdr_q_ca02h, fmdr_q_ca02h, pmdr_q_ca02h;
+  // one gate for the eight: a go needs its want (the event flops), and each
+  // flop clears the cycle after it is set
+  logic kd_en_ca02h;
+  assign kd_en_ca02h = !rsto_cr02h_n | eaov_s_ca02h | emgv_q_ca02h |
+                       aovq_q_ca02h | rmvq_q_ca02h | fmvq_q_ca02h | pmvq_q_ca02h |
+                       aodr_q_ca02h | rmdr_q_ca02h | fmdr_q_ca02h | pmdr_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (!rsto_cr02h_n) begin
+      aovq_q_ca02h <= 1'b0; rmvq_q_ca02h <= 1'b0; fmvq_q_ca02h <= 1'b0; pmvq_q_ca02h <= 1'b0;
+      aodr_q_ca02h <= 1'b0; rmdr_q_ca02h <= 1'b0; fmdr_q_ca02h <= 1'b0; pmdr_q_ca02h <= 1'b0;
+    end else if (kd_en_ca02h) begin
+      aovq_q_ca02h <= aogo_ca02h & !aok_ca02h;
+      rmvq_q_ca02h <= rmgo_ca02h & !mgk_ca02h;
+      fmvq_q_ca02h <= fmgo_ca02h & !mgk_ca02h;
+      pmvq_q_ca02h <= pmgo_ca02h & !mgk_ca02h;
+      aodr_q_ca02h <= aogo_ca02h & aok_ca02h;
+      rmdr_q_ca02h <= rmgo_ca02h & mgk_ca02h;
+      fmdr_q_ca02h <= fmgo_ca02h & mgk_ca02h;
+      pmdr_q_ca02h <= pmgo_ca02h & mgk_ca02h;
+    end
+  end
+  `CCV_ASSERT_T(mig_in_kill, !(aovq_q_ca02h && `CCV_PAST(aogo_ca02h && aokx_ca02h)) &&
+                             !(rmvq_q_ca02h && `CCV_PAST(rmgo_ca02h && mgkx_ca02h)) &&
+                             !(fmvq_q_ca02h && `CCV_PAST(fmgo_ca02h && mgkx_ca02h)) &&
+                             !(pmvq_q_ca02h && `CCV_PAST(pmgo_ca02h && mgkx_ca02h)))
   assign aocr_q_ca02h = eaov_s_ca02h ? {1'b0, aothr_ca02h[1]} : aothr_ca02h;
   assign dmcr_q_ca02h = edmv_q_ca02h ? {1'b0, dmthr_ca02h[1]} : dmthr_ca02h;
   assign sycr_q_ca02h = esyv_q_ca02h ? {1'b0, sythr_ca02h[1]} : sythr_ca02h;
@@ -3038,13 +3075,18 @@ module rau_ctx #(
   localparam int CRW = $clog2(CR_DEPTH + 1);
   logic [CRW-1:0] crq_ca02h [8];   // ao, dm, sy, mc, fl, rm, fm, pm
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
-    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21)) u_ao (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaos_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
-    .refund_n(1'b0), .lead_d(1'b0),
+    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .REFUND_W(1)) u_ao (
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
+    .refund_n(aodr_q_ca02h), .lead_d(1'b0),
     .pay_d(pdq_u_ao_ca02h),
-    .go(), .valid_o(aov_ca02h), .lead_o(),
-    .pay_o({aos_ca03h, aobc_ca03h, aowic_ca03h, aoct_ca03h, aot_ca03h, aow_ca03h, aop_ca03h}),
+    .go(aogo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[0]), .thr_q(aothr_ca02h));
+  logic [2 + WW + WT1 + WCT + 5 + WBC + WSL - 1:0] aopy_q_ca03h;   // the payload follows the valid flop
+  logic aopy_en_ca02h;
+  assign aopy_en_ca02h = aovq_q_ca02h;
+  always_ff @(posedge rau_core_clk) if (aopy_en_ca02h) aopy_q_ca03h <= pdq_u_ao_ca02h;
+  assign aov_ca02h = aovq_q_ca02h;
+  assign {aos_ca03h, aobc_ca03h, aowic_ca03h, aoct_ca03h, aot_ca03h, aow_ca03h, aop_ca03h} = aopy_q_ca03h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW),
     .NTHR(2), .THRESH(TH21), .THR_OUT(1'b1)) u_dm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(edmv_q_ca02h), .stall(1'b0), .credit_in(dmcr_ca01h),
@@ -3075,10 +3117,17 @@ module rau_ctx #(
     .pay_o({flm_ca03h, fls_ca03h, flas_ca03h, flcb_ca03h, flpc_ca03h, flt_ca03h, flw_ca03h}),
     .count_q(crq_ca02h[4]), .thr_q(flthr_ca02h));
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1),
-    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_rm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
-    .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
-    .go(), .valid_o(rmv_ca02h), .lead_o(), .pay_o({rmd_ca03h, rmw_ca03h}), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
+    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_rm (
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(rmcr_ca01h),
+    .refund_n(rmdr_q_ca02h), .lead_d(1'b0), .pay_d(pdq_u_rm_ca02h),
+    .go(rmgo_ca02h), .valid_o(), .lead_o(), .pay_o(), .count_q(crq_ca02h[5]), .thr_q(rmthr_ca02h));
+  logic [WW:0] rmpy_q_ca03h;
+  // the trio's three payloads share one gate (rm's alone is 6 flops, CG-4)
+  logic mgpy_en_ca02h;
+  assign mgpy_en_ca02h = rmvq_q_ca02h | fmvq_q_ca02h | pmvq_q_ca02h;
+  always_ff @(posedge rau_core_clk) if (mgpy_en_ca02h) rmpy_q_ca03h <= pdq_u_rm_ca02h;
+  assign rmv_ca02h = rmvq_q_ca02h;
+  assign {rmd_ca03h, rmw_ca03h} = rmpy_q_ca03h;
   // fet_mig's code_bounds: rau_intake's fclo/fchi at pay_d's sample, the cycle
   // after go (as u_fl's), masked by the direction pdq_u_fm holds
   logic fmdq_ca02h;
@@ -3086,18 +3135,26 @@ module rau_ctx #(
   logic [63:0] fmcbd_ca02h;
   assign fmcbd_ca02h = {64{fmdq_ca02h}} & {fchi_ca01h[47:16], fclo_ca01h[47:16]};
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WAS + 1 + WT1 + WW + 64),
-    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_fm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
-    .refund_n(1'b0), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
-    .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmas_ca03h, fmd_ca03h, fmt_ca03h, fmw_ca03h, fmcb_ca03h}),
+    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_fm (
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(fmcr_ca01h),
+    .refund_n(fmdr_q_ca02h), .lead_d(1'b0), .pay_d({pdq_u_fm_ca02h, fmcbd_ca02h}),
+    .go(fmgo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[6]), .thr_q(fmthr_ca02h));
+  logic [WAS + 1 + WT1 + WW + 64 - 1:0] fmpy_q_ca03h;
+  always_ff @(posedge rau_core_clk) if (mgpy_en_ca02h) fmpy_q_ca03h <= {pdq_u_fm_ca02h, fmcbd_ca02h};
+  assign fmv_ca02h = fmvq_q_ca02h;
+  assign {fmas_ca03h, fmd_ca03h, fmt_ca03h, fmw_ca03h, fmcb_ca03h} = fmpy_q_ca03h;
   logic pmvi_ca02h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),
-    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1)) u_pm (
-    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgs_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
-    .refund_n(1'b0), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
-    .go(), .valid_o(pmvi_ca02h), .lead_o(), .pay_o({pmp_ca03h, pmd_ca03h, pmw_ca03h}),
+    .NTHR(3), .THRESH(TH321), .THR_OUT(1'b1), .REFUND_W(1)) u_pm (
+    .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(emgv_q_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
+    .refund_n(pmdr_q_ca02h), .lead_d(1'b0), .pay_d(pdq_u_pm_ca02h),
+    .go(pmgo_ca02h), .valid_o(), .lead_o(), .pay_o(),
     .count_q(crq_ca02h[7]), .thr_q(pmthr_ca02h));
+  logic [WW + 1 + WPL - 1:0] pmpy_q_ca03h;
+  always_ff @(posedge rau_core_clk) if (mgpy_en_ca02h) pmpy_q_ca03h <= pdq_u_pm_ca02h;
+  assign pmvi_ca02h = pmvq_q_ca02h;
+  assign {pmp_ca03h, pmd_ca03h, pmw_ca03h} = pmpy_q_ca03h;
 `ifdef CCV_MUT_PCA_LATE   // run-rtl.sh's mutant (re:PI-14 (2)): pca_mig leaves 3 cycles after rcu_mig and fet_mig
   logic [2:0] pmlv_ca02h;
   always_ff @(posedge rau_core_clk) begin
