@@ -7,7 +7,7 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Who and what
 - WA is the RAU and PCA architect (DA tab revs 139-140). WA owns the
   *CCV RAU Architecture* doc (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y,
-  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 213)
+  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 214)
   and the PCA tab (body 94b3a0ea-7224, rev 100) of *Per-block specs*
   (DJeg9Hh8rkPDecq4hrAz35). Both tabs carry WA's owner line.
 - WA writes only its own register tab (node c7e32865-f040; opens table
@@ -34,7 +34,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Bookmarks (tab revs read)
 See the last lines of WA/history.md or the newest sweep line below.
 DA 145, AR 537, OA 739, IS 250,  OI 648, CP 169, RA 214, RI 184, MA 552, MI 221,
-DI 275, Conv 24, WA 252, WI 179, PI 87, SW 60, IN 75, TI 932, FA 147, SA 64 (12-20). RAU tab 213, PCA tab 100.
+DI 275, Conv 24, WA 253, WI 180, PI 87, SW 60, IN 75, TI 932, FA 147, SA 64 (12-20). RAU tab 214, PCA tab 100.
+WI-118 RULED at re:WI-118 (WA rev 253, row .505433; WI rung): accepted drop_excl + CCV_MUT_REFUND_TWICE, fsel_q/fselo_q split (fs_en = fnv | d1v_q, fsel_copy, CCV_MUT_FSEL_LAUNCH_ONLY), pf_en = stc | pf_q, one RST-1 copy; CG-3 waiver g_slf[1] (46 flops) floor medium 66, high must pass; ue keeps arrival 11 while DPI host, becomes 25 minus parent driver depth when ccv_rau lands. Await WI: push, RAU block-level CG with module waivers disregarded (DA 218: pass makes them permanent, fail needs block waiver). Folded RAU tab rev 214 (para .241526).
 WI-117 RULED at re:WI-117 (WA rev 252, row .504519; WI rung): (1a) ungated want, drop after go when kin[w], refund next cycle (cr_src REFUND_W 1); (1b) arrival budgets kph/kv/kwait/ue in rau_admit.ngd.json + required on rau_kill outputs; (3a) pf_q own enable, reset copies into RST-1 chain, stc/sendc gated or in allowance, waive the rest (DA 218); (3b) slr row0 floor 64; (3c) fsel floor 64 high/68 medium. Await WI: DEPTH bound when refund meets return (assertion + double-count mutant), receiver never sees dropped valid, mutant covers go in kill_valid cycle, 2-cycle credit hole never starves trio, driver depths, why slr row0 dropped, restore-only fsel gate. Folded RAU tab rev 213 (paras .241526, .106706). WA-41 CLOSED (TI-954; WA rev 252).
 WI-116 RULED at re:WI-116 (WA rev 251; WI rung): WI built re:WI-114 at w2 261a6c0e9 (unpushed; NWAKE 9, lag<=1, dropkeep control, mutants caught); told to push. Medium need not close parent rau_clk gate (block-quiesce, open while contexts live); WI runs check-cg on ccv_rau/rau_clk/rau_hdr and reports parent gate's direct flops + DCGE idle/medium/high; shortfall -> block 2% (DA 218) or CG-3 waiver 2 pts under. Folded RAU tab rev 211 (para .216223). Await WI's figures.
 WI-114 RULED at re:WI-114 (WA rev 250; WI rung): own term removed (NWAKE 9), stretch removed, HOLD kept, lead unstretched (busy_q hold covers lag 1), reset term removed under require CCV_CG_HYST_QUIESCE > 3 (WA-41, TI rung), NO_C is legal stimulus via twake/mwake at a dead RAU, kill migration gated on kin[w] (assert mig_in_kill, mutant CCV_MUT_MIG_IN_KILL); mutants NO_I/A/C/K/CR/LEAD/HOLD. Folded RAU tab rev 210 (para .241526, cell .107014). WA-41 closed (WA rev 252; highest WA-n 41).
