@@ -14,7 +14,8 @@
 # and syu_bar's, the three wired, the same trace (front's and the kill's).
 # The four bar benches replay it twice: at the model's timing and at the
 # top's (`syu-test --trace-top`, bnd_rx 1: D takes at landing, P6), the
-# RTL's own (S19).
+# RTL's own (S19). ccv_syu's: the same top traces, with the front and ctx
+# traces beside them (top_tb.cpp reads each .syft with its .syct).
 # The last line, 'syu-rtl: all passed', comes only when every bench passes
 # and every mutant fails.
 # Usage: test/syu/run-rtl.sh [extra trace files...]   (CCV_BUILD, default build)
@@ -35,7 +36,7 @@ if CCV_TB_CONTROL=stale-slot "$out/ctx/tb" "${traces[@]}" >"$out/ctx-stale-slot.
 else
   echo "syu-rtl: bench control stale-slot caught: $(grep -m1 "front's slot" "$out/ctx-stale-slot.log" || tail -1 "$out/ctx-stale-slot.log")"
 fi
-for m in NOPARITY NOP5 FFINVERT KILLOP2; do
+for m in NOPARITY NOP5 FFINVERT KILLOP2 NOKILLED; do
   test/syu/cg-build.sh syu_ctx "$out/ctx-$m" "CCV_MUT_$m" >"$out/ctx-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ctx-$m-build.log"; exit 1; }
   if "$out/ctx-$m/tb" "${traces[@]}" >"$out/ctx-$m.log" 2>&1; then
@@ -53,7 +54,7 @@ if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; 
 else
   echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
 fi
-for m in TOP_QSC_NOWAKEBIT ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
+for m in TOP_QSC_NOWAKEBIT ANS_NOFRSV ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
   test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
   if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
@@ -136,4 +137,27 @@ for m in BAR_OWNSWAP ROW_NOTHERM CNT_NODIV PIPE_NOW2; do
     echo "syu-rtl: mutant CCV_MUT_$m (syu_bar) caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/bar-$m.log" || tail -1 "$out/bar-$m.log")"
   fi
 done
+# ccv_syu (S19): the block at its ports, every child, the gate and the CSR
+# header, over the model's top traces (syu-test --trace-top), each in both
+# clock modes; the declared loops' stale reads (syu_top_killed_lag, with
+# syu_ctx's NOKILLED as its control; syu_top_cru_room, with front's and
+# ans's frsv dropped, FRONT_NOFRSV and ANS_NOFRSV, caught by ends-cru-room)
+# and the top's own mutants (TOP_WAKE1STAGE: P14's lead check). Run once
+# rtl/syu/ccv_syu.sv is in the tree: it arrives in TI's swap commit, with
+# links.json's boundary flops (SA-31, TI-954; AR rev 287 (1)).
+if [ -f rtl/syu/ccv_syu.sv ]; then
+test/syu/cg-build.sh ccv_syu "$out/top" >"$out/top-build.log" 2>&1 || { tail -20 "$out/top-build.log"; exit 1; }
+"$out/top/tb" "$out/top/trace" | tail -1
+for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED FRONT_NOFRSV ANS_NOFRSV; do
+  test/syu/cg-build.sh ccv_syu "$out/top-$m" "CCV_MUT_$m" >"$out/top-$m-build.log" 2>&1 ||
+    { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/top-$m-build.log"; exit 1; }
+  if "$out/top-$m/tb" "$out/top-$m/trace" >"$out/top-$m.log" 2>&1; then
+    echo "syu-rtl: mutant CCV_MUT_$m (ccv_syu) NOT caught"; fail=1
+  else
+    echo "syu-rtl: mutant CCV_MUT_$m (ccv_syu) caught: $(grep -m1 'Assert\|%Error\|mismatches' "$out/top-$m.log" || tail -1 "$out/top-$m.log")"
+  fi
+done
+else
+  echo "syu-rtl: ccv_syu not yet in the tree (TI's swap, SA-31): its bench skipped"
+fi
 [ $fail = 0 ] && echo 'syu-rtl: all passed'

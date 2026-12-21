@@ -175,6 +175,12 @@ struct Knobs {
   /// SYU_KPHASE_SERIAL (CCV_BREAK=syu-kphase-serial), steps a phase a cycle.
   bool p13 = true;
   unsigned p13_hold = 3;
+  /// SI-28 (2) (P14): ccv_syu's detector takes cru_twake and dcu_mwake in
+  /// two core_clk stages (S19), so a slice's wake bit sets a cycle later
+  /// than in.twake/in.mwake did and a release goes at P+5, CCV_WAKE_LAT
+  /// after the outbound wake can rise. CCV_SYU_P14=0 takes them at once,
+  /// for the cycle comparison only.
+  bool p14 = true;
   /// S17 (P6): bnd_rx of ccv_ooe_syu_bar's and ccv_rau_syu_alloc's
   /// receiving ends (params/links.json), 1 where the wrapper's boundary flop
   /// is R. D takes a message at arrived + 1 - bnd_rx: at landing behind a
@@ -596,6 +602,10 @@ private:
   TraceRec tr_{}, tr_last_{};
   struct KillQ { bool v = false; uint32_t mask = 0; unsigned epoch = 0; };
   KillQ kq_;   ///< front's kill-mask flop: the kill acts from it a cycle on (S14 P4)
+  /// P14: ccv_syu's stage-1 sideband flops (cru_twake, dcu_mwake raw);
+  /// stage 2, the slices' tw_hit/mw_hit, takes them a cycle on.
+  struct Wake1 { bool tw = false; unsigned tw_id = 0; bool mw = false; unsigned mw_id = 0; };
+  Wake1 w1_;
   void traceStart(const Inputs &in, const KillQ &kq);
   void traceEnd();
   std::FILE *ftrace_ = nullptr;

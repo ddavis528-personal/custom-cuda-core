@@ -239,8 +239,8 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     // voids that release them (syu_block.cpp's release, SI-17).
     b.half(0);
     const unsigned tb = owed_b + prel_b, to = owed_o + prel_o;
-    b.eq<unsigned>(cyc, "bar_credit", b.m->bar_credit_o, tb != 0);
-    b.eq<unsigned>(cyc, "op_credit", b.m->op_credit_o, to != 0);
+    b.eq<unsigned>(cyc, "bar_credit", b.m->bar_credit_o_cb01h, tb != 0);
+    b.eq<unsigned>(cyc, "op_credit", b.m->op_credit_o_cb01h, to != 0);
     owed_b = tb - (tb != 0);
     owed_o = to - (to != 0);
     prel_b = R.bar_rel;

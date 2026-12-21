@@ -89,9 +89,12 @@ module syu_ans_tb (
     .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx), .wdr_cb03h(wdr), .wdx_cb03h(wdx),
     .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev), .wp_cb03h(wp), .armed_cb03h(armed), .pend_cb03h(pend),
     .can_o_cb03h(can), .cxok_o_cb03h(cxok), .cfree_o_cb03h(cfree),
-    .ooe_v_o(pv[0]), .ooe_p_o(ooe_p), .fet_v_o(pv[1]), .fet_p_o(fet_p), .rau_v_o(pv[2]), .rau_p_o(rau_p),
-    .cru_v_o(pv[3]), .cru_p_o(cru_p), .kill_ack_o(kill_ack), .kill_ack_epoch_o(kill_ack_epoch),
+    .ooe_v_o_cb03h(pv[0]), .ooe_p_o_cb04h(ooe_p), .fet_v_o_cb03h(pv[1]), .fet_p_o_cb04h(fet_p), .rau_v_o_cb03h(pv[2]), .rau_p_o_cb04h(rau_p),
+    .cru_v_o_cb03h(pv[3]), .cru_p_o_cb04h(cru_p), .kill_ack_o_cb03h(kill_ack), .kill_ack_epoch_o_cb03h(kill_ack_epoch),
     .qsc_o_cb03h(qsc)
+`ifdef CCV_CHECK
+    , .cqn_o_cb03h()
+`endif
   );
   assign kq = a.kq_q_cb02h;
   assign kpend = a.kpend_q_cb03h;

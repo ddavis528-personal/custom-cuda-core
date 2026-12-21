@@ -174,8 +174,10 @@ void tP5(Rig &t, Result &res) {
   t.report(1, kArrive, 0, ~0u); t.step();
   t.report(1, kWait, 0, ~0u); t.step();
   t.step(2);
-  t.step();   // P10's R: the twake lands as C2 moves warp 0's waiters
-  t.in.twake = true; t.in.twake_id = 1; t.step(6);
+  // P10's R next cycle: the twake, through P14's stage 1, lands as C2
+  // moves warp 0's waiters.
+  t.in.twake = true; t.in.twake_id = 1; t.step();
+  t.step(6);
   const auto a0 = t.on(kFetRel, 0), a1 = t.on(kFetRel, 1);
   EXPECT(a0.size() == 1 && a0[0].at == r + 7);
   EXPECT(a1.size() == 1 && a1[0].at == r + 8);
@@ -778,6 +780,28 @@ void tNanowait(Rig &t, Result &res) {
   EXPECT(t.on(kCruWait, 0).size() == 2 && t.core.timerLive(0));
 }
 
+// P14 (re:SI-28 (2)): a twake or mwake at the port in cycle P releases at
+// P + 5 at SYU's ports, CCV_WAKE_LAT after the outbound wake rises at P + 1:
+// the model's send for it goes a cycle later than the one-stage capture's
+// (syu-p14-one-stage must fail here).
+// The model's in.twake at t is the port's at t - 1, and a send at t is the
+// port's valid at t + 1 (top_tb.cpp): a send at P + 3 is P + 5 at the ports.
+constexpr uint64_t kP14Rel = 3;
+void tP14(Rig &t, Result &res) {
+  t.cta(2);
+  t.report(0, kNanowait, 0, ~0u, ~0u, 100); t.step();
+  t.report(1, kArm, 0, ~0u); t.step();
+  t.report(1, kMwait, 0, ~0u, ~0u, 0); t.step(8);
+  EXPECT(t.core.timerLive(0) && t.core.armed(1) && t.on(kFetRel, 0).empty() && t.on(kFetRel, 1).empty());
+  const uint64_t p = t.now;
+  t.in.twake = true; t.in.twake_id = 0; t.step();
+  t.in.mwake = true; t.in.mwake_id = 1; t.step(8);
+  const auto f0 = t.on(kFetRel, 0), f1 = t.on(kFetRel, 1);
+  EXPECT(f0.size() == 1 && f0[0].at == p + kP14Rel);
+  EXPECT(f1.size() == 1 && f1[0].at == p + 1 + kP14Rel);
+  EXPECT(t.bin("syu_p14_stage2") == 2);
+}
+
 // S3 kinds 5 and 6, S8: mwait with nothing armed passes; armed, it sends
 // the bound and an mwake releases it, then cancels the timer with a 0.
 void tMwait(Rig &t, Result &res) {
@@ -1180,7 +1204,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
-    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"p14", tP14}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
     {"drain-stale", tDrainStale}, {"row-write-hold", tRowWriteHold},
@@ -1206,6 +1230,26 @@ void tEndsCruTight(Rig &t, Result &res) {
   t.in.can[kCruWait] = true; t.step(12);
   const auto c = t.on(kCruWait, 0);
   EXPECT(c.size() == 3 && c[1].s.value == 0 && c[2].s.value == 100);
+}
+
+// SI-29 (2): the cfree loop at the top. The end's 4 ccv_syu_cru_wait
+// credits, its returns held: four counted nanowaits back to back each
+// reserve one (front's cru test subtracts its own last take, frsv, as
+// ans's cfree takes it a cycle late), and four more right behind them,
+// each one cycle on, hold at D with no room, until the returns resume.
+// ccv_syu's bench must fail it with either term dropped (FRONT_NOFRSV,
+// ANS_NOFRSV): the fifth take goes a cycle early.
+void tEndsCruRoom(Rig &t, Result &res) {
+  t.cta(8);
+  t.in.can[kCruWait] = false;
+  unsigned nb = 0;
+  const auto ncru = [&t] { unsigned n = 0; for (const auto &o : t.sent) n += o.s.chan == kCruWait; return n; };
+  for (unsigned w = 0; w != 8; ++w) { t.report(w, kNanowait, 0, ~0u, ~0u, 100); t.step(); nb += t.core.barTaken(); }
+  for (unsigned i = 0; i != 8; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == 4 && ncru() == 4 && t.bin("syu_d_hold_cru") >= 4);
+  t.in.can[kCruWait] = true;
+  for (unsigned i = 0; i != 40; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == 8 && ncru() == 8);
 }
 
 // The same queue killed: the warp's entries are void, and its reservation
@@ -1381,6 +1425,7 @@ const std::vector<std::pair<std::string, Test>> kTopTests = [] {
 
 const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
   std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
+                                              {"ends-cru-room", tEndsCruRoom},
                                               {"ends-kill-twice", tEndsKillTwice}};
   for (unsigned o = 0; o != 8; ++o) {
     v.push_back({"ends-kill-" + std::to_string(o), [o](Rig &t, Result &r) { tEndsKillAt(t, r, o); }});
@@ -1412,6 +1457,7 @@ const char *const kControls[] = {
     "syu-kphase-serial",                                          // P13: one phase a cycle (SYU_KPHASE_SERIAL)
     "syu-p11-reports-first",                                      // P11: reports always before an op
     "syu-p11-no-age",                                             // P11: a passed-over op keeps the tie order
+    "syu-p14-one-stage",                                          // P14: the sideband in one stage
 };
 
 /// Runs the suite; returns the failures.

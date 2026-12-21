@@ -107,7 +107,9 @@
 // count), ANS_KILLKEEP (the kill leaves its entries in the FIFO),
 // ANS_KILLPOP (the pop does not wait out the kill's cycle), ANS_ACKSTAYS
 // (kill_ack does not fall as the next kill acts), ANS_NOLAG (the kill's
-// voids reach cfree in the kill's own cycle), TOP_QSC_NOWAKEBIT (qsc
+// voids reach cfree in the kill's own cycle), ANS_NOFRSV (cfree leaves out
+// D's reservation, frsv: front's cru test without its own term then
+// over-admits; ccv_syu's bench, SI-29 (2)), TOP_QSC_NOWAKEBIT (qsc
 // ignores the slices' wake bits: S19's control, for ccv_syu's bench too).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
@@ -165,18 +167,24 @@ module syu_ans #(
   output logic                  cxok_o_cb03h,
   output logic signed [FW-1:0]  cfree_o_cb03h,
   // The ports.
-  output logic                  ooe_v_o,
-  output logic [WW-1:0]         ooe_p_o,       // ccv_syu_ooe_rel_t: warp_id
-  output logic                  fet_v_o,
-  output logic [WW+NL-1:0]      fet_p_o,       // ccv_syu_fet_rel_t: {warp_id, lane_mask}
-  output logic                  rau_v_o,
-  output logic [WW-1:0]         rau_p_o,       // ccv_syu_rau_ready_t: warp_id
-  output logic                  cru_v_o,
-  output logic [WW+WC-1:0]      cru_p_o,       // ccv_syu_cru_wait_t: {warp_id, wait_count}
-  output logic                  kill_ack_o,
-  output logic [1:0]            kill_ack_epoch_o,
+  output logic                  ooe_v_o_cb03h,
+  output logic [WW-1:0]         ooe_p_o_cb04h,       // ccv_syu_ooe_rel_t: warp_id
+  output logic                  fet_v_o_cb03h,
+  output logic [WW+NL-1:0]      fet_p_o_cb04h,       // ccv_syu_fet_rel_t: {warp_id, lane_mask}
+  output logic                  rau_v_o_cb03h,
+  output logic [WW-1:0]         rau_p_o_cb04h,       // ccv_syu_rau_ready_t: warp_id
+  output logic                  cru_v_o_cb03h,
+  output logic [WW+WC-1:0]      cru_p_o_cb04h,       // ccv_syu_cru_wait_t: {warp_id, wait_count}
+  output logic                  kill_ack_o_cb03h,
+  output logic [1:0]            kill_ack_epoch_o_cb03h,
   // ccv_syu's clock gate and STATUS idle (S19).
   output logic                  qsc_o_cb03h
+`ifdef CCV_CHECK
+  // Read only by ccv_syu's syu_top_cru_room (SI-29 (2), SA's (a), as
+  // ooe_freelist's check ports): no design port, so synthesis sees none.
+  ,
+  output logic [QW-1:0]         cqn_o_cb03h          // the cru FIFO's entries as the model counts them
+`endif
 );
 
   localparam int KO = 0, KF = 1, KR = 2, KC = 3;   // the ends
@@ -379,14 +387,14 @@ module syu_ans #(
       pc_q_cb04h <= (pcru_cb03h & {(WW+WC){pc_v_cb03h}}) | (pc_q_cb04h & {(WW+WC){!pc_v_cb03h}});
     end
   always_ff @(posedge syu_core_clk) if (pf_en_cb03h) pf_q_cb04h <= {pfet_cb03h, mask_cb03h};
-  assign ooe_p_o = po_q_cb04h;
-  assign fet_p_o = pf_q_cb04h;
-  assign rau_p_o = pr_q_cb04h;
-  assign cru_p_o = pc_q_cb04h;
-  assign ooe_v_o = vld_k_cb03h[KO];
-  assign fet_v_o = vld_k_cb03h[KF];
-  assign rau_v_o = vld_k_cb03h[KR];
-  assign cru_v_o = vld_k_cb03h[KC];
+  assign ooe_p_o_cb04h = po_q_cb04h;
+  assign fet_p_o_cb04h = pf_q_cb04h;
+  assign rau_p_o_cb04h = pr_q_cb04h;
+  assign cru_p_o_cb04h = pc_q_cb04h;
+  assign ooe_v_o_cb03h = vld_k_cb03h[KO];
+  assign fet_v_o_cb03h = vld_k_cb03h[KF];
+  assign rau_v_o_cb03h = vld_k_cb03h[KR];
+  assign cru_v_o_cb03h = vld_k_cb03h[KC];
 
   // ---- M's push (cruSend, mTimed) ----
   // The record's context, not taken by this cycle's kill; its flags from
@@ -556,7 +564,11 @@ module syu_ans #(
   logic [7:0]           cfg_cb03h [NCS+1];
   logic [NCS-1:0]       cft_cb03h;   // each stage's term
   localparam logic [NCS-1:0] CFUP = 7'b0001110;   // the stages that add
+`ifdef CCV_MUT_ANS_NOFRSV
+  assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, credit_cb02h[KC], 1'b0};
+`else
   assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, credit_cb02h[KC], frsv_cb02h};
+`endif
   always_comb begin
     for (int j = 0; j < 8; j++) begin
       cfv_cb03h[0][j] = cfree_q_cb03h + FW'($signed({1'b0, nkx_cb03h}) + (j - 4));
@@ -658,9 +670,12 @@ module syu_ans #(
   assign can_o_cb03h      = ok_q_cb03h[2:0];
   assign cxok_o_cb03h     = cxok_q_cb03h;
   assign cfree_o_cb03h    = cfree_k_cb03h;
-  assign kill_ack_o       = ack_q_cb03h;
-  assign kill_ack_epoch_o = kep_q_cb03h;
+  assign kill_ack_o_cb03h       = ack_q_cb03h;
+  assign kill_ack_epoch_o_cb03h = kep_q_cb03h;
   assign qsc_o_cb03h      = qsc_q_cb03h;
+`ifdef CCV_CHECK
+  assign cqn_o_cb03h      = QW'($countones(qe_cb03h));
+`endif
 
   // ---- Assertions (S16) ----
   // One won flop per channel the cycle after go, and none without go.

@@ -73,5 +73,17 @@ case "$unit" in
     vl syu_bar_tb "" "" "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
       "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD"/rtl/syu/syu_bar_{row,cnt,pipe}.sv "$PWD/rtl/syu/syu_bar.sv" \
       "$PWD/test/syu/syu_bar_tb.sv" "$PWD/test/syu/bartop_tb.cpp" ;;
+  ccv_syu)
+    # SYU's top (S19): the block at its ports, every child, the gate and
+    # the CSR header, with its bench (top_tb.cpp) over the model's port
+    # traces (syu-test --trace-top), beside it.
+    g++ -std=c++17 -O2 -Isim/generated -Isim/syu sim/syu/syu_core.cpp sim/syu/syu_test.cpp -o "$dir/syu-test"
+    rm -rf "$dir/trace" && mkdir -p "$dir/trace" && "$dir/syu-test" --trace-top "$dir/trace" >/dev/null
+    vl syu_top_tb "-DCCV_CHECK -I$PWD/rtl/top/ports" "" "$PWD/rtl/generated/ccv_csr_pkg.sv" \
+      "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_clk.sv" \
+      "$PWD/rtl/clk/ccv_common_array_cg.sv" "$PWD/rtl/common/ccv_common_array_scan.sv" \
+      "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" "$PWD"/rtl/common/ccv_common_{cr_dst,cr_nxt,cr_cnt,csr_hdr}.sv \
+      "$PWD"/rtl/syu/syu_{ctx,ans,front}.sv "$PWD"/rtl/syu/syu_bar_{row,cnt,pipe}.sv "$PWD/rtl/syu/syu_bar.sv" \
+      "$PWD/rtl/syu/ccv_syu.sv" "$PWD/test/syu/syu_top_tb.sv" "$PWD/test/syu/top_tb.cpp" ;;
   *) echo "cg-build: no SYU unit $unit" >&2; exit 2 ;;
 esac

@@ -97,8 +97,8 @@ module syu_front_tb #(
   output logic                  fhold_o_cb01h,
   output logic                  busy_o_cb01h,
   // The credits, into the wrapper's credit flops.
-  output logic                  bar_credit_o,
-  output logic                  op_credit_o
+  output logic                  bar_credit_o_cb01h,
+  output logic                  op_credit_o_cb01h
 );
   syu_front f (.*);
 endmodule

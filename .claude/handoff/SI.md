@@ -18,39 +18,44 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 56 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-30. SA tab rev 75 read.
-- SA ruled SI-30 (rev 75): (i), SA-32 to TI (held class, the --break
-  list). Answer re:SI-30 with P13's RTL (SI/p13.md) and the two output
-  budgets taken under S18's rule.
-- SA ruled SI-29 (rev 73): (1) killed loop signed (in p4's
-  ccv_syu.feedback.json); (2) (a): ans CCV_CHECK count port, syu_top_cru_room,
-  ANS_NOFRSV and FRONT_NOFRSV caught by ends-cru-room on the top bench (done
-  in p4): bring the cfree entry back for SA's signature.
-- SA ruled SI-28 (2) as P14 (SYU tab rev 154): done in p4 (model, top,
-  TOP_WAKE1STAGE fails 42 lead checks); report S1 with and without.
-- Waiting on TI: SI-27 (rev 52): barCompleted's ctaid when unbound
-  (syu_initover's 2 WI-26 CHECKs). SA-32 (TI).
+- SI tab node 9785b528-4b5f, rev 59 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-30. SA tab rev 79 read, TI tab 941.
+- Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
+  NGD with h = 3, the ratchet holds it; raise a row before widening it).
+  P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
+  ccv_syu.feedback.json, control ANS_NOFRSV).
+- TI-954 (TI rev 941): SI-27 and SI-30/SA-32 landed (fcfa1f61f,
+  5cd82da25). SA-31: TI's swap commit takes rtl/syu/ccv_syu.sv with
+  links.json's boundary flops and params/bist.json rows; SI names syu_bar's
+  two macros (u_bar.u_pipe.g_rf[0..1].u_rf, ccv_common_rf_1r1w, W 256,
+  D 32, clock u_pipe.u_acg's gated rf_clk) once the bench passes. The top
+  cannot be on SI's branch alone: gen-params and check-skel refuse an RTL
+  top with links.json's no_flop "all" (AR rev 287 (1)).
 - Nit for IN: gate-scope.py's sim/syu/ comment predates rtl/syu/.
-- Bookmarks: AR 593, OA 735, IS 250, TI 924, SA 75, IN 125, OI 641, CP 191,
+- Bookmarks: AR 593, OA 735, IS 250, TI 941, SA 79, IN 125, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 56, SYU 154, Conventions 24.
+  FA 147, SI 59, SYU 158, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-0. P13 (SI/p13.md): verified in p2 (si-p6); commit, merge to main,
-   gate-push. Then merge into p4 (local branch s19-top-wip).
-1. P14 and the cfree loop in p4 (SI/s19.md, State): run-rtl in p4 after
-   P13 is merged; M0 with P13+P14 (scratchpad/m1/run.sh; cm128 only with
-   the gate idle); commit P14's model and the top once SA signs the
-   cfree entry (lint's 43 back edges need it).
+0. Pushed: P13 at 8a32d975b. S19's pieces without the top (P14 model,
+   ans's cqn port and ANS_NOFRSV, renamed ports, top bench sources,
+   run-rtl's top section guarded on ccv_syu.sv): branch si-s19 in p3.
+1. Hand ccv_syu.sv and ccv_syu.feedback.json to TI (p4, s19-top-wip, the
+   two files only on top of the pushed branch; gate-scratch/SI), answer
+   TI-954 with the macros. After TI's swap: run-rtl's top section runs
+   (bench passes in p4: 134 traces, 0 mismatches, all 9 top mutants
+   caught); check-sv-hosted with the RTL top.
 2. S19 remainder: top_tb --cg; ungated flops vs SYU's 2%; IN row for
-   ccv_syu's cg/ngd units; check-sv-hosted after TI's SA-31 changes.
-3. M0 with P7-P12 (934e41ce5; scratchpad/m0): S1 79/79, stub->model
-   +0.641%; cm32/cm128 0.000%; flops 14308, area_rf_bits 59308.
-4. Scratch (never merged or pushed): worktrees p2 (si-p6), p3, p4
-   (s19-top-wip), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
+   ccv_syu's cg/ngd units.
+3. M0 with P13+P14 (scratchpad/m1): S1 79/79 under stub, model, P14 off,
+   P13 off; stub->model +0.641%; P14 and P13 +0.000% (no S1 kernel makes
+   a timed or monitor wake, none completes 2+ phases in a report); cm32
+   1859788 both, 0 CHECKs. cm128 not rerun.
+4. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (si-s19),
+   p4 (s19-top-wip), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
+   p4 cannot regen or pass check-skel's port dump (ccv_syu.sv, above).
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before

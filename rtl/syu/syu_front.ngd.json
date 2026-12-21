@@ -79,13 +79,13 @@
    "date": "2026-12-19",
    "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from the slices' killed flops (S15), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
   },
-  "bar_credit_o": {
+  "bar_credit_o_cb01h": {
    "required": 20.0,
    "by": "SI (proposed; SA rules on SI-17)",
    "date": "2026-12-19",
    "why": "AR 434 (1), as ccv_common_cr_dst's credit_o at FLOPPED 1 (required 20, TI): the credit is u_bcr's output by wire, the OR of its owed count and the release count, both flops (SI-17: released the cycle after the take or void), into the wrapper's credit flop through ccv_syu by wire. The default 12 does not converge with cr_dst's 20."
   },
-  "op_credit_o": {
+  "op_credit_o_cb01h": {
    "required": 20.0,
    "by": "SI (proposed; SA rules on SI-17)",
    "date": "2026-12-19",

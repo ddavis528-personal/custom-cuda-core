@@ -109,7 +109,15 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   // reach, S16), and its epoch tells the old ack from the new.
   const KillQ kq = kq_;
   kq_ = KillQ{in.kill, in.kill_mask, in.kill_epoch};
-  if (trace_) traceStart(in, kq);
+  // P14 (re:SI-28 (2)): the twake and mwake the slices take this cycle are
+  // stage 1's, last cycle's pulses (syu-p14-one-stage takes them at once).
+  Inputs inw = in;
+  if (kn_.p14 && !brk("syu-p14-one-stage")) {
+    inw.twake = w1_.tw, inw.twake_id = w1_.tw_id, inw.mwake = w1_.mw, inw.mwake_id = w1_.mw_id;
+    w1_ = Wake1{in.twake, in.twake_id, in.mwake, in.mwake_id};
+    if (inw.twake || inw.mwake) hit("syu_p14_stage2");
+  }
+  if (trace_) traceStart(inw, kq);
   if (ftrace_) frontStart(in);
   // S14 (P5): the slices clocked this cycle are last cycle's leads and
   // winners and the wake bits as the cycle starts; then this cycle's leads.
@@ -137,7 +145,7 @@ std::vector<Send> Core::cycle(uint64_t now, const Inputs &in_raw) {
   stageC();
   stageX();
   if (kn_.p10 && r_.valid && !x_.valid) { x_ = r_; r_ = Stage(); }
-  wakes(in);
+  wakes(inw);
   stageOp();
   stageD(in);
   // P9: cnt adds the pending-count flop into its entry's counter (a
@@ -191,7 +199,7 @@ bool Core::busy() const {
   if (!barq_.empty() || !opq_.empty() || x_.valid || r_.valid || m_.valid || c1_.valid || c2_.valid ||
       o1_.valid || o2_.valid || !cru_q_.empty() || kq_.v)
     return true;
-  if (twake_mask_ || mwake_mask_) return true;
+  if (twake_mask_ || mwake_mask_ || w1_.tw || w1_.mw) return true;
   for (unsigned s = 0; s != kSlots; ++s)
     if (check_[s]) return true;
   for (unsigned c = 0; c != kCtx; ++c) {

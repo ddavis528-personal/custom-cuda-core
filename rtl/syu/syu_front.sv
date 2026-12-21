@@ -172,8 +172,8 @@ module syu_front #(
   output logic                  fhold_o_cb01h,
   output logic                  busy_o_cb01h,
   // The credits, into the wrapper's credit flops.
-  output logic                  bar_credit_o,
-  output logic                  op_credit_o
+  output logic                  bar_credit_o_cb01h,
+  output logic                  op_credit_o_cb01h
 );
 
   localparam int NB = CD + 1;        // a channel's candidates: the entries, and the port at CD
@@ -1017,11 +1017,11 @@ module syu_front #(
   ccv_common_cr_dst #(.FLOPPED(1'b1), .PULSE(1'b0), .DEPTH(CD), .WIDTH(1), .REL_MAX(CD), .RET_MAX(1)) u_bcr (
     .clk(syu_core_clk), .rst_n(rst_cb01h_n), .valid_in(vb_q_cb01h),
     .land_rel(1'b0), .land_hold(vb_q_cb01h), .rel_n(brel_q_cb01h),
-    .credit_o(bar_credit_o), .credit_n());
+    .credit_o(bar_credit_o_cb01h), .credit_n());
   ccv_common_cr_dst #(.FLOPPED(1'b1), .PULSE(1'b0), .DEPTH(CD), .WIDTH(1), .REL_MAX(1), .RET_MAX(1)) u_ocr (
     .clk(syu_core_clk), .rst_n(rst_cb01h_n), .valid_in(vo_q_cb01h),
     .land_rel(1'b0), .land_hold(vo_q_cb01h), .rel_n(orel_q_cb01h),
-    .credit_o(op_credit_o), .credit_n());
+    .credit_o(op_credit_o_cb01h), .credit_n());
   /* verilator lint_on PINCONNECTEMPTY */
 
   // ---- busy (S19): ans's quiesced, a cycle behind front's state ----
@@ -1030,7 +1030,7 @@ module syu_front #(
   assign busy_n_cb01h = (!M_BUSYLATE && (bar_valid_cb00h || op_valid_cb00h)) ||
                         vb_q_cb01h || vo_q_cb01h || (|bv_q_cb01h) || (|ov_q_cb01h) ||
                         frv_q_cb01h || fxv_q_cb01h || o1v_q_cb01h || o2v_q_cb01h ||
-                        kv_cb00h || kact_q_cb01h || bar_credit_o || op_credit_o ||
+                        kv_cb00h || kact_q_cb01h || bar_credit_o_cb01h || op_credit_o_cb01h ||
                         (|brel_q_cb01h) || orel_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) busy_q_cb01h <= 1'b1;
@@ -1086,7 +1086,7 @@ module syu_front #(
   // holds nothing now (S19: the clock gate may close on it).
   `CCV_ASSERT(syu_front_busy, busy_q_cb01h || !(vb_q_cb01h || vo_q_cb01h || (|bv_q_cb01h) ||
               (|ov_q_cb01h) || frv_q_cb01h || fxv_q_cb01h || o1v_q_cb01h || o2v_q_cb01h ||
-              kact_q_cb01h || bar_credit_o || op_credit_o || (|brel_q_cb01h) || orel_q_cb01h))
+              kact_q_cb01h || bar_credit_o_cb01h || op_credit_o_cb01h || (|brel_q_cb01h) || orel_q_cb01h))
   // A landing message always finds a free entry (the credits).
   `CCV_ASSERT(syu_front_fxio, fxio_q_cb01h == NI'(1) << fxid_q_cb01h)
   `CCV_ASSERT(syu_front_fx_rcopy, fxw_r_cb01h == fxw_q_cb01h && fxsl_r_cb01h == fxsl_q_cb01h &&
