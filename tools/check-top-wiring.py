@@ -34,6 +34,13 @@ must equal the one ccv-skel --dump-wiring reports from the C++ skeleton.
 --mutate-nostall reconnects RAU's rau_fet_launch stall input to the net in
 a temporary copy; the check must then fail (an untied no-stall sender).
 
+A broadcast's dedicated destinations (schema fabric dedicated; WA-42, AR
+596 (2a)) read a net of their own: each such destination's input is,
+bit for bit, the source's <name>_<dst> port, which no other block port
+loads, while every other destination reads the source's shared port.
+--mutate-dedicated wires SYU's kill_warp_mask to the shared net in a
+temporary copy; the check must then fail.
+
 --mutate first connects one lane's rcu->lane valid to another lane's net in a
 temporary copy of the top; the check must then fail. A cross-check that
 passes a miswired top proves nothing either.
@@ -72,7 +79,50 @@ def schema():
                                  rate=c["rate"], bits=bits,
                                  no_stall=bool(c.get("no_stall")),
                                  copies=max(ninst[c["src"]], ninst[c["dst"]]))
-    return ch, ninst
+    ded = [(cp["name"], cp["fabric"]["from"], t, cp["fabric"]["to"])
+           for cp in d["common_ports"]
+           for t in cp.get("fabric", {}).get("dedicated", [])]
+    return ch, ninst, ded
+
+
+def dedicated_errs(top, ninst, ded):
+    """A dedicated broadcast destination reads its own net, and only it."""
+    errs, at = [], {}
+    for cname, cell in top["cells"].items():
+        if cell["type"].startswith("ccv_"):
+            btype = cell["type"][4:]
+            for port, bits in cell["connections"].items():
+                at.setdefault(btype, []).append((cname, port, bits))
+    def port_bits(btype, port):
+        return [b for _, p, b in at.get(btype, []) if p == port]
+    for name, frm, t, to in ded:
+        src = port_bits(frm, "%s_%s" % (name, t))
+        shared = port_bits(frm, name)
+        dst = port_bits(t, name)
+        if len(src) != 1 or len(shared) != 1:
+            errs.append("dedicated %s to %s: %s has no %s_%s port" % (name, t, frm, name, t))
+            continue
+        if ninst.get(t, 1) != 1 or len(dst) != 1:
+            errs.append("dedicated %s to %s: not one %s instance reading it" % (name, t, t))
+            continue
+        if dst[0] != src[0]:
+            errs.append("dedicated %s: %s's input is not %s's %s_%s net, bit for bit"
+                        % (name, t, frm, name, t))
+        own = {b for b in src[0] if not isinstance(b, str)}
+        for btype, cps in at.items():
+            for cname, port, bits in cps:
+                if (btype, port) in ((frm, "%s_%s" % (name, t)), (t, name)):
+                    continue
+                if own & {b for b in bits if not isinstance(b, str)}:
+                    errs.append("dedicated %s to %s: %s's %s loads its net too"
+                                % (name, t, cname, port))
+        for o in to:
+            if o == t:
+                continue
+            for bits in port_bits(o, name):
+                if bits != shared[0]:
+                    errs.append("dedicated %s: %s's input is not %s's shared net" % (name, o, frm))
+    return errs
 
 
 def elaborate(top_path, out_json):
@@ -137,9 +187,10 @@ def coord_of(ch, ninst, endpoint, btype, port, bit):
 def main():
     mutate = "--mutate" in sys.argv
     mutate_ns = "--mutate-nostall" in sys.argv
+    mutate_ded = "--mutate-dedicated" in sys.argv
     dump = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--wiring=")),
                 os.path.join(ROOT, "build", "wiring.txt"))
-    ch, ninst = schema()
+    ch, ninst, ded = schema()
     import ccv_links
     ends, _ = ccv_links.schema_ends(ROOT)
     cor = {"ccv_" + c for _, c in ccv_links.credit_on_receipt(sorted(ends), ends)}
@@ -164,6 +215,15 @@ def main():
             top_path = os.path.join(t, "ccv_top.sv")
             open(top_path, "w").write(
                 src.replace(want, ".rau_fet_launch_stall(rau_fet_launch_stall)", 1))
+        elif mutate_ded:
+            src = open(top_src).read()
+            want = ".kill_warp_mask(kill_warp_mask_syu)"
+            if want not in src:
+                print("dedicated mutation site not found")
+                sys.exit(3)
+            top_path = os.path.join(t, "ccv_top.sv")
+            open(top_path, "w").write(
+                src.replace(want, ".kill_warp_mask(kill_warp_mask)", 1))
         top = elaborate(top_path, os.path.join(t, "top.json"))
 
     # Every endpoint bit -- a block port bit or a top port bit -- with its
@@ -331,8 +391,11 @@ def main():
     for x in sorted(sv - cpp)[:3]:
         errs.append("in the SV top, not the C++ skeleton: %s" % (x,))
 
+    errs += dedicated_errs(top, ninst, ded)
+
     label = ("mutated top" if mutate else
-             "no-stall-untied top" if mutate_ns else "SV top")
+             "no-stall-untied top" if mutate_ns else
+             "dedicated-shared top" if mutate_ded else "SV top")
     if errs:
         print("TOPWIRING %s: FAIL (%d problem(s))" % (label, len(errs)))
         for e in errs[:6]:

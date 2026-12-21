@@ -60,10 +60,13 @@
       "name": "kill_warp_mask",
       "dir": "in",
       "width": "CCV_WARP_CONTEXTS",
-      "doc": "Warps to discard, one bit per warp CONTEXT (CCV_WARP_CONTEXTS = 32: tier-1 and parked), driven by RAU. It was sized to the four tier-1 warps, but PCA and SYU hold state for parked warps, which a tier-1 mask cannot name. Grid ID appears on no interface -- RAU converts it from its warp-to-CTA-to-grid tables.",
+      "doc": "Warps to discard, one bit per warp CONTEXT (CCV_WARP_CONTEXTS = 32: tier-1 and parked), driven by RAU. It was sized to the four tier-1 warps, but PCA and SYU hold state for parked warps, which a tier-1 mask cannot name. Grid ID appears on no interface -- RAU converts it from its warp-to-CTA-to-grid tables. SYU's copy is a net of its own (fabric dedicated; WA-42, AR 596 (2a)): RAU drives it from a kept copy flop with no load but SYU's pins, so the shared net's fanout is not in SYU's 9 NGD.",
       "fabric": {
         "kind": "broadcast",
         "from": "rau",
+        "dedicated": [
+          "syu"
+        ],
         "to": [
           "fet",
           "dec",

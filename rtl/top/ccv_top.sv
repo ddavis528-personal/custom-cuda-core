@@ -116,6 +116,7 @@ module ccv_top (
   // Common-port fabrics.
   logic kill_valid;   // from rau
   logic [31:0] kill_warp_mask;   // from rau
+  logic [31:0] kill_warp_mask_syu;   // from rau, to syu alone (dedicated)
   logic [1:0] kill_epoch;   // from rau
   logic [7:0] kill_ack;   // gathered at rau from fet, dec, ooe, rcu, miu, spm, syu, pca
   logic [15:0] kill_ack_epoch;   // gathered at rau from fet, dec, ooe, rcu, miu, spm, syu, pca
@@ -3992,6 +3993,7 @@ module ccv_top (
     .rst_n(rst_n),
     .kill_valid(kill_valid),
     .kill_warp_mask(kill_warp_mask),
+    .kill_warp_mask_syu(kill_warp_mask_syu),
     .kill_epoch(kill_epoch),
     .kill_acks(kill_ack),
     .kill_ack_epochs(kill_ack_epoch),
@@ -4129,7 +4131,7 @@ module ccv_top (
     .core_clk(core_clk),
     .rst_n(rst_n),
     .kill_valid(kill_valid),
-    .kill_warp_mask(kill_warp_mask),
+    .kill_warp_mask(kill_warp_mask_syu),
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[6]),
     .kill_ack_epoch(kill_ack_epoch[12 +: 2]),

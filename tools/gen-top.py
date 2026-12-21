@@ -162,6 +162,27 @@ def bist_include(btype):
     return (["  `include \"ccv_%s_bist_ports.svh\"" % btype] if BIST.get(btype) else [])
 
 
+def dedicated(fab):
+    """A broadcast's destinations that read a net of their own (fabric
+    `dedicated`; WA-42, AR 596 (2a)): the source drives each through a port
+    of its own, <name>_<dst>, and the top wires that destination's input to
+    it alone, so the shared net's fanout is not in that destination's path.
+    Refused: a destination the broadcast does not reach, and the source."""
+    ds = fab.get("dedicated", [])
+    if ds and fab.get("kind") != "broadcast":
+        raise SystemExit("gen-top: dedicated on a %s fabric, not a broadcast" % fab.get("kind"))
+    for t in ds:
+        if t == fab.get("from") or t not in fab.get("to", []):
+            raise SystemExit("gen-top: dedicated names %s, not a destination of the broadcast" % t)
+    if len(set(ds)) != len(ds):
+        raise SystemExit("gen-top: dedicated names a destination twice")
+    return ds
+
+
+def ded_port(name, t):
+    return "%s_%s" % (name, t)
+
+
 def load():
     d, pv, blocks = gs.load()
     binst, chans, cinst, nslots, pbits = gs.build(d, pv, blocks)
@@ -171,6 +192,9 @@ def load():
     for k, f in enumerate(gs.fabrics(d, pv)[0]):
         FAB[f["name"]] = k
         FAB[f["port"]] = k
+        cpf = next(cp.get("fabric", {}) for cp in d["common_ports"] if cp["name"] == f["name"])
+        for t in dedicated(cpf):          # the source's own port for each
+            FAB[ded_port(f["name"], t)] = k
     ninst = {b["name"]: b["instances"] for b in blocks}
     common = []
     for cp in d["common_ports"]:
@@ -225,6 +249,10 @@ def block_ports(btype, chans, ninst, common, nb):
         if kind == "broadcast":
             if btype == fab["from"]:
                 P.append(("output", w, name, False, None, None, None))
+                for t in dedicated(fab):
+                    P.append(("output", w, ded_port(name, t), False,
+                              "%s to %s alone, a net of its own (fabric dedicated)"
+                              % (name, t), None, None))
             elif btype in fab.get("to", [btype]):
                 P.append(("input", w, name, False, None, None, None))
         elif kind == "gather":
@@ -828,6 +856,7 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     cw = {n: w for n, _, w, _ in common}
     hw = {n: f.get("host_width", w) for n, _, w, f in common}   # the top's own ports
     fab = {n: f for n, _, _, f in common}
+    ded_ports = {ded_port(n, t) for n, f in fab.items() for t in dedicated(f)}
     owner_idx = lambda t: [k for k, (bt, _) in enumerate(binst) if bt == t]
     # A per-block vector (star, gather by instance) has no slot for its owner:
     # instance k sits at k less the owner instances before it.
@@ -908,6 +937,9 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
             L.append("  // %s: from %s, the top's own output" % (n, f["from"]))
         elif k == "broadcast":
             L.append("  logic %s%s;   // from %s" % (rng(cw[n]), n, f["from"]))
+            for t in dedicated(f):
+                L.append("  logic %s%s;   // from %s, to %s alone (dedicated)"
+                         % (rng(cw[n]), ded_port(n, t), f["from"], t))
         elif k == "gather":
             srcs = f.get("from")
             if srcs:
@@ -978,6 +1010,8 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
             elif pname == "rst_n":
                 ex = "rst_n"
             elif kind == "broadcast":
+                ex = ded_port(pname, t) if t in dedicated(f) else pname
+            elif pname in ded_ports:
                 ex = pname
             elif kind == "gather":
                 srcs = f.get("from")
