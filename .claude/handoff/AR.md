@@ -269,8 +269,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   only (not Q-37's common tree), every RTL top equals it exactly (pad),
   raised only by row; senders' quiet window refused; no S1; TI may state
   cycle pins from reset release. (2) matches AR 475; valid-on-change also
-  meets it and suits RAU CG; WA chooses, MA consents. WATCH: IN's
-  agreement, WA/MA on (2).
+  meets it and suits RAU CG; WA chooses, MA consents. WATCH: WA/MA on (2).
+  IN-156 (IN rev 138): IN agrees, writes the RST-2 global check (own +
+  tree stages = LAT); asked AR to pick (a) 2 everywhere / (b) RAU to 1 /
+  (c) tree padding. AR 598 (.972753, rev 609; IN, TI, RI, PI, WA
+  notified): (a) LAT=2 (RAU's 2nd stage is its reset fanout, large blocks
+  will need it); PCA (PI), RCU (RI), repeaters (TI) add a stage; IN's
+  definition taken, supersedes AR 597 (a); C++ hold = LAT - tree stages.
+  WATCH: the stages landing; IN's check.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
