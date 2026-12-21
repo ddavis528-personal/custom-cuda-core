@@ -3442,6 +3442,10 @@ private:
   const unsigned pass_hold_ = envU("CCV_MIU_PASS_HOLD", 4);
   const unsigned pass_drop_ = envU("CCV_MIU_PASS_DROP", 3);
   const unsigned kPassRegs = envU("CCV_MIU_PASS_REGS", 4);  ///< miu_pass candidate registers
+  /// MA 680: miu_pass picks one entry and asks one line a pick (pick_one); a
+  /// job's further lines go on later picks. CCV_MIU_PASS_ONE=1 holds a job
+  /// that is not a record to one line a pick, as the RTL does.
+  const bool pass_one_ = envIs("CCV_MIU_PASS_ONE", "1");
   std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
@@ -4272,6 +4276,7 @@ private:
                   "slotted before it (MIU tab rev 319, MI-166)",
                   (unsigned long long)now_, footSecs(j) & a1_pre);
         j.lines[idx].a1_hold_from = 0;
+        if (pass_one_ && got && !j.rec) break;
         if (pass_room_ && got && room_occ + got + 2 > kPassRegs) {
           j.lines[idx].room_at = now_ + pass_drop_;
           pbin("pass_way1_drop");
