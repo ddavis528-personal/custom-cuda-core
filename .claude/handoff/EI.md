@@ -95,6 +95,20 @@ History and older register notes: .claude/handoff/EI/history.md.
   ccv_op_slots on {13'h1fff, rq[10:0]}, dec_slot_xhk). run-rtl PASS
   identical, CG 101/123, but dec_slot 25.2 (crw3 -> slp) / 25.5 (sl_sm) x3:
   PARKED; 9e8d4a169 lands without it (rev 171 (1)).
+- NOW (SWEEP c9a0d266a carries 332ab4021 + IN-128; main checkout is
+  at c9a0d266a, clean). ei-rtl: ei-dec-emit merged with it = dd52610ab
+  (walkthrough conflict regenerated). Uncommitted there: dec_emit ohn
+  built flat (ohf_cd02h, one index per LHS) because lint's ASSIGN_RE
+  drops two-index LHS writes; with it cc_cd01h's loop verifies (by FA).
+  Left: L23 on ccp_cd01h (cc's kept port copy, same D): no L23 form
+  verifies a copy; a parent declaration can't clear a child's finding.
+  EI-43 (EI rev 76; IN, FA notified): IN (1) parse multi-index LHS
+  (~40 writes in 11 files unseen), (2) a "copy_of" form, then FA signs
+  ccp's entry in dec_emit.feedback.json. Whole-tree lint (check-1d)
+  fails until then: landing waits. Measuring the merged tree
+  (scratchpad/run25.sh: run-rtl, real check-cg both, check-ngd dec_slot
+  x3 + dec_emit; ops.json MONITOR cls change). Then commit, re-push
+  gate-scratch/EI, start dec_ctl. Landing row answers FA rev 175, AR 583.
 - NEXT: land ei-dec-emit at 9e8d4a169 (merge) once a SWEEP carries
   332ab4021; rerun CG (real check-cg), lint, run-rtl there first. Then
   dec_ctl.
