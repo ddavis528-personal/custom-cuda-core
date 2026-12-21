@@ -42,11 +42,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): PUSHED ae4851e33 (86e6cfd8c rarb retags for IN-152 (1); SCOPED PASS; DI-main too). MA 686
-   signed u_fill.rstp_cc02h; it is 5328bc3b0 on gate-scratch/DI-rstp (NOT on the branch): today's lint
-   refuses it (it cannot see the multi-index read), so it lands only with IN's 6d51165ab
-   (gate-scratch/IN-assignre); together they lint 0. DI-304 (rev 353) asks IN to land the pair.
-   Next: IN's answer; DI-fan/DI-lead still wait on TI's 4 links.json ends + MIU's RTL top.
+NOW (newest): IN-158 (rev 140): IN landed 6d51165ab's multi-index lint WITH DI-rstp's signed
+   u_fill.rstp_cc02h entry, pushed f5d3bcea8 (SCOPED PASS). Merged here as 1da100151 (lint 359 files, 0);
+   its scoped gate-push is in flight (job-gate-push-20261221-230635-558). On 0: push DI-main, a DI row
+   closing DI-304 (FYI IN, MA). gate-scratch/DI-rstp is spent.
+   Next: DI-fan/DI-lead still wait on TI's 4 links.json ends + MIU's RTL top.
+PREVIOUS (6): PUSHED ae4851e33 (86e6cfd8c rarb retags for IN-152 (1); SCOPED PASS). MA 686 signed
+   u_fill.rstp_cc02h (5328bc3b0 on gate-scratch/DI-rstp); DI-304 (rev 353) asked IN to land the pair.
 PREVIOUS (5): PUSHED 93297e20f (SCOPED PASS 40/40; gate-scratch/DI-main too). Carries d6249a816 NGD-7
    budgets, 009af0060 bctl copies, ba10e522a fwent, TI d9073e7c8 (DI-301 fix, merged as fecd8108f), and
    de7d48465: fill's keep copies bnl_q/fpend_q were merged with their non-keep twins new_q/fv_q (NGD-7
