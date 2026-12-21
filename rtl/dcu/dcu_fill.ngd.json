@@ -26,10 +26,10 @@
       "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "bnl_cc06h": {
-      "required": 4.8,
+      "required": 0.7,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-21",
-      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.7."
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "fcnt_cc05h": {
       "arrival": 0.0,
@@ -38,10 +38,10 @@
       "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
     },
     "fpend_cc04h": {
-      "required": 5.5,
+      "required": 0.7,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-21",
-      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.7."
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "hpf_cc05h": {
       "arrival": 0.0,
