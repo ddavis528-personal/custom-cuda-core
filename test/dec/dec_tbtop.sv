@@ -55,6 +55,7 @@ module dec_tbtop
   output logic [NO*WU-1:0]                 uop_payload,
   input  logic [NO-1:0]                    uop_credit,
   input  logic [5:0]                       ctl,
+  input  logic                             cg_hold,
   // Observed: the credit views (plain: E holds a credit next cycle; cc,
   // (c1)'s conservative one for the selection a cycle after next), the
   // pointer, each slot's count.
@@ -132,6 +133,13 @@ module dec_tbtop
                                                 : 3'(u_dec.g_s[k].u_slot.ka_cd00h)))
           else $error("dec_ctl_ka_copy: ccv_dec's ack counter differs from dec_slot %0d's", k);
   end
+  // --cg mode (cg_hold): ccv_common_clk's override holds the gate open, so
+  // each child's scenarios see every edge (idle above all, where the gate
+  // would sleep), as RCU's children's own benches do. ccv_dec's own flops
+  // are on core_clk either way.
+  always @(cg_hold)
+    if (cg_hold) force u_dec.u_cg.cg_override = 1'b1;
+    else release u_dec.u_cg.cg_override;
   assign cv = u_dec.u_emit.cv_cd04h;
   assign cc = u_dec.u_emit.cc_cd01h;
   assign ptr = sl_ptr;

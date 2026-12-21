@@ -164,7 +164,7 @@ module ccv_dec (
       for (int k = 0; k <= NT; k++) kill_detect_km_cd02h[k] <= kill_warp_mask;
     end
   end
-  logic [KAW-1:0] kill_detect_ka_cd02h;
+  (* keep *) logic [KAW-1:0] kill_detect_ka_cd02h;       // and kac: each copy kept, or synthesis merges them
   (* keep *) logic [KAW-1:0] kill_detect_kac_cd02h;      // dec_ctl's kept copy
   (* keep *) logic [WKE-1:0] kill_detect_kep_cd03h;      // the ack's epoch, the port's
   logic kill_detect_ka_en_cd02h;

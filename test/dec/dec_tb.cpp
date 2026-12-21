@@ -630,6 +630,7 @@ int main(int argc, char **argv) {
   b.ctx->commandArgs(argc, argv);
   if (!cg.empty()) {
     g_cg = true;
+    b.m->cg_hold = 1;   // the gate held open: each child sees every edge
     b.ctx->traceEverOn(true);
     b.vcd.reset(new VerilatedVcdC);
     b.m->trace(b.vcd.get(), 99);
