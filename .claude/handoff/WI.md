@@ -43,7 +43,12 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 187, next WI-126. Bookmarks: WA 262, IN 132.
+  merged; OI-477 model check in). WI tab rev 188, next WI-127. Bookmarks: WA 262, IN 137.
+  - WI-126 (rev 188; WA, IN): re IN-155. CG-3 double charge fixed in IN's 14bbad6f0 (not yet
+    gated): re-measure rau_admit + block when IN names the pushed commit. IN's form: a signed
+    waiver takes its finding before the module allowance; only WI-125 ranks 1-11 (reset
+    stages) lower the block, 12-22 withdrawn (RI-15). 298-11=287 of 276.8 (arithmetic): TI's
+    gating still needed. Waits on WA's signature, IN's build of (2), TI.
   - WI-125 (rev 187; WA, IN): fallback block-waiver list (22 one-flop CG-1: 11 reset stages,
     rau_kill stc/sendc, 9 input-valid leads), held for WA's signature after TI. IN asked for a
     block-overage waiver kind ("block": true charges, does not excuse).
