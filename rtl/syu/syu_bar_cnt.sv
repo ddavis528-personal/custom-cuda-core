@@ -133,6 +133,7 @@ module syu_bar_cnt #(
   // To row (and pipe): M's rule, the slot copy, the drain.
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
+  output logic                 mfl_o_cb01h,     //   and flips its entry's parity (P13: not when k is even)
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
   output logic                 mi1_o_cb01h,     // M holds an init's first cycle (P9: it writes next cycle)
   output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it (the final's: lanes left over)
@@ -145,6 +146,7 @@ module syu_bar_cnt #(
   output logic                 dhn0_o_cb01h,    //   its entry's n = 0
   output logic                 dtok_o_cb01h,    // the test's check bit is still set
   output logic                 xhs_o_cb01h,     // xhold, row's and pipe's copy (NGD-7: xhold_o is front's)
+  output logic                 xhr_o_cb01h,     // xhold, pipe's read address's own copy (NGD-8)
   // To front.
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
@@ -167,10 +169,15 @@ module syu_bar_cnt #(
 `else
   localparam bit M_NOFWD = 1'b0;
 `endif
-`ifdef CCV_MUT_CNT_NOMORE
-  localparam bit M_NOMORE = 1'b1;   // a held count phase never repeats
+`ifdef CCV_MUT_CNT_NODIV
+  localparam bit M_NODIV = 1'b1;   // P13: the final applies the undivided remainder
 `else
-  localparam bit M_NOMORE = 1'b0;
+  localparam bit M_NODIV = 1'b0;
+`endif
+`ifdef CCV_MUT_CNT_P13PAR
+  localparam bit M_P13PAR = 1'b1;   // P13: the parity flips once, not k mod 2
+`else
+  localparam bit M_P13PAR = 1'b0;
 `endif
 `ifdef CCV_MUT_CNT_HEADSELF
   localparam bit M_HEADSELF = 1'b1;   // the head's find-first keeps the test's bit
@@ -364,6 +371,11 @@ module syu_bar_cnt #(
   (* keep *) logic [PW-1:0] mrem_q_cb01h, mrem_k_cb01h;   // mrem_k: mrem_o's copy (NGD-7)
   logic [CW-1:0]    mn_q_cb01h, mc_q_cb01h, minn_q_cb01h;
   logic             mph_q_cb01h, mfst_q_cb01h, mnl_q_cb01h, minz_q_cb01h, minn0_q_cb01h;
+  // P13: M holds a k-phase report's first (m1) or second (m2) cycle; its
+  // final is P13's (mpf, first as well) with q's bit 0 set (mq0f: k even,
+  // the parity unflipped); pr, the divide's partial remainder after M1.
+  logic             m1_q_cb01h, m2_q_cb01h, mpf_q_cb01h, mq0f_q_cb01h;
+  logic [PW-1:0]    pr_q_cb01h;
   // minw: minn's copy for the init's need after its write (wndp's fanout
   // to every entry follows it), so minn's other loads do not slow it.
   (* keep *) logic [CW-1:0] minw_q_cb01h;
@@ -389,7 +401,9 @@ module syu_bar_cnt #(
   // mdfw: mdf's copy for the entries' writes (their 64-way selects), so
   // M's other uses of mdf do not slow them.
   (* keep *) logic  mdfw_q_cb01h;
-  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h, xhold_s_cb01h;
+  (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h, xhold_s_cb01h, xhold_r_cb01h;
+  // mfl: pipe's copy of mclr && !mq0f, for X's parity forward (P13).
+  (* keep *) logic  mfl_k_cb01h;
   // The forward's own copies of M's kind flops, for its operand select
   // alone (the originals fan out to the needs' selects: depth).
   // (mph, minz and minn0's copies are kept inverted: synthesis merges a
@@ -407,6 +421,12 @@ module syu_bar_cnt #(
   (* keep *) logic [IW-1:0] dhid_q_cb01h;
   logic [NS-1:0]    dhso_q_cb01h, dtso_q_cb01h;   // the head's and the test's slot, one-hot (0: none)
   logic [NI-1:0]    dhio_q_cb01h, dtio_q_cb01h;   //   and id
+  // The drain's exclusion (ex) reads its own copies: the originals fan out
+  // to the head's and test's other uses, and ex starts the find-first's
+  // path (NGD). Kept true, not inverted: an inverted copy costs an
+  // inverter after the find-first, which ends the loop (SI/p13.md).
+  (* keep *) logic [NS-1:0] dhsox_q_cb01h, dtsox_q_cb01h;
+  (* keep *) logic [NI-1:0] dhiox_q_cb01h, dtiox_q_cb01h;
   (* keep *) logic  dhv_k_cb01h, dtok_k_cb01h;                  // the outputs' copies (NGD-7)
   (* keep *) logic [SW-1:0] dhsl_k_cb01h;
   (* keep *) logic [IW-1:0] dhid_k_cb01h;
@@ -432,8 +452,9 @@ module syu_bar_cnt #(
   // ---- M ----
   // The default completion (S18): the same as row's and pipe's.
   logic dflt_cb01h, mcomp_cb01h, mda_cb01h, mca_cb01h, mcn0_cb01h, mcph_cb01h, mfin_cb01h;
-  logic mnw_cb01h, mic_cb01h, more_cb01h, nmh_cb01h, nxh_cb01h;
-  logic [PW-1:0] rema_cb01h, remb_cb01h;
+  logic mnw_cb01h, mic_cb01h, more_cb01h, mhd_cb01h;
+  logic [PW-1:0] rema_cb01h, rdv_cb01h;
+  logic          q0_cb01h;
   assign dflt_cb01h  = mv_cb00h && mar_cb00h && mdf_q_cb01h && cpo_cb00h && mown_cb00h &&
                        (rvo_cb00h || msnz_cb00h);
   assign mcomp_cb01h = dflt_cb01h || mclr_q_cb01h;
@@ -456,10 +477,33 @@ module syu_bar_cnt #(
   logic morec_cb01h;
   assign morec_cb01h = mn_q_cb01h[CW-1:PW] == '0 && rema_cb01h >= mn_q_cb01h[PW-1:0];
   assign mfin_cb01h = mcph_cb01h && !more_cb01h;
-  // (With another phase, n <= 32: its low bits.)
-  assign remb_cb01h = PW'(ksadd(AW'(rema_cb01h), ~AW'(mn_q_cb01h[PW-1:0]), 1'b1));
-  assign nmh_cb01h  = more_cb01h && kge(AW'(rema_cb01h), AW'({mn_q_cb01h[PW-1:0], 1'b0}));
-  assign nxh_cb01h  = nmh_cb01h && !kge(AW'(rema_cb01h), AW'({mn_q_cb01h[PW-1:0], 1'b0}) + AW'(mn_q_cb01h[PW-1:0]));
+  // P13 (SA re:SI-26): a report of k >= 2 phases (rem >= n, so n < 32 and
+  // rem < 32: 5 bits) holds M for 3 cycles. M1 divides rem by n, steps 4
+  // to 2, into pr; M2 steps 1 and 0, into r (mrem) and q's bit 0; M3 is the
+  // final phase with counter = r, the parity flipped k mod 2 (k = 1 + q),
+  // and one completion, first and final. M1 and M2 write no entry and
+  // complete nothing (mhd).
+  assign mhd_cb01h = m1_q_cb01h || m2_q_cb01h;
+  function automatic logic [PW-1:0] dstep(input logic [PW-1:0] r, input logic b,
+                                          input logic [PW-1:0] n, output logic q);
+    logic [PW-1:0] t;
+    t = {r[PW-2:0], b};
+    q = t >= n;
+    return q ? t - n : t;
+  endfunction
+  // The divide reads its own copies of n and the remainder (mnd, mremd:
+  // (* keep *), loaded beside mn and mrem), off their fanout trees (NGD).
+  (* keep *) logic [PW-1:0] mnd_q_cb01h, mremd_q_cb01h;
+  logic [PW-1:0] pr_n_cb01h;
+  always_comb begin
+    logic qx, qy;
+    pr_n_cb01h = dstep(dstep(dstep('0, mremd_q_cb01h[4], mnd_q_cb01h, qx),
+                             mremd_q_cb01h[3], mnd_q_cb01h, qx),
+                       mremd_q_cb01h[2], mnd_q_cb01h, qx);
+    rdv_cb01h  = dstep(dstep(pr_q_cb01h, mremd_q_cb01h[1], mnd_q_cb01h, qy),
+                       mremd_q_cb01h[0], mnd_q_cb01h, q0_cb01h);
+    if (M_NODIV) rdv_cb01h = mremd_q_cb01h;
+  end
   // M's new counter for its entry. A default arrive writes it only when
   // it completes (0; P9: its count is pipe's pending count, added next
   // cycle); mewn: a count-rule arrive or an init writes it (mcn).
@@ -475,13 +519,13 @@ module syu_bar_cnt #(
   assign mcn_cb01h = mcn0_cb01h ? mc_q_cb01h + CW'(mp_q_cb01h) :
                      mcph_cb01h ? (more_cb01h ? '0 : CW'(rema_cb01h)) :
                      mic_cb01h ? '0 : mci_cb01h;
-  assign mew_cb01h = mv_cb00h && (mar_cb00h || mnw_cb01h);
-  assign mewn_cb01h = mv_cb00h && ((mar_cb00h && !mdfw_q_cb01h) || mnw_cb01h);
+  assign mew_cb01h = mv_cb00h && ((mar_cb00h && !mhd_cb01h) || mnw_cb01h);
+  assign mewn_cb01h = mv_cb00h && ((mar_cb00h && !mdfw_q_cb01h && !mhd_cb01h) || mnw_cb01h);
   // The default completion as the entries' writes read it (mdfw).
   logic dfltw_cb01h, mpfw_cb01h;
   assign dfltw_cb01h = mv_cb00h && mar_cb00h && mdfw_q_cb01h && cpo_cb00h && mown_cb00h &&
                        (rvo_cb00h || msnz_cb00h);
-  assign mpfw_cb01h  = dfltw_cb01h || mclr_q_cb01h;
+  assign mpfw_cb01h  = dfltw_cb01h || (mclr_q_cb01h && !mq0f_q_cb01h);
   // P9: the pending count, into the entry it belongs to (pl, cnt's own
   // lead, names it: M's entry last cycle), unless that entry is written:
   // pc (that entry's counter as last cycle left it) + the count.
@@ -609,7 +653,6 @@ module syu_bar_cnt #(
   logic [IW-1:0]    idae_cb01h;
   logic [IW+1:0]    ftd_cb01h [NS];
   logic [SW-1:0]    fti_cb01h [NS];
-  logic [NI-1:0]    fto_cb01h [NS];
   logic [NS-1:0]    ftv_cb01h;
   logic [SW-1:0]    fsl_cb01h;
   logic             za_cb01h, fso_cb01h;
@@ -617,8 +660,8 @@ module syu_bar_cnt #(
   always_comb begin
     for (int s = 0; s < NS; s++) begin
       for (int i = 0; i < NI; i++)
-        ex_cb01h[NI*s + i] = (dhso_q_cb01h[s] && dhio_q_cb01h[i]) ||
-                             (!M_HEADSELF && dtso_q_cb01h[s] && dtio_q_cb01h[i]);
+        ex_cb01h[NI*s + i] = (dhsox_q_cb01h[s] && dhiox_q_cb01h[i]) ||
+                             (!M_HEADSELF && dtsox_q_cb01h[s] && dtiox_q_cb01h[i]);
     end
     base_cb01h = chk_q_cb01h & ~ex_cb01h;
     // A: per slot its lowest id, then the lowest slot with any.
@@ -740,22 +783,21 @@ module syu_bar_cnt #(
                       enc16(pfo_cb01h[NI*s +: NI])};
       ftv_cb01h[s] = sa_cb01h[s];
       fti_cb01h[s] = SW'(s);
-      fto_cb01h[s] = pfo_cb01h[NI*s +: NI];
     end
     for (int w = 1; w < NS; w = w * 2)
       for (int k = 0; k < NS; k = k + 2 * w) begin
         if (!ftv_cb01h[k]) begin
           ftd_cb01h[k] = ftd_cb01h[k + w];
           fti_cb01h[k] = fti_cb01h[k + w];
-          fto_cb01h[k] = fto_cb01h[k + w];
         end
         ftv_cb01h[k] = ftv_cb01h[k] || ftv_cb01h[k + w];
       end
-    // (The one-hot goes through the selects beside the encoding, so the
-    // head's one-hot needs no decode (depth); 0 when A has none, as every
-    // slot's lowest is then 0.)
+    // (The one-hot is the first slot's lowest, an AND-OR on fs beside the
+    // tree: the tree's selects then drive the encoding alone, not 16 more
+    // bits each (depth, SI/p13.md); 0 when A has none, as fs is then 0.)
     idae_cb01h = ftd_cb01h[0][IW-1:0];
-    ida_cb01h  = fto_cb01h[0];
+    ida_cb01h  = '0;
+    for (int s = 0; s < NS; s++) ida_cb01h = ida_cb01h | (pfo_cb01h[NI*s +: NI] & {NI{fs_cb01h[s]}});
     za_cb01h   = ftd_cb01h[0][IW];
     fso_cb01h  = ftd_cb01h[0][IW + 1];
     fsl_cb01h  = fti_cb01h[0] & {SW{anya_cb01h}};
@@ -783,8 +825,8 @@ module syu_bar_cnt #(
     c1v_n_cb01h   = mcomp_cb01h || dac_cb01h;
     c1sl_n_cb01h  = mcomp_cb01h ? msl_cb00h : dtsl_q_cb01h;
     c1id_n_cb01h  = mcomp_cb01h ? mid_cb00h : dtid_q_cb01h;
-    c1par_n_cb01h = mcomp_cb01h ? !par_q_cb01h[ment_cb00h] : !par_q_cb01h[dei_q_cb01h];
-    c1fst_n_cb01h = !mcph_cb01h || mfst_q_cb01h;
+    c1par_n_cb01h = mcomp_cb01h ? par_q_cb01h[ment_cb00h] ^ !mq0f_q_cb01h : !par_q_cb01h[dei_q_cb01h];
+    c1fst_n_cb01h = !mcph_cb01h || mfst_q_cb01h || mpf_q_cb01h;
     c1fin_n_cb01h = !mcph_cb01h || !more_cb01h;
   end
 
@@ -952,7 +994,7 @@ module syu_bar_cnt #(
     for (int i = 0; i < NI; i++) xioh_cb00h[i] = fxid_cb00h == IW'(i);
   end
   // M's next cycle: held for its next phase (xhold), or X's report.
-  logic          hold_cb01h, nv_cb01h, nkill_cb01h, nmore_cb01h, nnxf_cb01h, xtwo_cb01h;
+  logic          hold_cb01h, nv_cb01h, nkill_cb01h, nmore_cb01h, nnxf_cb01h, xtwo_cb01h, xmore_cb01h;
   logic [WW-1:0] nw_cb01h;
   // Each written as AND-OR with the entry's late compare last: the held
   // report's term (gh), X's (gx), and X's compare from the entry (!fwd)
@@ -977,29 +1019,38 @@ module syu_bar_cnt #(
   // X's compares: the entry's (!fwd) or M's forward; the kind, X's kill
   // and hold last.
   always_comb begin
-    nmore_cb01h = (!M_NOMORE && ((gh_cb01h && nmh_cb01h) ||
-                                 (gx_cb01h && xar_cb00h && ((!fwd_cb01h && xmos_cb01h) || (fwd_cb01h && fmo_cb01h))))) ||
+    // P13: X's arrive of two phases or more (xmore) holds M for M1 and M2.
+    xmore_cb01h = gx_cb01h && xar_cb00h && ((!fwd_cb01h && xmos_cb01h) || (fwd_cb01h && fmo_cb01h));
+    nmore_cb01h = (gh_cb01h && m1_q_cb01h) || xmore_cb01h ||
                   gxi_cb01h;   // P9: M keeps an init for its second cycle
     // The final phase next: held, exact; from X, any second phase (row's
     // lead, kept wide by a cycle when there are three or more).
-    nnxf_cb01h  = (gh_cb01h && nxh_cb01h) ||
-                  (gx_cb01h && xar_cb00h && ((!fwd_cb01h && xmos_cb01h) || (fwd_cb01h && fmo_cb01h)));
+    nnxf_cb01h  = (gh_cb01h && m1_q_cb01h) || xmore_cb01h;
   end
   logic mdf_n_cb01h, mclr_n_cb01h, mph_n_cb01h;
   assign mdf_n_cb01h  = hold_cb01h ? mdf_q_cb01h : xz_cb01h;
-  assign mclr_n_cb01h = gh_cb01h || (gi_cb01h && tst_cb01h) ||
-                        (gx_cb01h && xar_cb00h && ((!fwd_cb01h && xphs_cb01h) || (fwd_cb01h && fph_cb01h)));
+  // (P13: a phase from X only when it is the one; a held arrive's at M3.)
+  assign mclr_n_cb01h = (gh_cb01h && m2_q_cb01h) || (gi_cb01h && tst_cb01h) ||
+                        (gx_cb01h && xar_cb00h && ((!fwd_cb01h && xphs_cb01h && !xmos_cb01h) ||
+                                                   (fwd_cb01h && fph_cb01h && !fmo_cb01h)));
+  // mfl: mclr && !mq0f, term by term, so q0 sits only on the hold's term
+  // (gh excludes gi and gx) and mfl is no deeper than mclr.
+  logic mfl_n_cb01h;
+  assign mfl_n_cb01h  = (gh_cb01h && m2_q_cb01h && (!q0_cb01h || M_P13PAR)) || (gi_cb01h && tst_cb01h) ||
+                        (gx_cb01h && xar_cb00h && ((!fwd_cb01h && xphs_cb01h && !xmos_cb01h) ||
+                                                   (fwd_cb01h && fph_cb01h && !fmo_cb01h)));
   assign mph_n_cb01h  = hold_cb01h || (!fwd_cb01h && xphs_cb01h) || (fwd_cb01h && fph_cb01h);
   // mcwa: M's next is a count-rule arrive phase (a held report is one).
   logic mcwa_n_cb01h;
   // (mclr_n's terms with mi1's dropped, which mcwa never is; the
   // forward's carry, the latest, ANDs in last: depth.)
-  assign mcwa_n_cb01h = gh_cb01h || (gxa_cb01h && !mi1_q_cb01h && !fwd_cb01h && xphs_cb01h) ||
-                        ((gxa_cb01h && !mi1_q_cb01h && fwd_cb01h && fgw_cb01h) && fsc_cb01h);
+  assign mcwa_n_cb01h = (gh_cb01h && m2_q_cb01h) ||
+                        (gxa_cb01h && !mi1_q_cb01h && !fwd_cb01h && xphs_cb01h && !xmos_cb01h) ||
+                        ((gxa_cb01h && !mi1_q_cb01h && fwd_cb01h && fgw_cb01h && !fmo_cb01h) && fsc_cb01h);
   logic mclr_r_cb01h;   // the same, as the rule reads (the assertion's)
   assign mclr_r_cb01h = nv_cb01h && !nkill_cb01h &&
-                        ((hold_cb01h && !mi1_q_cb01h) || (mi1_q_cb01h && tst_cb01h) ||
-                         (!hold_cb01h && xar_cb00h && xph_cb01h));
+                        ((hold_cb01h && !mi1_q_cb01h && m2_q_cb01h) || (mi1_q_cb01h && tst_cb01h) ||
+                         (!hold_cb01h && xar_cb00h && xph_cb01h && !xmo_cb01h));
 
   // ---- The leads: what may be written next cycle ----
   logic          mel_n_cb01h, all_n_cb00h, alw_n_cb00h, cl_n_cb01h, dra_n_cb01h;
@@ -1111,9 +1162,15 @@ module syu_bar_cnt #(
       mi1_k_cb01h   <= 1'b0;
       mdf_k_cb01h   <= 1'b0;
       mclr_k_cb01h  <= 1'b0;
+      mfl_k_cb01h   <= 1'b0;
       xhold_k_cb01h <= 1'b0;
       xhold_s_cb01h <= 1'b0;
+      xhold_r_cb01h <= 1'b0;
       mcwa_k_cb01h  <= 1'b0;
+      m1_q_cb01h    <= 1'b0;
+      m2_q_cb01h    <= 1'b0;
+      mpf_q_cb01h   <= 1'b0;
+      mq0f_q_cb01h  <= 1'b0;
     end else if (mf_en_cb01h) begin
       mel_q_cb01h   <= mel_n_cb01h;
       mei_q_cb01h   <= mei_n_cb01h;
@@ -1130,9 +1187,15 @@ module syu_bar_cnt #(
       mi1_k_cb01h   <= gxi_cb01h;
       mdf_k_cb01h   <= mdf_n_cb01h;
       mclr_k_cb01h  <= mclr_n_cb01h;
+      mfl_k_cb01h   <= mfl_n_cb01h;
       xhold_k_cb01h <= nmore_cb01h;
       xhold_s_cb01h <= nmore_cb01h;
+      xhold_r_cb01h <= nmore_cb01h;
       mcwa_k_cb01h  <= mcwa_n_cb01h;
+      m1_q_cb01h    <= xmore_cb01h;
+      m2_q_cb01h    <= gh_cb01h && m1_q_cb01h;
+      mpf_q_cb01h   <= gh_cb01h && m2_q_cb01h;
+      mq0f_q_cb01h  <= gh_cb01h && m2_q_cb01h && q0_cb01h && !M_P13PAR;
     end
   end
   // M's kept needs, read only the cycle after pnv (pne), which wn_en
@@ -1166,6 +1229,10 @@ module syu_bar_cnt #(
       dhio_q_cb01h  <= '0;
       dtso_q_cb01h  <= '0;
       dtio_q_cb01h  <= '0;
+      dhsox_q_cb01h <= '0;
+      dhiox_q_cb01h <= '0;
+      dtsox_q_cb01h <= '0;
+      dtiox_q_cb01h <= '0;
       dhv_k_cb01h   <= 1'b0;
       dhsl_k_cb01h  <= '0;
       dhid_k_cb01h  <= '0;
@@ -1185,6 +1252,10 @@ module syu_bar_cnt #(
       dhio_q_cb01h  <= dhio_n_cb01h;
       dtso_q_cb01h  <= dtso_n_cb01h;
       dtio_q_cb01h  <= dtio_n_cb01h;
+      dhsox_q_cb01h <= dhso_n_cb01h;
+      dhiox_q_cb01h <= dhio_n_cb01h;
+      dtsox_q_cb01h <= dtso_n_cb01h;
+      dtiox_q_cb01h <= dtio_n_cb01h;
       dhv_k_cb01h   <= dhv_n_cb01h;
       dhsl_k_cb01h  <= dhsl_n_cb01h;
       dhid_k_cb01h  <= dhid_n_cb01h;
@@ -1201,12 +1272,16 @@ module syu_bar_cnt #(
     if (rst_r01h) begin
       mrem_q_cb01h  <= '0;
       mrem_k_cb01h  <= '0;
+      mremd_q_cb01h <= '0;
+      pr_q_cb01h    <= '0;
       mph_q_cb01h   <= 1'b0;
       mphn_f_cb01h  <= 1'b1;
       mfst_q_cb01h  <= 1'b0;
     end else if (xm_en_cb01h) begin
-      mrem_q_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
-      mrem_k_cb01h  <= hold_cb01h ? remb_cb01h : xrem_cb01h;
+      mrem_q_cb01h  <= hold_cb01h ? (m2_q_cb01h ? rdv_cb01h : mrem_q_cb01h) : xrem_cb01h;
+      mrem_k_cb01h  <= hold_cb01h ? (m2_q_cb01h ? rdv_cb01h : mrem_q_cb01h) : xrem_cb01h;
+      mremd_q_cb01h <= hold_cb01h ? (m2_q_cb01h ? rdv_cb01h : mremd_q_cb01h) : xrem_cb01h;
+      pr_q_cb01h    <= pr_n_cb01h;
       mph_q_cb01h   <= mph_n_cb01h;
       mphn_f_cb01h  <= !mph_n_cb01h;
       mfst_q_cb01h  <= !hold_cb01h;
@@ -1220,6 +1295,7 @@ module syu_bar_cnt #(
     if (rst_r01h) begin
       mp_q_cb01h    <= '0;
       mn_q_cb01h    <= '0;
+      mnd_q_cb01h   <= '0;
       mc_q_cb01h    <= '0;
       meoh_q_cb01h  <= '0;
       mnl_q_cb01h   <= 1'b0;
@@ -1238,6 +1314,7 @@ module syu_bar_cnt #(
       mp_q_cb01h    <= hold_cb01h ? mp_q_cb01h : fxp_cb00h;
       // (An init's n, so the forward's need is mn whatever M holds.)
       mn_q_cb01h    <= hold_cb01h ? mn_q_cb01h : xinz_cb00h ? fxax_cb00h : xn_cb01h;
+      mnd_q_cb01h   <= hold_cb01h ? mnd_q_cb01h : xinz_cb00h ? fxax_cb00h[PW-1:0] : xn_cb01h[PW-1:0];
       mc_q_cb01h    <= hold_cb01h ? mc_q_cb01h : xc_cb01h;
       meoh_q_cb01h  <= hold_cb01h ? meoh_q_cb01h : fxoh_cb00h;
       mnl_q_cb01h   <= hold_cb01h ? mnl_q_cb01h : xnl_cb00h;
@@ -1391,6 +1468,7 @@ module syu_bar_cnt #(
   assign busy_o_cb01h    = busy_q_cb01h;
   assign mdf_o_cb01h     = mdf_k_cb01h;
   assign mclr_o_cb01h    = mclr_k_cb01h;
+  assign mfl_o_cb01h     = mfl_k_cb01h;
   assign mnxf_o_cb01h    = mnxf_q_cb01h;
   assign mi1_o_cb01h     = mi1_k_cb01h;
   assign mrem_o_cb01h    = mrem_k_cb01h;
@@ -1405,6 +1483,7 @@ module syu_bar_cnt #(
   assign chk_o_cb01h     = chka_q_cb01h;
   assign xhold_o_cb01h   = xhold_k_cb01h;
   assign xhs_o_cb01h     = xhold_s_cb01h;
+  assign xhr_o_cb01h     = xhold_r_cb01h;
   assign mcwa_o_cb01h    = mcwa_k_cb01h;
   assign c1hit_o_cb01h   = c1hit_q_cb01h;
   assign c2hit_o_cb01h   = c2hit_q_cb01h;
@@ -1421,7 +1500,8 @@ module syu_bar_cnt #(
               (|chka_q_cb01h)))
   // The outputs' copies agree with cnt's own.
   `CCV_ASSERT(syu_bar_cnt_copies, mrem_k_cb01h == mrem_q_cb01h && par_k_cb01h == par_q_cb01h &&
-                                    minw_q_cb01h == minn_q_cb01h)
+                                    minw_q_cb01h == minn_q_cb01h && mremd_q_cb01h == mrem_q_cb01h &&
+                                    mnd_q_cb01h == mn_q_cb01h[PW-1:0])
   // The drain never applies to X's slot, nor to M's entry (P7: D's check hold).
   `CCV_ASSERT(syu_bar_cnt_apply_x, !(dac_cb01h && fxv_cb00h && fxsl_cb00h == dtsl_q_cb01h))
   `CCV_ASSERT(syu_bar_cnt_apply_m, !(dac_cb01h && mew_cb01h && ment_cb00h == dei_q_cb01h))
@@ -1432,6 +1512,8 @@ module syu_bar_cnt #(
   `CCV_ASSERT(syu_bar_cnt_mslot, !(mv_cb00h && (mar_cb00h || min_cb00h || mex_cb00h)) || (msoh_q_cb01h == NS'(1) << msl_cb00h &&
                                                mioh_q_cb01h == NI'(1) << mid_cb00h))
   // The head's and the test's check bits are the set's.
+  `CCV_ASSERT(syu_bar_cnt_excopy, dhsox_q_cb01h == dhso_q_cb01h && dhiox_q_cb01h == dhio_q_cb01h &&
+                                  dtsox_q_cb01h == dtso_q_cb01h && dtiox_q_cb01h == dtio_q_cb01h)
   `CCV_ASSERT(syu_bar_cnt_dhck, !dhv_q_cb01h || dhck_q_cb01h == chk_q_cb01h[NI*dhsl_q_cb01h + dhid_q_cb01h])
   `CCV_ASSERT(syu_bar_cnt_dtok, !dtv_q_cb01h || dtok_q_cb01h == chk_q_cb01h[NI*dtsl_q_cb01h + dtid_q_cb01h])
   // The one-hot head and test agree with their encodings.
@@ -1441,6 +1523,7 @@ module syu_bar_cnt #(
                                   dtio_q_cb01h == (dtv_q_cb01h ? NI'(1) << dtid_q_cb01h : '0))
   // mclr's AND-OR is the rule's.
   `CCV_ASSERT(syu_bar_cnt_mclr, mclr_n_cb01h == mclr_r_cb01h)
+  `CCV_ASSERT(syu_bar_cnt_mfl, mfl_n_cb01h == (mclr_n_cb01h && !(gh_cb01h && m2_q_cb01h && q0_cb01h && !M_P13PAR)))
   `CCV_ASSERT(syu_bar_cnt_mcwa, mcwa_n_cb01h == (mclr_n_cb01h && !mi1_q_cb01h && (hold_cb01h || xar_cb00h)))
   // An init in M has its n in mn (the forward's need).
   `CCV_ASSERT(syu_bar_cnt_mninit, !(mv_cb00h && min_cb00h) || mn_q_cb01h == minn_q_cb01h)
@@ -1463,7 +1546,7 @@ module syu_bar_cnt #(
   // The copies agree.
   `CCV_ASSERT(syu_bar_cnt_copy, mdf_k_cb01h == mdf_q_cb01h && mdfw_q_cb01h == mdf_q_cb01h &&
                                 mclr_k_cb01h == mclr_q_cb01h &&
-                                xhold_k_cb01h == xhold_q_cb01h && xhold_s_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
+                                xhold_k_cb01h == xhold_q_cb01h && xhold_s_cb01h == xhold_q_cb01h && xhold_r_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
                                 mi1_k_cb01h == mi1_q_cb01h &&
                                 dhv_k_cb01h == dhv_q_cb01h && smk_k_cb01h == smk_q_cb01h &&
                                 dhsl_k_cb01h == dhsl_q_cb01h && dhid_k_cb01h == dhid_q_cb01h &&

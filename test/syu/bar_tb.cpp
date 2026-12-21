@@ -54,7 +54,7 @@ struct Cov {
   bool need = true;
 };
 enum { kDflt, kCntClr, kCntFinal, kInitClr, kExit, kApply, kDead, kYield, kOp0, kOp1, kFwdM, kNCov };
-Cov g_cov[kNCov] = {{"default_complete", 0}, {"count_clear", 0}, {"count_final", 0}, {"init_clear", 0},
+Cov g_cov[kNCov] = {{"default_complete", 0}, {"count_hold", 0}, {"count_final", 0}, {"init_clear", 0},
                     {"exit", 0},             {"drain_apply", 0}, {"drain_dead", 0, false},  {"drain_yield", 0},
                     {"op0", 0},              {"op1", 0},         {"cov_pre_fwd_m", 0}};
 
@@ -198,7 +198,9 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     if (R.e_dtv) b.eq<unsigned>(cyc, "drain test completes", m->dtc_o_cb01h, R.e_dtc);
     // Coverage.
     if (R.e_dflt) ++g_cov[kDflt].n;
-    if (R.m_clr && R.m_arr) ++g_cov[R.m_wr ? kCntFinal : kCntClr].n;
+    if (R.m_clr && R.m_arr && R.m_wr) ++g_cov[kCntFinal].n;
+    // P13: M1 and M2 of a k-phase arrive, held with nothing applied.
+    if (R.m_v && R.m_arr && R.m_nxf && !R.m_clr) ++g_cov[kCntClr].n;
     if (R.m_clr && !R.m_arr) ++g_cov[kInitClr].n;
     if (R.m_v && R.m_ext) ++g_cov[kExit].n;
     if (dtv && !R.e_mcomp && R.dt_ok) ++g_cov[kApply].n;
@@ -220,6 +222,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.sybr") != std::string::npos || n.find("-bound.sybr") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".sybr") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);

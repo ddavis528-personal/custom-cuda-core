@@ -52,6 +52,8 @@ module syu_bar_pipe_tb #(
   input  logic                 mcwa_cb00h,        // M holds a count-rule arrive phase (P10: X holds behind it)
   input  logic                 mdf_cb00h,         // M's entry is under the default rule (n = 0)
   input  logic                 mclr_cb00h,        // M completes a count-rule phase or an init
+  input  logic                 mfl_cb00h,         //   and flips its entry's parity (P13)
+  input  logic                 xhra_cb00h,        // xhold's read-address copy
   input  logic [PW-1:0]        mrem_cb00h,        //   a phase's remainder after it (the final's: lanes left over)
   input  logic [NE-1:0]        par_cb00h,         // each entry's parity
   input  logic [NS*NW-1:0]     smk_cb00h,         // the slot copy's contexts

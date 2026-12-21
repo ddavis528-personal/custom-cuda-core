@@ -379,6 +379,117 @@ void tCheckDrain(Rig &t, Result &res) {
   EXPECT(t.bin("syu_check_cta_dead") == 0);
 }
 
+// P13 (SA re:SI-26): every count-rule report that completes, exhaustively:
+// n 1..31, and rem = p - need 0..31 (need 1, so p = 1 + rem). Each case on
+// a fresh slot: an init, n - 1 lanes from warp 0, then 1 + rem from warp 1.
+// Checked against the stepped reference, one phase at a time: the phases
+// completed, the parity and the counter left. cnt's bench replays the
+// trace, so cnt's divide sees every case.
+void tP13Sweep(Rig &t, Result &res) {
+  for (unsigned n = 1; n != 32; ++n)
+    for (unsigned rem = 0; rem != 32; ++rem) {
+      const unsigned p = 1 + rem;
+      if (p > 32) continue;
+      t.cta(2);
+      const uint64_t before = t.core.completionsAt(0, 0);
+      t.report(0, kInit, 0, ~0u, ~0u, n); t.step();
+      if (n > 1) { t.report(0, kArrive, 0, (1u << (n - 1)) - 1); t.step(); }
+      t.report(1, kArrive, 0, p == 32 ? ~0u : (1u << p) - 1); t.step(12);
+      unsigned need = 1, left = p, k = 0;   // the stepped reference
+      while (left >= need) { left -= need; need = n; ++k; }
+      const uint64_t done = t.core.completionsAt(0, 0) - before;
+      if (done != k || t.core.parity(0) != (k & 1u) || t.core.counter(0) != left) {
+        if (res.ok) {
+          res.ok = false;
+          res.why = "n " + std::to_string(n) + " rem " + std::to_string(rem) + ": " + std::to_string(done) +
+                    " phases, parity " + std::to_string(t.core.parity(0)) + ", counter " +
+                    std::to_string(t.core.counter(0)) + "; stepped " + std::to_string(k) + ", " +
+                    std::to_string(k & 1u) + ", " + std::to_string(left);
+        }
+        return;
+      }
+      t.op(kFree, 0); t.step(4);
+    }
+  EXPECT(t.bin("syu_p13_kphase") >= 400);
+  EXPECT(t.fails.empty());
+}
+
+// P13 (SA re:SI-26): ccv_ooe_syu_bar's send-to-credit, the part SYU sets: a
+// report's wait from its first eligible cycle to D's take (bar_wait_peak),
+// at the receiver's depth. put() sends one a cycle whenever the queue has
+// room, sooner than OOE's credit allows, so the waits are upper bounds.
+template <class... A> static void put(Rig &t, A... a) {
+  while (!t.core.barRoom()) t.step();
+  t.report(a...);
+  t.step();
+}
+
+// SA re:SI-30 (i): ccv_ooe_syu_bar is in the held class (SA-32), and SYU's
+// own part of a report's hold is bounded by two model CHECKs. The counted
+// path, every hold but the check set's and the cru's: the credits ahead
+// each hold M h + 1 cycles (P13), plus P11's deferred ops (an op waits at
+// most 4 takes).
+constexpr unsigned kCountedHoldW = ccv::kCreditDepth * (3u /* p13_hold */ + 1u) + 4u;   // 20
+// The check-set path, with no cru-tested report ahead: every entry's check
+// bit set (kEntries), then each report ahead of it an exit adding its
+// slot's kIds bits, the drain clearing one a cycle; each of those reports
+// holding M h + 1; and the drain's own latency, head, test, apply (P12, L = 3).
+constexpr unsigned kDrainL = 3u;
+constexpr unsigned kCheckHoldW = kEntries + (ccv::kCreditDepth - 1u) * kIds +
+                                 (ccv::kCreditDepth - 1u) * (3u + 1u) + kDrainL;   // 127
+static_assert(kCountedHoldW == 20u && kCheckHoldW == 127u, "SI-30's constants");
+
+// Every hold but the check hold: counted arrives at n = 1 (P13's hold, and
+// P10's row-write hold, the same warp back to back), an init with n != 0
+// (P9's second M cycle), and ops passed over (P11's deferral).
+void tCreditCounted(Rig &t, Result &res) {
+  t.cta(1);
+  put(t, 0u, unsigned(kInit), 1u, ~0u, ~0u, 1u);
+  for (unsigned i = 0; i != 12; ++i) {
+    if (i < 7 && t.core.opRoom()) t.op(kAlloc, 1 + i, 8 + i, 1u << (8 + i), 16 + 6 * i, 6);
+    put(t, 0u, unsigned(kArrive), 1u, ~0u);
+    if (i % 4 == 3) put(t, 0u, unsigned(kInit), 2u + i, ~0u, ~0u, 3u);
+  }
+  t.step(80);
+  if (getenv("SYU_TEST_PROBE"))
+    fprintf(stderr, "credit-counted-bound: bar_wait_peak %llu d_hold_peak %llu op_wait_peak %llu\n",
+            (unsigned long long)t.core.stats().bar_wait_peak,
+            (unsigned long long)t.core.stats().d_hold_peak, (unsigned long long)t.core.stats().op_wait_peak);
+  EXPECT(t.core.completionsAt(0, 1) == 12 * 32);
+  // The four M holds ahead of a take (in M, X, R and the next queued), each
+  // h + 1 (P13's hold, then P10's), and a P11 deferral at each of 4 takes.
+  EXPECT(t.core.stats().bar_wait_peak <= kCountedHoldW);   // SA re:SI-30: a model CHECK
+  EXPECT(t.fails.empty());
+}
+
+// The check hold (S5a (j)) at its widest: four CTAs fill the 64 entries,
+// each with 16 ids under the default rule that one warp arrived at, so an
+// exit of another warp sets 16 check bits. Slot 3's exits drain last in
+// find-first, and each of its next reports waits for its slot's drain.
+void tCreditCheck(Rig &t, Result &res) {
+  for (unsigned s = 0; s != 4; ++s) t.cta(4, s, 4 * s, 16 * s);
+  for (unsigned s = 0; s != 4; ++s)
+    for (unsigned id = 0; id != 16; ++id) put(t, 4 * s, unsigned(kArrive), id, 0x1u, ~0u, 0u, false, s);
+  t.step(8);
+  for (unsigned s = 0; s != 4; ++s) put(t, 4 * s + 1, unsigned(kExit), 0u, ~0u, ~0u, 0u, false, s);
+  put(t, 14u, unsigned(kExit), 0u, ~0u, ~0u, 0u, false, 3u);
+  put(t, 15u, unsigned(kExit), 0u, ~0u, ~0u, 0u, false, 3u);
+  put(t, 12u, unsigned(kArrive), 0u, 0x2u, ~0u, 0u, false, 3u);
+  t.step(400);
+  if (getenv("SYU_TEST_PROBE"))
+    fprintf(stderr, "credit-check-bound: bar_wait_peak %llu d_hold_check_peak %llu check_wait_peak %llu\n",
+            (unsigned long long)t.core.stats().bar_wait_peak,
+            (unsigned long long)t.core.stats().d_hold_check_peak,
+            (unsigned long long)t.core.stats().check_wait_peak);
+  for (unsigned s = 0; s != 4; ++s) EXPECT(t.core.completionsAt(s, 0) == 0);
+  // The check set's 64 bits (one an entry) ahead in find-first, then two of
+  // its slot's exits' 16 each: the wait is the drain's, far past
+  // CCV_P_TIMEOUT_N (SI-30).
+  EXPECT(t.core.stats().bar_wait_peak >= 64 + 2 * 16);
+  EXPECT(t.core.stats().bar_wait_peak <= kCheckHoldW);   // SA re:SI-30: a model CHECK
+  EXPECT(t.fails.empty());
+}
+
 // SI-24 (P12): an exit's check bit, the only one in the check set, is a
 // drain candidate a cycle after M sets it: the head at t + 1, the test at
 // t + 2, the apply at t + 3. syu-p12-m-wins lets it win at t, and the
@@ -523,8 +634,9 @@ void tInitOver(Rig &t, Result &res) {
   EXPECT(t.fails.empty());
 }
 
-// S4: count rule at n = 1 with 32 lanes in one report: 32 phases, one a
-// cycle, D holding the reports behind it (AR 564's worst case).
+// S4: count rule at n = 1 with 32 lanes in one report: 32 phases, all in
+// P13's fixed hold (SI-26; one a cycle before, AR 564's worst case, which
+// syu-kphase-serial restores and this test must catch).
 void tCount1(Rig &t, Result &res) {
   t.cta(4);
   t.report(0, kInit, 1, ~0u, ~0u, 1); t.step();
@@ -535,7 +647,8 @@ void tCount1(Rig &t, Result &res) {
   EXPECT(t.core.parity(1) == 1);
   EXPECT(t.core.counter(1) == 0);
   EXPECT(t.bin("syu_report_multiphase") == 1);
-  EXPECT(t.core.stats().d_hold_peak >= 30);
+  EXPECT(t.bin("syu_p13_kphase") == 1);
+  EXPECT(t.core.stats().d_hold_peak < 8);
 }
 
 // P10: M's count-rule phase writes its warp's row while the warp's next
@@ -876,7 +989,7 @@ void tOrder(Rig &t, Result &res) {
   // The demote applied before warp 1's wait: the answer is a ready.
   EXPECT(t.on(kRauReady, 1).size() >= 1);
   EXPECT(t.on(kFetRel, 1).empty());
-  EXPECT(t.core.stats().d_hold_counted >= 6);
+  EXPECT(t.core.stats().d_hold_counted >= 2);   // P13: a fixed hold for the 8 phases
   EXPECT(t.core.completionsAt(0, 0) == 8);
 }
 
@@ -1067,7 +1180,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
-    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
     {"drain-stale", tDrainStale}, {"row-write-hold", tRowWriteHold},
@@ -1296,6 +1409,7 @@ const char *const kControls[] = {
     "syu-p10-op-with-report",                                     // P10 with P1: an op behind a report
     "syu-init-one-cycle",                                         // P9: init_m2
     "syu-p12-m-wins",                                             // P12: M's bit a candidate at once
+    "syu-kphase-serial",                                          // P13: one phase a cycle (SYU_KPHASE_SERIAL)
     "syu-p11-reports-first",                                      // P11: reports always before an op
     "syu-p11-no-age",                                             // P11: a passed-over op keeps the tie order
 };
@@ -1378,6 +1492,7 @@ const char *const kBins[] = {
     "syu_init_completes_all", "syu_init_over", "syu_exit_partial", "syu_exit_final_cta",
     "syu_report_dead_slot", "syu_drain_yield", "syu_drain_cleared",
     "syu_x_hold_row_write",                                       // P10
+    "syu_p13_hold", "syu_p13_kphase",                             // P13
     "syu_init_m2", "syu_init_m2_pend",                            // P9
     "syu_drain_p12_late",                                         // P12
 };

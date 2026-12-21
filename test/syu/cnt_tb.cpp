@@ -55,7 +55,7 @@ enum {
   kDflt, kCounted, kPhaseMore, kPhaseFinal, kInitZero, kInitClr, kInitSet, kExitChk, kApply, kYield,
   kHead, kOp0, kOp1, kFwdM, kFwdDflt, kFwdCnt, kFwdFin, kFwdInit, kKillM, kInitPend, kPendAdd, kNCov
 };
-Cov g_cov[kNCov] = {{"default_complete", 0}, {"counted", 0},       {"phase_more", 0},  {"phase_final", 0},
+Cov g_cov[kNCov] = {{"default_complete", 0}, {"counted", 0},       {"p13_divide", 0}, {"phase_final", 0},
                     {"init_n0", 0},          {"init_complete", 0}, {"init_set", 0},    {"exit_check", 0},
                     {"drain_apply", 0},      {"drain_yield", 0},   {"drain_head", 0},  {"op0", 0},
                     {"op1", 0},              {"x_fwd_m", 0},       {"fwd_default", 0}, {"fwd_count", 0},
@@ -203,6 +203,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
   const uint64_t cyc = R.cycle;
   if (R.m_v && R.m_arr) b.eq<unsigned>(cyc, "M default rule", m->mdf_o_cb01h, R.m_dflt);
   if (R.m_v) b.eq<unsigned>(cyc, "M clears", m->mclr_o_cb01h, R.m_clr);
+  if (R.m_v) b.eq<unsigned>(cyc, "M flips its parity", m->mfl_o_cb01h, R.m_clr && !R.m_nfl);
   if (R.m_v) b.eq<unsigned>(cyc, "M count-rule arrive phase (mcwa)", m->mcwa_o_cb01h, R.m_cw);
   b.eq<unsigned>(cyc, "M final phase next", m->mnxf_o_cb01h, R.m_nxf);
   if (R.m_v) b.eq<unsigned>(cyc, "M init's first cycle (mi1)", m->mi1_o_cb01h, R.m_i1);
@@ -315,8 +316,10 @@ void replay(Bench &b, const std::vector<BarRec> &recs, const std::string &name, 
     checkEnd(b, R);
     // Coverage.
     if (R.e_dflt) ++g_cov[kDflt].n;
-    if (R.m_v && R.m_arr && !R.m_dflt && !R.m_clr) ++g_cov[kCounted].n;
-    if (R.m_v && R.m_arr && R.m_clr) ++g_cov[more ? kPhaseMore : kPhaseFinal].n;
+    if (R.m_v && R.m_arr && !R.m_dflt && !R.m_clr && !more) ++g_cov[kCounted].n;
+    // P13: M1 and M2 (M held, no phase applied), then the final.
+    if (R.m_v && R.m_arr && !R.m_clr && more) ++g_cov[kPhaseMore].n;
+    if (R.m_v && R.m_arr && R.m_clr) ++g_cov[kPhaseFinal].n;
     if (R.m_v && R.m_kind == 7 && R.m_clr) ++g_cov[kInitClr].n;
     if (initz) ++g_cov[kInitZero].n;
     if (initz && P && !(P->check[R.m_slot & 7u] >> (R.m_id & 15u) & 1u) && (R.check[R.m_slot & 7u] >> (R.m_id & 15u) & 1u))
@@ -346,6 +349,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.sybr") != std::string::npos || n.find("-bound.sybr") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".sybr") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);

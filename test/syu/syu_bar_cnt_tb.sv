@@ -71,6 +71,8 @@ module syu_bar_cnt_tb #(
   // To row (and pipe): M's rule, the slot copy, the drain.
   output logic                 mdf_o_cb01h,     // M's entry is under the default rule (n = 0)
   output logic                 mclr_o_cb01h,    // M completes a count-rule phase or an init
+  output logic                 mfl_o_cb01h,     //   and flips its entry's parity (P13)
+  output logic                 xhr_o_cb01h,     // xhold, pipe's read address's copy
   output logic                 mnxf_o_cb01h,    // M holds its counted arrive for the final phase next
   output logic                 mi1_o_cb01h,     // M holds an init's first cycle (P9)
   output logic [PW-1:0]        mrem_o_cb01h,    // a count-rule phase's remainder after it

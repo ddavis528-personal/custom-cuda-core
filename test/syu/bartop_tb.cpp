@@ -203,7 +203,8 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
     b.eq<unsigned>(cyc, "M id", m->mid_tb, R.m_id);
     b.eq<unsigned>(cyc, "M entry", m->ment_tb, entOf(R, R.m_slot, R.m_id));
     b.eq<uint32_t>(cyc, "M lanes", m->mln_tb, R.m_issue & R.m_guard);
-    if (R.m_arr && !R.m_clr) {
+    // Read only on M's write (P13's hold cycles write nothing; pipe_tb.cpp).
+    if (R.m_arr && !R.m_clr && R.m_wr) {
       b.eq<unsigned>(cyc, "M segment not 0", m->msnz_tb, R.m_snz);
       b.eq<unsigned>(cyc, "M covers its live lanes", m->mown_tb, R.m_own);
     }
@@ -380,6 +381,11 @@ std::vector<std::string> traceDir(const char *dir) {
   if (DIR *d = opendir(dir)) {
     while (dirent *e = readdir(d)) {
       const std::string n = e->d_name;
+      // Not activity: an exhaustive sweep (a test named *-sweep, e.g.
+      // p13-sweep) and a worst-case bound test (*-bound, e.g. credit-check-bound,
+      // which fills every entry to assert a CHECK's bound) check correctness in
+      // lock-step, but no workload repeats them.
+      if (n.find("-sweep.sybr") != std::string::npos || n.find("-bound.sybr") != std::string::npos) continue;
       if (n.size() > 5 && n.compare(n.size() - 5, 5, ".sybr") == 0) v.push_back(std::string(dir) + "/" + n);
     }
     closedir(d);
