@@ -43,7 +43,10 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 949.
+  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 950.
+  - TI-963 (TI rev 950): hosts add no stage; the extra kill cycle is RAU's model (startPending's
+    startKill runs after decideKill; rau_core.cpp ~422/520/2188). WI fixes the MODEL to the RTL
+    (kill_valid at take+1) after the t10 agent's model work returns (same files).
   - WA rev 271 re:WI-130: RAU TAB is the reference (where silent, the model). miu_cta/syu_alloc
     the cycle after the search (ADMIT_LAT 10): drop the cr_src flop (agent in t11: Task A fix,
     Task B pick-bypass NGD). Before ruling launch/free WA asks (1) which of the 4 launch stages
