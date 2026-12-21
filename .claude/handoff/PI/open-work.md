@@ -23,14 +23,13 @@ kill RTL, PI-26, the wakes and clock enable). Everything in them has landed.
    anything a fixed width shook out.
 2. Scratch worktrees still present: pca-comb, pca-dq, pca-m0, pca-try and
    pca-rd hold uncommitted edits (keep; auto mode refused overwriting
-   pca-rd). pca-acg (the SRAM move), pca-mig (the FA-8 RTL) and pca-top
-   (the block top) hold uncommitted copies of work that has since landed:
-   candidates to retire, with their diffs saved first. pca-base is the
-   clean baseline. /home/user/pca-a4 is a plain directory (484 MB), not a
-   worktree. Never commit from any of them. Retired and removed: pca-di,
-   pca-rx2, pca-kill, pca-fa8, pca-beat, pca-sw14, pca-mrg (their
-   uncommitted diffs, all landed or superseded, were saved as patches in
-   the session scratchpad, wt-retired/).
+   pca-rd); pca-base is the clean baseline. Never commit from any of them.
+   Retired and removed (Daniel approved): pca-di, pca-rx2, pca-kill,
+   pca-fa8, pca-beat, pca-sw14, pca-mrg, pca-acg, pca-mig, pca-top, and the
+   plain directory /home/user/pca-a4. Their uncommitted diffs (all landed
+   or superseded), untracked sources and pca-a4 without build/ were saved
+   in the session scratchpad, wt-retired/ (README.txt names each base
+   commit); the scratchpad is not durable.
 3. Q3/Q9/Q15 scratch, for reuse: see history.md, "Open work before step
    3b", item 1.
 4. Stray files /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (a
