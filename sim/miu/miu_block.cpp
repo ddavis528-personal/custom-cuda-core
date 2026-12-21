@@ -61,7 +61,7 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full", "pass_merged", "pass_room_hold", "pass_way1_drop", "pass_way1_sent", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
+                          "miu_memop_rec_full", "pass_merged", "pass_room_hold", "pass_way1_drop", "pass_way1_sent", "s1_bypass", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
@@ -3447,6 +3447,7 @@ private:
   /// job's further lines go on later picks, so by default a job that is not a
   /// record asks one line a pick; CCV_MIU_PASS_ONE=0 lets it ask more (as before).
   const bool pass_one_ = !envIs("CCV_MIU_PASS_ONE", "0");
+  const bool s1_bypass_ = envIs("CCV_MIU_S1_BYPASS", "1");  ///< MA 685, model-only
   std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
@@ -4192,7 +4193,20 @@ private:
       // one; MA 627), a line whose hash matches the one asked just before it
       // after another. Above one line, S1 splits: H + 2.
       if (recCapped(j)) continue;
-      if (j.rec && rec_cap_ > 1 && now_ < j.h + 2) continue;
+      // MA 685 (DA): CCV_MIU_S1_BYPASS=1 (model-only, at cap 2) lets a record
+      // whose unsent lines hold no same-page pair ask its one line at cap 1's
+      // timing, H + 1; only a same-page pair takes S1's split.
+      bool s1_byp = false;
+      if (j.rec && rec_cap_ > 1 && now_ < j.h + 2) {
+        bool pair = false;
+        if (s1_bypass_) {
+          std::map<uint64_t, unsigned> pg;
+          for (const LineReq &lr : j.lines)
+            if (!lr.sent && ++pg[lr.line >> 16] > 1) { pair = true; break; }
+        }
+        if (!s1_bypass_ || pair) continue;
+        s1_byp = true;
+      }
       // MA-53 (3) pricing (model-only): CCV_MIU_REC_GAP=n spaces a record's
       // requests n cycles apart, as an RF read in front of its search would.
       if (j.rec && j.any_req && now_ < j.last_req + rec_gap_) continue;
@@ -4226,6 +4240,7 @@ private:
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
         if (recCapped(j)) break;
+        if (s1_byp && got) break;
         if (pass_room_ && j.lines[idx].room_at > now_) continue;
         if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
@@ -4286,6 +4301,7 @@ private:
         request(j, idx, s);
         if (pass_room_) pass_regs_.insert(now_ + pass_hold_);
         if (got) pbin("pass_way1_sent");
+        if (s1_byp) pbin("s1_bypass");
         if (!got++) pick_page = ln >> 16;
         if (j.rec) a1_secs |= footSecs(j);
       }
