@@ -43,7 +43,12 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 188, next WI-127. Bookmarks: WA 262, IN 137.
+  merged; OI-477 model check in). WI tab rev 189, next WI-128. Bookmarks: WA 264, IN 137.
+  - WI-127 (rev 189; WA): rsts/rsto mergeable (3 flops) but no block gain under IN-155 (2);
+    split kept unless WA asks to measure. WA rev 264: IN builds (2); WA signs ranks 1-11 only;
+    WI re-reads residue on 14bbad6f0, then writes the 1-11 waivers (after TI).
+  - #5: ccv_rau.ngd.json drafted in rtl-wip (adb850dc4); SV-hosted run port by a subagent in
+    worktree t9 (test/rau/{ccv_rau_svh.sv,svh.py,run-svh.sh}); review, cherry-pick to w2.
   - WI-126 (rev 188; WA, IN): re IN-155. CG-3 double charge fixed in IN's 14bbad6f0 (not yet
     gated): re-measure rau_admit + block when IN names the pushed commit. IN's form: a signed
     waiver takes its finding before the module allowance; only WI-125 ranks 1-11 (reset
