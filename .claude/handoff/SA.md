@@ -278,7 +278,15 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   (TI's open-items.md): SYU within 9 NGD of it, no repeater; (c) fallback (b),
   bound 8->9, if (b) can't be met. SA-34 agreed; re:AR-596 (SA rev 88)
   notified TI and WA. SYU tab P15 names the conditions (rev 171).
-  Next from SA: WA's (a); TI's Q-42 edit; IN's lists; SI's fixes; TI's re-gate.
+- SI did P15 in b84491580 (SI rev 66): credits in PCA's form, REG_LATE ok
+  exact, model and M0 unchanged; kq moved to ans; 2% now 429 vs 431.4
+  (margin 2.4: from here gate or waive, never charge); ans 24.4 flop-flop
+  (21.3 without kq_o's 344-load fanout; split kq_o if it passes 25). SA
+  accepted (re:SI re:P15, SA rev 89; SYU tab rev 172). SI-34 asks TI to
+  re-gate TI-syutop2; SI's re:SI-33 leaves only IN's three items (WAKE_TAPS
+  incl. kill_valid, the kill_warp_mask arrival list, heavy-units for ccv_syu
+  at 3882 MiB).
+  Next from SA: WA's (a); TI's Q-42 edit; IN's three items; TI's re-gate.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -289,7 +297,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 88, SI 64, DA 155, WA 209. 
+  FA 51, SA 89, SI 66, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
