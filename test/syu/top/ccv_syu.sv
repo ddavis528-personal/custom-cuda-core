@@ -31,8 +31,9 @@
 //   bar, ctx and ans read them where they read front's kill flops.
 // - twake, mwake, in two stages (P14, re:SI-28 (2)): stage 1 captures
 //   cru_twake_valid/_id and dcu_mwake_valid/_id raw (12 flops); stage 2 is
-//   tw_hit[c] <= s1 twake valid && s1 twake id == c, mw_hit likewise, every
-//   cycle, decoded between the detector's own two flops. Slice c's own wake
+//   tw_hit[c] <= s1 twake valid && s1 twake id == c, mw_hit likewise,
+//   decoded between the detector's own two flops, each 32 gated on stage
+//   1's valid or a hit still set (own flops, CG-5). Slice c's own wake
 //   bits hold them (S15). A twake at the port in P releases at P + 5.
 // - The outbound wake: one flop of OR(both inbound _wake, twake, mwake,
 //   kill_valid, csr_valid, !qsc, and sv: stage 1's valids or the kill's
@@ -196,13 +197,22 @@ module ccv_syu (
       kd_km_cb01h <= kill_warp_mask;
     end
   end
+  // P14's stage 2 (CCV_MUT_TOP_WAKE1STAGE decodes the raw sideband), each
+  // 32 gated on stage 1's valid or a hit to clear: both SYU's own flops
+  // (CG-5), and a disabled cycle holds the zeros the decode would load.
+  logic tw_en_cb01h, mw_en_cb01h;
+  assign tw_en_cb01h = (M_WAKE1STAGE ? cru_twake_valid : s1_tv_cb01h) || (|tw_hit_cb02h);
+  assign mw_en_cb01h = (M_WAKE1STAGE ? dcu_mwake_valid : s1_mv_cb01h) || (|mw_hit_cb02h);
   always_ff @(posedge core_clk) begin
-    for (int c = 0; c < NW; c++) begin
-      // P14's stage 2 (CCV_MUT_TOP_WAKE1STAGE decodes the raw sideband).
-      tw_hit_cb02h[c] <= M_WAKE1STAGE ? cru_twake_valid && cru_twake_id == WW'(c) :
-                                        s1_tv_cb01h && s1_tid_cb01h == WW'(c);
-      mw_hit_cb02h[c] <= M_WAKE1STAGE ? dcu_mwake_valid && dcu_mwake_id == WW'(c) :
-                                        s1_mv_cb01h && s1_mid_cb01h == WW'(c);
+    if (tw_en_cb01h) begin
+      for (int c = 0; c < NW; c++)
+        tw_hit_cb02h[c] <= M_WAKE1STAGE ? cru_twake_valid && cru_twake_id == WW'(c) :
+                                          s1_tv_cb01h && s1_tid_cb01h == WW'(c);
+    end
+    if (mw_en_cb01h) begin
+      for (int c = 0; c < NW; c++)
+        mw_hit_cb02h[c] <= M_WAKE1STAGE ? dcu_mwake_valid && dcu_mwake_id == WW'(c) :
+                                          s1_mv_cb01h && s1_mid_cb01h == WW'(c);
     end
   end
   assign sv_cb01h     = s1_tv_cb01h || s1_mv_cb01h || kd_v_cb01h;
