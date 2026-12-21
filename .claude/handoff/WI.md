@@ -43,7 +43,10 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 192, next WI-131. Bookmarks: WA 271, IN 137, TI 950.
+  merged; OI-477 model check in). WI tab rev 193, next WI-132. Bookmarks: WA 271, IN 137, TI 950.
+  - WI-131 (rev 193; WA): answers (1)-(4) + asks syu_alloc op order; cm128 TB4 2,336,827->834
+    (+7). Waits on WA's launch/free ruling, then: model kill fix (TI-963), model/bench to the
+    ruled table, gate-push w2 (e398ed9c0 + handoffs).
   - cr_src flop fix CHERRY-PICKED in w2 (e398ed9c0, from t11 bddd6ee91; unpushed): syvo_q/mcvo_q
     kept valid copies, payload from pdq_u_sy/mc; ctx flops 5518->5195, take 109->100 of 103.9,
     ff 24.9; run-rtl PASS, 85 mutants caught (P_ON_WAIT_OFF text moved). ASK WA: every syu_alloc
