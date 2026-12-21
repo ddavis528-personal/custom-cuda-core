@@ -1958,9 +1958,17 @@ void Core::takeReady(unsigned w, bool syu) {
   // re:OI-477 (WA rev 254): while the warp's kill is open, MIU may send only
   // the one ready it owed when the kill opened (kill_owed_); any other is
   // MIU's error unless strays are still legal. Either is dropped, as before.
+  // MIU's ack, once registered (acked_ holds the cycles before this one), ends
+  // what it may send: an owed ready after it is one after the ack, failed as
+  // kend's is (re:WI-119 (2)); the kill itself closes a cycle later, on the latch.
+  if (!syu && inKill(w) && kill_st_ == KillSt::Wait && ((acked_ >> kMiuAck) & 1u)) {   // acked_ clears entering Wait
+    if (!k_.miu_strays) fail("MIU sends warp %u a ready after its kill ack", w);
+    h_.hit("ready_after_kill_ack");
+    return;
+  }
   if (!syu && inKill(w)) {
     if ((kill_owed_ >> w) & 1u) {
-      kill_owed_ &= ~(1u << w);
+      if (k_.brk != "kill-owed-sticky") kill_owed_ &= ~(1u << w);
       h_.hit("ready_in_kill_owed");
     } else {
       if (!k_.miu_strays && k_.brk != "kill-ready-unchecked")
@@ -2323,7 +2331,7 @@ void Core::endKill() {
          (unsigned long long)(now_ - kill_start_at_));
   kend_pend_ = true;
   kend_mask_ = kill_mask_;
-  kill_owed_ = 0;   // re:OI-477: the snapshot ends with the kill
+  if (k_.brk != "kill-owed-sticky") kill_owed_ = 0;   // re:OI-477: the snapshot ends with the kill
   kend_mc_ = mc;
   kill_st_ = KillSt::None;
   ended_now_ = true;

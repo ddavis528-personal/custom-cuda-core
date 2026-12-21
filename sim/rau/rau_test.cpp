@@ -1545,6 +1545,23 @@ void testReadyInKill() {
   tb.next.miu_ready = 0u;
   tb.step();
   CHECK(tb.hit("ready_in_kill") && !tb.fails.empty());
+  // Owed, but a cycle after MIU's ack registered (the kill still open, ending
+  // on the latch): one after the ack, failed (re:WI-119 (2)).
+  Tb t2(k);
+  boot(t2);
+  sendGrid(t2, g);
+  t2.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+  park(t2, false, true);
+  t2.next.cfg = c;
+  t2.step();
+  CHECK(t2.step().kill.valid);
+  t2.step();
+  acks(t2, 1);
+  t2.step();   // the acks register
+  acks(t2, 1);
+  t2.next.miu_ready = 0u;
+  t2.step();   // the kill ends on the latch, after this ready
+  CHECK(t2.hit("ready_after_kill_ack") && !t2.hit("ready_in_kill_owed") && !t2.fails.empty());
 }
 
 /// kill_limit 0: the watchdog's count fires in kill_valid's send cycle,
@@ -2393,7 +2410,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "kill-ready-unchecked", "ignore-bringup", "kill-mask-early", "kph-across-free",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "kill-ready-unchecked", "kill-owed-sticky", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short", "wake-no-lead",
                                 "wait-no-competitor-demotes", "P-on-wait-off", "wake-or-drop", "dcu-clr-late", "dcu-clr-skip-kill",
