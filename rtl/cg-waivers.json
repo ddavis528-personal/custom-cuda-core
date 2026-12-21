@@ -901,6 +901,18 @@
   },
   {
    "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "qsc_q_cb03h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "qsc, ccv_syu's clock gate's quiesced and the CSR header's STATUS idle (S19): one keep flop, written every cycle. Its terms are inputs (front's and bar's busy flops, the wrapper's two landing valids, the kill's capture flop) and flops that follow a credit's return (each end's count), and no enable can come from them (CG-5); qsc must drop the cycle after any of them rises (the gate's contract, rtl/clk/ccv_common_clk.sv), so it has no lead to gate on. With it, syu_ans's own ungated flops are 12 against its 11.3; S19 charges SYU's top-level ungated flops to the block's 2%.",
+   "by": "SI (S19, SYU tab rev 141; SA-31)",
+   "date": "2026-12-20",
+   "block": true,
+   "ruling": "SA, S19 (SYU tab rev 141; SA-31): qsc is ans's flop, and SYU's ungated flops for the clock gate are counted against the block's 2%, a waiver row if over"
+  },
+  {
+   "module": "syu_ans",
    "rule": "CG-4",
    "target": "u_cnt.thr_q",
    "max_flops": 3,
@@ -926,11 +938,11 @@
    "rule": "CG-3",
    "target": "c1v_q_cb01h",
    "enable": "c1_en_cb01h",
-   "floor_pct": {"medium": 64, "high": 64},
-   "measured_pct": {"medium": 66, "high": 66},
-   "why": "C1, the cycle's completion and its contexts to the slices (S14 P2; 43 flops: valid, slot, id, parity, first, final and the 32-bit hit), enabled one cycle ahead on its lead: M's count-rule clear (mclr_q, exact), a default-rule arrive at M next cycle, the drain's test next cycle, and C1's own valid to clear. A default-rule arrive completes only if row's cov_pre, pipe's mown and row's rv_other or pipe's msnz hold at M (S18: complete = M valid AND arrive AND cov_pre AND the own bit), flops of the other two units that arrive with M, and the test only if row's dtc does, so no flop of cnt's names either a cycle ahead, and CG-5 keeps those inputs out of the enable. Every default arrive but a barrier's last opens the gate with nothing changed: 66% of 279 enabled cycles (medium) and of 558 (high), idle none (default arrives change it on 33 of 157). Costed: the hit from the slot copy at the output (smk_q[c1sl_q], 32 flops fewer) moves C1's lead to the slices past 3.0 (S18's keep copies; SA's budget); the module's allowance (63.1 flops) holds the leads and M's flags (59), not 43 more. Floors 2 under.",
+   "floor_pct": {"medium": 59, "high": 59},
+   "measured_pct": {"medium": 61, "high": 61},
+   "why": "C1, the cycle's completion and its contexts to the slices (S14 P2; 43 flops: valid, slot, id, parity, first, final and the 32-bit hit), enabled one cycle ahead on its lead: M's count-rule clear (mclr_q, exact), a default-rule arrive at M next cycle, the drain's test next cycle, and C1's own valid to clear. A default-rule arrive completes only if row's cov_pre, pipe's mown and row's rv_other or pipe's msnz hold at M (S18: complete = M valid AND arrive AND cov_pre AND the own bit), flops of the other two units that arrive with M, and the test only if row's dtc does, so no flop of cnt's names either a cycle ahead, and CG-5 keeps those inputs out of the enable. Every default arrive but a barrier's last opens the gate with nothing changed: 66% of 279 enabled cycles (medium) and of 558 (high), idle none (default arrives change it on 33 of 157). P13 (SA, SYU tab rev 154) makes a counted arrive's k phases one completion record, so 42 changes go and the idle enables stay: 61% of 277 (medium) and of 552 (high). Costed: the hit from the slot copy at the output (smk_q[c1sl_q], 32 flops fewer) moves C1's lead to the slices past 3.0 (S18's keep copies; SA's budget); the module's allowance (63.1 flops) holds the leads and M's flags (59), not 43 more. Floors 2 under.",
    "by": "SI",
-   "date": "2026-12-20"
+   "date": "2026-12-21"
   }
  ]
 }

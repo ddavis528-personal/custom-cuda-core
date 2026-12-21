@@ -22,32 +22,28 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. SWEEP-15 is complete: CI on release green (run 50544663505),
-  synth-cache-36aa56a1….tgz published; row at SW rev 60; exception notices
-  sent to all 20 sessions (SI and EI included).
+- None. SWEEP-16 is complete: CI on release run 50630181735 green
+  (13:17 to 18:47 UTC), synth-cache-cd8090901….tgz published; row at SW rev 65.
 
 ## Open work
 
 - Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands). SW-17 (SI and EI:
-  roster.json conflicts with SA's branch, so neither has a roster session
-  and neither is rung or merged; SI/EI rebase on the SWEEP-15 source).
-  Closed: SW-3 to SW-16 (SW-16 at rev 58 by SWEEP-15; SW-15 at rev 62 on
-  MI-233: MI re-pinned the gather row to 3 and pushed 9d13a0ebe, so SWEEP-16
-  takes MI. MI's FYI: the dcu=model,miu=model gather row gave 2, not 3,
-  pre-merge, and has never been gated; if DCU's model becomes the default
-  and that row goes red, it is that, not a new break) (SW-14 closed
-  at SW rev 44 on PI rev 88: PI's f507fda11 fixed pca_stats.py's
-  killed_between, with RI's eb0359971 merged, pushed at 6207ac242; PI was
-  notified. SWEEP-14 takes RI and PI).
+  from needs by hand until it lands). Closed: SW-3 to SW-17 (SW-17 at
+  rev 64 by SWEEP-16: SI's and EI's roster sessions are released, so both
+  are merged and rung now). MI's FYI (SW-15): the dcu=model,miu=model
+  gather row gave 2, not 3, pre-merge; if DCU's model becomes the default
+  and that row goes red, it is that, not a new break.
 - Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
   on 12-18 after SWEEP-13, route 7 on 12-19 after SWEEP-14's two reds
   (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA), route 8 on 12-19
   after SWEEP-15 (rang MI, TI, WI; 8 pairs dropped on the ring check; 76
-  rows waiting; state /home/user/sw-route.json; bookmarks as of route 8).
+  rows waiting), route 9 on 12-20 after SWEEP-16 (rang MA: TI-935; TI:
+  OI-450, RA 272, RI-122, RI-123; none dropped; 100 rows waiting; state
+  /home/user/sw-route.json; bookmarks as of route 9). Ring-check lines use
+  "id", not "row".
   RI-123, RI-126, DI-288 and IN-141 answered in SW's Responses at rev 59
   and their askers notified.
-  EI and SI have no roster session, so rows needing them are not rung. The route-read digest repeats ids for id-less rows
+  The route-read digest repeats ids for id-less rows
   (FA rev 79 x51): suffix b..z, then zN, before --digest. Ring-check lines
   use "answered_by" (null or where), not "answered".
   The ring check (IN-56) is in use from route 4: register-reader "ring
@@ -55,7 +51,11 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-15** (12-19, exception at Daniel's request): release
+- **Last: SWEEP-16** (12-20, regular): release cd8090901 from 352776bde,
+  all 18 branches merged, gate PASS first try, CI green (run
+  50630181735), cache published. Row at SW rev 65. Detail in
+  SW/history.md.
+- SWEEP-15 (12-19, exception at Daniel's request): release
   36aa56a18 from 64be2e6ad with TI's FET predecode fix. Attempt 1 killed
   for TI-932; attempt 2's cg OOM (ooe_decq_pay_fill harness, ~5 GB),
   RESUMED PASS. MI skipped (SW-15); IN rzr9cy, SI, EI left out on
