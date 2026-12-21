@@ -256,7 +256,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rechecked at top-level construction; (c) fallback option (b) +
   KILL_ACK_BOUND 8->9. IN's check list may proceed; SI writes the budget.
   Q-42 row in docs/open-items.md carries (b). WATCH: SA's DA row; IN's
-  doc edit; WA's confirmation.
+  doc edit. WA re:AR-596 (WA rev 257, FYI): (2a) accepted but unmet today
+  (one keep flop msk_q_ca02h[0] drives the single broadcast net to all 8);
+  WA-42 asks TI for a dedicated SYU kill_warp_mask net (per-destination
+  broadcast entry) and WI for a 4th keep copy (NMC 3->4) at required 0;
+  until both land the 9 NGD budget is pending; fallback (2c) if TI declines.
+  WATCH: WA-42 (TI, WI).
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
