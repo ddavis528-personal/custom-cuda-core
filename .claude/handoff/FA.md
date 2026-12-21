@@ -7,7 +7,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
 - FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 147) and
-  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 92) of
+  the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 93) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
   `docs/design-snapshots/fet-spec.md`, `dec-spec.md`; refresh both together
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 178, FI 69, EI 77, OI 613, IN 128. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 179, FI 69, EI 78, OI 613, IN 128. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -156,6 +156,12 @@ source a1c70b703 (merged 83e12b252).
   (kv_q, mask/epoch under kv_q, kill_valid in wake); each child re-flops kv_q
   into its OWN flop = the enable (CG-5 as written; FA does not read CG-5 to
   admit a parent flop). Timing unchanged. Gated-kill control at ccv_dec.
+- EI-45 (EI rev 78; FA rev 179, DEC rev 93): real check-cg fails both units
+  (dec_slot 10 CG-1 form; dec_emit 157 vs 141.8 from ct_cd02h -> gp/gn/adj
+  from ct.cr). SWEEP ops.json re-rolled dec_slot 24.9 -> 25.5. NEW BAR:
+  endpoints with ccv_op_attr/ccv_op_slots in cone <=24.4 x3 (0.6 margin);
+  others 25.0; xhl one-hot then X1 copies allowed; else land 25.0 and FA
+  takes margin to AR (AR informed). Top's kill mask = data only.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
