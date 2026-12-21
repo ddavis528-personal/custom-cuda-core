@@ -240,6 +240,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   chat (kill broadcast wire, Q-42); B stands as AR 594 (2): no hidden
   stage at a no-flop end (rev 310 is flopped ends only), PCA's flop-into-go
   adds no cycle (AR 569). PENDING DANIEL on A2 -> DA row, notify SA/SI/TI/IN.
+  SA rev 85 (re AR 594/595): accepted; SA-33 (B) withdrawn, SI takes PCA's
+  credit form (no links entries). A2: SA keeps (a), waits on Daniel; if
+  refused SA takes (b) + bound 8->9 row for TI; SI sends depths + cnt cost.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
