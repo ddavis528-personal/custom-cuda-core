@@ -172,6 +172,17 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   9e8d4a169 lands without it (FA rev 171 (1)), 24.9/24.9; no ratchet entry;
   IN-149 dormant, keys NGD-3 sl_sm/sl_smn/sl_flag_cd02h at cap 25.1 (IN's
   +0.05 form 25.15). One-hot parked until a later change needs it.
+  EI-45 (EI rev 78) / FA rev 179 (re:EI-45; needs EI, AR FYI): SWEEP
+  c9a0d266a's ops.json MONITOR cls change re-rolled dec_slot 24.9 -> 25.5
+  f2f x3 via ccv_ops_pkg; EI-41/42 CG counts corrected (dec_slot 10 CG-1
+  form; dec_emit 157 vs 141.8, ct cut first). FA's new bar (DEC rev 93):
+  endpoints whose cone holds ccv_op_attr/ccv_op_slots <=24.4 x3 (0.6 =
+  measured drift), others 25.0; xhl one-hot first; X1 word copies (~200
+  flops) now allowed if needed, reversing AR 589's 'not now' (FA's call as
+  DEC architect). Fallback: land at 25.0, FA brings the margin question to
+  AR. DA .158192 cap 25.1 untouched, not raised in advance. No AR row.
+  If it comes: weigh a generator-side fix (depth-stable ccv_op_attr, TI)
+  against a standing drift margin.
 - DI-293 (DI rev 341): DCU internal budgets set (158, 0fce21583); 274
   boundary findings left: miu_dcu_req s0..3 / mlc_dcu_rsp nets fan out >4
   (26/25/9 pins). Options (1) copies, (2) capture flop +1 L1-hit, (3) AR
@@ -223,7 +234,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   newly stated; SI's CHECK) + cru credit wait for nanowait/mwait. No RTL,
   model or field change. P13 measured: h=3, 17.7 NGD, ~12 flops, S1
   0.000%; no check-hold S1 cost. Within SA's authority. No reply.
-- SWEEP source 352776bde merged as 455e54c90 (SCOPED PASS 4/40, pushed).
+- SWEEP source c9a0d266a merged (fast-forward) and pushed as 5711ef0ce (SCOPED PASS).
 - TI-937 (TI rev 924, AR FYI): pin moved to f7c1a456 at af608e8da, citing
   AR 534, but CCV_W_CODE_IMAGE (TI-910) is not in params there. The pinned
   ISA has the quote (line 1787, value 24). AR 584 (.948344, rev 593; TI
