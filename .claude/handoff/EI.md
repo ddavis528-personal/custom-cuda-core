@@ -21,7 +21,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   TI is session_01J4Yp3xeV6DJtgCtcoqVsAq.
 
 
-## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 7ebddbdae, scratch; backed up to gate-scratch/EI)
+## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 192f0a613, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
   - FA rev 181/182 (DEC rev 96): outcome 1 accepted (sl_sm 25.0 meets
     the rule: write its ratchet entry only if check-ngd reports it over
@@ -51,10 +51,19 @@ History and older register notes: .claude/handoff/EI/history.md.
     old rule via a reverted scratch env): all 79 clean both; total
     174637 -> 173959 (-0.388%); S1 vadd 1364 -> 1364; contend -8.2%,
     stream -0.95%, 6 others within 0.5%.
-    IN FLIGHT: run-rtl (scratchpad runrtl_98.log). NEXT: the SV host with
-    CCV_DEC_IMPL=model (tools/check-sv-hosted.sh), check-cg ccv_dec,
-    csr_hdr_dec, dec_ctl, dec_emit; check-ngd dec_emit, ccv_dec; lint;
-    cells; then answer FA (EI-49) with the numbers.
+    THEN (to 192f0a613): dec_kill_wake widened to kvq || ka != 0 (nokw
+    had tripped dec_ctl_ka_copy first); dec_ctl's qheld control as a
+    localparam (lint stage); ka and kac both (* keep *) (synthesis had
+    merged them: gate 5 -> 8); --cg bench forces u_cg.cg_override
+    (cg_hold) so the children's idle sees edges; ccv_dec includes
+    dec_sel.svh (check-ngd's per-file read). ALL PASS: run-rtl (28
+    controls; gated 881/872/837, gkill 39/33/35), check-sv-hosted with
+    CCV_DEC_IMPL=model, check-cg ccv_dec (176 fl, 170 in 2 gates, 6 out,
+    211 cells) / csr_hdr_dec (198) / dec_ctl (36) / dec_emit (87855) /
+    dec_slot (88171), check-ngd ccv_dec 5.0/3.2, dec_ctl 3.7/4.5, dec_emit
+    23.1/23.9; lint only ccp_cd01h. EI-49 (EI rev 82, FA notified) gives
+    FA every number. WAITING: FA's answer to EI-49; IN-152 in a SWEEP,
+    then the landing (ccp_cd01h entry, lint, gate-push, landing row).
   - STEP 5 WIP COMMITTED db41e6911 on ei-dec-emit (backed up to
     gate-scratch/EI; probe reverted): rtl/dec/ccv_dec.sv interim top
     (+ ccv_dec.tp.txt: tp_ctl, controls under CCV_DEC_BENCH_CTL;
@@ -225,7 +234,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 183, AR 603, EI 81, IN 134, DEC 98.
+- Bookmarks: FA 183, AR 603, EI 82, IN 134, DEC 98.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
