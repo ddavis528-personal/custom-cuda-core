@@ -1493,6 +1493,60 @@ void testKillRace() {
   }
 }
 
+/// re:OI-477 (WA rev 254): while a warp's kill is open, MIU may send only the
+/// ready it owed when the kill opened. One for an ACTIVE warp, which owes
+/// none, is MIU's error with strays off (ready_in_kill), and only dropped
+/// with strays legal. CCV_BREAK=kill-ready-unchecked skips the check.
+void testReadyInKill() {
+  for (bool strays : {false, true}) {
+    Knobs k;
+    k.miu_strays = strays;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    g.T = 64;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 1; });
+    Cfg c = liveCfg();
+    c.kill_req = true;
+    c.kill_grid = 1;
+    tb.next.cfg = c;
+    tb.step();
+    CHECK(tb.step().kill.valid);
+    tb.next.miu_ready = 1u;   // warp 1 is ACTIVE at the kill: it owes no ready
+    tb.step();
+    CHECK(tb.hit("ready_in_kill") && !tb.hit("ready_in_kill_owed"));
+    CHECK(tb.fails.empty() == strays);
+  }
+  // Owed: warp 0 is PARKED with SYU's ready only as the kill opens, so MIU's
+  // ready may still come, once (ready_in_kill_owed); a second is MIU's error.
+  Knobs k;
+  k.evict_rule = true;
+  k.provisional = false;
+  k.restore = false;
+  k.miu_strays = false;
+  Tb tb(k);
+  boot(tb);
+  GridDesc g;
+  g.T = 4 * 32;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+  park(tb, false, true);
+  CHECK(tb.fails.empty());
+  Cfg c = liveCfg();
+  c.kill_req = true;
+  c.kill_grid = 1;
+  tb.next.cfg = c;
+  tb.step();
+  CHECK(tb.step().kill.valid);
+  tb.next.miu_ready = 0u;
+  tb.step();
+  CHECK(tb.hit("ready_in_kill_owed") && !tb.hit("ready_in_kill") && tb.fails.empty());
+  tb.next.miu_ready = 0u;
+  tb.step();
+  CHECK(tb.hit("ready_in_kill") && !tb.fails.empty());
+}
+
 /// kill_limit 0: the watchdog's count fires in kill_valid's send cycle,
 /// before any ack, so a host kill escalates to a machine check (WA, S11).
 /// And a fault registering in the cycle of CRU's all-ones kill is dropped
@@ -2325,6 +2379,7 @@ int main(int argc, char **argv) {
                      {"join-order", testJoinOrder},
                      {"decline-late", testDeclineLate},
                      {"kill-marks-free", testKillMarksFree},
+                     {"ready-in-kill", testReadyInKill},
                      {"wait-demote", testWaitDemote},
                      {"wake-sources", testWakeSources},
                      {"kill-in-reserve", testKillInReserve},
@@ -2338,7 +2393,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "kill-ready-unchecked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short", "wake-no-lead",
                                 "wait-no-competitor-demotes", "P-on-wait-off", "wake-or-drop", "dcu-clr-late", "dcu-clr-skip-kill",

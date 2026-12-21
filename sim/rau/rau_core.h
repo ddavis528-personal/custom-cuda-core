@@ -274,7 +274,7 @@ inline constexpr const char *kBins[] = {
     "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
     "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
     "prov_demote", "provisional", "rau_mig_cap", "rau_mig_overlap", "ready", "ready_after_kill_ack",
-    "ready_dropped", "ready_join_multi", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
+    "ready_dropped", "ready_in_kill", "ready_in_kill_owed", "ready_join_multi", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
     "restored", "slot_age_restore", "slot_launch_first", "slot_refill_parked", "slot_restore_first",
     "syu_alloc_delayed", "syu_ready", "trigger_stale", "zero_credit_wait", "zero_queued_2",
 };
@@ -588,6 +588,10 @@ private:
   /// in the cycle after, whose end frees kend_mask_'s contexts.
   bool kend_pend_ = false, kend_now_ = false, kend_mc_ = false;
   uint32_t kend_mask_ = 0;
+  /// re:OI-477 (WA rev 254): a bit a warp, set at kill open for a warp that
+  /// owes MIU's ready then (ready_owed, or a demotion without its ready);
+  /// cleared on the ready's use or at the kill's end.
+  uint32_t kill_owed_ = 0;
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;

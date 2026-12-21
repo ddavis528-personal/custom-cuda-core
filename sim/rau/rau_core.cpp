@@ -1955,6 +1955,20 @@ void Core::takeReady(unsigned w, bool syu) {
     h_.hit("ready_after_kill_ack");
     return;
   }
+  // re:OI-477 (WA rev 254): while the warp's kill is open, MIU may send only
+  // the one ready it owed when the kill opened (kill_owed_); any other is
+  // MIU's error unless strays are still legal. Either is dropped, as before.
+  if (!syu && inKill(w)) {
+    if ((kill_owed_ >> w) & 1u) {
+      kill_owed_ &= ~(1u << w);
+      h_.hit("ready_in_kill_owed");
+    } else {
+      if (!k_.miu_strays && k_.brk != "kill-ready-unchecked")
+        fail("MIU sends warp %u a ready during its kill, none owed", w);
+      h_.hit("ready_in_kill");
+    }
+    return;
+  }
   if (!syu && !ctxInKill(w) && ready_owed_[w]) {
     if (--ready_owed_[w] == 0) c.provisional = false;
     if (k_.brk == "latch-stale-ready" && c.st == W::Active) latched_stale_ |= 1u << w;
@@ -2234,6 +2248,18 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
     }
   kill_kind_ = kind;
   kill_mask_ = mask;
+  // re:OI-477 (WA rev 254): which warps owe MIU a ready as the kill opens.
+  // A warp already in a kill this one preempts keeps its bit.
+  {
+    uint32_t owed = kill_owed_ & mask;
+    for (unsigned w = 0; w != kCtx; ++w)
+      if ((mask >> w) & 1u) {
+        const Context &c = ctx_[w];
+        const bool mig = c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Parked;
+        if (ready_owed_[w] || (mig && !c.ready_miu)) owed |= 1u << w;
+      }
+    kill_owed_ = owed;
+  }
   kill_grids_ = host_grids;
   kill_epoch_ = (kill_epoch_ + 1) % kEpochs;
   kill_start_at_ = now_;
@@ -2297,6 +2323,7 @@ void Core::endKill() {
          (unsigned long long)(now_ - kill_start_at_));
   kend_pend_ = true;
   kend_mask_ = kill_mask_;
+  kill_owed_ = 0;   // re:OI-477: the snapshot ends with the kill
   kend_mc_ = mc;
   kill_st_ = KillSt::None;
   ended_now_ = true;
