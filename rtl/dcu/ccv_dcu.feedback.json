@@ -807,6 +807,32 @@
       "date": "2026-12-19",
       "why": "the retry offer from bctl's flops at R, its grant from flops at R + 1 (DI-35, DI-65); signed MA 633"
     },
+    "u_fill.rstp_cc02h": {
+      "from": [
+        "u_bctl7.rstp_cc04h",
+        "u_bctl6.rstp_cc04h",
+        "u_bctl5.rstp_cc04h",
+        "u_bctl4.rstp_cc04h",
+        "u_bctl3.rstp_cc04h",
+        "u_bctl2.rstp_cc04h",
+        "u_bctl1.rstp_cc04h",
+        "u_bctl0.rstp_cc04h"
+      ],
+      "ahead": 2,
+      "loop": [
+        "u_fill",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "mpick_one_bank"
+      ],
+      "control": [
+        "retry"
+      ],
+      "by": "MA",
+      "date": "2026-12-21",
+      "why": "the retry offer's stamp, rov's twin: from bctl's flops at R, its grant from flops at R + 1 (DI-35, DI-65; MA 633); signed MA 686 (on DI-303)"
+    },
     "u_fix.ce_cc02h": {
       "from": [
         "u_bdat7.ce2_cc09h",
