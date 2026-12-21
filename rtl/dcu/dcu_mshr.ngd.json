@@ -134,10 +134,10 @@
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
     "ifl_cc04h": {
-      "arrival": 0.7,
+      "arrival": 5.9,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.7. Before that: arrival 0.0 (DI, MA, DI-232)."
     },
     "kdp_cc05h": {
       "required": 0.0,
@@ -158,10 +158,10 @@
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
     "kl_cc03h": {
-      "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "The prefetch check's lead from dcu_bctl's flops (MA rev 557's check, a cycle before its D2), arrival 0 by the DCU tab's rev 104 rule."
+      "arrival": 7.5,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
     },
     "klt_cc06h": {
       "required": 0.0,
@@ -236,10 +236,10 @@
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
     "prom_cc04h": {
-      "arrival": 0.7,
+      "arrival": 5.8,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.7. Before that: arrival 0.0 (DI, MA, DI-232)."
     },
     "rexcl_cc04h": {
       "arrival": 0.7,
@@ -296,10 +296,10 @@
       "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 227, DI-66: MA-34's per-bank dcu_mshr and dcu_mpick))."
     },
     "rsv_cc04h": {
-      "arrival": 0.7,
+      "arrival": 5.9,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.7. Before that: arrival 0.0 (DI, MA, DI-232)."
     },
     "sbk_cc05h": {
       "arrival": 0.7,

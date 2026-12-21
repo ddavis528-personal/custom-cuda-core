@@ -56,10 +56,10 @@
       "why": "The bank strap: ccv_dcu ties it to this instance's bank index (gen-interim-top.py), so one netlist serves every bank with nothing folded (Daniel, MA 649). A tied constant, no start point (IN-138)."
     },
     "bh_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bord's booking lead, straight from its (* keep *) flop bh_q (W-2) (DI-188's booked write; the rule's arrival 0, written by DI)."
+      "arrival": 1.8,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263))."
     },
     "bha_cc04h": {
       "arrival": 0.0,
@@ -278,10 +278,10 @@
       "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
     },
     "ilru_cc04h": {
-      "arrival": 0.7,
+      "arrival": 6.3,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.7. Before that: arrival 0.0 (DI, MA, DI-232)."
     },
     "khd_cc04h": {
       "required": 0.0,
@@ -290,10 +290,10 @@
       "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "kl_cc04h": {
-      "required": 0.0,
+      "required": 7.5,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.0."
     },
     "kpa_cc04h": {
       "required": 0.0,
@@ -314,10 +314,10 @@
       "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 157, DI-26))."
     },
     "mc_cc04h": {
-      "required": 7.6,
+      "required": 19.9,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it. Was required 20.5 (MA (MA rev 530, on DI-198; DCU tab rev 241, on DI-74))."
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's registers (mc's cone: am, gb, gn, gq, gr, gx, hd, hp) are held, on every path they start, to this required time, so it covers their measured internal reach on either map (map -r's, 19.8, the worse) plus 0.1 NGD; dcu_btag's mc_cc01h arrival is raised to match and its ir (2.5) still fits within 25. Restores MA rev 530's rationale: NGD-7 holds every register in mc's cone, so a required time over their reach rather than copied registers. Was required 7.6 (DI, measured ro). Before that: required 20.5 (MA (MA rev 530, on DI-198; DCU tab rev 241, on DI-74))."
     },
     "mslot_cc04h": {
       "required": 0.0,
@@ -374,10 +374,10 @@
       "why": "From dcu_pf's flops: the bq head's line, arrival 0; bctl takes it into the relook port's set and line flops (xs, xsi, xl, kpa) at the check's ask. Written by DI, proposed to MA in DI-232."
     },
     "phv_cc04h": {
-      "arrival": 2.4,
+      "arrival": 8.6,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (DI, MA, DI-232)."
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 2.4. Before that: arrival 0.0 (DI, MA, DI-232)."
     },
     "pkg_cc04h": {
       "arrival": 0.0,
@@ -518,10 +518,10 @@
       "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "vck_set_cc04h": {
-      "required": 0.0,
+      "required": 2.8,
       "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
-      "date": "2026-12-20",
-      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.0."
     },
     "vpin_cc04h": {
       "arrival": 0.0,
@@ -536,10 +536,10 @@
       "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
     },
     "wblv_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 568, on DI-245)",
-      "date": "2026-12-16",
-      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
+      "arrival": 2.6,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 568, on DI-245))."
     },
     "wbpa_cc04h": {
       "arrival": 0.0,
