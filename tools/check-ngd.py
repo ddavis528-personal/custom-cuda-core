@@ -315,8 +315,11 @@ BUDGETED_INPUTS = {
     # Daniel's rule that a block's architect grants budgets inside its block
     # (SA-34); AR confirms the 9 left outside on its three conditions: RAU's
     # own keep copy flop for SYU, SYU within 9 NGD of it with no repeater
-    # (Q-42), option (b) the fallback (AR 596 (2)).
-    "syu": {"kill_warp_mask": "SA-34, AR 596"},
+    # (Q-42), option (b) the fallback (AR 596 (2)). AR 596 (2a) stands on
+    # WA-42 (TI's dedicated SYU net and WI's keep copy); if TI declines
+    # WA-42, this entry leaves in the push that takes AR 596 (2c), the
+    # flopped input with KILL_ACK_BOUND 8 to 9 (AR 599).
+    "syu": {"kill_warp_mask": "SA-34, AR 596, WA-42 (AR 599)"},
 }
 
 
