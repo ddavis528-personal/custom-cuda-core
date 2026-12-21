@@ -1629,6 +1629,9 @@ class Netlist:
                     if child_resets.get(mod) == pin:
                         continue
                     what = "%s pin %s of %s" % (c["type"].lstrip("\\"), pin, cn)
+                    why = getattr(child_resets, "why", {}).get(mod)
+                    if why and mod not in child_resets:
+                        what += " (no unit, and no pass-through: %s)" % why
                 out[what] += 1
         return ["%s%s" % (k, " (%d bits)" % v if v > 1 else "") for k, v in sorted(out.items())]
 
@@ -2643,8 +2646,116 @@ def array_ratchet(units, ratchet, baseline=None):
 
 
 def child_resets(units):
-    """{module: its reset port} for every unit's module (OI-71)."""
-    return {x.module: x.spec["reset"].lstrip("!") for x in units if x.spec.get("reset")}
+    """{module: its reset port} for every unit's module (OI-71), and, asked
+    for a module with no unit, the pass-through rule (SI-31): ResetPorts."""
+    return ResetPorts(units)
+
+
+class ResetPorts(dict):
+    """{module: its reset port}, trusted by RST-1 and RST-2 on a blackboxed
+    child's cell: the parent passes its reset there unflopped, and the child
+    answers for it. A unit's module is trusted on its own reset port, which
+    its unit's RST-1 holds it to (OI-71). A module with no unit is trusted
+    only as a pass-through (SI-31: syu_bar, wiring only, between ccv_syu and
+    its three units): no state of its own, and a structural read of it, its
+    children shells, shows one input reaching nothing but single-bit
+    connections to its children's trusted reset ports, recursively: no
+    logic, no output, no other pin, no child without a trusted port. Read
+    once per module, when a blackboxed cell first asks; check-cg measures
+    units in threads, so under a lock."""
+
+    def __init__(self, units):
+        super().__init__({x.module: x.spec["reset"].lstrip("!")
+                          for x in units if x.spec.get("reset")})
+        self.units = list(units)
+        self.through, self.why = {}, {}
+        self._where, self._lock = None, threading.RLock()
+
+    def get(self, mod, default=None):
+        if dict.__contains__(self, mod):
+            return self[mod]
+        with self._lock:
+            if mod not in self.through:
+                self.through[mod] = None        # a cycle trusts nothing
+                self.through[mod] = self._pass_through(mod)
+        r = self.through[mod]
+        return default if r is None else r
+
+    def where(self):
+        """{module: file}: every rtl/ module, and every unit's file and
+        blackbox (the selftest's fixtures)."""
+        if self._where is None:
+            fs = set(os.path.relpath(p, ROOT) for p in
+                     glob.glob(os.path.join(ROOT, "rtl", "**", "*.sv"), recursive=True))
+            for u in self.units:
+                fs |= set(u.spec.get("files", [])) | set(u.spec.get("blackbox", {}).values())
+            w = {}
+            for f in sorted(fs):
+                if not os.path.isfile(os.path.join(ROOT, f)):
+                    continue
+                src = lint.strip_comments(open(os.path.join(ROOT, f)).read())
+                for _, _, n, _ in lint.module_spans(src):
+                    w.setdefault(n, f)
+            self._where = w
+        return self._where
+
+    def _pass_through(self, mod):
+        w = self.where()
+        f = w.get(mod)
+        parents = [u for u in self.units if mod in u.spec.get("blackbox", {})]
+        if f is None or not parents:
+            self.why[mod] = "no source, or no unit blackboxes it"
+            return None
+        text = lint.strip_comments(open(os.path.join(ROOT, f)).read())
+        span = [text[a:b] for a, b, n, _ in lint.module_spans(text) if n == mod]
+        if not span or SRC_STATE_RE.search(span[0]):
+            self.why[mod] = "state of its own"
+            return None
+        # The children of every module the read takes whole (its file's).
+        kids = sorted(n for n in w if n != mod and
+                      re.search(r"\b%s\s*(#|[A-Za-z_]\w*\s*\()" % re.escape(n), text))
+        pkgs = []
+        for u in parents:
+            for x in u.spec.get("files", []):
+                if x not in pkgs and x != f and re.search(
+                        r"^\s*package\b", open(os.path.join(ROOT, x)).read(), re.M):
+                    pkgs.append(x)
+        bb = sorted({w[k] for k in kids if w[k] != f})
+        try:
+            st = structure("rstpass_" + mod, mod, pkgs + [f], bb)
+        except SystemExit as e:
+            self.why[mod] = "its structural read failed: %s" % str(e).splitlines()[-1][:200]
+            return None
+        m = st.mods[st.top]
+        if st.own_state(st.top):
+            self.why[mod] = "state of its own"
+            return None
+        # A reset driven straight out of a port. Yosys 0.71's read keeps a
+        # $buf on a port-to-port assign, which the logic test below already
+        # refuses (cg_fx_wire_out); this backstops a read that aliases them.
+        outs = {b for p in m.get("ports", {}).values() if p["direction"] != "input"
+                for b in p["bits"]}
+        ok = []
+        for pn, p in sorted(m.get("ports", {}).items()):
+            if p["direction"] != "input" or len(p["bits"]) != 1 or p["bits"][0] in outs:
+                continue
+            b, loads, good = p["bits"][0], 0, True
+            for cn, c in m.get("cells", {}).items():
+                dirs = c.get("port_directions", {})
+                for pin, bits in c["connections"].items():
+                    if b not in bits or dirs.get(pin, "input") != "input":
+                        continue
+                    loads += 1
+                    kid = src_name(c["type"])
+                    good = good and c["type"] in st.mods and len(bits) == 1 \
+                        and self.get(kid) == pin
+            if loads and good:
+                ok.append(pn)
+        if len(ok) != 1:
+            self.why[mod] = ("no input reaches only its children's reset ports" if not ok
+                             else "several inputs do: %s" % ", ".join(ok))
+            return None
+        return ok[0]
 
 
 def source_findings(u, resets=None):
@@ -5322,6 +5433,40 @@ def selftest():
     pr = has("RST-1", "cg_fx_parent", None, source_findings(pu))
     expect(pr and "pin rst of u_ok" in pr[0].msg,
            "RST-1 passed a reset into a child with no unit of its own: %s" % [str(f) for f in pr])
+    #     A blackboxed child with no unit and no state of its own is trusted
+    #     as a pass-through (SI-31): its reset reaches only its children's
+    #     trusted reset ports, recursively (u_w, and u_w2 around it); the
+    #     reset into logic, onto a data pin, out of a port, or a flop of the
+    #     child's own, and it is refused (u_bad, u_pin, u_out, u_ff). RST-2
+    #     takes the trusted ones as children, at the stage on their port.
+    wf = "test/cg/fixtures/cg_fx_wire.sv"
+    wu = Unit({"name": "fx_wparent", "module": "cg_fx_wparent",
+               "files": ["test/cg/fixtures/cg_fx_wparent.sv"], "clock": "clk", "reset": "rst",
+               "blackbox": {m: wf for m in ("cg_fx_wire", "cg_fx_wire2", "cg_fx_wire_bad",
+                                            "cg_fx_wire_pin", "cg_fx_wire_out",
+                                            "cg_fx_wire_ff")}}, "selftest")
+    wu.synth()
+    wu.measure_depth()
+    gu = Unit({"name": "fx_good", "module": "cg_fx_good", "files": ["test/cg/fixtures/cg_fx_good.sv"],
+               "clock": "clk", "reset": "rst"}, "selftest")
+    rp = child_resets([gu, wu])
+    pr = has("RST-1", "cg_fx_wparent", None, source_findings(wu, rp))
+    msg = pr[0].msg if pr else ""
+    refused = {x for x in ("u_w", "u_w2", "u_bad", "u_pin", "u_out", "u_ff")
+               if re.search(r"pin rst of %s\b" % x, msg)}
+    expect(refused == {"u_bad", "u_pin", "u_out", "u_ff"},
+           "RST-1 on pass-throughs (SI-31): refused %s, want u_bad, u_pin, u_out and u_ff: %s"
+           % (sorted(refused), msg))
+    expect(rp.get("cg_fx_wire") == "rst" and rp.get("cg_fx_wire2") == "rst"
+           and all(rp.get(m) is None for m in ("cg_fx_wire_bad", "cg_fx_wire_pin",
+                                                "cg_fx_wire_out", "cg_fx_wire_ff"))
+           and "state of its own" in rp.why.get("cg_fx_wire_ff", ""),
+           "the pass-through rule (SI-31) misread a fixture: %s, %s"
+           % ({m: rp.get(m) for m in sorted(rp.through)}, rp.why))
+    expect({"u_w", "u_w2"} <= set(wu.rst_kids) and not {"u_bad", "u_ff"} & set(wu.rst_kids),
+           "RST-2 took the wrong pass-throughs as children (SI-31): %s" % sorted(wu.rst_kids))
+    expect(child_resets([gu]).get("cg_fx_wire") is None,
+           "a module no unit blackboxes was trusted as a pass-through (SI-31)")
     # 17. CG-5 and RST-1 are ratcheted per finding: one listed is excused and
     #     the module's others are not, nor a gate only some of whose
     #     registers are listed; one that now passes, or one outside the
