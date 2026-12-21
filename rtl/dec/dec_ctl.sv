@@ -61,16 +61,18 @@ module dec_ctl #(
   assign uop_wake_cd03h = wop_cd03h;
 
   // ---- Quiesced (written every cycle) -----------------------------------
+  // HELD: whether quiesced waits for what the slots and E hold. The
+  // gated-occupancy control (CCV_MUT_DEC_QUIESCE_HELD, DEC rev 98) clears
+  // it, so the gate can shut on a held entry and dec_gated_empty fails.
+`ifndef CCV_MUT_DEC_QUIESCE_HELD
+  localparam bit HELD = 1'b1;
+`else
+  localparam bit HELD = 1'b0;
+`endif
   logic q_cd04h;
   always_ff @(posedge dec_core_clk) begin
-`ifdef CCV_MUT_DEC_QUIESCE_HELD
-    // The gated-occupancy control (DEC rev 98): quiesced ignores what the
-    // slots and E hold, so the gate can shut on a held entry.
-    q_cd04h <= !rst_r02h && fv_cd00h == '0 && !kvq_cd01h && kac_cd02h == '0 && !wkq_cd01h;
-`else
-    q_cd04h <= !rst_r02h && fv_cd00h == '0 && bz_cd02h == '0 && !ebz_cd03h && !kvq_cd01h &&
-               kac_cd02h == '0 && !wkq_cd01h && !wo_cd03h;
-`endif
+    q_cd04h <= !rst_r02h && fv_cd00h == '0 && !kvq_cd01h && kac_cd02h == '0 && !wkq_cd01h &&
+               (!HELD || (bz_cd02h == '0 && !ebz_cd03h && !wo_cd03h));
   end
   assign quiesced_cd04h = q_cd04h;
 
