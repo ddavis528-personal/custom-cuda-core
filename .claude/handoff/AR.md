@@ -262,6 +262,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   broadcast entry) and WI for a 4th keep copy (NMC 3->4) at required 0;
   until both land the 9 NGD budget is pending; fallback (2c) if TI declines.
   WATCH: WA-42 (TI, WI).
+  SI re:P15 (SI rev 65, b84491580): credits PCA form, wake taps 4.2,
+  429/431.4, kill_warp_mask arrival 9 in ccv_syu.ngd.json. AR 599
+  (.974476, rev 610; IN, SI notified): IN's arrival-9 entry cites WA-42 +
+  AR 596; if TI declines WA-42 it comes out with (2c) in one push.
 - TI-961 (TI rev 948; WI, IN, AR, MA, MI) re WI-128: (1) CCV_RST_LAT (=2,
   RAU's RST-1 depth) holds C++ blocks in reset to balance hosts (Q-37);
   (2) ccv_miu_rau_drain credit-free fixed_latency level. AR 597 (.970586,
