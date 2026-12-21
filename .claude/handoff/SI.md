@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 60 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-30. SA tab rev 79 read, TI tab 941.
+- SI tab node 9785b528-4b5f, rev 61 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-32. SA tab rev 79 read, TI tab 941.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -28,26 +28,30 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   60 (staged top, bench, macros). An RTL top cannot sit in rtl/syu/ on
   SI's branch alone: gen-params and check-skel refuse it while links.json's
   no_flop is "all" (AR rev 287 (1)), hence test/syu/top/.
+- SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
+  ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
+  syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
 - Bookmarks: AR 593, OA 735, IS 250, TI 941, SA 79, IN 125, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 60, SYU 158, Conventions 24.
+  FA 147, SI 61, SYU 158, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-0. Pushed (main b26fd117e): P13 (8a32d975b), S19 without the top
-   (a3b62f3e8), and the top staged in test/syu/top/ (952222d69); syu_rtl
-   runs the top bench from it. TI-954 answered (rev 60, rung "next"):
-   TI's swap git-mv's the staged pair into rtl/syu/. SI/s19.md, last section.
-1. Waiting on TI's swap. Then: check-sv-hosted with the RTL top; S19
-   step 4 (ungated flops vs SYU's 2%); step 5 (IN row for ccv_syu's cg/ngd
-   units); top_tb --cg.
+0. Pushed: P13, S19 without the top, the top staged in test/syu/top/
+   (syu_rtl benches it), and e8d13f485: tw/mw stage 2 gated on stage 1
+   (no ungated masks) plus test/syu/top/swap.patch (ccv_syu's cg unit + 3
+   waivers) for TI's swap commit to git apply. SI/s19.md, last section.
+1. Waiting: IN's SI-31 (check-cg RST-1 through the wiring-only syu_bar;
+   rung "next"), then TI's swap (re:TI-954 rev 60 + second, rev 61), SA's
+   SI-32 signature (wake_ooe/rau lead waivers, kd CG-3 floors 26). Merge
+   IN's branch when rung. After the swap: check-sv-hosted with the RTL top.
 2. M0 with P13+P14 (scratchpad/m1): S1 79/79 under stub, model, P14 off,
-   P13 off; stub->model +0.641%; P14 and P13 +0.000% (no S1 kernel makes
-   a timed or monitor wake); cm32 1859788 both, 0 CHECKs. cm128 not rerun.
-3. Nit for IN: gate-scope.py's sim/syu/ comment predates rtl/syu/.
-4. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (si-top),
-   p4 (s19-top-wip), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
+   P13 off; stub->model +0.641%; P14 and P13 +0.000%; cm32 1859788 both,
+   0 CHECKs. cm128 not rerun.
+3. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (si-top),
+   p4 (s19-top-wip + main + the swap simulated, uncommitted: top in
+   rtl/syu, unit, waivers), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before
