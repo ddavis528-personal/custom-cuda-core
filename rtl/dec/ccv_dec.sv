@@ -203,9 +203,11 @@ module ccv_dec (
   `CCV_ASSERT(dec_ack_copy, kill_detect_ack_cd03h == kill_detect_ackp_cd03h &&
                             kill_detect_ka_cd02h == kill_detect_kac_cd02h)
 `ifdef CCV_CHECK
-  // The gated kill (DEC rev 92 (2)): the edge that ends kvq's cycle reaches
-  // the children, whose own flops of kvq clear, hold the mask and count.
-  `CCV_ASSERT(dec_kill_wake, !kill_detect_v_cd01h || !cg_gated_cd01h)
+  // The gated kill (DEC rev 92 (2)): every edge from the one that ends
+  // kvq's cycle through the ack's count reaches the children, whose own
+  // flops of kvq clear, hold the mask and count (kill_valid's wake holds
+  // the gate open through T + WAKE_LAT + 2; ka is 0 from T + LAT + 4).
+  `CCV_ASSERT(dec_kill_wake, !(kill_detect_v_cd01h || kill_detect_ka_cd02h != '0) || !cg_gated_cd01h)
 `endif
 
   // ---- The fet_dec slots, flat ---------------------------------------------
