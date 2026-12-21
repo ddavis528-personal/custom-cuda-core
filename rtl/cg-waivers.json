@@ -1321,6 +1321,17 @@
    "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-21"
+  },
+  {
+   "module": "rau_admit",
+   "rule": "CG-3",
+   "target": "sb_q_ca02h",
+   "enable": "g_slf[1].slr_en_ca02h",
+   "floor_pct": {"medium": 66},
+   "measured_pct": {"medium": 68},
+   "why": "Slot 1's row (sb, sg, sl, snr, srb, sre, srm; 46 flops): written at each admission into slot 1 from the staged admission; it often takes a CTA of the same shape. Measured 68% (medium, 22 enabled cycles; 84% at 5fc1248e6, before the kmay aborts and the rank registered at j = 3 moved admission timing); high passes. WA's re:WI-118 (WA rev 253) grants floor medium 66, high must pass (WI-118, DA 218); the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+   "by": "WI",
+   "date": "2026-12-21"
   }
  ]
 }
