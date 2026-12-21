@@ -124,28 +124,17 @@ module ccv_syu_w #(
 `endif
   );
 
-  // ccv_ooe_syu_bar, destination end, no-flop (params/links.json no_flop)
-  if (RPT_OOE_SYU_BAR > 0) begin : g_rpt_ooe_syu_bar
-    ccv_common_rpt #(.STAGES(RPT_OOE_SYU_BAR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(112)) u_rpt_ooe_syu_bar (
-      .clk(core_clk), .rst_n(rst_n),
-      .src_valid({ooe_syu_bar_valid}), .src_payload({ooe_syu_bar_payload}),
-      .src_wake(ooe_syu_bar_wake), .src_credit({ooe_syu_bar_credit}), .src_stall({ooe_syu_bar_stall}),
-      .dst_valid({b_ooe_syu_bar_valid}), .dst_payload({b_ooe_syu_bar_payload}),
-      .dst_wake(b_ooe_syu_bar_wake), .dst_credit({b_ooe_syu_bar_credit}), .dst_stall({b_ooe_syu_bar_stall})
+  // ccv_ooe_syu_bar, destination end
+  ccv_common_rpt #(.STAGES(RPT_OOE_SYU_BAR), .BOUNDARY(1), .SLOTS(1), .PAYLOAD_W(112)) u_rpt_ooe_syu_bar (
+    .clk(core_clk), .rst_n(rst_n),
+    .src_valid({ooe_syu_bar_valid}), .src_payload({ooe_syu_bar_payload}),
+    .src_wake(ooe_syu_bar_wake), .src_credit({ooe_syu_bar_credit}), .src_stall({ooe_syu_bar_stall}),
+    .dst_valid({b_ooe_syu_bar_valid}), .dst_payload({b_ooe_syu_bar_payload}),
+    .dst_wake(b_ooe_syu_bar_wake), .dst_credit({b_ooe_syu_bar_credit}), .dst_stall({b_ooe_syu_bar_stall})
 `ifdef CCV_TRACE
-      , .src_tid({ooe_syu_bar_tid}), .dst_tid({b_ooe_syu_bar_tid})
+    , .src_tid({ooe_syu_bar_tid}), .dst_tid({b_ooe_syu_bar_tid})
 `endif
-    );
-  end else begin : g_wire_ooe_syu_bar
-    assign {b_ooe_syu_bar_valid} = {ooe_syu_bar_valid};
-    assign {b_ooe_syu_bar_payload} = {ooe_syu_bar_payload};
-    assign b_ooe_syu_bar_wake = ooe_syu_bar_wake;
-    assign {ooe_syu_bar_credit} = {b_ooe_syu_bar_credit};
-    assign {ooe_syu_bar_stall} = {b_ooe_syu_bar_stall};
-`ifdef CCV_TRACE
-    assign {b_ooe_syu_bar_tid} = {ooe_syu_bar_tid};
-`endif
-  end
+  );
   // ccv_syu_ooe_rel, source end, no-flop (params/links.json no_flop)
   if (RPT_SYU_OOE_REL > 0) begin : g_rpt_syu_ooe_rel
     ccv_common_rpt #(.STAGES(RPT_SYU_OOE_REL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(5)) u_rpt_syu_ooe_rel (
@@ -234,26 +223,15 @@ module ccv_syu_w #(
     assign {syu_cru_wait_tid} = {b_syu_cru_wait_tid};
 `endif
   end
-  // ccv_rau_syu_alloc, destination end, no-flop (params/links.json no_flop)
-  if (RPT_RAU_SYU_ALLOC > 0) begin : g_rpt_rau_syu_alloc
-    ccv_common_rpt #(.STAGES(RPT_RAU_SYU_ALLOC), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(58)) u_rpt_rau_syu_alloc (
-      .clk(core_clk), .rst_n(rst_n),
-      .src_valid({rau_syu_alloc_valid}), .src_payload({rau_syu_alloc_payload}),
-      .src_wake(rau_syu_alloc_wake), .src_credit({rau_syu_alloc_credit}), .src_stall({rau_syu_alloc_stall}),
-      .dst_valid({b_rau_syu_alloc_valid}), .dst_payload({b_rau_syu_alloc_payload}),
-      .dst_wake(b_rau_syu_alloc_wake), .dst_credit({b_rau_syu_alloc_credit}), .dst_stall({b_rau_syu_alloc_stall})
+  // ccv_rau_syu_alloc, destination end
+  ccv_common_rpt #(.STAGES(RPT_RAU_SYU_ALLOC), .BOUNDARY(1), .SLOTS(1), .PAYLOAD_W(58)) u_rpt_rau_syu_alloc (
+    .clk(core_clk), .rst_n(rst_n),
+    .src_valid({rau_syu_alloc_valid}), .src_payload({rau_syu_alloc_payload}),
+    .src_wake(rau_syu_alloc_wake), .src_credit({rau_syu_alloc_credit}), .src_stall({rau_syu_alloc_stall}),
+    .dst_valid({b_rau_syu_alloc_valid}), .dst_payload({b_rau_syu_alloc_payload}),
+    .dst_wake(b_rau_syu_alloc_wake), .dst_credit({b_rau_syu_alloc_credit}), .dst_stall({b_rau_syu_alloc_stall})
 `ifdef CCV_TRACE
-      , .src_tid({rau_syu_alloc_tid}), .dst_tid({b_rau_syu_alloc_tid})
+    , .src_tid({rau_syu_alloc_tid}), .dst_tid({b_rau_syu_alloc_tid})
 `endif
-    );
-  end else begin : g_wire_rau_syu_alloc
-    assign {b_rau_syu_alloc_valid} = {rau_syu_alloc_valid};
-    assign {b_rau_syu_alloc_payload} = {rau_syu_alloc_payload};
-    assign b_rau_syu_alloc_wake = rau_syu_alloc_wake;
-    assign {rau_syu_alloc_credit} = {b_rau_syu_alloc_credit};
-    assign {rau_syu_alloc_stall} = {b_rau_syu_alloc_stall};
-`ifdef CCV_TRACE
-    assign {b_rau_syu_alloc_tid} = {rau_syu_alloc_tid};
-`endif
-  end
+  );
 endmodule
