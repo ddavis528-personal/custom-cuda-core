@@ -1,6 +1,7 @@
 // syu_front's bench top (test/syu/front_tb.cpp): syu_front alone, its
 // ports as the module's, so check-cg replays the bench's VCD at scope f.
-// The bench plays the wrapper's boundary flops, syu_bar's, syu_ans's and
+// The bench plays the wrapper's boundary flops, ccv_syu's kill capture
+// flops, syu_bar's, syu_ans's and
 // the slices' flops from the model's front trace (FrontRec).
 module syu_front_tb #(
   localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS,    // 32
@@ -8,6 +9,7 @@ module syu_front_tb #(
   localparam int SW  = ccv_prov_pkg::CCV_P_W_CTA_SLOT,       // 3
   localparam int NS  = 1 << SW,                              // 8 CTA slots
   localparam int IW  = ccv_params_pkg::CCV_W_BAR_ID,         // 4
+  localparam int NI  = 1 << IW,                              // 16 barrier ids
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int EW  = ccv_params_pkg::CCV_W_BAR_ENTRY,      // 6
   localparam int NBE = 1 << EW,                             // 64 barrier entries
@@ -32,31 +34,45 @@ module syu_front_tb #(
   input  logic [BPW-1:0]        bar_payload_cb00h,   // ccv_ooe_syu_bar_t
   input  logic                  op_valid_cb00h,
   input  logic [OPW-1:0]        op_payload_cb00h,    // ccv_rau_syu_alloc_t
-  input  logic                  kill_valid_cb00h,
+  input  logic                  kv_cb00h,            // ccv_syu's kill capture flops (S19)
+  input  logic [NW-1:0]         kmask_cb00h,
   input  logic [NW-1:0]         kill_warp_mask_cb00h,
-  input  logic [1:0]            kill_epoch_cb00h,
   // bar's flops, as the cycle starts.
   input  logic [NS-1:0]         chk_cb00h,           // a slot's check bits: any set
   input  logic                  mla_cb00h,           // M holds an exit or an n = 0 init
   input  logic [SW-1:0]         mlsl_cb00h,          //   its slot
   input  logic                  xhold_cb00h,         // M is busy next cycle: fx and O1 hold
+  input  logic                  mcwa_cb00h,
+  input  logic [WW-1:0]         mw_cb00h,
   // ans's flop and the slices'.
   input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
   // fx, the D/X register (bar's X, the slices' lead).
   output logic                  fxv_o_cb01h,
+  output logic                  fxa_o_cb01h,
   output logic [WW-1:0]         fxw_o_cb01h,
+  output logic [WW-1:0]         fxwr_o_cb01h,
   output logic [SW-1:0]         fxsl_o_cb01h,
+  output logic [SW-1:0]         fxslr_o_cb01h,
   output logic [IW-1:0]         fxid_o_cb01h,
+  output logic [IW-1:0]         fxidr_o_cb01h,
+  output logic [NI-1:0]         fxio_o_cb01h,
   output logic [2:0]            fxkd_o_cb01h,
   output logic [LM-1:0]         fxis_o_cb01h,
   output logic [LM-1:0]         fxgu_o_cb01h,
   output logic [LM-1:0]         fxax_o_cb01h,
+  output logic [5:0]            fxp_o_cb01h,
+  output logic [15:0]           fxc_o_cb01h,
   output logic                  fxhd_o_cb01h,
   output logic [EW-1:0]         fxent_o_cb01h,       // base[slot] + id
   output logic [NBE-1:0]    fxoh_o_cb01h,        // the entry, one-hot
   output logic [NW-1:0]         xhit_o_cb01h,        // fx's context, when its kind changes one
   output logic [NW-1:0]         xr_o_cb01h,          // fx's context, when it reserves (ans)
+  // fr, R's register (P10).
+  output logic                  frv_o_cb01h,
+  output logic [WW-1:0]         frw_o_cb01h,
+  output logic [SW-1:0]         frsl_o_cb01h,
+  output logic                  frc_o_cb01h,
   // bar's array read: the queue's head and the landing flop.
   output logic                  qne_o_cb01h,
   output logic [WW-1:0]         qhw_o_cb01h,
@@ -76,15 +92,13 @@ module syu_front_tb #(
   output logic [EW-1:0]         o2bs_o_cb01h,
   output logic [BCW-1:0]        o2ct_o_cb01h,
   output logic [LIW-1:0]        o2ll_o_cb01h,
-  // The kill's boundary flops, D's reservation, the kill's hold.
-  output logic                  kv_o_cb01h,
-  output logic [NW-1:0]         kmask_o_cb01h,
-  output logic [1:0]            kep_o_cb01h,
+  // D's reservation, the kill's hold, busy (ans's quiesced, S19).
   output logic                  frsv_o_cb01h,
   output logic                  fhold_o_cb01h,
+  output logic                  busy_o_cb01h,
   // The credits, into the wrapper's credit flops.
-  output logic                  bar_credit_o,
-  output logic                  op_credit_o
+  output logic                  bar_credit_o_cb01h,
+  output logic                  op_credit_o_cb01h
 );
   syu_front f (.*);
 endmodule

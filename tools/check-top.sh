@@ -135,14 +135,14 @@ if command -v yosys >/dev/null 2>&1; then
     bad "top: only block instances and nets" "$(grep -m1 -E '^  R[0-9]' <<<"$out")"
   fi
   refused=""
-  for m in gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree; do
+  for m in gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree; do
     python3 tools/check-top-pure.py --mutate=$m >"$B/top_pure_$m.log" 2>&1
     rc=$?
     [ $rc -eq 1 ] && refused="$refused $m" ||
       bad "top rule refuses a $m" "$(grep -m1 -E 'MUTANT|TOP_PURE ok|mutation' "$B/top_pure_$m.log")"
   done
-  [ "$refused" = " gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree" ] &&
-    say "  ...and refuses 14 impure copies: top, wrapper, reuse, gate, units, credit on receipt" "PASS"
+  [ "$refused" = " gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree" ] &&
+    say "  ...and refuses 17 impure copies: top, wrapper, reuse, gate, units, credit on receipt, no stall" "PASS"
 fi
 
 # -- connectivity: the elaborated SV top IS the C++ skeleton's wiring -------
@@ -153,10 +153,21 @@ if [ -x "$B/skel/ccv-skel" ] && "$B/skel/ccv-skel" --dump-wiring "$B/wiring.txt"
   else
     bad "SV top wiring == C++ skeleton wiring" "$(echo "$out" | sed -n 2p)"
   fi
-  if python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate >/dev/null 2>&1; then
-    bad "wiring check rejects a miswired top" "the mutated top passed"
+  # Refused means a FAIL verdict: a missing mutation site exits 3 and is no
+  # refusal.
+  # Captured, not piped to grep -q: under pipefail a grep that quits at its
+  # first match would fail the pipeline through the writer's SIGPIPE.
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate 2>&1)
+  if ! grep -q "^TOPWIRING mutated top: FAIL" <<<"$mut"; then
+    bad "wiring check rejects a miswired top" "the mutated top was not refused"
   else
     say "  ...and rejects a lane swapped in a copy" "PASS"
+  fi
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate-nostall 2>&1)
+  if ! grep -q "is not tied to 0" <<<"$mut"; then
+    bad "wiring check rejects an untied no_stall sender" "the untied top was not refused"
+  else
+    say "  ...and rejects an untied no_stall sender stall (AR 586)" "PASS"
   fi
 else
   bad "SV top wiring == C++ skeleton wiring" \
