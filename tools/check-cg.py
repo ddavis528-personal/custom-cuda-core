@@ -3478,13 +3478,17 @@ def rst_lat():
         return None
 
 
-def reset_global(units, blocks, want=None):
+def reset_global(units, blocks, want=None, tree=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
-    TI-961, AR 597 (1): a block's own reset stages, the tree's common depth
-    aside), every one must equal it, a shallower one padding itself, and a
-    block whose latency is not measured fails too; without, report-only.
+    TI-961, AR 598 (2), superseding AR 597 (a)), each one's own reset
+    stages plus the reset tree's stages to it, from the top's rst_n, must
+    equal it, a shallower one padding itself, and a block whose latency is
+    not measured fails too; without, report-only. `tree` maps a line's key
+    ("block <name>", "repeater <name>") to the tree's stages; none is built
+    until block z exists, so every receiver's is 0 today (AR 598 (2)).
     Returns (lines, failures)."""
+    tree = tree or {}
     lat = {}
     for name, l in sorted(blocks.items()):
         if l is not None or want is not None:
@@ -3505,13 +3509,16 @@ def reset_global(units, blocks, want=None):
     for k, v in sorted(lat.items()):
         if v is None:
             fails.append("RST-2 global: %s: its reset depth is not measured, so it cannot be "
-                         "held to CCV_RST_LAT %d (AR 597 (1), Q-37)" % (k, want))
-        elif v != want:
-            fails.append("RST-2 global: %s: reset arrives at cycle %d, CCV_RST_LAT is %d: %s "
-                         "(every RTL top and repeater at the one depth, a shallower one padding "
-                         "itself; AR 597 (1), Q-37)"
-                         % (k, v, want, "needs +%d reset stage(s)" % (want - v) if v < want
-                            else "%d reset stage(s) over" % (v - want)))
+                         "held to CCV_RST_LAT %d (AR 598, Q-37)" % (k, want))
+            continue
+        t = tree.get(k, 0)
+        if v + t != want:
+            fails.append("RST-2 global: %s: reset arrives at cycle %d (%d own + %d tree), "
+                         "CCV_RST_LAT is %d: %s (every RTL top and repeater at the one depth "
+                         "from the top's rst_n, a shallower one padding itself; AR 598, Q-37)"
+                         % (k, v + t, v, t, want,
+                            "needs +%d reset stage(s)" % (want - v - t) if v + t < want
+                            else "%d reset stage(s) over" % (v + t - want)))
     lines.append("RST-2 global: spread %s over %d block(s) and repeater(s), held to "
                  "CCV_RST_LAT %d (Q-37)" % (spread, len(lat), want))
     return lines, fails
@@ -4739,11 +4746,13 @@ def scenario_charge_selftest(expect):
 
 
 def reset_global_selftest(expect):
-    """RST-2 across blocks against CCV_RST_LAT (TI-961, AR 597 (1), Q-37),
-    in pure Python: with the depth 2, a block at 2 and a repeater kind at 2
+    """RST-2 across blocks against CCV_RST_LAT (TI-961, AR 598, Q-37), in
+    pure Python: with the depth 2, a block at 2 and a repeater kind at 2
     pass; a block at 1 fails needing +1, one at 3 fails one over, and one
     not measured fails. The controls: with no CCV_RST_LAT the same
-    latencies are report-only, and at the depth they pass."""
+    latencies are report-only, and at the depth they pass. The tree term
+    (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
+    2 with one tree stage fails over."""
     class _R:
         module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
 
@@ -4762,6 +4771,11 @@ def reset_global_selftest(expect):
     _, fails = reset_global([_R()], {"aa": 2}, 1)
     expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
            "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
+    expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
+    _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
+    expect(len(fails) == 1 and "(2 own + 1 tree)" in fails[0] and "1 reset stage(s) over" in fails[0],
+           "RST-2 global missed 2 own + 1 tree over CCV_RST_LAT 2: %s" % fails)
 
 
 def bench_selftest(expect):
