@@ -1,0 +1,96 @@
+diff --git a/rtl/cg-waivers.json b/rtl/cg-waivers.json
+index 09188d74c..50fb0660c 100644
+--- a/rtl/cg-waivers.json
++++ b/rtl/cg-waivers.json
+@@ -943,6 +943,38 @@
+    "why": "C1, the cycle's completion and its contexts to the slices (S14 P2; 43 flops: valid, slot, id, parity, first, final and the 32-bit hit), enabled one cycle ahead on its lead: M's count-rule clear (mclr_q, exact), a default-rule arrive at M next cycle, the drain's test next cycle, and C1's own valid to clear. A default-rule arrive completes only if row's cov_pre, pipe's mown and row's rv_other or pipe's msnz hold at M (S18: complete = M valid AND arrive AND cov_pre AND the own bit), flops of the other two units that arrive with M, and the test only if row's dtc does, so no flop of cnt's names either a cycle ahead, and CG-5 keeps those inputs out of the enable. Every default arrive but a barrier's last opens the gate with nothing changed: 66% of 279 enabled cycles (medium) and of 558 (high), idle none (default arrives change it on 33 of 157). P13 (SA, SYU tab rev 154) makes a counted arrive's k phases one completion record, so 42 changes go and the idle enables stay: 61% of 277 (medium) and of 552 (high). Costed: the hit from the slot copy at the output (smk_q[c1sl_q], 32 flops fewer) moves C1's lead to the slices past 3.0 (S18's keep copies; SA's budget); the module's allowance (63.1 flops) holds the leads and M's flags (59), not 43 more. Floors 2 under.",
+    "by": "SI",
+    "date": "2026-12-21"
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-1",
++   "target": "wake_ooe_cb04h",
++   "max_flops": 1,
++   "measured_flops": 1,
++   "why": "The outbound wake to OOE (syu_ooe_rel_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_rau's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
++   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
++   "date": "2026-12-21",
++   "lead": true
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-1",
++   "target": "wake_rau_cb04h",
++   "max_flops": 1,
++   "measured_flops": 1,
++   "why": "The outbound wake to RAU (syu_rau_ready_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_ooe's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
++   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
++   "date": "2026-12-21",
++   "lead": true
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-3",
++   "target": "kd_ep_cb01h",
++   "floor_pct": {"medium": 26, "high": 26},
++   "measured_pct": {"medium": 28, "high": 28},
++   "why": "The kill's boundary flops, mask and epoch (34 flops; P4, CCV-L22: gated receivers, held until the next kill), on core_clk under kd_en = the kill valid's own capture flop, so a kill that lands while SYU sleeps is held. Every kill opens the gate once; the bench's kills repeat their mask and epoch, so they change on 28% of 40 enabled cycles (medium) and of 80 (high), idle none. No narrower enable exists: a compare against the held mask needs kill_warp_mask, an input (CG-5). Ungated they would be 34 flops written every cycle. Floors 2 under.",
++   "by": "SI",
++   "date": "2026-12-21"
+   }
+  ]
+ }
+diff --git a/test/syu/cg-units.json b/test/syu/cg-units.json
+index 3733c034c..3f62eecac 100644
+--- a/test/syu/cg-units.json
++++ b/test/syu/cg-units.json
+@@ -1,5 +1,5 @@
+ {
+-  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios. syu_bar_pipe (S18) is syu_bar's two row arrays (ccv_common_rf_1r1w, hard macros, read as blackboxes, with their array gate), W, X's datapath and the M register with its outputs to row, cnt, ctx, ans and front; its bench (test/syu/pipe_tb.cpp) replays the same bar trace into syu_bar_pipe alone, with the same scenarios.",
++  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios. syu_bar_pipe (S18) is syu_bar's two row arrays (ccv_common_rf_1r1w, hard macros, read as blackboxes, with their array gate), W, X's datapath and the M register with its outputs to row, cnt, ctx, ans and front; its bench (test/syu/pipe_tb.cpp) replays the same bar trace into syu_bar_pipe alone, with the same scenarios. ccv_syu (S19) is SYU's top: the wake detector, the two-stage twake/mwake capture, the outbound wake, the kill's lag and the CCV_CHECK shadow, with its children, its clock gate and its CSR header as black boxes; its bench (test/syu/top_tb.cpp) replays syu-test --trace-top at SYU's ports, with the same scenarios.",
+   "units": [
+     {
+       "name": "syu_ctx_c0",
+@@ -123,6 +123,41 @@
+         "run": "{dir}/tb --cg {scenario} {vcd}",
+         "scope": "u"
+       }
++    },
++    {
++      "name": "ccv_syu",
++      "module": "ccv_syu",
++      "files": [
++        "rtl/generated/ccv_params_pkg.sv",
++        "rtl/generated/ccv_csr_pkg.sv",
++        "rtl/syu/ccv_syu.sv"
++      ],
++      "blackbox": {
++        "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
++        "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
++        "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
++        "syu_front": "rtl/syu/syu_front.sv",
++        "syu_bar": "rtl/syu/syu_bar.sv",
++        "syu_ctx": "rtl/syu/syu_ctx.sv",
++        "syu_ans": "rtl/syu/syu_ans.sv",
++        "syu_bar_row": "rtl/syu/syu_bar_row.sv",
++        "syu_bar_cnt": "rtl/syu/syu_bar_cnt.sv",
++        "syu_bar_pipe": "rtl/syu/syu_bar_pipe.sv",
++        "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
++        "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv",
++        "ccv_common_array_scan": "rtl/common/ccv_common_array_scan.sv",
++        "ccv_common_cr_dst": "rtl/common/ccv_common_cr_dst.sv",
++        "ccv_common_cr_nxt": "rtl/common/ccv_common_cr_nxt.sv",
++        "ccv_common_cr_cnt": "rtl/common/ccv_common_cr_cnt.sv"
++      },
++      "params": {},
++      "clock": "core_clk",
++      "reset": "!rst_n",
++      "bench": {
++        "build": "test/syu/cg-build.sh ccv_syu {dir}",
++        "run": "{dir}/tb --cg {scenario} {vcd}",
++        "scope": "u"
++      }
+     }
+   ]
+ }
