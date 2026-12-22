@@ -48,8 +48,15 @@ approved). Wake only on notices or Daniel.
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
   - DONE in w2 (unverified by gate): WA-42 run-rtl all PASS (93); merged TI bc8a956ba (TI-967);
-    dl_cr/dl_sl dropped, parent ties the drain credit/stall. NEXT: cherry-pick t11's drain-capture
-    commit, then gate-push w2 (one gate), after the t10/t11 agents finish (memory).
+    dl_cr/dl_sl dropped, parent ties the drain credit/stall. Cherry-picked t11 51ed4a260 as 9e13678ad (drain
+    capture gone, dpr_q enable, new crl lead ctx->admit, assertion admit_drain_gated, mutant
+    CCV_MUT_DRAIN_NOLEAD). NEXT: gate-push w2 once the t10 model agent finishes (memory).
+  - t11 results for WI-133: a2v2 cut syvo_q D = eskn[2]|eskn[0]|sylt: -r 25.0, default 28.9 (base
+    default already 27.4), CG 2 waiver floors (cnt4 40%, scp/scs med 71%); +12 = late-op payload
+    hold. aov: 28.0/24.8, CG short 0.2 flop; stage only for the kill drop (WA to rule); fet_launch
+    keeps (intake payload). r3 = zpd_q/rdy_q pending flop: NGD-3/5 34.7, keeps. d2: adm_m 29.5,
+    39 CG-3, fails. ifm_same@195: REAL hazard (ordm rows load end of admc cycle, bypass reads 0).
+    Diffs $S/t11-proto-{a2v2,aov,r3,d2,d2-bypass}.diff.
   - WA rev 276 re:WI-132: (1) a2 ruled only at 25 both settings + CG clean; where's the cut, what
     are +12 flops. (2) admit drain capture GOES, fix st_en/nol_en, push CG clean. (3) proto aov send
     stage + third retire stage alone. (4) explain ifm_same@195, try rows on admc_q + had in D.
