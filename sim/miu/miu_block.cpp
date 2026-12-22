@@ -3422,13 +3422,13 @@ private:
   const bool rec_hash_ = !envIs("CCV_MIU_REC_HASH", "0");
   /// MA 627/628 (shape A, MI-229..232): a record asks up to rec_cap_ lines a
   /// cycle, through miu_pass's one pick (one MQ entry, one TLB page a cycle).
-  /// CCV_MIU_REC_CAP, default 1, MA rev 272's one line a cycle, as the RTL
-  /// builds (MA 681: cap 2 is held for DA, S1 +0.48% with the room; it was
-  /// the default under MA 628). Above 1, S1 splits, so a record's later
-  /// passes start at H + 2, not H + 1.
+  /// CCV_MIU_REC_CAP, default 2 (MA 694, DA: cap 2 with S1's bypass, as
+  /// the RTL builds since the flip; MA 695/696); 1 is MA rev 272's one line
+  /// a cycle. Above 1, S1 splits, so a record's later passes start at H + 2,
+  /// not H + 1, but for the bypass (CCV_MIU_S1_BYPASS).
   const unsigned rec_cap_ = [] {
     const char *v = std::getenv("CCV_MIU_REC_CAP");
-    const long n = v && *v ? std::strtol(v, nullptr, 10) : 1;
+    const long n = v && *v ? std::strtol(v, nullptr, 10) : 2;
     return unsigned(n < 1 ? 1 : n);
   }();
   /// miu_pass's room (MA 670 (1a), MA 680: in the RTL at cap 1, so the model's
@@ -3442,7 +3442,7 @@ private:
   const bool pass_room_ = !envIs("CCV_MIU_PASS_ROOM", "0");
   const unsigned pass_hold_ = envU("CCV_MIU_PASS_HOLD", 4);
   const unsigned pass_drop_ = envU("CCV_MIU_PASS_DROP", 3);
-  const unsigned kPassRegs = envU("CCV_MIU_PASS_REGS", 4);  ///< miu_pass candidate registers
+  const unsigned kPassRegs = envU("CCV_MIU_PASS_REGS", 7);  ///< miu_pass candidate registers (MA 696: 7)
   /// MA 680: miu_pass picks one entry and asks one line a pick (pick_one); a
   /// job's further lines go on later picks, so by default a job that is not a
   /// record asks one line a pick; CCV_MIU_PASS_ONE=0 lets it ask more (as before).
@@ -3451,7 +3451,7 @@ private:
   /// lines; 2, only a record with one unsent line; 3, only a record whose
   /// unsent lines share one hash (VA[10:7]), the RTL's test (MA 694: miu_snd's
   /// one-hot found set off the write).
-  const unsigned s1_bypass_ = envU("CCV_MIU_S1_BYPASS", 0);
+  const unsigned s1_bypass_ = envU("CCV_MIU_S1_BYPASS", 3);   ///< the RTL's, mode 3 (MA 695)
   /// MA 696: register r is on lookup slot r % 4, and a pass's line takes the
   /// lowest free register (miu_pass.sv: a TLB hit's f0), so it goes on that
   /// register's slot or waits (pass_slot_hold); 0 lets a line take any slot.
@@ -3459,7 +3459,7 @@ private:
   /// cycle; 3: miu_pass.sv's round robin (tm): the next free register at or
   /// after a pointer that moves past each one taken, so a pick's lines sit on
   /// successive slots (the lowest-free binding cost cm32 +0.78%).
-  const unsigned pass_bind_ = envU("CCV_MIU_PASS_BIND", 0);
+  const unsigned pass_bind_ = envU("CCV_MIU_PASS_BIND", 3);   ///< the RTL's round robin (MA 696)
   unsigned pass_rr_ = 0;
   std::vector<uint64_t> pass_regs_;     ///< each register's release cycle (free at or before now)
   /// The lowest free register, or -1.
