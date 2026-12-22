@@ -84,7 +84,7 @@ uint32_t attr(bool miu, bool rcu, bool cross, bool wg, bool wp, unsigned memk, b
 }
 
 enum Kind { kLane, kRcuOp, kSetp, kPlogic, kLoad, kStore, kBranch, kExit, kBarrier, kChw, kSfu, kFp, kAtomic, kColl, kReconv,
-            kWait, kBarInitOp };
+            kWait, kBarInitOp, kMonitorOp };
 
 /// A kind's unit (its lat_class) and its consumer group (Config::byp).
 unsigned unitOf(Kind k) { return k == kLane || k == kSetp || k == kFp || k == kAtomic ? 1 : k == kSfu ? 4 : k == kColl ? 5 : 0; }
@@ -273,6 +273,9 @@ Uop makeUop(const Op &o, unsigned warp, uint64_t tid, unsigned epoch, unsigned c
   case kBarInitOp:   // bar.init #id, n (OI-424): serial 9, control class; id imm[5:0], n imm[15:6]
     u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerBarInit, 0);
     u.imm = o.chw;     // the encoded operand bits
+    break;
+  case kMonitorOp:   // monitor (OI-425, OA 704): serial 8, control class; reported as kind 6
+    u.attr_raw = attr(0, 1, 0, 0, 0, 0, 0, kSerMonitor, 0);
     break;
   case kReconv:   // C_RECONV: serial 5, every other attribute bit 0 (OA rev 393)
     u.attr_raw = attr(0, 0, 0, 0, 0, 0, 0, kSerNop, 0);
@@ -2225,6 +2228,53 @@ void testSquash() {
   EXPECT(e.core.freeGprs() + e.core.heldGprs(0) == c.phys_regs, "register leak");
 }
 
+/// cw_rename_gap (piece (h), OI-469): a slot renames no sooner than 3
+/// cycles after its width table changes, since ccv_ooe carries the change
+/// from ooe_rob_w through ooe_rat to ooe_rename's copy two cycles past what
+/// rename_tb presents. Chwidths, each followed by a reader of its register,
+/// on four warps hold it under cw_hold_lag 2; the control (cw_hold_lag 0)
+/// lifts the hold at the retire, so the reader renames a cycle after the
+/// width changed, and the assertion must name it.
+void testCwRenameGap(bool base_only = false) {
+  for (const bool control : {false, true}) {
+    if (control && base_only) continue;
+    g_test = control ? "width-rename gap (control)" : "width-rename gap";
+    unsigned named = 0, other = 0, changes = 0, lo = ~0u;
+    const int saved = g_fail;
+    for (unsigned seed = 1; seed != 4; ++seed) {
+      Config c = baseConfig();
+      if (control) c.cw_hold_lag = 0;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.core.on_error = [&](const std::string &m) { (m.find("cw_rename_gap") != std::string::npos ? named : other)++; };
+      for (unsigned i = 0; i != 4; ++i) {
+        std::vector<Op> p;
+        for (unsigned k = 0; k != 6; ++k) {
+          Op w; w.k = kChw; w.dst = 1 + rng() % 14; w.chw = rng() % 3; p.push_back(w);
+          Op d; d.k = kLane; d.dst = 1 + rng() % 14; d.src[0] = w.dst; d.nsrc = 1; p.push_back(d);
+        }
+        Op ex; ex.k = kExit; p.push_back(ex);
+        e.launch(i, i, p);
+      }
+      e.finish(20000);
+      // RAU frees each slot, its widths still set (rat_tb's cw-release-kept).
+      for (unsigned i = 0; i != 4; ++i) { Alloc f; f.warp = i; f.slot = i; f.op = kAllocFree; e.core.alloc(f); }
+      for (unsigned k = 0; k != 4; ++k) e.step();
+      for (const auto &[g, n] : e.core.histograms["width.rename_gap"]) { changes += unsigned(n); lo = std::min(lo, unsigned(g)); }
+      if (!control) EXPECT(e.core.counters["errors"] == 0, "errors");
+    }
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s\n", "control cw-hold-0", named ? "caught" : "MISSED");
+      std::printf("    (cw_hold_lag=0: %u named, min gap %u)\n", named, lo);
+      EXPECT(named > 0, "a rename under 3 cycles after its width changed, unnamed");
+      continue;
+    }
+    std::printf("  width-rename gap: %u changes read, min gap %u\n", changes, lo);
+    EXPECT(changes > 0 && lo >= 3 && named == 0 && other == 0, "%u changes, min gap %u, %u named, %u other", changes, lo, named, other);
+  }
+}
+
 /// sq_rename_gap (OA 636, re:OI-351): a slot renames no sooner than 2
 /// cycles after its squash acts, since ooe_rob_w restores the RAT a cycle
 /// after the squash (OA 633 (B)). Random mispredicting programs on four
@@ -3638,7 +3688,9 @@ bool faultOneReg(bool control) {
   Op ld; ld.k = kLoad; ld.dst = 4; ld.nsrc = 1; ld.src[0] = 6; pf.push_back(ld);
   Op ex; ex.k = kExit; pf.push_back(ex);
   std::vector<Op> pe;
-  Op a; a.k = kLane; a.dst = 7; a.src[0] = 1; a.nsrc = 1; pe.push_back(a);
+  // A chain of four, so warp 2 exits after the others' chwidths lift their
+  // holds (cw_hold_lag, OI-469) and their loads fault.
+  for (unsigned k = 0; k != 4; ++k) { Op a; a.k = kLane; a.dst = 7; a.src[0] = k ? 7 : 1; a.nsrc = 1; pe.push_back(a); }
   pe.push_back(ex);
   e.launch(0, 0, pf);
   e.launch(1, 1, pf);
@@ -4869,6 +4921,55 @@ void testBarInit() {
   EXPECT(issueCount(e, 2) == 0 && issueCount(e, 3) == 0, "a barrier init issued (%u, %u)", issueCount(e, 2), issueCount(e, 3));
   EXPECT(e.core.counters["bar.report.init"] == 2, "bar.report.init %llu", (unsigned long long)e.core.counters["bar.report.init"]);
   EXPECT(e.core.counters["errors"] == 0, "errors");
+}
+
+/// A monitor arm (OI-425, OA 704): serial 8 completes in OOE without issue
+/// (TI-946 (a)), as a barrier init does, and is reported at retire as kind
+/// 6, barrier_id and phase_mask 0, before the younger mwait's kind 5 and the
+/// exit's, in program order. The control holds the monitor's report past
+/// the mwait's; the per-warp program-order check on ccv_ooe_syu_bar
+/// ("OI-425:") must fire.
+bool monitorReport(bool control) {
+  g_test = control ? "monitor report (control: monitor-reorder)" : "monitor report";
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_bar_monitor_reorder = control;
+  Env e(c);
+  e.keep_log = true;
+  std::vector<Op> p;
+  Op a; a.k = kLane; a.dst = 1; a.nsrc = 1; p.push_back(a);
+  Op m; m.k = kMonitorOp; p.push_back(m);
+  Op w; w.k = kWait; w.mwait = true; w.src[0] = 1; w.nsrc = 1; w.lanes = 0x40; p.push_back(w);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 80; ++k) e.step();
+  bool named = false;
+  for (const std::string &s : e.errors) named = named || s.find("OI-425:") != std::string::npos;
+  if (control) return named;
+  std::vector<Bar> v = barsOf(e);
+  EXPECT(v.size() == 3, "%zu reports, want the monitor's, the mwait's and the exit's", v.size());
+  if (v.size() == 3) {
+    EXPECT(v[0].kind == kBarMonitor && v[0].barrier_id == 0 && v[0].phase_mask == 0 && !v[0].held,
+           "first: kind %u id %u phase %08x held %d, want kind 6, 0, 0", v[0].kind, v[0].barrier_id, v[0].phase_mask,
+           int(v[0].held));
+    EXPECT(v[1].kind == kBarMWait && v[1].phase_mask == 0x40, "second: kind %u bound %08x, want 5 00000040", v[1].kind,
+           v[1].phase_mask);
+    EXPECT(v[2].kind == kBarExit, "third: kind %u, want the exit's", v[2].kind);
+    EXPECT(v[0].tid < v[1].tid && v[1].tid < v[2].tid, "reports out of program order");
+  }
+  EXPECT(issueCount(e, 2) == 0, "a monitor arm issued (%u); it completes in OOE (TI-946 (a))", issueCount(e, 2));
+  EXPECT(e.core.counters["bar.report.monitor"] == 1, "bar.report.monitor %llu",
+         (unsigned long long)e.core.counters["bar.report.monitor"]);
+  EXPECT(!named && e.core.counters["errors"] == 0, "errors");
+  return named;
+}
+
+void testMonitorReport() {
+  monitorReport(false);
+  const bool caught = monitorReport(true);
+  std::printf("  %-24s %s\n", "control monitor-reorder", caught ? "caught" : "MISSED");
+  g_test = "monitor report (control: monitor-reorder)";
+  EXPECT(caught, "a monitor report sent after the younger mwait's must fail the OI-425 order check");
 }
 
 /// F-BARRIER on a bar.init (OA 733, O-59): an ID at or above the CTA's
@@ -8906,6 +9007,14 @@ int ooeTestIdleRHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cf
 }
 /// The random programs predict every branch (g_random_predict_all).
 void ooeTestPredictAll(bool on) { g_random_predict_all = on; }
+/// The width-rename gap's warps (chwidths, readers, then exit), hooked:
+/// rat_tb's released slots holding widths (OA 746 (c), cw-release-kept).
+int ooeTestCwHooked(void (*hook)(const Core &)) {
+  g_cycle_hook = hook;
+  testCwRenameGap(true);
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestDirectedHooked(void (*hook)(const Core &)) {
   g_cycle_hook = hook;
   testWakeTimes();
@@ -9140,6 +9249,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testParkedIdle();
     testBarInit();
     testBarInitFault();
+    testMonitorReport();
     testWaitReport();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -9348,6 +9458,7 @@ int main(int argc, char **argv) {
   testFloorCeiling();
   testResolveLagRetire();
   testSqRenameGap();
+  testCwRenameGap();
   testObsLag();
   testDemoteHold();
   testRobAllocLag();
@@ -9382,6 +9493,7 @@ int main(int argc, char **argv) {
   testParkedIdle();
   testBarInit();
   testBarInitFault();
+  testMonitorReport();
   testWaitReport();
   testSerialDecode();
   testBarrierFault();

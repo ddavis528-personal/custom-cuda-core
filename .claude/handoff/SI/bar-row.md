@@ -38,3 +38,5 @@ write to them, cov_pre for X's report (cpo/rvo) and the drain's test (P8).
   not required (unreachable under P7).
 - Mutants (run-rtl.sh): ROW_NOFWD, ROW_OWNKEEP, ROW_NOEXFIN, ROW_NOTHERM,
   ROW_OPCOV.
+- P9: input mi1_cb00h (budget 3.0) holds the lead for the init's
+  second-cycle write. NGD 20.3/21.7.

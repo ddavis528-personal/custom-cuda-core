@@ -254,6 +254,10 @@
 #   a warp demoted while held at its wait    fet-ignore-held (transp4,
 #     steps back to the wait and asks again     CCV_RAU_CONCURRENT=1): it
 #     (MI-4 (B); TI-40)                         reads unmade stores
+#   a wait parking every live lane carries   park-idle-unmarked (wait,
+#     the parked idle mark, and OOE starts      demote_barrier=5): no
+#     the demotion timer at its retire          demotion; park-idle-hold
+#     (FA-30, OA 711; TI-884)                   (wait): OOE refuses it
 #   a parked warp is restored, resumes at     pca-row-order (swap): it ends
 #     its boundary and ends as ccv-sim         wrong; early-restore-done
 #     does (TI-24)                             (swap): RCU refuses the read
@@ -585,6 +589,25 @@ for brk in cor-late cor-drop; do
   fi
 done
 
+# No stall (WA-40, from WI-106 (5)): RAU's ten outbound channels carry the
+# schema's no_stall promise, and the kernel check fails a run on any stall
+# their senders see (Sender::stalled; the bank's no_stall contract holds the
+# SV side). --break nostall-stall stalls every such slot's receiver for one
+# cycle at cycle 2000: each slot must be named once, with exactly one stall.
+ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall")))')
+log="$B/kernel_nostall-stall.log"
+"$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break nostall-stall >"$log" 2>&1
+ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
+ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
+ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
+ns_bank=$(grep -c "CCV no_stall failed" "$log")
+if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
+   [ "$ns_chan" = "$ns_want" ] && [ "$ns_bank" = "$ns_want" ]; then
+  say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall $ns_bank)"
+else
+  bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); bank no_stall fired $ns_bank times"
+fi
+
 IMPL_PINS="
 dcu=model ldpar l1_hit=2
 dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
@@ -594,6 +617,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -602,7 +626,6 @@ miu=model fet-kill-waits-exited scen=swap:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
-miu=model kill-cmpl at=2020
 dcu=model kill-cmpl at=2000
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -1279,6 +1302,17 @@ for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnor
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
+# Fanout copies (schema fanout_copies; MA 659, AR-591, TI-948): send() fills
+# each copy from its field and take() refuses one that differs. copy-drift
+# flips the run's first copy, which its receiver must refuse by name, and
+# as the run's first check (vadd's loads cross miu_dcu_req and mlc_dcu_rsp).
+"$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break copy-drift --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_copy-drift.log"
+re="^CHECK [a-z_]*: fanout copy [a-z_0-9]*_k[1-9][0-9]* differs from [a-z_0-9]*$"
+if grep -m1 '^CHECK' "$B/kernel_copy-drift.log" | grep -qE "$re"; then
+  say "--break copy-drift: the receiver refuses a fanout copy unlike its field" "PASS ($(field "$B/kernel_copy-drift.log" check_failures) checks)"
+else
+  bad "--break copy-drift" "first check: $(grep -m1 '^CHECK' "$B/kernel_copy-drift.log"); $(grep '^KERNEL' "$B/kernel_copy-drift.log")"
+fi
 ctl() {   # control, what must show in its log
   if grep -q "$2" "$B/kernel_$1.log"; then
     say "--break $1: refused" "PASS ($(field "$B/kernel_$1.log" check_failures) checks)"
@@ -1322,6 +1356,35 @@ ctl held-over-r "^CHECK ooe: warp [0-9]* holds [0-9][0-9]* slots past its held w
 ctl borrow-partial "^CHECK ooe: warp 0 holds 8 decode-queue slots, over its share outside a borrow (TI-46 (b))"
 ctl warp-cap "^CHECK ooe: warp [0-9]*'s uop refused for a per-warp reason"
 ctl slots-one "^CHECK fet: ATOM_[A-Z_]*'s slots 1, the crack's 2 (ops.json slots, TI-836)"
+# The parked idle mark (FA-30, OA 711; TI-884, OI-450): wait's two timed
+# waits park every live lane, so FET marks each all_waiting and final_exit,
+# and OOE starts the barrier demotion timer at its retire. demote_barrier=5
+# lets the timer fire inside the park, and CCV_RAU_DEMOTE=occmo3 (the
+# default, off in this script) lets RAU act on it: the clean run demotes
+# both, restores them and ends == ccv-sim.
+#   park-idle-unmarked: no mark, no timer, no demotion
+#   park-idle-hold: all_waiting alone, the converged hold, which OOE refuses
+#     on a timed wait
+for b in "" park-idle-unmarked park-idle-hold; do
+  CCV_RAU_DEMOTE=occmo3 CCV_OOE_CONFIG=demote_barrier=5 "$SKEL" --kernel build/oracle/wait/oracle.jsonl ${b:+--break $b} \
+    --cycles 20000 >"$B/kernel_${b:-park-idle}.log" 2>&1
+done
+# A restored warp parks again, so fet_park_idle counts 3 here (2 without
+# the demotions); the claim is the two demotions.
+w=$(ok "$B/kernel_park-idle.log"); d=$(field "$B/kernel_park-idle.log" demote)
+n=$(cover "$B/kernel_park-idle.log" fet_park_idle)
+if [ -z "$w" ] && [ "$d" = 2 ] && [ "${n:-0}" -ge 2 ]; then
+  say "wait, demote_barrier=5: the parked idle mark starts the timer" "PASS (demote=2, fet_park_idle=$n)"
+else
+  bad "wait, demote_barrier=5: the parked idle mark starts the timer" "${w:-demote=$d, want 2; fet_park_idle=${n:-0}}"
+fi
+d=$(field "$B/kernel_park-idle-unmarked.log" demote)
+if [ "$d" = 0 ]; then
+  say "--break park-idle-unmarked: no timer, no demotion" "PASS (demote=0)"
+else
+  bad "--break park-idle-unmarked" "went unnoticed: demote=$d, want 0"
+fi
+ctl park-idle-hold "^CHECK ooe: FA-30: warp [0-9]*'s timed wait (serial [67]) carries all_waiting without final_exit"
 # A demotion's rewind beat clears held-ahead (OA's revs 265, 270): every
 # warp of transp4 demoted at cycle 760, three of them held at the converged
 # wait, then restored. held-no-clear keeps it set, and the restored warps,
@@ -2255,19 +2318,26 @@ fi
 # holds it with its controls dcu-park-ce-unmerged-kept and ce-drop-keeps-pin
 # (check-dcu-unit; DI-181 to DI-184, MA rev 504/507, TI-779).
 ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
+# MI-246, TI-956: the MIU model with its old pass timing (CCV_MIU_PASS_ROOM=0
+# CCV_MIU_PASS_ONE=0: no miu_pass room, two later-pass lines of one MQ entry in
+# one cycle). The RTL's MIU never sends that, but it is a legal MIU->DCU pattern
+# on ccv_miu_dcu_req's contract (rate 4 a cycle, within the bank credits), so
+# it stays a valid DCU stress: since MA 680's room and one line a pick, no
+# kernel here reaches a CE on a parked line under merges without it. Pins and controls unchanged.
+OLDPASS="CCV_MIU_PASS_ROOM=0 CCV_MIU_PASS_ONE=0"
 if [ ! -f "$ecco" ]; then
   bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
 else
   why=""
   L="$B/kernel_cm128_ecc7.log"
-  CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  env $OLDPASS CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
   mr=$(cover "$L" dcu_park_ce_merge_reread)
   [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
   [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
   ctl=""
   for brk in dcu-park-ce-merge-owed-only; do
     C="$B/kernel_cm128_ecc7_$brk.log"
-    CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
+    env $OLDPASS CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
     n=$(field "$C" check_failures)
     if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
   done
@@ -3114,8 +3184,15 @@ bank_ok() {   # $1 label, $2 kernel, then env; one line each
 # The holds and both controls run under both MIUs, whichever the rest of
 # the run uses: the MIU model spends the credits too since MI's step 5
 # (d639adb2; MI-13).
+# MI-246, TI-956: the MIU model with its old pass timing (CCV_MIU_PASS_ROOM=0
+# CCV_MIU_PASS_ONE=0: no miu_pass room, two later-pass lines of one MQ entry in
+# one cycle). The RTL's MIU never sends that, but it is a legal MIU->DCU pattern
+# on ccv_miu_dcu_req's contract (rate 4 a cycle, within the bank credits), so
+# it stays a valid DCU stress: since MA 680's room and one line a pick, no
+# kernel here reaches a store-data credit hold on gather (both runs below) without it. Pins and controls unchanged.
 for m in stub model; do
-  bank_ok "bank store-data credits 1, $m MIU" gather CCV_MIU_IMPL=$m CCV_DCU_BANK_STDATA=1
+  op=""; [ "$m" = model ] && op="CCV_MIU_PASS_ROOM=0 CCV_MIU_PASS_ONE=0"
+  bank_ok "bank store-data credits 1, $m MIU" gather $op CCV_MIU_IMPL=$m CCV_DCU_BANK_STDATA=1
   bank_ok "bank entry credits 2, $m MIU" transp4 CCV_MIU_IMPL=$m CCV_DCU_BANK_QDEPTH=2 CCV_DCU_BANK_STDATA=1
   bank_ok "bank credits 2/1, DCU model, $m MIU" gather CCV_MIU_IMPL=$m CCV_DCU_IMPL=model CCV_DCU_BANK_QDEPTH=2 CCV_DCU_BANK_STDATA=1
   # --break bank-credit-ignore: MIU sends without its credits; at one
@@ -3126,7 +3203,7 @@ for m in stub model; do
   # DCU, whichever the run uses: each DCU's refusal and break (DI-11).
   for d in stub model; do
     log="$B/kernel_bank-credit-ignore_${m}_$d.log"
-    CCV_MIU_IMPL=$m CCV_DCU_IMPL=$d CCV_DCU_BANK_STDATA=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break bank-credit-ignore >"$log" 2>&1
+    env $op CCV_MIU_IMPL=$m CCV_DCU_IMPL=$d CCV_DCU_BANK_STDATA=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break bank-credit-ignore >"$log" 2>&1
     n=$(grep -c '^CHECK dcu: bank [0-9]* holds [0-9]* lookup entries and [0-9]* store-data entries, past its credits' "$log")
     if [ "$n" -gt 0 ] && [ "$(field "$log" check_failures)" = "$n" ]; then
       say "--break bank-credit-ignore, $m MIU, $d DCU: refused" "PASS (gather, $n over STDATA 1)"
@@ -3339,7 +3416,8 @@ done
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
 # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
 # 1940 sees too few completions at once, 2000 enough; under the MIU model at
-# its cap-2 default (MA 628) 2020, the middle of 2010-2030, where both trip.
+# cap 1 with miu_pass's room (MA 681) 1960 is the only kill where both trip
+# (1940-2020 swept; at cap 2 it was 2020).
 kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
@@ -3799,8 +3877,8 @@ for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:ln
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
   # dcu-ft-margin's kernel per implementation set (IMPL_PINS, MI-185 (4)):
-  # under the MIU model vadd6 never reads a fold row in a fill's margin, and
-  # at its cap-2 default (MA 628) lnorm1 no longer does; stream does (11).
+  # under the MIU model vadd6 never reads a fold row in a fill's margin;
+  # stream does, at cap 2 (MA 628) and at cap 1 with the room (MA 681).
   if [ "$brk" = dcu-ft-margin ]; then k=$(impl_pins dcu-ft-margin kernel=$k); k=${k#kernel=}; fi
   envs="CCV_DCU_IMPL=model"; [ "$set" = models ] && envs=$MODELS
   log="$B/kernel_${brk}_dcu.log"
