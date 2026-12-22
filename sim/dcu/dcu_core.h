@@ -90,6 +90,7 @@ struct Req {
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
+  bool ce_ue_done = false;   ///< ce_fix under CCV_DCU_CE_SECOND_UE: its UE answer sent, this re-read corrects
   /// DI-158, MA rev 465 (b): a relook of a read whose answer hit a fill's
   /// victim (reserved, or its line already written) and could not park:
   /// it looks its line up again, a miss once the fill has written.
@@ -145,6 +146,7 @@ struct Rsp {
   /// flight until this cycle (the re-read's D7, then retired or kept);
   /// stay, it is kept then (late and CE'd, or its re-read CE'd).
   bool lst = false, ce = false, stay = false;
+  bool ce_ue_done = false;   ///< a CE entry under CCV_DCU_CE_SECOND_UE: its UE answer sent, its next re-read corrects
   uint64_t fly = 0;
   /// A CE entry's lookup, whose entry credit it holds until its re-read
   /// reads (DCU tab, "Where the park, pin and level sit" (1)).
@@ -301,6 +303,12 @@ struct Config {
   /// second answer on its req_id, the line re-read through bstm's corrector
   /// (syndrome zero), as a late answer; on since TI-729 (both MIUs take it).
   bool ce_second = true;
+  /// CCV_DCU_CE_SECOND_UE (MI-219, the stub's knob): a CE's re-read finds a
+  /// double-bit error instead, so its second answer takes MIU's UE path
+  /// (ue_on_ce_second). The error is transient, as the stub's: the line
+  /// stays, and one more corrected re-read sends the answer MIU waits for
+  /// after any UE answer (MA rev 447 (a)). A coverage knob, not a control.
+  bool ce_second_ue = false;
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
