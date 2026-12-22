@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 694, FA 86, SA 32,
-DA 156, MI 269, WA 269, DI 354, TI 949, AR 608, SW 40, IN 55. MA 556
+Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 695, FA 86, SA 32,
+DA 156, MI 270, WA 269, DI 354, TI 949, AR 608, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -173,6 +173,7 @@ Full detail of every item, word for word: `MA/open-work.md`.
   that commit; IN only if DI's gate fails the default sum. DI-299 agrees
   (MA 672 closed).
   TI-953: fanout_copies + 4 no_flop ends landed (9c8c43a46); MA 676
+  MI-251: S1b gate met (24.8 NGD, +4 flops, +135 cells); mode 3 (one hash) accepted. Flip waits on: cm32/cm128 at mode 3 within 0.5% of mode 2, the 7 miu_pass regs within 25 NGD and no new stage (else back to MA), the gate. MA 695, rang MI. At the flip: update miu-impl and the MIU spec tab.
   MI-250 / DA ruling: cap 2 + S1 bypass mode 2 taken, gated on NGD (S1b within 25, no new stage); MI builds in mi-c2 and reports measured cells/flops/NGD; then MA updates miu-impl and MIU spec tab at the flip. MA 693-694, rang MI.
   TI-962/AR-597/WA re:AR-597: drain is a level channel, valid on a change only, no credit, no stall (WA chose). MA 689 (no objection to (b)), MA 690 (pointer), MA 691 (consent for MIU's end; MI names reset value to TI; rang WA).
   TI-961 (2): consented, ccv_miu_rau_drain credit-free (fixed_latency), MIU drives it every cycle; MI's model same push. MA 688, rang TI, MI.
