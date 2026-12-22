@@ -25,6 +25,7 @@
 #ifndef CCV_SKEL_KERNEL_H
 #define CCV_SKEL_KERNEL_H
 
+#include "ccv_params.h"
 #include "machine.h"
 #include "oracle.h"
 
