@@ -31,7 +31,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 961, SA 93, IN 147, OI 641, CP 191,
+- Bookmarks: AR 610, OA 735, IS 250, TI 961, SA 94, IN 147, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
   FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
@@ -46,8 +46,12 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
        exactness, held by the compare; the assert is the overflow backstop";
    (b) add syu_top_cru_rsv (scratchpad/s19/rsv.diff: cfree + cfcr <=
        CCV_CREDIT_DEPTH; ANS_NOFRSV trips it, the unmutated design passes),
-       and make it the cfree entry's assert, once SA agrees.
-   (c) is answered (FIFO 8 = 2 x credits + 1 leaving; 46 flops a slot).
+       and make it the cfree entry's assert: SA ACCEPTED (SA rev 94), with
+       ANS_NOFRSV as its control.
+   (c) SA rev 94: before SA sizes the FIFO, prove under the formal flow the
+       smallest K with cqn <= K on syu_ans, assuming only ans's inputs;
+       report K and the proof depth. If K < 8, S16 takes K+1 slots and SI
+       shrinks the FIFO (QS); if the proof does not close, it stays at 9.
    A change to syu_front.sv or ans runs most of the gate, about 5 h at
    CCV_JOBS=2. gate-wait's 2 h limit counts from the job's start: watch
    the job log for CCV-JOB-EXIT instead.
