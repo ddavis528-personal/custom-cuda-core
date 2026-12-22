@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=91 exported=2026-12-20 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 91 on 2026-12-20 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=99 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 99 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -419,6 +419,49 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 - The ack time, lat(ccv\_fet\_dec\_instr) + 3 past kill\_valid’s landing, needs no slot state. So each dec\_slot keeps its own copy of the counter to release its held mask, and the checker asserts the copies agree.
 - Outbound wake: dec\_ctl flops the inbound wake once and drives the ccv\_dec\_ooe\_uop wake from it, held while any dec\_slot is nonempty. The inbound wake leads FET’s valid by at least CCV\_WAKE\_LAT, and DEC adds 2 cycles before its own valid, so the outbound lead is at least CCV\_WAKE\_LAT + 1.
 
+**Items 3, 8 and 9 amended (EI-44, FA rev 178; rev 92). This wins over items 3, 8 and 9 above.** The gate and the kill detector sit in ccv\_dec, because CCV-L22 lets only a block top gate or name core\_clk.
+
+**Built, with two points fixed (EI-46, FA rev 180; rev 94).**
+
+- *Quiesced:* DEC quiesces only when every queue is empty and every link credit it sends on has come home (dec\_emit’s ebz\_cd03h covers bz, bzq, want, and every sender whose count is below its depth). A credit returned while DEC is gated would otherwise be missed.
+- *Kill ack:* set at kv + 3 + LAT (the model’s ack\_at), and cleared at the top’s kv\_q (kv + 1), a term in the ack’s next value, so the previous kill’s ack never stands high, even with its old epoch.
+- *dec\_ctl:* one gate holds its own kill copy, the ack counter (asserted equal to dec\_slot’s), the ack and the epoch, each with its kept copy. That is 10 flops at DCGE 100%. dec\_ctl also holds the wake hold and quiesced.
+- *dec\_emit:* its credit-view table ct is gated on a change of the credit view, an enable from its own flops.
+
+**The ack moves to ccv\_dec; dec\_slot meets the margin (EI-47, FA rev 181; rev 96). This wins over the kill-ack and dec\_ctl bullets above, and over the items 3, 8 and 9 amendment where they differ.**
+
+- *Kill ack, in ccv\_dec on core\_clk:* `ack <= !kill_valid && (ack || set)`, with a kept port copy. It drops at kv + 1, when the new kill arrives, and rises at kv + 3 + LAT, so there is no stale cycle. kill\_valid is the D input of an ungated flop, not an enable.
+- *Ack counter and epoch copy:* these go in ccv\_dec’s mask and epoch gate (enable kv\_q | ka != 0, ccv\_dec’s own flops). The kill epoch is CCV\_P\_W\_KILL\_EPOCH bits (2) everywhere.
+- *dec\_ctl:* keeps the wake hold and quiesced. quiesced stays low while ka != 0, reading ccv\_dec’s kept ka copy as data.
+- *ccv\_dec’s flops outside a gate:* 6 of its 7 (2 reset stages, kv\_q, the wake flop, the ack and its copy).
+- *dec\_slot:*
+  - xhl has its own kept copy of each receiver’s word, 48 flops inside rp’s gate. It feeds its own ccv\_op\_slots and is held equal to rq.
+  - The maps’ none-load select has its own copy of the reset’s second stage, so the reset still reaches every endpoint in the same cycle.
+  - Result: 24.5 flop to flop, every ops-generated cone at 23.7 or less, sl\_sm at 25.0, on three runs. Rev 93’s 24.4 bar on ops cones is met.
+  - Daniel’s waiver for sl\_sm stays dormant unless check-ngd reports it over 25.0.
+
+**D11 (5) amended: the tier-1 pointer moves only on an occupied cycle (EI-48, FA rev 183; rev 98). This wins over D11 (5).**
+
+- *The rule:* the round-robin pointer over tier-1 slots advances one slot on each cycle in which some tier-1 slot holds an instruction, and holds otherwise. It is the same in the model and the RTL. The test is each tier-1 slot’s held-entry flag (ne) at the cycle’s start: dec\_emit reads ne from every dec\_slot, and the model reads every buffer at the start of cycle(). That point alone matched the RTL bit for bit (EI-49, FA rev 184; rev 99). Built and measured: S1 0.0%, the 79 kernels -0.388%.
+- *Why:* the pointer is on dec\_core\_clk and freezes while the gate is shut, while the old free-running model pointer kept moving, so the two diverged after the first sleep.
+- *Why it is exact:* the gate shuts only when DEC is quiesced, and FET’s wake leads every instruction by WAKE\_LAT, so no tier-1 slot is occupied on a gated cycle. An assertion holds this, with a negative control.
+- *Refused:* a free-running core\_clk phase counter in ccv\_dec (it toggles in sleep, CCV-L22 forbids it, and it would fill ccv\_dec’s allowance), and a model of the gate in the cycle model.
+- *Cost:* the selection order moves slightly. The model’s M0 checks are rerun, and S1 or 74-kernel moves beyond 0.2% / 0.5% come back to FA.
+- *ccv\_dec:* two gates (CCV-L25 forbids a held mux). One is enabled by kv\_q and holds the 32 × 5 kept mask copies and the 2 epoch bits. The other is enabled by reset, kv\_q or ka != 0 and holds ka, its kept copy and the ack’s epoch, 8 flops. 6 of 7 flops sit outside a gate.
+
+* *ccv\_dec, on core\_clk:*
+  - u\_cg and u\_csr\_hdr (CSR\_TYPE\_DEC, CG\_LIVE 1, OWN 0). The header’s cg\_override, hyst\_quiesce and hyst\_stall are item 8’s CSR group.
+  - The inbound fet\_dec\_instr\_wake goes straight into u\_cg’s wake, and the wake flop sits beside it.
+  - The kill detector, as ccv\_rcu’s (AR 336 (b), AR 338). kv\_q flops kill\_valid every cycle, and the kill’s epoch and warp mask are flopped under kv\_q and held to the next kill. kill\_valid is in u\_cg’s wake.
+* *dec\_ctl, on dec\_core\_clk:*
+  - the outbound wake hold, which is the wake flop ORed with any dec\_slot nonempty;
+  - the kill-ack counter, with the kill\_ack and kill\_ack\_epoch kept copies;
+  - the quiesced flop, which feeds u\_cg’s quiesced and the header’s idle and is held low while the counter runs.
+* *CG-5, as written:* dec\_slot, dec\_emit and dec\_ctl each flop kv\_q into one flop of their own, written every cycle. That flop alone enables the kill’s clear, the held-mask drop and the ack counter. The top’s mask and epoch are data read under it.
+* *Timing:* kv\_q stands where each module’s own kill\_valid capture stood, in the same cycle whether DEC is asleep or awake, so D10 (5) (valid at t, mask at t + 1, clear at t + 2) and CCV\_DEC\_KILL\_ACK\_BOUND are unchanged. The gate’s hold, T + CCV\_WAKE\_LAT + 2, and quiesced keep the clock running until the ack.
+* *Copies:* each child gets its own kept copy of the top’s kill flops, with no logic between.
+* *Control:* a kill that lands while DEC is gated, with FET sends for the killed warp in flight, is checked at ccv\_dec with the gate in place. Its negative control removes kill\_valid from the wake and must fail.
+
 **10. Checker (CCV\_CHECK).**
 
 - Selection copies equal (item 6) and ack-counter copies equal (item 9), each with a negative control.
@@ -597,6 +640,8 @@ The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
 Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.1 (AR 589: the worst variant on 9e8d4a169, never raised), with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar. That bar (rev 84) is 25.0 or less on three consecutive check-ngd runs of the source that lands, not on every variant (FA rev 173, on AR 589). The variants measure the margin; they are not a pass condition.
 
 **What lands, and who answers a re-roll (EI-42, FA rev 175).** This wins over the xhl sentence above. EI built the xhl one-hot (4a81c82e9, on ei-xhl-oh, run-rtl pass, no flops), and it takes xhl off the list. But as a source change it re-rolled dec\_slot to 25.2 flop to flop (slp\_cd02h, from crw3’s row bit at fanout 24) and 25.5 from its inputs (sl\_sm 25.5, sl\_flag 25.3) on three runs. So 9e8d4a169 lands without it, at 24.9 / 24.9, and the one-hot stays parked. If a later change puts the named path over 25.0, the ratchet keys are NGD-3 sl\_sm\_cd02h, NGD-3 sl\_smn\_cd02h and NGD-3 sl\_flag\_cd02h, each capped at 25.1. On 9e8d4a169’s variants their worst is 25.0, 25.0 and 25.1. EI answers a change to dec\_slot’s own RTL. A change elsewhere that re-rolls dec\_slot, above all an ops.json append through ccv\_op\_slots, also goes to EI, starting from ei-xhl-oh. A re-roll that puts the named path over 25.1, with no fix inside the rules, comes to FA and then AR. The cap is not raised in advance.
+
+**Margin where the cone is generated (EI-45, FA rev 179). This wins over the X1 sentence two paragraphs above.** The first SWEEP after 9e8d4a169 changed ccv\_ops\_pkg (MONITOR’s cls in params/ops.json), and that alone re-rolled dec\_slot from 24.9 to 25.5 flop to flop on three runs. Appends to ops.json are routine, so a 0.1 margin on a cone that ops.json generates would turn the gate red at the next one. The new rule: every dec\_slot endpoint whose cone includes ccv\_op\_attr or ccv\_op\_slots (the X1 decode, xhl and the uop length) lands at 24.4 or less on three runs. That leaves the measured 0.6 of movement. Every other endpoint is held to rev 84’s 25.0. The xhl one-hot (ei-xhl-oh) comes first, then the X1 word copies (about 200 flops) if they are needed. If 24.4 is not reachable inside the rules at a sane cost, DEC lands at 25.0 and FA takes the margin to AR. Also in EI-45: the real check-cg on the merged tree fails both units. dec\_slot has ten CG-1 form findings, fixed by writing each flop every cycle. dec\_emit has 157 flops outside the rules against 141.8 allowed, from ct\_cd02h; the fix computes gp, gn and adj from ct.cr, not flopped. And under rev 92 the top’s mask copy is read only as data, never in an enable.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 
