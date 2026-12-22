@@ -3536,6 +3536,20 @@ def rst_lat():
         return None
 
 
+# The selftest's fixtures are no RTL tops of the design: while it runs, the
+# global balance is report-only unless a control names its depth, whatever
+# params' CCV_RST_LAT says (TI-975: at 2, seven passing fixtures failed).
+FIXTURE_LAT = False
+
+
+def policy_lat(want_lat=None):
+    """The depth policy() holds RST-2 global to: want_lat when given, else
+    params' CCV_RST_LAT, or None (report-only) in the selftest (TI-975)."""
+    if want_lat is not None:
+        return want_lat
+    return None if FIXTURE_LAT else rst_lat()
+
+
 def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
@@ -4104,7 +4118,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in reset_parts:
         _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    glines, gfails = reset_global(units, blats, rst_lat() if want_lat is None else want_lat)
+    glines, gfails = reset_global(units, blats, policy_lat(want_lat))
     lines += glines
     fails += gfails
     for f in findings:
@@ -4885,6 +4899,21 @@ def reset_global_selftest(expect):
     _, fails = reset_global([_R()], {"aa": 2}, 1)
     expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
            "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    # TI-975: the selftest's own policy() calls are report-only whatever
+    # params hold; a control that names the depth still gets it, and the
+    # real run (FIXTURE_LAT off) still reads params.
+    global rst_lat, FIXTURE_LAT
+    real, was = rst_lat, FIXTURE_LAT
+    try:
+        rst_lat = lambda: 2
+        FIXTURE_LAT = True
+        expect(policy_lat() is None and policy_lat(2) == 2,
+               "the selftest held its fixtures to params' CCV_RST_LAT: %s %s"
+               % (policy_lat(), policy_lat(2)))
+        FIXTURE_LAT = False
+        expect(policy_lat() == 2, "the real run left params' CCV_RST_LAT out: %s" % policy_lat())
+    finally:
+        rst_lat, FIXTURE_LAT = real, was
     _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
     expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
     _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
@@ -5222,6 +5251,15 @@ def compact_selftest(expect, units, mods):
 
 
 def selftest():
+    global FIXTURE_LAT
+    FIXTURE_LAT = True
+    try:
+        return _selftest()
+    finally:
+        FIXTURE_LAT = False
+
+
+def _selftest():
     bad = []
     os.makedirs(os.path.join(BUILD, "fixture"), exist_ok=True)
     bench = os.path.join(BUILD, "fixture", "bench")
