@@ -10,7 +10,7 @@
 // body; the checkers and the C++ skeleton read the same entries.
   // ccv_syu_cru_wait, receiving end (syu -> cru)
   localparam bit CR_SYU_CRU_WAIT_FLOPPED = 1'b0;
-  localparam int CR_SYU_CRU_WAIT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_SYU_CRU_WAIT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 1;
   // ccv_ooe_cru_fault, receiving end (ooe -> cru)
   localparam bit CR_OOE_CRU_FAULT_FLOPPED = 1'b0;
   localparam int CR_OOE_CRU_FAULT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
