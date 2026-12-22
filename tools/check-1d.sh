@@ -211,6 +211,66 @@ for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
 done
 [ "$gfail" = "0" ] && say "compliant code is silent (58 fixtures)" "PASS"
 
+# A block top's port list is two generated headers, <top>_ports.svh then
+# <top>_bist_ports.svh (tools/gen-top.py; ccv_syu has both, SI-35 (2)), and
+# each header's ports are the top's own boundary ports: untagged by design,
+# so a child connected to one is no CCV-L23 finding. Built in $TMP, with its
+# headers named by CCV_LINT_PORTS_DIR, so no second ccv_reference stands in
+# rtl/. Controls: without the BIST header the BIST port is an untagged net
+# again, and a local untagged net between the port and the child still is.
+BT="$TMP/bt"; mkdir -p "$BT/ports"
+cp rtl/lint/reference_rd.sv "$BT/"
+printf '%s\n' '    input  logic core_clk' '  , input  logic ref_rst_r00h' \
+  '  , input  logic a_cy01h' '  , output logic ms_cy03h' '  , output logic q_cy04h' \
+  >"$BT/ports/ccv_reference_ports.svh"
+printf '%s\n' '  , input  logic bist_g1_en' '  , input  logic test_en' \
+  >"$BT/ports/ccv_reference_bist_ports.svh"
+bt_top() {   # $1: what drives u_rd's l0_cy02h; $2: extra declarations
+  cat <<EOF
+// A block top whose port list is two generated headers (check-1d, SI-35 (2)).
+// Spec: docs/rtl-coding-style.md, CCV-L23 across a connection (OA 481 (2))
+\`define CCV_CLK reference_core_clk
+\`define CCV_RST ref_rst_r00h
+module ccv_reference (
+  \`include "ccv_reference_ports.svh"
+  \`include "ccv_reference_bist_ports.svh"
+);
+  logic reference_core_clk;
+  $2
+  ccv_common_clk u_cg (.clk(core_clk), .rst_n(!ref_rst_r00h), .quiesced(1'b0),
+    .stalled(1'b0), .hyst_quiesce(6'd8), .hyst_stall(6'd16), .wake(1'b0),
+    .cg_override(1'b1), .te(test_en), .gclk(reference_core_clk), .gated());
+  reference_rd u_rd (.reference_core_clk, .ref_rst_r00h, .a_cy01h(a_cy01h),
+    .l0_cy02h($1), .ms_cy03h(ms_cy03h));
+  always_ff @(posedge reference_core_clk) begin
+    if (ref_rst_r00h) q_cy04h <= 1'b0;
+    else              q_cy04h <= ms_cy03h;
+  end
+endmodule
+\`undef CCV_CLK
+\`undef CCV_RST
+EOF
+}
+bt_top bist_g1_en "" >"$BT/ccv_reference.sv"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt.log" 2>&1
+btok=$? ; btf=$(grep -m1 'CCV-L' "$TMP/bt.log")
+mv "$BT/ports/ccv_reference_bist_ports.svh" "$BT/bist.svh"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt1.log" 2>&1
+mv "$BT/bist.svh" "$BT/ports/ccv_reference_bist_ports.svh"
+bt_top bist_lo "logic bist_lo; assign bist_lo = bist_g1_en;" >"$BT/ccv_reference.sv"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt2.log" 2>&1
+if [ "$btok" != 0 ]; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" "$btf"
+elif ! grep -q "u_rd.l0_cy02h is connected to bist_g1_en, and the net carries no stage" "$TMP/bt1.log"; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" \
+      "control: without the BIST header, bist_g1_en was not an untagged net"
+elif ! grep -q "u_rd.l0_cy02h is connected to bist_lo, and the net carries no stage" "$TMP/bt2.log"; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" \
+      "control: a local untagged net between the BIST port and u_rd was not flagged"
+else
+  say "a block top's BIST header ports are its own; 2 controls fail (SI-35 (2))" "PASS"
+fi
+
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
 # an assign is checked like an always_comb, and a D-side net read anywhere but
