@@ -3456,7 +3456,8 @@ private:
   /// lowest free register (miu_pass.sv: a TLB hit's f0), so it goes on that
   /// register's slot or waits (pass_slot_hold); 0 lets a line take any slot.
   /// 2 (an upper bound): the lowest free register whose slot is open this
-  /// cycle; 3: the next free register after the last one taken (round robin).
+  /// cycle; 3: the next free register after the last one taken (round robin);
+  /// 4: the lowest and the highest free register in turn (a flop's toggle).
   const unsigned pass_bind_ = envU("CCV_MIU_PASS_BIND", 0);
   unsigned pass_rr_ = 0;
   std::vector<uint64_t> pass_regs_;     ///< each register's release cycle (free at or before now)
@@ -4287,6 +4288,9 @@ private:
             const unsigned t = r % rate;
             if (pass_regs_[r] <= now_ && !(used >> t & 1u) && can(c.miu_dcu, t) && ids_.any(t)) { preg = int(r); break; }
           }
+        } else if (pass_room_ && preg >= 0 && pass_bind_ == 4 && (pass_rr_ & 1u)) {
+          for (unsigned r = unsigned(pass_regs_.size()); r-- != 0;)
+            if (pass_regs_[r] <= now_) { preg = int(r); break; }
         } else if (pass_room_ && preg >= 0 && pass_bind_ == 3) {
           for (unsigned i = 0; i != pass_regs_.size(); ++i) {
             const unsigned r = (pass_rr_ + i) % unsigned(pass_regs_.size());
@@ -4343,7 +4347,7 @@ private:
         request(j, idx, s);
         if (pass_room_ && preg >= 0) {
           pass_regs_[unsigned(preg)] = now_ + pass_hold_;
-          pass_rr_ = unsigned(preg) + 1;
+          pass_rr_ = pass_bind_ == 4 ? pass_rr_ + 1 : unsigned(preg) + 1;
         }
         if (got) pbin("pass_way1_sent");
         if (s1_byp) pbin("s1_bypass");
