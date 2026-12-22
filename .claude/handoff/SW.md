@@ -22,9 +22,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- SWEEP-18's release CI, run 51059460137 on d049e4edb (from 12:38 UTC):
-  watch with `ci-watch.sh <sha> 105`; when green, set the row's CI text
-  (SW rev 68) to "green ... Sweep complete"; red, triage at once.
+- None. Next: the daily task's SWEEP-19.
 
 ## Open work
 
@@ -60,8 +58,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-route.json`.
 - **Last: SWEEP-18** (12-22, regular): release d049e4edb from 3bed903cf,
   16 branches merged (WI's is in), AR dropped on docs/open-items.md (owner
-  settles), gate PASS first try, CI run 51059460137 pending. Row at SW rev
-  68. Detail in SW/history.md.
+  settles), gate PASS first try, CI green (run 51059460137, 12:38 to 17:59
+  UTC), synth cache published; complete. Row at SW rev 68, CI text rev 69.
+  Detail in SW/history.md.
 - SWEEP-17 (12-21, regular): release 826b3f35b from c9a0d266a,
   15 branches merged, WI dropped on rtl/cg-waivers.json (owner settles),
   gate PASS first try, CI green (run 50796180152, 12:02 to 16:05
