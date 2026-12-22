@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 # FI's branch alone: IN's branch merges that source, and a floor above it
 # fails there (77 on SWEEP-13's 76, 2026-12-18; IN-124). It rises once
 # FI's commit at the new count is swept.
-MIN_TOTAL=76
+MIN_TOTAL=86
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 
 # judge LOG RC: 0 when the log holds all three lines, consistent and at the

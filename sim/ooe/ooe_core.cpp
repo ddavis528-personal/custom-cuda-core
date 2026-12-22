@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -57,7 +57,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"owed_lag", &owed_lag},
                                      {"names_pool_lag", &names_pool_lag},
                                      {"full_rows", &full_rows},
-                                     {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
+                                     {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early}, {"inject_reserve_cond_off", &inject_reserve_cond_off}, {"inject_reserve_cond_narrow", &inject_reserve_cond_narrow},
                                      {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
@@ -2880,7 +2880,7 @@ void Core::freeCkptsFrom(unsigned slot, unsigned idx) {
   // and any not yet sent this cycle is withdrawn (A-58).
   Slot &s = slot_[slot];
   for (unsigned k = robAge(s, idx); k < s.count; ++k) {
-    RobEntry &r = s.rob[(s.head + k) % cfg_.rob_depth];
+    RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
     if (r.valid && r.ckpt_live) {
       s.ckpt[r.u.ckpt].live = false;
       r.ckpt_live = false;
@@ -3246,7 +3246,7 @@ void Core::squashDue() {
       if (s.rob[i].valid && int(s.rob[i].seq - q.seq) <= 0) keep = int(i);
     }
     for (unsigned k = keep < 0 ? 0 : robAge(s, unsigned(keep)) + 1; k < s.count; ++k) {
-      RobEntry &r = s.rob[(s.head + k) % cfg_.rob_depth];
+      RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
       if (r.valid && r.ckpt_live) {
         s.ckpt[r.u.ckpt].live = false;
         r.ckpt_live = false;
@@ -3704,7 +3704,7 @@ void Core::control() {
         return beats.back().id;
       };
       for (unsigned k = 0; k != s.count; ++k) {
-        const RobEntry &r = s.rob[(s.head + k) % cfg_.rob_depth];
+        const RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
         if (r.valid && !r.squashed) take(r.u.pc, r.u.group_mask, r.u.tid, k);
       }
       // ooe_decq has one walk port: a warp's decode-queue walk starts after
@@ -3747,7 +3747,7 @@ void Core::control() {
     ++histograms["demote.rewind_beats"][beats.size()];
     if (cfg_.inject_rewind_order) std::reverse(beats.begin(), beats.end());
     for (unsigned c = 0; c != cfg_.ckpts; ++c) s.ckpt[c].live = false;   // FET resets its own
-    for (unsigned k = 0; k != s.count; ++k) s.rob[(s.head + k) % cfg_.rob_depth].ckpt_live = false;
+    for (unsigned k = 0; k != s.count; ++k) s.rob[(s.head + k) % s.rob.size()].ckpt_live = false;
     // FET frees the warp's checkpoints itself at the epoch notice, so a
     // free resolved this cycle, which would land with it, is not sent
     // (ccv_ooe_fet_ckpt_free: freed exactly once; V-46).
@@ -3802,7 +3802,7 @@ void Core::control() {
       Slot &s = slot_[si];
       if (s.st == WarpState::kFree || !((kill_mask_ >> (s.warp % 32)) & 1u)) continue;
       for (unsigned c = 0; c != cfg_.ckpts; ++c) s.ckpt[c].live = false;
-      for (unsigned k = 0; k != s.count; ++k) s.rob[(s.head + k) % cfg_.rob_depth].ckpt_live = false;
+      for (unsigned k = 0; k != s.count; ++k) s.rob[(s.head + k) % s.rob.size()].ckpt_live = false;
       // As a demote's (V-46): a free resolved this cycle, or held under
       // ckpt_free_lag, would land after FET freed the warp's checkpoints at
       // the kill's notice (TI-485, OA 436).
@@ -3821,6 +3821,7 @@ void Core::control() {
                                        [&](const Memop &d) { return d.warp == s.warp; }),
                         discards_.end());
         count("kill.discard_dropped", before - discards_.size());
+        if (before != discards_.size()) ++disc_sent_;   // OA 752: a new head, if any, starts its wait
       }
       killed_ |= 1u << (s.warp % kWarpIds);
       killed_at_[s.warp % kWarpIds] = now_;
@@ -4499,7 +4500,7 @@ bool Core::predHold(unsigned slot, const RobEntry &r) const {
   const Slot &s = slot_[slot];
   const unsigned me = r.ppnew;
   for (unsigned k = 0; k != s.count; ++k) {
-    const RobEntry &o = s.rob[(s.head + k) % cfg_.rob_depth];
+    const RobEntry &o = s.rob[(s.head + k) % s.rob.size()];
     if (&o == &r) break;
     if (!o.valid) continue;
     if (o.u.pred_we && o.ppnew == me && !o.complete) return true;     // WAW
@@ -4576,7 +4577,7 @@ bool Core::memopOrderOk(const Slot &s, const RobEntry &r) const {
   // passes older loads, never a store, atomic, fence or ordered access.
   const bool plain_load = r.is_load && r.u.ordering == 0 && r.u.attr.mem_kind == kMemKLoad;
   for (unsigned k = 0; k != s.count; ++k) {
-    const RobEntry &o = s.rob[(s.head + k) % cfg_.rob_depth];
+    const RobEntry &o = s.rob[(s.head + k) % s.rob.size()];
     if (&o == &r) break;
     // An older atomic holds younger memops until its last write (AR-21).
     if (o.valid && o.atomic && !o.atom_final) return false;
@@ -4605,6 +4606,7 @@ void Core::memopCreditsLeft() {
   const bool first = mprev_[0] == ~0u;
   for (unsigned p = 0; p != 4; ++p) {
     mleft_[p] = mcred_[p];
+    mdepth_[p] = std::max(mdepth_[p], mcred_[p]);   // the slot's depth: its most credits
     // What came back since last cycle: the credits now less last cycle's
     // A (its departures already out of it).
     if (!first && mcred_[p] > mprev_[p]) wlog_.sel_cret |= 1u << p;
@@ -4620,13 +4622,49 @@ void Core::memopCreditsLeft() {
 /// memopCredits()); A is mleft_, before this cycle's grants.
 void Core::memopCreditsNext() {
   if (!mcred_set_) return;
-  unsigned nx = 0;
+  // OA 760 (b), as built (OI-479): the reserve is kept only while some warp
+  // holds an uncommitted store in its ROB (a store commits at retire), or a
+  // discard is queued (the demotion squashed those entries, but MIU still
+  // holds them until the discard). OA's narrower condition, a memop at MIU
+  // behind its own warp's store, fails the unit case: the first store
+  // itself takes the last credit before anything is behind it, and MIU
+  // returns none while it is held (MA 679). The reserve
+  // is kept on pipe 0 only: a bulk discard takes P0 (sectioned) or the
+  // first memop port (unsectioned), so a credit kept on any other pipe can
+  // never be a discard's.
+  resv_hold_ = 0;
+  if (cfg_.discard_reserve_cond && !cfg_.inject_reserve_cond_off) {
+    bool any = !discards_.empty() || cfg_.discard_reserve_cond == 2;   // 2: pipe 0 always (a price arm)
+    for (const Slot &s : slot_) {
+      bool store = false;
+      for (unsigned k = 0; k != s.count && !any; ++k) {
+        const RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
+        if (!cfg_.inject_reserve_cond_narrow) { any = r.valid && r.is_store && !r.squashed; continue; }
+        if (!r.valid) continue;   // OA 761 (1)'s control: own-warp-blocked only
+        if (store && r.is_mem && r.at_miu && !r.miu_done) any = true;
+        if (r.is_store && r.at_miu) store = true;
+      }
+    }
+    resv_hold_ = any ? 1u : 0u;
+  }
+  unsigned nx = 0, dx = 0;
   for (unsigned p = 0; p != 4; ++p) {
     const unsigned a = mleft_[p];
-    nx |= unsigned(a >= 2 || (a == 1 && !((mcok_ >> p) & 1u))) << p;
+    // A grant on p this cycle, a memop's (any cycle its flag was up) or a
+    // discard's (one taken), is not out of A yet. An ordinary memop leaves
+    // discard_reserve credits (OA 752); a discard may take the last.
+    const bool g = ((mcok_ | disc_grant_) >> p) & 1u;
+    // A slot of one credit keeps none back (depth-1 benches; the
+    // product's CCV_MEMOP_CREDITS is 10).
+    unsigned r = std::min(cfg_.discard_reserve, mdepth_[p] ? mdepth_[p] - 1 : 0u);
+    if (cfg_.discard_reserve_cond && !((resv_hold_ >> p) & 1u)) r = 0;   // OA 760 (b)
+    nx |= unsigned(a >= 2 + r || (a == 1 + r && !g)) << p;
+    dx |= unsigned(a >= 2 || (a == 1 && !g)) << p;
     mprev_[p] = a;
   }
   mcok_ = nx;
+  mdok_ = dx;
+  disc_grant_ = 0;
 }
 
 /// The pipes of a footprint (bit p for P<p>) whose slots may take a memop
@@ -4635,6 +4673,14 @@ unsigned Core::memopCredited(unsigned pipes) const {
   pipes &= 0xFu;
   if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
   return pipes & mcok_;
+}
+
+/// OA 752: the pipes a bulk discard may take this cycle, the reserved
+/// credit included.
+unsigned Core::discardCredited(unsigned pipes) const {
+  pipes &= 0xFu;
+  if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
+  return pipes & mdok_;
 }
 
 void Core::selectSectioned() {
@@ -4665,11 +4711,19 @@ void Core::selectSectioned() {
   std::vector<bool> memop_block(slot_.size(), false);
   // A bulk discard takes P0 for the cycle, and no memop of its warp goes
   // with it (V-23); it waits while P0 holds no MIU credit (MA-5).
-  if (!discards_.empty() && !memopCredited(1u)) count("select.discard_no_credit");
-  if (!discards_.empty() && memopCredited(1u)) {
+  if (!discards_.empty() && !discardCredited(1u)) count("select.discard_no_credit");
+  if (!discards_.empty() && discardCredited(1u)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
     d.port = 0;
+    disc_grant_ |= 1u;
+    // A coverage bin (OA 752, TI-957): the discard took the credit an
+    // ordinary memop must leave.
+    if (mcred_set_ && !(mcok_ & 1u)) {
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
     busy |= 1u << kP0;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -4933,10 +4987,20 @@ void Core::selectSectioned() {
 void Core::select() {
   unsigned reads = 0;   // this cycle's PRF operand reads (the non-sectioned select's)
   memopCreditsLeft();   // MA-5
+  // OA 752: a queued bulk discard leaves within discard_wait_max cycles of
+  // reaching the queue's head (the reserved credit; control no-reserve).
+  if (discards_.empty()) disc_head_at_ = 0;
+  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) disc_head_at_ = now_;
+  disc_sent_seen_ = disc_sent_;
+  if (disc_head_at_ && now_ - disc_head_at_ > cfg_.discard_wait_max && !disc_wait_err_) {
+    disc_wait_err_ = true;
+    err("OA 752: warp %u's bulk discard waited %llu cycles for a memop credit (discard_wait)", discards_.front().warp,
+        (unsigned long long)(now_ - disc_head_at_));
+  }
   // An atomic's read issuable but for the head (AR-21's head wait).
   for (Slot &s : slot_)
     for (unsigned k = 0; k != s.count; ++k) {
-      RobEntry &r = s.rob[(s.head + k) % cfg_.rob_depth];
+      RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
       if (!r.valid || !r.atomic || r.atom_started || r.atom_waiting || r.rs_main == kNoEntry || k == 0) continue;
       if (rowReady(r.rs_main) && rowConfirmed(r.rs_main)) {
         r.atom_waiting = true;
@@ -4948,9 +5012,15 @@ void Core::select() {
   std::vector<bool> memop_block(slot_.size(), false);
   // Bulk discards first: each takes a memop slot, and no memop of the same
   // warp goes in the same cycle (V-23).
-  while (!discards_.empty() && mports != cfg_.memop_width && memopCredited(1u << mports)) {
+  while (!discards_.empty() && mports != cfg_.memop_width && discardCredited(1u << mports)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
+    if (mcred_set_ && !((mcok_ >> mports) & 1u)) {   // OA 752's bin, as above
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
+    disc_grant_ |= 1u << mports;
     d.port = mports++;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -4981,7 +5051,7 @@ void Core::select() {
         (rs_[r.rs_copy].issued || !rowReady(r.rs_copy) || !rowConfirmed(r.rs_copy)))
       return false;
     for (unsigned k = 0; k != s.count; ++k) {
-      const RobEntry &o = s.rob[(s.head + k) % cfg_.rob_depth];
+      const RobEntry &o = s.rob[(s.head + k) % s.rob.size()];
       if (&o == &r) break;
       if (o.valid && o.atomic && !o.atom_final) return false;   // AR-21
       if (o.valid && o.is_mem && o.rs_main != kNoEntry && !rs_[o.rs_main].issued) return false;
@@ -5315,7 +5385,7 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
       r.a3_out = true;
       unsigned a1 = 0, a3 = 0;
       for (unsigned k = 0; k != s.count; ++k) {
-        const RobEntry &q = s.rob[(s.head + k) % cfg_.rob_depth];
+        const RobEntry &q = s.rob[(s.head + k) % s.rob.size()];
         a1 += q.valid && q.a1_held;
         a3 += q.valid && q.a3_out;
       }
@@ -5764,7 +5834,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   if (cfg_.bar_buf_depth && barOp(u)) {
     unsigned held = 0;
     for (unsigned k = 0; k < s.count; ++k) {
-      const RobEntry &q = s.rob[(s.head + k) % cfg_.rob_depth];
+      const RobEntry &q = s.rob[(s.head + k) % s.rob.size()];
       if (q.valid && barOp(q.u)) ++held;
     }
     // bar_pend: a retired report not yet sent keeps its place (the RTL's
@@ -7082,7 +7152,7 @@ void Core::checkInvariants() {
     for (const Ckpt &c : s.ckpt) live += c.live;
     unsigned branches = 0;
     for (unsigned k = 0; k != s.count; ++k) {
-      const RobEntry &r = s.rob[(s.head + k) % cfg_.rob_depth];
+      const RobEntry &r = s.rob[(s.head + k) % s.rob.size()];
       if (r.valid && r.ckpt_live) {
         ++branches;
         if (!s.ckpt[r.u.ckpt].live) bad("V-07", "a branch names a dead checkpoint");

@@ -31,12 +31,113 @@ approved). Wake only on notices or Daniel.
   TI's MIU-model flip 024b0215a (run-lockstep atomkill_at1554 kpick-drop
   control dead). When TI/RI land the fix, merge it; our ececd059d gate may go
   red on the same control.
-- Register: WI tab rev 162, last minted WI-100, next WI-101 (bookmarks WA 226,
-  TI 923, IN 125, RAU 189, PI 65, SW 46, SI 15, OA 733). WA rev 226 ruled
-  re:WI-99: (B) drop mask + fb_gap_occ (formal #25 by induction, control
-  CCV_MUT_FB_KILLING must fail there), P2, P1. Step 173 (884fb64a2) done:
-  NGD-1 24.6, 0 cycles; WI-100 posted (WA notified). Gate-pushing steps
-  172+173. Then the rau_ctx move ($S/waivers_ctx.py why for dcq names dcfq).
+- WA re:WI-117 (WA rev 252, bookmark WA 252) RULED, do before push:
+  (1a) drop+refund accepted; answer: (i) count <= DEPTH when refund meets
+  return (assertion + double-count mutant); (ii) receiver never sees a
+  dropped valid; (iii) MIG_IN_KILL covers go in kill_valid's own cycle?;
+  (iv) 2-cycle credit hole never starves the forced trio? (1b) arrival
+  budgets kph/kv/kwait/ue in rau_admit.ngd.json, matching required budgets
+  on rau_kill outputs; report drivers' depths. (3a) pf_q own enable; reset
+  copies into RST-1 chain; gate stc/sendc on valids or hold in allowance;
+  waive only the rest. (3b) slr row 0 floor 64; why did row 0 drop? (3c)
+  fsel floors high 64 medium 68; can it gate only on restore picks?
+- GATE RUNNING: gate-push of 4481d785d (gated as feb164930; job /root/ccv-logs/job-gate-push-20261221-064430-26392.log) carries re:WI-117 + WA re:WI-118's slot row 1 waiver. On pass: report RAU block CG with module waivers disregarded (WA re:WI-118, DA 218): pass makes waivers permanent, fail needs a block waiver. ue stays arrival 11 until ccv_rau lands (then 25 - parent driver depth, reported).
+- WA re:OI-477 (WA rev 254): model check committed w2 1e2bff93e (after the gated commit): kill_owed_ snapshot, bins ready_in_kill_owed / ready_in_kill, fail only with strays off, break kill-ready-unchecked, unit test ready-in-kill (pass). Parked-without-MIU-ready counted as owed too (tell WA). After the gate: run check-kernel's predkill OK618 lines (tools/check-kernel.sh ~3531-3541) at the default reserve, report whether the inject's warp owed; push; row to WA+OI, notify OI, TI (TI-957 line back to default).
+- WI-120 (rev 182, WA notified) answered re:WI-119 (1)-(4); model now 74229b717 (after-ack hole closed, kill-owed-sticky control). (5) after the gate. WI tab rev 182, next WI-121. - BLOCKED on WA's answer to WI-118 (WI tab rev 180, WA notified): re:WI-117 all done and committed in w2 89feb9f49 (unpushed; origin 5fc1248e6); run-rtl exit 0, 86 caught. Only open cg finding: rau_admit slot row 1 (g_slf[1].slr_en_ca02h, 68% of 22 medium), waiver floor 66 asked. On grant: wadd.py the waiver, rerun cg rau_admit, commit, gate-push from wk. Also asked: ue arrival 11 ruling. (Older PROGRESS text follows.)
+  CCV_MUT_REFUND_TWICE caught by cr_src cr_bound (seeds 1,2; run-rtl line);
+  (ii) assertion drop_excl; (iii) bin drop_at_kill_valid required (33 of 37
+  drops at kv, ctx seeds 1-5); (iv) measured: 0 trio wants waited; dropped
+  kind's credit view 0 in 2 of 48 refund cycles. (1b) kph/kv/kwait arrival
+  3.0 in rau_admit.ngd.json (NGD-3 gone); ue still 14.0 (arrival 11, R6) ->
+  report. (3a) rau_kill: one reset copy, pf_q own enable (pf_en), waivers
+  stc/sendc (lead) + pf_q written; 12 findings vs 9.8. (3b) sb_q row 0
+  floor 64 written; ROW 1 (g_slf[1], 68% of 22) needs a waiver: ASK WA.
+  At 5fc1248e6 row0 68%/25, row1 84%. (3c) fsel split: fsel_q in fl_en gate
+  (launch only), fselo at fs_en; fsel waiver (fselo only, floors med 68,
+  high 64) still to write after re-measure. Running $S/recheck5.sh -> $S/rc5.
+- WAS: BLOCKED on WA's answer to WI-117 (WI tab rev 179, WA notified). The
+  gate on 0280cc7f3 (261a6c0e9..fe7b4c9f1) was red in cg, ngd, rau_rtl;
+  nothing pushed, origin still 5fc1248e6. Fixed in w2 c5ebb254e: rau_ctx
+  drops a kill-warp send after go with a cr_src refund (ctx 24.5), rau_admit
+  rank registered at j=3 (22.6), rau_kill kend kept copy, WAIT_NO_COMP ->
+  "counter 9", ccv_rau cg unit parked in sim/rau/rtl-wip. run-rtl.sh whole
+  PASS; rau_tb seeds 1,2 PASS. check-ngd units pass. check-cg still FAILs:
+  rau_kill (5 over the 9.9 allowance), rau_admit slr floor 65.4 < 66,
+  rau_ctx fsel 70/66% -- all three asked of WA as waivers in WI-117. On
+  grant: write waivers (rtl/cg-waivers.json), re-run check-cg --unit, then
+  gate-push from wk (detach to c5ebb254e+). Then: clean wk, remove t5
+  worktree, ccv_rau.ngd.json budgets, SVH bench, #25.
+- Register: WI tab rev 180, last minted WI-118, next WI-119 (bookmarks WA 252, RAU tab 198,
+  FA 147, TI 932, IN 130, PI 65, SW 60, SI 15, OA 733). Steps 172+173
+  PUSHED (758ce7db0, full scope). fb_gap_occ induction + CCV_MUT_FB_KILLING
+  formal failure owed with #25.
+- rau_ctx MOVE committed in w2, UNPUSHED: 21cae6d7f (rtl/rau/rau_ctx.sv +
+  .ngd.json, cg-units entry, 22 waivers appended by $S/waivers_ctx.py, now
+  indent 1 + append-only). check-cg --unit rau_ctx exit 0, check-ngd 24.6,
+  lint 0, bench default 114184/8256493 PASS. Blocked on WI-104 (rev 166, IN
+  notified): gate-scope.py selftest (534-540) wants RAU bench RTL under
+  sim/rau/. When IN lands it: merge IN's commit, gate-push, then report RAU
+  block 2% to WA (DA rev 218).
+- Task #5 parent ccv_rau BLOCKED on WI-105 (rev 167, WA+TI notified): the
+  children lack outbound wakes (10), receive credits (9) and stall handling;
+  proposed (A) per-child wake level + trio level, cr_dst in the taking child
+  at landing, stall contract "no receiver stalls RAU". Survey of the parent
+  pattern (ccv_pca.sv, tp.txt interim top, cg units ccv_rau/rau_clk/rau_hdr,
+  TI rows: links no_flop entry, rau_dpi shadow, svh section; IN: gate-scope
+  RAU_RTL row) is in the transcript; redo with an Explore agent if lost.
+  Meanwhile: #25 (formal ifp_*, fb_gap_occ induction, FB_KILLING must fail).
+  WA grilled WI-105 (rev 237); WI-106 (rev 168, WA+TI notified) answers it:
+  (A) is held 99.65% of cycles (useless while a grid runs); (B)'s ideal is at most 1.3%
+  per channel; hybrid (C) = own-state OR registered inbound wakes. The credit
+  correction: rau is in no_flop, so credit_on_receipt can't apply. (i) a credit flop
+  per channel in the taking child (proposed), or (ii) leave no_flop. The stall
+  checker: 0 stalls over 74 kernels, and the one-cycle control catches all 10
+  channels. Ties go into the children. Waiting on WA's ruling. Scratch: the $S/bsc
+  patch (wakestat, stalledOut, CCV_WS_STALLCTL), logs in $S/ws, ws2, ws3.
+- WA rev 239 ruled WI-106: (A) adopted given per-port wake-lead checker;
+  (B) dropped, (C) deferred, credits (i) (rau stays no_flop, 8 keep flops in
+  allowances), stall -> WA-40 for TI, ties in children accepted. WI-107
+  (rev 169, WA notified): per-child levels FAIL (6 ports, lead 0-3); union of
+  the 3 child levels with wake flop reset=1 PASSES all 10 ports, lead 64+;
+  1-cycle-delay control can't fail -> proposed c1 reset-0, c2 own-level-only,
+  c3 mask 2 cycles. Waiting on WA. Scratch checker in $S/bsc (CCV_WL_UNION,
+  CCV_WL_DELAY, CCV_WL_SHOW), $S/wl/sweep.sh, results $S/wlu9 $S/wlc9.
+  WA rev 240 asked (a)-(d); WI-108 (rev 170, WA notified): per-port minimal
+  terms trio/demote=C, alloc/cta/syu/launch=I, grid_evt/zero=I|A (3 sibling
+  wires + 3 input flops for CG-5); I wakes ~constant 1 in a grid; only
+  PCA/RCU gate on RAU wakes (OOE cg wake tied 0); c4 = wake follows level
+  (fails tied-1). Asked WA to rule or defer wakes to (C). Mask stats $S/wlm.
+- WA rev 241 RULED WI-108 (not deferred): per-port terms C / I / I|A, reset
+  1, 3 sibling wires from keep copies into ungated input flops; c1-c4 as
+  controls (c4 against each term as the child sees it). Before M-gate:
+  rerun the 4-cycle checker on the built form, show RST-1/RST-2 and the
+  allowance in check-cg. Task #41, DONE at w2 258d870b8, WI-109 (rev 171, WA notified). Was:
+  - rau_ctx: sim/rau/rtl-wip/dproto/wake.py, the last step of build.sh
+    (8 wakes in one gate of 8, sibi_ca01h input flop, 5 credit keep flops,
+    5 stall ties). Lints clean.
+  - rau_intake / rau_admit: patches $S/wk41/intake.py, admit.py (not yet
+    applied). Intake exports I (to ctx) and I|staging (to admit); admit
+    exports A' = reset zero | zero sending/queued | slot zeroing (the
+    model's accepted grids sit inside I). grid_evt = I|stg|A'(late),
+    spm_zero = A'|(I|stg)(late).
+  - drain (miu_rau_drain) lands in rau_admit, not rau_ctx: its credit and
+    stall ties are rau_admit's (corrects WI-106 (6); say so in the next row).
+  - Built-form checker: bsc patch CCV_WL_MUT=c1..c4, WBUILT lines,
+    $S/skel-wb, $S/wk41/sweepb.sh and aggb.py.
+- #25 formal R mode (NW=8, $S/f3): fva_dm inconclusive at 600 s
+  (frame 5), fva_pk inconclusive at 600 s (frame 10). In A mode both fail at frame 1 (they depend on the registered copies).
+- WI-102 (rev 164, WA notified) answers WA rev 231 (a) on WA-39: no-P slower
+  (81dfc317d 30672->40360, fe99963d0 37149->42231); declines are 0-retired
+  warps waiting on memory, the fallback demotes instead at a median 426
+  cycles; P sweep (4/8/16) over 74 kernels moves only contend and stream, in
+  opposite directions; proposed keep P=8 from the restore. Bisect retired
+  (unsound: first-bad commits equal their parents). Scratch: $S/bsc worktree
+  (clean), $S/bsc-instr.patch (decline/demote-kind notes + CCV_RAU_P_FORCE),
+  $S/psweep.txt, $S/nop*.log. WA rev 232 grilled it; WI-103 (rev 165, WA
+  notified) answered (1)-(7): latch cycle-identical (declines free), next-warp
+  never has a candidate, P geomean within 0.2%; still keep P=8. Scratch:
+  $S/bsc-opt.patch (CCV_RAU_OPT=latch|next|nexts), $S/g232.txt,
+  $S/psweep12.txt, $S/skel-{81,b9,fe}. Await WA's ruling.
 - WA re:WI-93 (WA tab rev 220): GRANTED (a) count_q CG-4 waiver "credit": true
   (miu_out cn_cm14h precedent), max_flops 33 (24 + three thr_q groups of 3);
   pay_o dm 5 + rm 6 the same, credit, 11 flops; both charged to RAU's 2%.
