@@ -75,6 +75,7 @@ module syu_ctx #(
   input  logic              o1hit_cb01h,    // front's O1: an op for C
   input  logic              c1hit_cb01h,    // bar's C1: C's slot completes
   input  logic              kv_cb01h,       // kill_valid
+  input  logic              kq_cb02h,       // the kill acts this cycle: kv's flop, ans's (one for every slice)
   // Payloads.
   input  logic              mhit_cb02h,     // bar's M: a record for C
   input  logic              mkw_cb02h,      //   its kind's classes, one-hot: wait (barrier)
@@ -102,8 +103,13 @@ module syu_ctx #(
   input  logic              c2first_cb02h,
   input  logic              c2final_cb02h,
   input  logic [NW-1:0]     kmask_cb02h,    // kill_warp_mask, from front's boundary flop (P4)
-  input  logic [2:0]        can_cb02h,      // ans: credit ok, [0] ooe_rel [1] fet_rel [2] rau_ready
-  input  logic              cxok_cb02h,     // ans: a cancel may go this cycle
+  // ans's credit terms (P15: a credit lands in a flop, crq, and is free
+  // the cycle after): can = cana | cancr, cxok = cxa | (cxcr & cxb).
+  input  logic [2:0]        cana_cb02h,     // ans: ok but a landed credit, [0] ooe_rel [1] fet_rel [2] rau_ready
+  input  logic [2:0]        cancr_cb02h,    // ans: a credit landed, the same ends
+  input  logic              cxa_cb02h,      // ans: a cancel may go, but a landed credit
+  input  logic              cxb_cb02h,      // ans: a cancel may go with one
+  input  logic              cxcr_cb02h,     // ans: a cru_wait credit landed
   input  logic              twhit_cb02h,    // ccv_cru_syu_twake for C
   input  logic              mwhit_cb02h,    // ccv_dcu_syu_mwake for C
   // Every slice's flops, for the distributed find-first (C's own included).
@@ -180,7 +186,7 @@ module syu_ctx #(
 
   logic tw_q_cb03h, mw_q_cb03h, wdr_q_cb03h, wdx_q_cb03h;
   logic ctx_en_cb03h;
-  logic ev_q_cb02h, kq_cb02h;
+  logic ev_q_cb02h;
   logic op1_cb02h;   // op 1 lands: the context becomes valid (applyOp at M, P1)
   assign op1_cb02h = o2hit_cb02h && o2a_cb02h;
 
@@ -196,10 +202,8 @@ module syu_ctx #(
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       ev_q_cb02h <= 1'b0;
-      kq_cb02h   <= 1'b0;
     end else begin
       ev_q_cb02h <= xhit_cb01h | o1hit_cb01h | cl_cb01h | kl_cb01h;
-      kq_cb02h   <= kv_cb01h;
     end
   end
 
@@ -223,6 +227,10 @@ module syu_ctx #(
   assign eooe_cb03h = cooe_cb03h & ~bz_cb03h;
   assign erdy_cb03h = crdy_cb03h & ~bz_cb03h;
   assign ecx_cb03h  = ccx_cb03h & ~bz_cb03h;
+  logic [2:0] can_cb02h;
+  logic       cxok_cb02h;
+  assign can_cb02h  = cana_cb02h | cancr_cb02h;
+  assign cxok_cb02h = cxa_cb02h || (cxcr_cb02h && cxb_cb02h);
   logic wfet_cb03h, wooe_cb03h, wrdy_cb03h, wcx_cb03h;   // at the state's stage: they read it
   assign wfet_cb03h = efet_cb03h[C] && !(|(efet_cb03h & LOWER)) && can_cb02h[1];
   assign wooe_cb03h = eooe_cb03h[C] && !(|(eooe_cb03h & LOWER)) && can_cb02h[0];

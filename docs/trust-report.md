@@ -207,6 +207,9 @@ so this is a build artifact rather than something to remember.
 | `test/syu/syu_bar_row_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/syu_bar_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/syu_front_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
+| `test/syu/tb_cg_syu_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/syu/tb_cg_syu_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
+| `test/syu/top/ccv_syu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W`, `CCV_P_W_CTA_SLOT` |
 
 ## Reach a source scan cannot see
 

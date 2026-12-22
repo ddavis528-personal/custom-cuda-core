@@ -847,12 +847,12 @@
   {
    "module": "syu_ans",
    "rule": "CG-1",
-   "target": "ok_q_cb03h",
+   "target": "oka_q_cb03h",
    "max_flops": 4,
    "measured_flops": 4,
-   "why": "Each end's ok, one flop an end (4: ooe_rel, fet_rel, rau_ready, cru_wait), formed in ans from the counter's thresholds and this cycle's credit and spend: go's credit term and the slices' can (SI-14 (2)). syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
-   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
-   "date": "2026-12-19",
+   "why": "Each end's ok register, one flop an end (4: ooe_rel, fet_rel, rau_ready, cru_wait): ok less the credit that landed last cycle, formed from the counter's thresholds and this cycle's credit and spend; ok is oka | crq, go's term and the slices' can. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops for a register a credit's return writes (CG-5). P15 (SYU tab rev 171; AR 569, PCA's form): each end's credit lands in a flop at 0 NGD and is ORed into go.",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118; P15, SYU tab rev 171)",
+   "date": "2026-12-21",
    "credit": true
   },
   {
@@ -873,17 +873,6 @@
    "max_flops": 6,
    "measured_flops": 6,
    "why": "cfree's kept copy, the one that drives cfree_o (NGD-7: cfree_q reaches cxok and itself past the output's required time), 6 flops, cfree_q's value. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
-   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
-   "date": "2026-12-19",
-   "credit": true
-  },
-  {
-   "module": "syu_ans",
-   "rule": "CG-1",
-   "target": "cxok_q_cb03h",
-   "max_flops": 1,
-   "measured_flops": 1,
-   "why": "cxok, the cancel's credit flop (the FIFO empty after the cycle, the cru end's ok, and cfree past one): a credit's return is a term. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops (CG-5), so the flops that follow it are written every cycle. Credit-following flops are charged to SYU's 2%, marked credit (SA, re:SI-14 (6), SYU tab rev 118; Daniel's ruling on RI-14 (RA rev 88, DA rev 110)).",
    "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
    "date": "2026-12-19",
    "credit": true
@@ -921,6 +910,61 @@
    "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118)",
    "date": "2026-12-19",
    "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "crq_q_cb03h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each end's credit, captured as it arrives (4 flops, one an end): the credit-return pulse itself, ORed into ok and fed to the counter a cycle late. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops for a register a credit's return writes (CG-5). P15 (SYU tab rev 171; AR 569, PCA's form): each end's credit lands in a flop at 0 NGD and is ORed into go.",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118; P15, SYU tab rev 171)",
+   "date": "2026-12-21",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "crq_k_cb03h",
+   "max_flops": 3,
+   "measured_flops": 3,
+   "why": "crq_q's kept copies for ooe_rel, fet_rel and rau_ready, which drive cancr_o to the 32 ctx slices (NGD-7: a register that drives an output is copied), 3 flops, crq_q's value. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops for a register a credit's return writes (CG-5). P15 (SYU tab rev 171; AR 569, PCA's form): each end's credit lands in a flop at 0 NGD and is ORed into go.",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118; P15, SYU tab rev 171)",
+   "date": "2026-12-21",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "oka_k_cb03h",
+   "max_flops": 3,
+   "measured_flops": 3,
+   "why": "oka_q's kept copies for ooe_rel, fet_rel and rau_ready, which drive cana_o to the 32 ctx slices (NGD-7), 3 flops, oka_q's value. syu_ans's ends are ccv_common_cr_cnt counters spent by its valid flops (SI-14 (1)): a credit's return is an input, and no enable can come from the module's own flops for a register a credit's return writes (CG-5). P15 (SYU tab rev 171; AR 569, PCA's form): each end's credit lands in a flop at 0 NGD and is ORed into go.",
+   "by": "SI (SA's ruling, re:SI-14 (6), SYU tab rev 118; P15, SYU tab rev 171)",
+   "date": "2026-12-21",
+   "credit": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "vld_cb03h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each end's valid, one flop an end (ooe_rel, fet_rel, rau_ready, cru_wait): ans is each channel's no_flop sending end, so its own flop holds the channel's lead valid, written every cycle from go (want & ok), whose terms are the ctx slices' inputs and the landed credit; no enable can come from the module's own flops alone (CG-5). It also spends the counter.",
+   "by": "SI (Daniel's ruling on RI-15, RA rev 87: an interface lead's flops count against the block's 2%)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "syu_ans",
+   "rule": "CG-1",
+   "target": "vld_k_cb03h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "vld's kept copy, the one that drives the four channels' valid ports (NGD-7: the counter's spend takes vld past the outputs' required time), 4 flops, vld's value: the channel's lead valid at its no_flop sending end.",
+   "by": "SI (Daniel's ruling on RI-15, RA rev 87: an interface lead's flops count against the block's 2%)",
+   "date": "2026-12-21",
+   "lead": true
   },
   {
    "module": "syu_front",
