@@ -3,8 +3,8 @@
 //       specs, DCU tab, "MA's Phase 2": the module partition, slice 1, and
 //       slice 2 parts 1-4) and docs/dcu-impl.md phase 2d; each child cites
 //       its own rows.
-// Every built child at its unit's parameters, wires between them and nothing
-// else, and a test port tp_<child>_<port> for every child input no child
+// Every built child at its unit's parameters, wires between them, the
+// block's reset stage (AR 598) and nothing else, and a test port tp_<child>_<port> for every child input no child
 // drives yet; ccv_dcu.tp.txt lists them and only shrinks. While it lists
 // any, this top is interim: not an RTL top (tools/ccv_links.py) and out of
 // the block sums. Block outputs nothing drives yet are tied low. The clock
@@ -176,13 +176,35 @@ module ccv_dcu (
   ,input  logic [327:0] tp_pf_tin_tla_cc06h
   ,input  logic [2:0] tp_pf_st_deg_cc10h
 );
+  // ---- The block's reset stage (AR 598: CCV_RST_LAT = 2) -----------------
+  // One flop of rst_n ahead of every child, which flops it again before any
+  // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Six kept
+  // copies, each a group of children: banks 0-1, 2-3, 4-5 and 6-7; the caps
+  // and slots; the rest, the clock gate and CSR header among them. On
+  // core_clk, the ungated clock, so the stage runs whatever the gate does.
+  // Not gated: the module's allowance.
+  (* keep *) logic b01_rst_r01h_n;   // banks 0 and 1
+  (* keep *) logic b23_rst_r01h_n;   // banks 2 and 3
+  (* keep *) logic b45_rst_r01h_n;   // banks 4 and 5
+  (* keep *) logic b67_rst_r01h_n;   // banks 6 and 7
+  (* keep *) logic cr_rst_r01h_n;    // cap 0-3, rslot 0-3
+  (* keep *) logic co_rst_r01h_n;    // the singles, the gate, the CSR header
+  always_ff @(posedge core_clk) begin
+    b01_rst_r01h_n <= rst_n;
+    b23_rst_r01h_n <= rst_n;
+    b45_rst_r01h_n <= rst_n;
+    b67_rst_r01h_n <= rst_n;
+    cr_rst_r01h_n  <= rst_n;
+    co_rst_r01h_n  <= rst_n;
+  end
+
   // The block's clock gate, tied open as in the stub until the block has
   // its idle logic (quiesced, stalled, wake).
   localparam int CG_HW = ccv_prov_pkg::CCV_CG_HYST_W;
-  logic gclk, cg_gated;
+  logic dcu_core_clk, cg_gated_cc02h;
   ccv_common_clk u_cg (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .quiesced    (1'b1),
     .stalled     (1'b0),
     .hyst_quiesce(CG_HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE)),
@@ -190,38 +212,38 @@ module ccv_dcu (
     .wake        (1'b0),
     .cg_override (1'b1),
     .te          (1'b0),
-    .gclk        (gclk),
-    .gated       (cg_gated)
+    .gclk        (dcu_core_clk),
+    .gated       (cg_gated_cc02h)
   );
 `ifdef CCV_CHECK
-  assign clk_gated = cg_gated;
+  assign clk_gated = cg_gated_cc02h;
 `endif
   // The CSR header: words 0-3 of the slot, the rest an err (OWN = 0).
   localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
-  logic hdr_own_v, hdr_cg_override;
-  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req;
-  logic [HDR_HW-1:0] hdr_hyst_quiesce, hdr_hyst_stall;
+  logic hdr_own_v_cc02h, hdr_cg_ovr_cc01h;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req_cc02h;
+  logic [HDR_HW-1:0] hdr_hyst_q_cc01h, hdr_hyst_s_cc01h;
   ccv_common_csr_hdr #(
     .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_DCU),
     .INST    (0),
     .CG_LIVE (1'b1),
     .OWN     (1'b0)
   ) u_csr_hdr (
-    .clk         (gclk),
-    .rst_n       (rst_n),
+    .clk         (dcu_core_clk),
+    .rst_n       (co_rst_r01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),
     .csr_credit  (csr_credit),
-    .own_v       (hdr_own_v),
-    .own_req     (hdr_own_req),
+    .own_v       (hdr_own_v_cc02h),
+    .own_req     (hdr_own_req_cc02h),
     .own_done    (1'b0),
     .own_rdata   ('0),
     .own_err     (1'b0),
     .idle        (1'b1),
-    .cg_override (hdr_cg_override),
-    .hyst_quiesce(hdr_hyst_quiesce),
-    .hyst_stall  (hdr_hyst_stall)
+    .cg_override (hdr_cg_ovr_cc01h),
+    .hyst_quiesce(hdr_hyst_q_cc01h),
+    .hyst_stall  (hdr_hyst_s_cc01h)
   );
 
   // Child outputs read by another child or a block output.
@@ -1329,8 +1351,8 @@ module ccv_dcu (
   logic [327:0] pf_bq_hla_cc18h;
 
   dcu_cap u_cap0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .rv_cc01h(miu_dcu_req_s0_valid),
     .lsi_cc01h(miu_dcu_req_s0_payload.lead_set_index),
     .rid_cc02h(miu_dcu_req_s0_payload.req_id),
@@ -1350,8 +1372,8 @@ module ccv_dcu (
     .crd_cc03h(cap0_crd_cc03h)
   );
   dcu_cap u_cap1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .rv_cc01h(miu_dcu_req_s1_valid),
     .lsi_cc01h(miu_dcu_req_s1_payload.lead_set_index),
     .rid_cc02h(miu_dcu_req_s1_payload.req_id),
@@ -1371,8 +1393,8 @@ module ccv_dcu (
     .crd_cc03h(cap1_crd_cc03h)
   );
   dcu_cap u_cap2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .rv_cc01h(miu_dcu_req_s2_valid),
     .lsi_cc01h(miu_dcu_req_s2_payload.lead_set_index),
     .rid_cc02h(miu_dcu_req_s2_payload.req_id),
@@ -1392,8 +1414,8 @@ module ccv_dcu (
     .crd_cc03h(cap2_crd_cc03h)
   );
   dcu_cap u_cap3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .rv_cc01h(miu_dcu_req_s3_valid),
     .lsi_cc01h(miu_dcu_req_s3_payload.lead_set_index),
     .rid_cc02h(miu_dcu_req_s3_payload.req_id),
@@ -1413,8 +1435,8 @@ module ccv_dcu (
     .crd_cc03h(cap3_crd_cc03h)
   );
   dcu_btag u_btag0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd0),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k1, miu_dcu_req_s2_payload.valid_k1, miu_dcu_req_s1_payload.valid_k1, miu_dcu_req_s0_payload.valid_k1}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k1[2:0], miu_dcu_req_s2_payload.lead_set_index_k1[2:0], miu_dcu_req_s1_payload.lead_set_index_k1[2:0], miu_dcu_req_s0_payload.lead_set_index_k1[2:0]}),
@@ -1445,8 +1467,8 @@ module ccv_dcu (
     .vtp_cc04h(btag0_vtp_cc04h)
   );
   dcu_btag u_btag1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd1),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k2, miu_dcu_req_s2_payload.valid_k2, miu_dcu_req_s1_payload.valid_k2, miu_dcu_req_s0_payload.valid_k2}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k2[2:0], miu_dcu_req_s2_payload.lead_set_index_k2[2:0], miu_dcu_req_s1_payload.lead_set_index_k2[2:0], miu_dcu_req_s0_payload.lead_set_index_k2[2:0]}),
@@ -1477,8 +1499,8 @@ module ccv_dcu (
     .vtp_cc04h(btag1_vtp_cc04h)
   );
   dcu_btag u_btag2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd2),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k3, miu_dcu_req_s2_payload.valid_k3, miu_dcu_req_s1_payload.valid_k3, miu_dcu_req_s0_payload.valid_k3}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k3[2:0], miu_dcu_req_s2_payload.lead_set_index_k3[2:0], miu_dcu_req_s1_payload.lead_set_index_k3[2:0], miu_dcu_req_s0_payload.lead_set_index_k3[2:0]}),
@@ -1509,8 +1531,8 @@ module ccv_dcu (
     .vtp_cc04h(btag2_vtp_cc04h)
   );
   dcu_btag u_btag3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd3),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k4, miu_dcu_req_s2_payload.valid_k4, miu_dcu_req_s1_payload.valid_k4, miu_dcu_req_s0_payload.valid_k4}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k4[2:0], miu_dcu_req_s2_payload.lead_set_index_k4[2:0], miu_dcu_req_s1_payload.lead_set_index_k4[2:0], miu_dcu_req_s0_payload.lead_set_index_k4[2:0]}),
@@ -1541,8 +1563,8 @@ module ccv_dcu (
     .vtp_cc04h(btag3_vtp_cc04h)
   );
   dcu_btag u_btag4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd4),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k5, miu_dcu_req_s2_payload.valid_k5, miu_dcu_req_s1_payload.valid_k5, miu_dcu_req_s0_payload.valid_k5}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k5[2:0], miu_dcu_req_s2_payload.lead_set_index_k5[2:0], miu_dcu_req_s1_payload.lead_set_index_k5[2:0], miu_dcu_req_s0_payload.lead_set_index_k5[2:0]}),
@@ -1573,8 +1595,8 @@ module ccv_dcu (
     .vtp_cc04h(btag4_vtp_cc04h)
   );
   dcu_btag u_btag5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd5),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k6, miu_dcu_req_s2_payload.valid_k6, miu_dcu_req_s1_payload.valid_k6, miu_dcu_req_s0_payload.valid_k6}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k6[2:0], miu_dcu_req_s2_payload.lead_set_index_k6[2:0], miu_dcu_req_s1_payload.lead_set_index_k6[2:0], miu_dcu_req_s0_payload.lead_set_index_k6[2:0]}),
@@ -1605,8 +1627,8 @@ module ccv_dcu (
     .vtp_cc04h(btag5_vtp_cc04h)
   );
   dcu_btag u_btag6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd6),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k7, miu_dcu_req_s2_payload.valid_k7, miu_dcu_req_s1_payload.valid_k7, miu_dcu_req_s0_payload.valid_k7}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k7[2:0], miu_dcu_req_s2_payload.lead_set_index_k7[2:0], miu_dcu_req_s1_payload.lead_set_index_k7[2:0], miu_dcu_req_s0_payload.lead_set_index_k7[2:0]}),
@@ -1637,8 +1659,8 @@ module ccv_dcu (
     .vtp_cc04h(btag6_vtp_cc04h)
   );
   dcu_btag u_btag7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd7),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k8, miu_dcu_req_s2_payload.valid_k8, miu_dcu_req_s1_payload.valid_k8, miu_dcu_req_s0_payload.valid_k8}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k8[2:0], miu_dcu_req_s2_payload.lead_set_index_k8[2:0], miu_dcu_req_s1_payload.lead_set_index_k8[2:0], miu_dcu_req_s0_payload.lead_set_index_k8[2:0]}),
@@ -1669,8 +1691,8 @@ module ccv_dcu (
     .vtp_cc04h(btag7_vtp_cc04h)
   );
   dcu_bctl u_bctl0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd0),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k1, miu_dcu_req_s2_payload.valid_k1, miu_dcu_req_s1_payload.valid_k1, miu_dcu_req_s0_payload.valid_k1}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k1[2:0], miu_dcu_req_s2_payload.lead_set_index_k1[2:0], miu_dcu_req_s1_payload.lead_set_index_k1[2:0], miu_dcu_req_s0_payload.lead_set_index_k1[2:0]}),
@@ -1805,8 +1827,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl0_rvs_cc04h)
   );
   dcu_bctl u_bctl1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd1),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k2, miu_dcu_req_s2_payload.valid_k2, miu_dcu_req_s1_payload.valid_k2, miu_dcu_req_s0_payload.valid_k2}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k2[2:0], miu_dcu_req_s2_payload.lead_set_index_k2[2:0], miu_dcu_req_s1_payload.lead_set_index_k2[2:0], miu_dcu_req_s0_payload.lead_set_index_k2[2:0]}),
@@ -1941,8 +1963,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl1_rvs_cc04h)
   );
   dcu_bctl u_bctl2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd2),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k3, miu_dcu_req_s2_payload.valid_k3, miu_dcu_req_s1_payload.valid_k3, miu_dcu_req_s0_payload.valid_k3}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k3[2:0], miu_dcu_req_s2_payload.lead_set_index_k3[2:0], miu_dcu_req_s1_payload.lead_set_index_k3[2:0], miu_dcu_req_s0_payload.lead_set_index_k3[2:0]}),
@@ -2077,8 +2099,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl2_rvs_cc04h)
   );
   dcu_bctl u_bctl3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd3),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k4, miu_dcu_req_s2_payload.valid_k4, miu_dcu_req_s1_payload.valid_k4, miu_dcu_req_s0_payload.valid_k4}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k4[2:0], miu_dcu_req_s2_payload.lead_set_index_k4[2:0], miu_dcu_req_s1_payload.lead_set_index_k4[2:0], miu_dcu_req_s0_payload.lead_set_index_k4[2:0]}),
@@ -2213,8 +2235,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl3_rvs_cc04h)
   );
   dcu_bctl u_bctl4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd4),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k5, miu_dcu_req_s2_payload.valid_k5, miu_dcu_req_s1_payload.valid_k5, miu_dcu_req_s0_payload.valid_k5}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k5[2:0], miu_dcu_req_s2_payload.lead_set_index_k5[2:0], miu_dcu_req_s1_payload.lead_set_index_k5[2:0], miu_dcu_req_s0_payload.lead_set_index_k5[2:0]}),
@@ -2349,8 +2371,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl4_rvs_cc04h)
   );
   dcu_bctl u_bctl5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd5),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k6, miu_dcu_req_s2_payload.valid_k6, miu_dcu_req_s1_payload.valid_k6, miu_dcu_req_s0_payload.valid_k6}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k6[2:0], miu_dcu_req_s2_payload.lead_set_index_k6[2:0], miu_dcu_req_s1_payload.lead_set_index_k6[2:0], miu_dcu_req_s0_payload.lead_set_index_k6[2:0]}),
@@ -2485,8 +2507,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl5_rvs_cc04h)
   );
   dcu_bctl u_bctl6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd6),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k7, miu_dcu_req_s2_payload.valid_k7, miu_dcu_req_s1_payload.valid_k7, miu_dcu_req_s0_payload.valid_k7}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k7[2:0], miu_dcu_req_s2_payload.lead_set_index_k7[2:0], miu_dcu_req_s1_payload.lead_set_index_k7[2:0], miu_dcu_req_s0_payload.lead_set_index_k7[2:0]}),
@@ -2621,8 +2643,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl6_rvs_cc04h)
   );
   dcu_bctl u_bctl7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd7),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k8, miu_dcu_req_s2_payload.valid_k8, miu_dcu_req_s1_payload.valid_k8, miu_dcu_req_s0_payload.valid_k8}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k8[2:0], miu_dcu_req_s2_payload.lead_set_index_k8[2:0], miu_dcu_req_s1_payload.lead_set_index_k8[2:0], miu_dcu_req_s0_payload.lead_set_index_k8[2:0]}),
@@ -2757,8 +2779,8 @@ module ccv_dcu (
     .rvs_cc04h(bctl7_rvs_cc04h)
   );
   dcu_bdat u_bdat0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .rd_cc04h(bctl0_rd_cc04h),
     .fxr_cc04h(bctl0_fxg_cc04h),
     .evr_cc04h(bctl0_evr_cc04h),
@@ -2775,8 +2797,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat0_ev_row_cc10h)
   );
   dcu_bdat u_bdat1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .rd_cc04h(bctl1_rd_cc04h),
     .fxr_cc04h(bctl1_fxg_cc04h),
     .evr_cc04h(bctl1_evr_cc04h),
@@ -2793,8 +2815,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat1_ev_row_cc10h)
   );
   dcu_bdat u_bdat2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .rd_cc04h(bctl2_rd_cc04h),
     .fxr_cc04h(bctl2_fxg_cc04h),
     .evr_cc04h(bctl2_evr_cc04h),
@@ -2811,8 +2833,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat2_ev_row_cc10h)
   );
   dcu_bdat u_bdat3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .rd_cc04h(bctl3_rd_cc04h),
     .fxr_cc04h(bctl3_fxg_cc04h),
     .evr_cc04h(bctl3_evr_cc04h),
@@ -2829,8 +2851,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat3_ev_row_cc10h)
   );
   dcu_bdat u_bdat4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .rd_cc04h(bctl4_rd_cc04h),
     .fxr_cc04h(bctl4_fxg_cc04h),
     .evr_cc04h(bctl4_evr_cc04h),
@@ -2847,8 +2869,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat4_ev_row_cc10h)
   );
   dcu_bdat u_bdat5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .rd_cc04h(bctl5_rd_cc04h),
     .fxr_cc04h(bctl5_fxg_cc04h),
     .evr_cc04h(bctl5_evr_cc04h),
@@ -2865,8 +2887,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat5_ev_row_cc10h)
   );
   dcu_bdat u_bdat6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .rd_cc04h(bctl6_rd_cc04h),
     .fxr_cc04h(bctl6_fxg_cc04h),
     .evr_cc04h(bctl6_evr_cc04h),
@@ -2883,8 +2905,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat6_ev_row_cc10h)
   );
   dcu_bdat u_bdat7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .rd_cc04h(bctl7_rd_cc04h),
     .fxr_cc04h(bctl7_fxg_cc04h),
     .evr_cc04h(bctl7_evr_cc04h),
@@ -2901,8 +2923,8 @@ module ccv_dcu (
     .ev_row_cc10h(bdat7_ev_row_cc10h)
   );
   dcu_bord u_bord0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd0),
     .sg_cc04h(bctl0_sg_cc04h),
     .sa_cc05h(bctl0_sga_cc04h),
@@ -2929,8 +2951,8 @@ module ccv_dcu (
     .bks_cc06h(bord0_bks_cc06h)
   );
   dcu_bord u_bord1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd1),
     .sg_cc04h(bctl1_sg_cc04h),
     .sa_cc05h(bctl1_sga_cc04h),
@@ -2957,8 +2979,8 @@ module ccv_dcu (
     .bks_cc06h(bord1_bks_cc06h)
   );
   dcu_bord u_bord2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd2),
     .sg_cc04h(bctl2_sg_cc04h),
     .sa_cc05h(bctl2_sga_cc04h),
@@ -2985,8 +3007,8 @@ module ccv_dcu (
     .bks_cc06h(bord2_bks_cc06h)
   );
   dcu_bord u_bord3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd3),
     .sg_cc04h(bctl3_sg_cc04h),
     .sa_cc05h(bctl3_sga_cc04h),
@@ -3013,8 +3035,8 @@ module ccv_dcu (
     .bks_cc06h(bord3_bks_cc06h)
   );
   dcu_bord u_bord4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd4),
     .sg_cc04h(bctl4_sg_cc04h),
     .sa_cc05h(bctl4_sga_cc04h),
@@ -3041,8 +3063,8 @@ module ccv_dcu (
     .bks_cc06h(bord4_bks_cc06h)
   );
   dcu_bord u_bord5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd5),
     .sg_cc04h(bctl5_sg_cc04h),
     .sa_cc05h(bctl5_sga_cc04h),
@@ -3069,8 +3091,8 @@ module ccv_dcu (
     .bks_cc06h(bord5_bks_cc06h)
   );
   dcu_bord u_bord6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd6),
     .sg_cc04h(bctl6_sg_cc04h),
     .sa_cc05h(bctl6_sga_cc04h),
@@ -3097,8 +3119,8 @@ module ccv_dcu (
     .bks_cc06h(bord6_bks_cc06h)
   );
   dcu_bord u_bord7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd7),
     .sg_cc04h(bctl7_sg_cc04h),
     .sa_cc05h(bctl7_sga_cc04h),
@@ -3125,8 +3147,8 @@ module ccv_dcu (
     .bks_cc06h(bord7_bks_cc06h)
   );
   dcu_bstd u_bstd0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd0),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k1, miu_dcu_req_s2_payload.valid_k1, miu_dcu_req_s1_payload.valid_k1, miu_dcu_req_s0_payload.valid_k1}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k1[2:0], miu_dcu_req_s2_payload.lead_set_index_k1[2:0], miu_dcu_req_s1_payload.lead_set_index_k1[2:0], miu_dcu_req_s0_payload.lead_set_index_k1[2:0]}),
@@ -3145,8 +3167,8 @@ module ccv_dcu (
     .ret_cc05h(bstd0_ret_cc05h)
   );
   dcu_bstd u_bstd1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd1),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k2, miu_dcu_req_s2_payload.valid_k2, miu_dcu_req_s1_payload.valid_k2, miu_dcu_req_s0_payload.valid_k2}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k2[2:0], miu_dcu_req_s2_payload.lead_set_index_k2[2:0], miu_dcu_req_s1_payload.lead_set_index_k2[2:0], miu_dcu_req_s0_payload.lead_set_index_k2[2:0]}),
@@ -3165,8 +3187,8 @@ module ccv_dcu (
     .ret_cc05h(bstd1_ret_cc05h)
   );
   dcu_bstd u_bstd2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd2),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k3, miu_dcu_req_s2_payload.valid_k3, miu_dcu_req_s1_payload.valid_k3, miu_dcu_req_s0_payload.valid_k3}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k3[2:0], miu_dcu_req_s2_payload.lead_set_index_k3[2:0], miu_dcu_req_s1_payload.lead_set_index_k3[2:0], miu_dcu_req_s0_payload.lead_set_index_k3[2:0]}),
@@ -3185,8 +3207,8 @@ module ccv_dcu (
     .ret_cc05h(bstd2_ret_cc05h)
   );
   dcu_bstd u_bstd3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd3),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k4, miu_dcu_req_s2_payload.valid_k4, miu_dcu_req_s1_payload.valid_k4, miu_dcu_req_s0_payload.valid_k4}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k4[2:0], miu_dcu_req_s2_payload.lead_set_index_k4[2:0], miu_dcu_req_s1_payload.lead_set_index_k4[2:0], miu_dcu_req_s0_payload.lead_set_index_k4[2:0]}),
@@ -3205,8 +3227,8 @@ module ccv_dcu (
     .ret_cc05h(bstd3_ret_cc05h)
   );
   dcu_bstd u_bstd4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd4),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k5, miu_dcu_req_s2_payload.valid_k5, miu_dcu_req_s1_payload.valid_k5, miu_dcu_req_s0_payload.valid_k5}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k5[2:0], miu_dcu_req_s2_payload.lead_set_index_k5[2:0], miu_dcu_req_s1_payload.lead_set_index_k5[2:0], miu_dcu_req_s0_payload.lead_set_index_k5[2:0]}),
@@ -3225,8 +3247,8 @@ module ccv_dcu (
     .ret_cc05h(bstd4_ret_cc05h)
   );
   dcu_bstd u_bstd5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd5),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k6, miu_dcu_req_s2_payload.valid_k6, miu_dcu_req_s1_payload.valid_k6, miu_dcu_req_s0_payload.valid_k6}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k6[2:0], miu_dcu_req_s2_payload.lead_set_index_k6[2:0], miu_dcu_req_s1_payload.lead_set_index_k6[2:0], miu_dcu_req_s0_payload.lead_set_index_k6[2:0]}),
@@ -3245,8 +3267,8 @@ module ccv_dcu (
     .ret_cc05h(bstd5_ret_cc05h)
   );
   dcu_bstd u_bstd6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd6),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k7, miu_dcu_req_s2_payload.valid_k7, miu_dcu_req_s1_payload.valid_k7, miu_dcu_req_s0_payload.valid_k7}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k7[2:0], miu_dcu_req_s2_payload.lead_set_index_k7[2:0], miu_dcu_req_s1_payload.lead_set_index_k7[2:0], miu_dcu_req_s0_payload.lead_set_index_k7[2:0]}),
@@ -3265,8 +3287,8 @@ module ccv_dcu (
     .ret_cc05h(bstd6_ret_cc05h)
   );
   dcu_bstd u_bstd7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd7),
     .rv_cc01h({miu_dcu_req_s3_payload.valid_k8, miu_dcu_req_s2_payload.valid_k8, miu_dcu_req_s1_payload.valid_k8, miu_dcu_req_s0_payload.valid_k8}),
     .lsb_cc01h({miu_dcu_req_s3_payload.lead_set_index_k8[2:0], miu_dcu_req_s2_payload.lead_set_index_k8[2:0], miu_dcu_req_s1_payload.lead_set_index_k8[2:0], miu_dcu_req_s0_payload.lead_set_index_k8[2:0]}),
@@ -3285,8 +3307,8 @@ module ccv_dcu (
     .ret_cc05h(bstd7_ret_cc05h)
   );
   dcu_bstm u_bstm0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .mg_cc04h(tp_bstm0_mg_cc04h),
     .cr_cc04h(tp_bstm0_cr_cc04h),
     .dq_cc07h(bdat0_dq_cc07h),
@@ -3300,8 +3322,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .mg_cc04h(tp_bstm1_mg_cc04h),
     .cr_cc04h(tp_bstm1_cr_cc04h),
     .dq_cc07h(bdat1_dq_cc07h),
@@ -3315,8 +3337,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .mg_cc04h(tp_bstm2_mg_cc04h),
     .cr_cc04h(tp_bstm2_cr_cc04h),
     .dq_cc07h(bdat2_dq_cc07h),
@@ -3330,8 +3352,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .mg_cc04h(tp_bstm3_mg_cc04h),
     .cr_cc04h(tp_bstm3_cr_cc04h),
     .dq_cc07h(bdat3_dq_cc07h),
@@ -3345,8 +3367,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .mg_cc04h(tp_bstm4_mg_cc04h),
     .cr_cc04h(tp_bstm4_cr_cc04h),
     .dq_cc07h(bdat4_dq_cc07h),
@@ -3360,8 +3382,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .mg_cc04h(tp_bstm5_mg_cc04h),
     .cr_cc04h(tp_bstm5_cr_cc04h),
     .dq_cc07h(bdat5_dq_cc07h),
@@ -3375,8 +3397,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .mg_cc04h(tp_bstm6_mg_cc04h),
     .cr_cc04h(tp_bstm6_cr_cc04h),
     .dq_cc07h(bdat6_dq_cc07h),
@@ -3390,8 +3412,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_bstm u_bstm7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .mg_cc04h(tp_bstm7_mg_cc04h),
     .cr_cc04h(tp_bstm7_cr_cc04h),
     .dq_cc07h(bdat7_dq_cc07h),
@@ -3405,8 +3427,8 @@ module ccv_dcu (
     .rce_cc09h()
   );
   dcu_mshr u_mshr0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd0),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3465,8 +3487,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .bank_cr00h(3'd1),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3525,8 +3547,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd2),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3585,8 +3607,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .bank_cr00h(3'd3),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3645,8 +3667,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd4),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3705,8 +3727,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .bank_cr00h(3'd5),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3765,8 +3787,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd6),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3825,8 +3847,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_mshr u_mshr7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .bank_cr00h(3'd7),
     .v_cc02h({cap3_v_cc02h, cap2_v_cc02h, cap1_v_cc02h, cap0_v_cc02h}),
     .lsi_cc02h({cap3_lsi_cc02h, cap2_lsi_cc02h, cap1_lsi_cc02h, cap0_lsi_cc02h}),
@@ -3885,8 +3907,8 @@ module ccv_dcu (
     .xid_cc04h(fill_xid_cc06h)
   );
   dcu_park u_park0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .av_cc05h(bctl0_pav_cc04h),
     .ds_set_cc06h(bctl0_ds_set_cc06h),
     .ds_way_cc06h(bctl0_ds_way_cc06h),
@@ -3919,8 +3941,8 @@ module ccv_dcu (
     .spin_cc09h(park0_spin_cc09h)
   );
   dcu_park u_park1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b01_rst_r01h_n),
     .av_cc05h(bctl1_pav_cc04h),
     .ds_set_cc06h(bctl1_ds_set_cc06h),
     .ds_way_cc06h(bctl1_ds_way_cc06h),
@@ -3953,8 +3975,8 @@ module ccv_dcu (
     .spin_cc09h(park1_spin_cc09h)
   );
   dcu_park u_park2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .av_cc05h(bctl2_pav_cc04h),
     .ds_set_cc06h(bctl2_ds_set_cc06h),
     .ds_way_cc06h(bctl2_ds_way_cc06h),
@@ -3987,8 +4009,8 @@ module ccv_dcu (
     .spin_cc09h(park2_spin_cc09h)
   );
   dcu_park u_park3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b23_rst_r01h_n),
     .av_cc05h(bctl3_pav_cc04h),
     .ds_set_cc06h(bctl3_ds_set_cc06h),
     .ds_way_cc06h(bctl3_ds_way_cc06h),
@@ -4021,8 +4043,8 @@ module ccv_dcu (
     .spin_cc09h(park3_spin_cc09h)
   );
   dcu_park u_park4 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .av_cc05h(bctl4_pav_cc04h),
     .ds_set_cc06h(bctl4_ds_set_cc06h),
     .ds_way_cc06h(bctl4_ds_way_cc06h),
@@ -4055,8 +4077,8 @@ module ccv_dcu (
     .spin_cc09h(park4_spin_cc09h)
   );
   dcu_park u_park5 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b45_rst_r01h_n),
     .av_cc05h(bctl5_pav_cc04h),
     .ds_set_cc06h(bctl5_ds_set_cc06h),
     .ds_way_cc06h(bctl5_ds_way_cc06h),
@@ -4089,8 +4111,8 @@ module ccv_dcu (
     .spin_cc09h(park5_spin_cc09h)
   );
   dcu_park u_park6 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .av_cc05h(bctl6_pav_cc04h),
     .ds_set_cc06h(bctl6_ds_set_cc06h),
     .ds_way_cc06h(bctl6_ds_way_cc06h),
@@ -4123,8 +4145,8 @@ module ccv_dcu (
     .spin_cc09h(park6_spin_cc09h)
   );
   dcu_park u_park7 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(b67_rst_r01h_n),
     .av_cc05h(bctl7_pav_cc04h),
     .ds_set_cc06h(bctl7_ds_set_cc06h),
     .ds_way_cc06h(bctl7_ds_way_cc06h),
@@ -4157,8 +4179,8 @@ module ccv_dcu (
     .spin_cc09h(park7_spin_cc09h)
   );
   dcu_fill u_fill (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .fv_cc03h(mlc_dcu_rsp_valid),
     .frid_cc04h(mlc_dcu_rsp_payload.req_id),
     .fdata_cc04h(mlc_dcu_rsp_payload.line_data),
@@ -4214,8 +4236,8 @@ module ccv_dcu (
     .mcid_cc06h(fill_mcid_cc06h)
   );
   dcu_fix u_fix (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .ce_cc02h({bdat7_ce2_cc09h, bdat6_ce2_cc09h, bdat5_ce2_cc09h, bdat4_ce2_cc09h, bdat3_ce2_cc09h, bdat2_ce2_cc09h, bdat1_ce2_cc09h, bdat0_ce2_cc09h}),
     .row_cc03h({bdat7_ev_row_cc10h, bdat6_ev_row_cc10h, bdat5_ev_row_cc10h, bdat4_ev_row_cc10h, bdat3_ev_row_cc10h, bdat2_ev_row_cc10h, bdat1_ev_row_cc10h, bdat0_ev_row_cc10h}),
     .fxg_cc04h({bctl7_fxg_cc04h, bctl6_fxg_cc04h, bctl5_fxg_cc04h, bctl4_fxg_cc04h, bctl3_fxg_cc04h, bctl2_fxg_cc04h, bctl1_fxg_cc04h, bctl0_fxg_cc04h}),
@@ -4229,8 +4251,8 @@ module ccv_dcu (
     .fxd_cc10h(fix_fxd_cc10h)
   );
   dcu_rarb u_rarb (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .avl_cc05h({bctl7_avl_cc04h, bctl6_avl_cc04h, bctl5_avl_cc04h, bctl4_avl_cc04h, bctl3_avl_cc04h, bctl2_avl_cc04h, bctl1_avl_cc04h, bctl0_avl_cc04h}),
     .aown_cc05h({bctl7_aown_cc04h, bctl6_aown_cc04h, bctl5_aown_cc04h, bctl4_aown_cc04h, bctl3_aown_cc04h, bctl2_aown_cc04h, bctl1_aown_cc04h, bctl0_aown_cc04h}),
     .aoslot_cc05h({bctl7_aoslot_cc04h, bctl6_aoslot_cc04h, bctl5_aoslot_cc04h, bctl4_aoslot_cc04h, bctl3_aoslot_cc04h, bctl2_aoslot_cc04h, bctl1_aoslot_cc04h, bctl0_aoslot_cc04h}),
@@ -4266,8 +4288,8 @@ module ccv_dcu (
     .sl_cc06h(rarb_sl_cc06h)
   );
   dcu_rslot u_rslot0 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .sl_cc05h(rarb_sl_cc06h[0 +: 1]),
     .sv_cc06h(rarb_sv_cc06h[0 +: 1]),
     .ssel_cc06h({tp_rslot0_ssel_cc10h_0, rarb_ssel_cc06h[0 +: 12]}),
@@ -4286,8 +4308,8 @@ module ccv_dcu (
     .check_bits_cc07h(rslot0_check_bits_cc11h)
   );
   dcu_rslot u_rslot1 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .sl_cc05h(rarb_sl_cc06h[1 +: 1]),
     .sv_cc06h(rarb_sv_cc06h[1 +: 1]),
     .ssel_cc06h({tp_rslot1_ssel_cc10h_0, rarb_ssel_cc06h[12 +: 12]}),
@@ -4306,8 +4328,8 @@ module ccv_dcu (
     .check_bits_cc07h(rslot1_check_bits_cc11h)
   );
   dcu_rslot u_rslot2 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .sl_cc05h(rarb_sl_cc06h[2 +: 1]),
     .sv_cc06h(rarb_sv_cc06h[2 +: 1]),
     .ssel_cc06h({tp_rslot2_ssel_cc10h_0, rarb_ssel_cc06h[24 +: 12]}),
@@ -4326,8 +4348,8 @@ module ccv_dcu (
     .check_bits_cc07h(rslot2_check_bits_cc11h)
   );
   dcu_rslot u_rslot3 (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(cr_rst_r01h_n),
     .sl_cc05h(rarb_sl_cc06h[3 +: 1]),
     .sv_cc06h(rarb_sv_cc06h[3 +: 1]),
     .ssel_cc06h({tp_rslot3_ssel_cc10h_0, rarb_ssel_cc06h[36 +: 12]}),
@@ -4346,8 +4368,8 @@ module ccv_dcu (
     .check_bits_cc07h(rslot3_check_bits_cc11h)
   );
   dcu_wb u_wb (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .ewt_cc03h({bctl7_ewt_cc04h, bctl6_ewt_cc04h, bctl5_ewt_cc04h, bctl4_ewt_cc04h, bctl3_ewt_cc04h, bctl2_ewt_cc04h, bctl1_ewt_cc04h, bctl0_ewt_cc04h}),
     .wof_cc05h(wb_wof_cc05h),
     .vr_cc04h({bctl7_vr_cc04h, bctl6_vr_cc04h, bctl5_vr_cc04h, bctl4_vr_cc04h, bctl3_vr_cc04h, bctl2_vr_cc04h, bctl1_vr_cc04h, bctl0_vr_cc04h}),
@@ -4369,8 +4391,8 @@ module ccv_dcu (
     .wue_cc10h()
   );
   dcu_prb u_prb (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .pv_cc03h(mlc_dcu_probe_valid),
     .prid_cc04h(mlc_dcu_probe_payload.req_id),
     .pl_cc04h(mlc_dcu_probe_payload.phys_addr[47:7]),
@@ -4403,8 +4425,8 @@ module ccv_dcu (
     .pr_cc05h(prb_pr_cc05h)
   );
   dcu_mon u_mon (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .al_cc01h(tp_mon_al_cc01h),
     .ahit_cc02h(tp_mon_ahit_cc02h),
     .aset_cc02h(tp_mon_aset_cc02h),
@@ -4418,8 +4440,8 @@ module ccv_dcu (
     .mwid_cc04h(mon_mwid_cc04h)
   );
   dcu_wake u_wake (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .iw_cc01h({mlc_dcu_probe_wake, mlc_dcu_rsp_wake, miu_dcu_req_wake}),
     .lq_cc01h(tp_wake_lq_cc05h),
     .ms_cc01h(tp_wake_ms_cc05h),
@@ -4432,8 +4454,8 @@ module ccv_dcu (
     .ow_cc02h(wake_ow_cc06h)
   );
   dcu_cred u_cred (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .er_cc04h({bctl7_ent_ret_cc04h, bctl6_ent_ret_cc04h, bctl5_ent_ret_cc04h, bctl4_ent_ret_cc04h, bctl3_ent_ret_cc04h, bctl2_ent_ret_cc04h, bctl1_ent_ret_cc04h, bctl0_ent_ret_cc04h}),
     .sr_cc04h({bstd7_ret_cc05h, bstd6_ret_cc05h, bstd5_ret_cc05h, bstd4_ret_cc05h, bstd3_ret_cc05h, bstd2_ret_cc05h, bstd1_ret_cc05h, bstd0_ret_cc05h}),
     .cv_cc05h(cred_cv_cc05h),
@@ -4441,8 +4463,8 @@ module ccv_dcu (
     .std_cc06h(cred_std_cc06h)
   );
   dcu_pfcfg u_pfcfg (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .cv_cc01h(cru_dcu_cfg_valid),
     .cop_cc02h(cru_dcu_cfg_payload.cfg_op),
     .caddr_cc02h(cru_dcu_cfg_payload.cfg_addr),
@@ -4472,8 +4494,8 @@ module ccv_dcu (
     .clr_cc04h(pfcfg_clr_cc04h)
   );
   dcu_pf_tin u_pf_tin (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .tv_cc05h(tp_pf_tin_tv_cc05h),
     .tuse_cc06h(tp_pf_tin_tuse_cc06h),
     .tlate_cc06h(tp_pf_tin_tlate_cc06h),
@@ -4486,8 +4508,8 @@ module ccv_dcu (
     .ola_cc07h(pf_tin_ola_cc07h)
   );
   dcu_pf_st u_pf_st (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .el_cc06h(pf_tin_ol_cc06h),
     .ev_cc07h(pf_tin_ov_cc07h),
     .euse_cc07h(pf_tin_ouse_cc07h),
@@ -4510,8 +4532,8 @@ module ccv_dcu (
     .trep_cc11h()
   );
   dcu_pf_seq u_pf_seq (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .tl_cc12h(pf_st_tl_cc12h),
     .tv_cc13h(pf_st_tv_cc13h),
     .tpg_cc13h(pf_st_tpg_cc13h),
@@ -4525,8 +4547,8 @@ module ccv_dcu (
     .sfull_cc16h(pf_seq_sfull_cc16h)
   );
   dcu_pf_bq u_pf_bq (
-    .dcu_core_clk(gclk),
-    .rst_n(rst_n),
+    .dcu_core_clk(dcu_core_clk),
+    .rst_n(co_rst_r01h_n),
     .cl_cc12h(pf_seq_cl_cc16h),
     .cla_cc13h(pf_seq_cla_cc17h),
     .cbk_cc13h(pf_seq_cbk_cc17h),
