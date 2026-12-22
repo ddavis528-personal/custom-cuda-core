@@ -292,6 +292,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   test-port reset", keyed to ccv_ooe.tp.txt (it ends when the port
   leaves); no rst_n wiring now; OOE's reset (OA's tree) lands at 2 before
   its RTL is SV-hosted.
+  OA 767 (FYI, per OA's notice): OOE's reset tree specified as rau_admit's
+  (one flop, kept copies per group, every endpoint at 2); OI builds it with
+  the top. Nothing owed.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
