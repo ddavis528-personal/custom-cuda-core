@@ -303,7 +303,16 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   changed to an over-count mutant FRONT_CFCR2X (or cfcr held a cycle too
   long) caught on ends-cru-room; NOCFCR goes into why. SI-35 (2), the second
   BIST include in lint-rtl.py, is IN's.
-  Next from SA: SI's cfcr commit; TI's re-gate and landing; WI's keep flop.
+- SI pushed the cfcr entry at b142d8254 (ccr-7261ed1e-8hpg29), control
+  FRONT_CFCRHOLD caught on ends-cru-drip (CFCR2X reached no trace). Finding:
+  syu_top_cru_room fires on no control (FIFO peaks 2, 4 under ANS_NOFRSV,
+  bound 8; over-count waits in ctx). SA (re:SI re:SI-35, SA rev 93; S19 rev
+  175): loops' claim is exactness, held by compare; cru_room is the overflow
+  backstop. After the swap lands, SI: (a) entries' why says so, (b) try
+  syu_top_cru_rsv (credits - queued - reserved >= 0) as the assert, (c) report
+  the FIFO sizing (9 slots vs S16 'depth is the cru credit') for SA to decide a
+  shrink. No bound change now. TI told to re-merge b142d8254 + IN c1e7db5e2.
+  Next from SA: TI's re-gate and landing; SI's (a)-(c); WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -314,8 +323,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 92, SI 68, DA 155, WA 209. 
-- Newest SWEEP source merged: c9a0d266a (2026-12-21).
+  FA 51, SA 93, SI 69, DA 155, WA 209. 
+- Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
