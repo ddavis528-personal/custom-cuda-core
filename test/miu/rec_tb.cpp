@@ -49,7 +49,8 @@
 // liveness check's own control) and ldkeep (the free leaves each lane's
 // leader as it was, so a later L may not lead itself at its pick) and nopage
 // (a pick's second line kept off the first's page: cap 2's one TLB lookup,
-// MA 627) and presel
+// MA 627) and nobypass (the model without the S1 bypass, MA 694: nx loads
+// a cycle later than the RTL's) and presel
 // (rge blind to the preselections, MA rev 338) and dnfe (an entry's done
 // blind to a failure in hand, MA-54: the entry would free with lanes to ask). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
@@ -218,6 +219,7 @@ struct Bench {
   Model m;
   mutable uint64_t cov_mfl = 0;    // a failure of a tag whose mark is in flight
   mutable uint64_t ldchk_bad = 0;  // picks whose L did not lead itself
+  mutable uint64_t byps = 0;      // S1 bypasses taken (MA 694)
   mutable uint64_t hdef = 0;      // S1 searches the hash shut a lane out of (not compared)
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
@@ -341,7 +343,10 @@ struct Bench {
     const bool pg = (nl1 >> 9) == (nl >> 9) || ctl == "nopage";
     n.rqv = !o.frq && (mr || (o.rqv && !o.pm));
     n.vnv = !o.frq && (mn || (o.vnv && !mr));
-    n.na = !o.frq && (mx ? s1h >= 0 : o.na && !mn);
+    // The S1 bypass (MA 694): the cycle after a leaving load's write, a found
+    // set of one hash value loads nx at once with the lowest unsent lane.
+    const bool by = o.wa && !mx && fvd && !(fvd & (fvd - 1)) && ctl != "nobypass";
+    n.na = !o.frq && (mx ? s1h >= 0 : (o.na && !mn) || by);
     n.r1v = !o.frq && (mr ? o.v1v : o.r1v && !o.pm);
     n.v1v = !o.frq && (mn ? o.n1v && pg : o.v1v && !mr);
     n.n1v = !o.frq && (mx ? s1h1 >= 0 : o.n1v && !mn);
@@ -355,6 +360,7 @@ struct Bench {
       n.nx = s1h >= 0 ? o.fl[s1h] : 0; n.hn = s1h >= 0 ? unsigned(s1h) : 0;
       n.nx1 = s1h1 >= 0 ? o.fl[s1h1] : 0; n.hn1 = s1h1 >= 0 ? unsigned(s1h1) : 0;
     }
+    if (by) { n.nx = unsigned(__builtin_ctz(o.un)); n.hn = unsigned(__builtin_ctz(fvd)); ++byps; }
     if (mn) {
       n.vn = nl; n.vnl = o.nx; n.vn1 = nl1; n.vnl1 = o.nx1;
       uint32_t q = 0, q1 = 0;
@@ -987,12 +993,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // (miu_rec_r8), where it is required.
   const bool full_reach = kNR <= kNE;
   if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 || cov_early < 100 ||
-              cov_b2b < 100 || !cov_b3 || cov_pair < 100 || (ctl.empty() && (!cov_hdef || !b.cov_mfl)))) {
+              cov_b2b < 100 || !cov_b3 || cov_pair < 100 || (ctl.empty() && (!cov_hdef || !b.cov_mfl || !b.byps)))) {
     std::fprintf(stderr, "rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u "
                  "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu early frees %u "
-                 "pairs %u\n",
+                 "pairs %u S1 bypasses %llu\n",
                  cov_full, cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3,
-                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl, cov_early, cov_pair);
+                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl, cov_early, cov_pair,
+                 (unsigned long long)b.byps);
     ++b.fails;
   }
   std::printf("rec%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -1001,9 +1008,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty()) {
     std::printf("rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u of one %u "
-                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu pairs %u\n", cov_full,
+                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu pairs %u S1 bypasses %llu\n", cov_full,
                 cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3, (unsigned long long)cov_hdef,
-                (unsigned long long)b.cov_mfl, cov_pair);
+                (unsigned long long)b.cov_mfl, cov_pair, (unsigned long long)b.byps);
     std::printf("rec: passes a record took (1..32, more):");
     for (unsigned i = 1; i <= kNL + 1; ++i) std::printf(" %u", hist[i]);
     std::printf("\n");
@@ -1025,7 +1032,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

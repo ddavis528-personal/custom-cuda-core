@@ -205,6 +205,11 @@ module miu_snd #(
   logic          mr_cm02h, mn_cm02h, mx_cm02h;   // vn to rq, nx to vn, S1b to nx
   logic [AW-1:0] nl_cm02h, nl1_cm02h;   // nx's lines
   logic          pg_cm02h;              // they share a page
+  logic          wl_cm02h;              // a leaving load wrote the entry last cycle
+  logic          b1_cm02h;              // S1a found one hash value
+  logic          by_cm02h;              // the S1 bypass loads nx (MA 694)
+  logic [LW-1:0] byn_cm02h;             //   its lane, the lowest unsent
+  logic [HB-1:0] byh_cm02h;             //   and its hash, the found set's one value
   logic          rqv_d_cm02h, vnv_d_cm02h, na_d_cm02h;
   logic          r1v_d_cm02h, v1v_d_cm02h, n1v_d_cm02h;
   logic [NL-1:0] mk_cm02h, mk1_cm02h;   // the lanes the pick marks, by way
@@ -215,6 +220,8 @@ module miu_snd #(
     for (int g = 0; g < NG; g++) flo_cm02h |= fl_cm02h[g*NL +: NL];
   end
   assign fk_cm02h = {NL{fe_q_cm02h}} & flo_cm02h;
+  assign wl_cm02h = |wa_q_cm02h;
+  assign by_cm02h = wl_cm02h && b1_cm02h;
   always_comb begin
     // The pick pm names is rq's: its lines' unsent lanes take sent.
     mk_cm02h  = pm_q_cm02h ? un_q_cm02h & eq_q_cm02h : '0;
@@ -286,6 +293,39 @@ module miu_snd #(
         s1h1_cm02h |= {HB{s1[v]}} & HB'(v);
       end
     end
+    // The S1 bypass (MA 685, 694): the cycle after a leaving load's write
+    // (wl), the stages are empty and S1a's set is of the new lines alone. If
+    // it holds one hash value, the record has no pair to wait for: nx takes
+    // the lowest unsent lane (off un's flops) and that hash at once, a cycle
+    // ahead of S1b. Every unsent lane then has that hash, so the lowest is
+    // S1a's own find; S1b, a cycle on, skips it by nx's hash.
+    begin
+      logic [NL-1:0] bv;
+      logic [NL*LW-1:0] bn;
+      logic          o1, o2;
+      bv = un_q_cm02h;
+      for (int l = 0; l < NL; l++) bn[l*LW +: LW] = LW'(l);
+      for (int w = 1; w < NL; w = w * 2)
+        for (int l = 0; l + w < NL; l = l + 2 * w) begin
+          bn[l*LW +: LW] = bv[l] ? bn[l*LW +: LW] : bn[(l + w)*LW +: LW];
+          bv[l] = bv[l] || bv[l + w];
+        end
+      byn_cm02h = bn[0 +: LW];
+      // One value found: any and not two, by a pairwise tree.
+      begin
+        logic [HV-1:0] a1, a2;
+        a1 = fv_d_cm02h; a2 = '0;
+        for (int w = 1; w < HV; w = w * 2)
+          for (int v = 0; v + w < HV; v = v + 2 * w) begin
+            a2[v] = a2[v] || a2[v + w] || (a1[v] && a1[v + w]);
+            a1[v] = a1[v] || a1[v + w];
+          end
+        o1 = a1[0]; o2 = a2[0];
+      end
+      b1_cm02h = o1 && !o2;
+      byh_cm02h = '0;
+      for (int v = 0; v < HV; v++) byh_cm02h |= {HB{fv_d_cm02h[v]}} & HB'(v);
+    end
     // nx's lines, by a decode and an AND-OR, and whether they share a page.
     nl_cm02h = '0; nl1_cm02h = '0;
     for (int l = 0; l < NL; l++) begin
@@ -302,7 +342,7 @@ module miu_snd #(
     mx_cm02h = mn_cm02h || (!na_q_cm02h && al_q_cm02h && (|un_q_cm02h) && tr2_q_cm02h);
     rqv_d_cm02h = !fr_q_cm02h && (mr_cm02h || (rqv_q_cm02h && !pm_q_cm02h));
     vnv_d_cm02h = !fr_q_cm02h && (mn_cm02h || (vnv_q_cm02h && !mr_cm02h));
-    na_d_cm02h  = !fr_q_cm02h && (mx_cm02h ? s1v_cm02h : na_q_cm02h && !mn_cm02h);
+    na_d_cm02h  = !fr_q_cm02h && (mx_cm02h ? s1v_cm02h : (na_q_cm02h && !mn_cm02h) || by_cm02h);
     r1v_d_cm02h = !fr_q_cm02h && (mr_cm02h ? v1v_q_cm02h : r1v_q_cm02h && !pm_q_cm02h);
     v1v_d_cm02h = !fr_q_cm02h && (mn_cm02h ? n1v_q_cm02h && pg_cm02h : v1v_q_cm02h && !mr_cm02h);
     n1v_d_cm02h = !fr_q_cm02h && (mx_cm02h ? s1w_cm02h : n1v_q_cm02h && !mn_cm02h);
@@ -416,7 +456,9 @@ module miu_snd #(
   // nothing, nx goes empty, and its lanes are read only while it holds one.
   logic nx_en_cm02h;
   logic fa_q_cm02h;   // the found set holds a lane (S1b may load nx)
-  assign nx_en_cm02h = mx_cm02h && fa_q_cm02h;
+  // The bypass's cycle loads it too, from the bypass by wl (a flop): S1b
+  // never loads nx then (by_mx), and nx is read only if by holds it.
+  assign nx_en_cm02h = (mx_cm02h && fa_q_cm02h) || wl_cm02h;
 
   // ---- S1a's found set ---------------------------------------------------------
   logic fs_en_cm02h;
@@ -432,7 +474,7 @@ module miu_snd #(
   logic ch_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) ch_q_cm02h <= 1'b0;
-    else          ch_q_cm02h <= wr_en_cm01h || fe_q_cm02h || mn_cm02h || nx_en_cm02h;
+    else          ch_q_cm02h <= wr_en_cm01h || fe_q_cm02h || mn_cm02h || (mx_cm02h && fa_q_cm02h) || by_cm02h;
   end
   always_ff @(posedge miu_core_clk) begin
     if (fs_en_cm02h) fa_q_cm02h <= !rst_r01h && (|fv_d_cm02h);
@@ -448,8 +490,8 @@ module miu_snd #(
   // ---- The stages: S1b into nx (lanes), nx's lines into vn, vn into rq --------
   always_ff @(posedge miu_core_clk) begin
     if (nx_en_cm02h) begin
-      nx_q_cm02h  <= s1n_cm02h;
-      hn_q_cm02h  <= s1h_cm02h;
+      nx_q_cm02h  <= wl_cm02h ? byn_cm02h : s1n_cm02h;
+      hn_q_cm02h  <= wl_cm02h ? byh_cm02h : s1h_cm02h;
       nx1_q_cm02h <= s1n1_cm02h;
       hn1_q_cm02h <= s1h1_cm02h;
     end
@@ -572,6 +614,7 @@ module miu_snd #(
   logic rm_d_cm01h;
   assign rm_d_cm01h = (al_q_cm02h && !fr_q_cm02h && na_q_cm02h && !mn_cm02h) ||
                     (al_q_cm02h && !fr_q_cm02h && mx_cm02h && s1v_cm02h) ||
+                    (!fr_q_cm02h && by_cm02h) ||
                     (!sel_cm01h && al_q_cm02h && vnv_d_cm02h && rqv_d_cm02h);
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
@@ -634,6 +677,11 @@ module miu_snd #(
   // A record frees only after MA-54's free took its entry (MI-212, MA rev
   // 589): the early free is the entry's only free, so the record's never
   // finds it live.
+  // The bypass's lane is unsent and has the hash it loads (by_hash).
+  `CCV_ASSERT(by_hash, rst_r01h || !by_cm02h || (un_q_cm02h[byn_cm02h] && vl_q_cm02h[byn_cm02h*AW +: HB] == byh_cm02h))
+  // The cycle after a leaving load's write, the stages are empty and S1b
+  // waits a cycle on (tr2), so wl alone selects the bypass's lane (by_mx).
+  `CCV_ASSERT(by_mx, rst_r01h || !wl_cm02h || (!mx_cm02h && !na_q_cm02h && !vnv_q_cm02h && !rqv_q_cm02h))
   `CCV_ASSERT(fr_gone, rst_r01h || !(al_q_cm02h && !(|wa_q_cm02h) && fr_cm01h[rec_q_cm02h]))
   `CCV_ASSERT(dz_as, rst_r01h || dz_q_cm02h == (al_q_cm02h && un_q_cm02h == '0))
   `CCV_ASSERT(dz_stg, rst_r01h || !dz_q_cm02h || !(rqv_q_cm02h || vnv_q_cm02h || na_q_cm02h))

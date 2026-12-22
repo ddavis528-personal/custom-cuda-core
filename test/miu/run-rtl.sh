@@ -292,6 +292,7 @@ control miu_rec presel
 control miu_rec freelag
 control miu_rec dnfe
 control miu_rec nopage
+control miu_rec nobypass
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0
