@@ -3558,7 +3558,12 @@ def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     for name, l in sorted(blocks.items()):
         lat["block " + name] = l
     for u in units:
-        if u.module == RPT and getattr(u, "rst_own", None):
+        # A repeater the design instantiates (rtl/top/rpt-units.json, from
+        # gen-top) is held to the depth; a bench's own repeater unit (test/cg's
+        # rpt, at the module's default RST_STAGES) is no instance of the
+        # design's, and its own RST-1 and RST-2 are still checked (TI-972).
+        if (u.module == RPT and getattr(u, "rst_own", None)
+                and getattr(u, "src", None) == RPT_UNITS_REL):
             lat["repeater %s" % u.name] = max(u.rst_own)
     def say(k, v):
         if v is not None:
@@ -4201,6 +4206,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
 
 
 RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
+RPT_UNITS_REL = os.path.relpath(RPT_UNITS, ROOT)
 
 
 def load_units(files=None):
@@ -4829,7 +4835,10 @@ def reset_global_selftest(expect):
     (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
     2 with one tree stage fails over."""
     class _R:
-        module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
+        module, name, rst_own, src = RPT, "rpt_x", {2: {"r_q"}}, RPT_UNITS_REL
+
+    class _B:
+        module, name, rst_own, src = RPT, "rpt_bench", {1: {"r_q"}}, "test/cg/cg-units.json"
 
     blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
     why = {"dd": "no reset path from the top's rst_n: u_blk's tp_rst, which carries its "
@@ -4864,6 +4873,15 @@ def reset_global_selftest(expect):
            "RST-2 global let a measured block off on a stale test-port entry: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 2)
     expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    # TI-972: a bench's repeater unit at the default RST_STAGES is no
+    # instance of the design's and is not held; the design's at 1 still is.
+    lines, fails = reset_global([_R(), _B()], {"aa": 2}, 2)
+    expect(not fails and not any("rpt_bench" in x for x in lines),
+           "RST-2 global held a bench's own repeater unit to CCV_RST_LAT: %s %s" % (fails, lines))
+    _R1 = type("_R1", (_R,), {"rst_own": {1: {"r_q"}}})
+    _, fails = reset_global([_R1(), _B()], {"aa": 2}, 2)
+    expect(len(fails) == 1 and "repeater rpt_x" in fails[0] and "needs +1" in fails[0],
+           "RST-2 global let a design repeater at 1 off beside a bench's: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 1)
     expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
            "RST-2 global missed a repeater kind over the depth: %s" % fails)
