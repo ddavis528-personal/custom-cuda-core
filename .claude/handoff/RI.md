@@ -40,7 +40,12 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   4,960.3, worst depth rcu_r 24.8. rcu_mem DCGE 74/75 is g_a1[3] (out slot 3's address group, enable |v[s:0]) since RA-268
   (0bf3358fc): reloads zeros when nothing routes to s. Exact enable sel_cr02h is port-derived (CG-5); an own lead copy costs
   ~100 flops to save ~25% of 29 flops' clocks, so it stays on the module's 2% (76 of 251.5). No RTL change.
-- Next row RI-133; RI tab rev 184.
+- AR 598 (CCV_RST_LAT 2) BLOCKED: RCU's reset stage is 34137a4c4 on gate-scratch/RI-rst (3 kept rst copies on core_clk in
+  ccv_rcu; killsleep --cg settles 8 cycles). Its gate failed only block RST-2: the generated wrapper ccv_rcu_w's repeaters
+  reach reset at 1, u_blk at 2. RI-133 (rev 185) asks TI (wrapper stage, TI-961), AR (which form), IN; all notified.
+  Work branch reset to 58e513b30 (SWEEP c9a0d266a merge, unpushed; rides the next push). When the wrapper matches,
+  merge gate-scratch/RI-rst and gate-push; if the wrapper takes the whole stage, drop RCU's instead.
+- Next row RI-134; RI tab rev 185.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
