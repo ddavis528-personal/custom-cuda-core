@@ -104,13 +104,16 @@ TOP = os.path.join(ROOT, "rtl", "top", "ccv_top.sv")
 BANK = "ccv_common_chk_bank"
 SCHEMA = os.path.join(ROOT, "schema", "interfaces.json")
 NS = set()      # no_stall channels, without ccv_ (AR 586); set in main()
-NS_PORT = re.compile(r"^(?P<base>.+?)(?:_c\d\d)?(?:_s\d+)?_stall$")
+LV = set()      # level channels, without ccv_ (schema level; TI-962 (b))
+NS_PORT = re.compile(r"^(?P<base>.+?)(?:_c\d\d)?(?:_s\d+)?_(?P<sig>stall|credit)$")
 
 
 def ns_stall(pname):
-    """Whether a port is a no_stall channel's _stall (schema no_stall; AR 586)."""
+    """Whether a port is a no_stall channel's _stall (schema no_stall; AR 586),
+    or a level channel's _stall or _credit (schema level; TI-962 (b))."""
     m = NS_PORT.match(pname)
-    return bool(m) and m.group("base") in NS
+    return bool(m) and (m.group("base") in LV or
+                        (m.group("sig") == "stall" and m.group("base") in NS))
 BANK_FILE = "rtl/generated/ccv_common_chk_bank.sv"
 
 
@@ -605,8 +608,10 @@ def main():
                 else:
                     extra.append(copy)
         NS.clear()
-        NS.update(c["name"][4:] for c in json.load(open(override.get(SCHEMA, SCHEMA)))["channels"]
-                  if c.get("no_stall"))
+        LV.clear()
+        chans = json.load(open(override.get(SCHEMA, SCHEMA)))["channels"]
+        NS.update(c["name"][4:] for c in chans if c.get("no_stall"))
+        LV.update(c["name"][4:] for c in chans if c.get("level"))
         fails = []
         for label, defs in (("synthesis view", []),
                             ("checking view", ["CCV_CHECK", "CCV_TRACE"])):

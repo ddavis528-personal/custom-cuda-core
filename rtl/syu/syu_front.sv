@@ -119,7 +119,8 @@ module syu_front #(
   input  logic                  mcwa_cb00h,          // M holds a count-rule arrive phase (cnt's; P10)
   input  logic [WW-1:0]         mw_cb00h,            //   M's warp (pipe's): X holds when it is X's
   // ans's flop and the slices'.
-  input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
+  input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved, but:
+  input  logic                  cfcr_cb00h,          //   the cru_wait credit landed last cycle (ans's crq, P15)
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
   // fx, the D/X register (bar's X, the slices' lead).
   output logic                  fxv_o_cb01h,
@@ -130,6 +131,7 @@ module syu_front #(
   output logic [SW-1:0]         fxslr_o_cb01h,         //   row's copy
   output logic [IW-1:0]         fxid_o_cb01h,
   output logic [IW-1:0]         fxidr_o_cb01h,         //   row's copy
+  output logic [IW-1:0]         fxidc_o_cb01h,         //   cnt's copy
   output logic [NI-1:0]         fxio_o_cb01h,        //   fx's id one-hot, decoded as it moves (row's: no decode, no compare at X)
   output logic [2:0]            fxkd_o_cb01h,
   output logic [LM-1:0]         fxis_o_cb01h,
@@ -459,10 +461,20 @@ module syu_front #(
   logic opf_cb01h, rf_cb01h;
   assign opf_cb01h = |(ob_cb01h & z_cb01h);
 
-  // The cru test: cfree less D's reservation last cycle (frsv), >= 1.
-  logic cfok_cb01h;
+  // The cru test: cfree and the credit landed (cfcr) less D's reservation
+  // last cycle (frsv), >= 1: cfree >= 1 + frsv - cfcr.
+  logic cfok_cb01h, cfr_cb01h;
+  assign cfr_cb01h  = frsv_q_cb01h && !M_NOFRSV;
+`ifdef CCV_MUT_FRONT_NOCFCR
+  logic m_cfcr_cb00h;
+  assign m_cfcr_cb00h = 1'b0;   // mutant: the landed credit left out
+`else
+  logic m_cfcr_cb00h;
+  assign m_cfcr_cb00h = cfcr_cb00h;
+`endif
   assign cfok_cb01h = !cfree_cb00h[FW-1] &&
-                      ((frsv_q_cb01h && !M_NOFRSV) ? (|cfree_cb00h[FW-2:1]) : (|cfree_cb00h[FW-2:0]));
+                      ((m_cfcr_cb00h && !cfr_cb01h) ||
+                       ((cfr_cb01h && !m_cfcr_cb00h) ? (|cfree_cb00h[FW-2:1]) : (|cfree_cb00h[FW-2:0])));
 
   // Each report's tests: cruNeeds, the check hold (P7), the drop, the
   // look-ahead an exit or n = 0 init sets, the kinds that change a context,
@@ -672,9 +684,11 @@ module syu_front #(
 
   // fxw, fxsl, fxid: bar's (pipe's and cnt's); the _r copies are row's alone, so
   // its X paths (cov_pre, rv_other) carry only its own loads (syu_bar's unit).
+  // fxid's _c copy is cnt's alone (its one-hot decode), so pipe's wide reads
+  // by fxid do not share a fanout tree with it (TI-958, syu_bar's unit).
   (* keep *) logic [WW-1:0] fxw_q_cb01h, fxw_r_cb01h;
   (* keep *) logic [SW-1:0] fxsl_q_cb01h, fxsl_r_cb01h;
-  (* keep *) logic [IW-1:0] fxid_q_cb01h, fxid_r_cb01h;
+  (* keep *) logic [IW-1:0] fxid_q_cb01h, fxid_r_cb01h, fxid_c_cb01h;
   (* keep *) logic [NI-1:0] fxio_q_cb01h;
   logic [NI-1:0]  frio_cb01h;
   assign frio_cb01h = NI'(1) << frid_q_cb01h;   // fr's id, decoded as it moves
@@ -700,6 +714,7 @@ module syu_front #(
       fxsl_i_cb01h  <= '0;
       fxid_q_cb01h  <= '0;
       fxid_r_cb01h  <= '0;
+      fxid_c_cb01h  <= '0;
       fxio_q_cb01h  <= NI'(1);
       fxkd_q_cb01h  <= '0;
       fxis_q_cb01h  <= '0;
@@ -720,6 +735,7 @@ module syu_front #(
       fxsl_i_cb01h  <= (fxsl_i_cb01h & {SW{hold_d_cb01h}})  | (frsl_q_cb01h & {SW{!hold_d_cb01h}});
       fxid_q_cb01h  <= (fxid_q_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
       fxid_r_cb01h  <= (fxid_r_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
+      fxid_c_cb01h  <= (fxid_c_cb01h & {IW{hold_d_cb01h}})  | (frid_q_cb01h & {IW{!hold_d_cb01h}});
       fxio_q_cb01h  <= (fxio_q_cb01h & {NI{hold_d_cb01h}})  | (frio_cb01h & {NI{!hold_d_cb01h}});
       fxkd_q_cb01h  <= (fxkd_q_cb01h & {3{hold_d_cb01h}})   | (frkd_q_cb01h & {3{!hold_d_cb01h}});
       fxis_q_cb01h  <= (fxis_q_cb01h & {LM{hold_d_cb01h}})  | (fris_q_cb01h & {LM{!hold_d_cb01h}});
@@ -1029,7 +1045,7 @@ module syu_front #(
   logic busy_n_cb01h;
   assign busy_n_cb01h = (!M_BUSYLATE && (bar_valid_cb00h || op_valid_cb00h)) ||
                         vb_q_cb01h || vo_q_cb01h || (|bv_q_cb01h) || (|ov_q_cb01h) ||
-                        frv_q_cb01h || fxv_q_cb01h || o1v_q_cb01h || o2v_q_cb01h ||
+                        frv_q_cb01h || fxv_q_cb01h || o1v_q_cb01h || o2v_i_cb01h ||
                         kv_cb00h || kact_q_cb01h || bar_credit_o_cb01h || op_credit_o_cb01h ||
                         (|brel_q_cb01h) || orel_q_cb01h;
   always_ff @(posedge syu_core_clk) begin
@@ -1046,6 +1062,7 @@ module syu_front #(
   assign fxslr_o_cb01h = fxsl_r_cb01h;
   assign fxid_o_cb01h  = fxid_q_cb01h;
   assign fxidr_o_cb01h = fxid_r_cb01h;
+  assign fxidc_o_cb01h = fxid_c_cb01h;
   assign fxio_o_cb01h  = fxio_q_cb01h;
   assign fxkd_o_cb01h  = fxkd_q_cb01h;
   assign fxis_o_cb01h  = fxis_q_cb01h;
@@ -1090,7 +1107,7 @@ module syu_front #(
   // A landing message always finds a free entry (the credits).
   `CCV_ASSERT(syu_front_fxio, fxio_q_cb01h == NI'(1) << fxid_q_cb01h)
   `CCV_ASSERT(syu_front_fx_rcopy, fxw_r_cb01h == fxw_q_cb01h && fxsl_r_cb01h == fxsl_q_cb01h &&
-                                  fxid_r_cb01h == fxid_q_cb01h)
+                                  fxid_r_cb01h == fxid_q_cb01h && fxid_c_cb01h == fxid_q_cb01h)
   `CCV_ASSERT(syu_front_o1_copy, o1sl_k_cb01h == o1sl_q_cb01h && o1bs_k_cb01h == o1bs_q_cb01h &&
                                  o1ct_k_cb01h == o1ct_q_cb01h)
   `CCV_ASSERT(syu_front_fxoh, fxoh_q_cb01h == NBE'(1) << fxent_q_cb01h)

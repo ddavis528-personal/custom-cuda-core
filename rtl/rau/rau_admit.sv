@@ -131,11 +131,20 @@ module rau_admit #(
   // ccv_rau_spm_zero
   input  logic                 zcr_ca01h,      // its credit
   output logic                 zv_ca02h,
+  output logic                 zwk_ca02h,      // its wake: A | rau_intake's I (WA re:WI-108)
+  output logic                 zd_cr_ca01h,    // ccv_spm_rau_zero_done's credit, at landing (WI-106 (i))
+  output logic                 zd_sl_ca01h,    // its stall: constant 0
+  output logic                 dl_cr_ca01h,    // ccv_miu_rau_drain's credit and stall: constant 0
+  output logic                 dl_sl_ca01h,
+  // the sibling levels (WA re:WI-108)
+  output logic                 alv_ca02h,      // A, a (* keep *) copy holding the level: a zero queued, sending or pending
+  input  logic                 ilv_ca01h,      // rau_intake's I | a grid staging
   output logic [2*WSA-1:0]     zp_ca03h,       // {spm_limit, spm_base}, a cycle after valid
   // to rau_ctx (adm_v and slot 0 / 12; the rest 0 / 2)
   output logic                 adm_v_ca02h,
   output logic [WSL-1:0]       adm_s_ca02h,
   output logic [NW-1:0]        adm_m_ca02h,    // the CTA's contexts
+  output logic [NW*5-1:0]      adm_wk_ca02h,   // each admitted context's warp_in_cta: its rank in adm_m
   output logic [WGE-1:0]       adm_g_ca02h,
   output logic [NG-1:0]        msel_ca02h,     // the admitted grid, one-hot, for miu_cta (0 / 12; WA re:WI-61 Q2)
   output logic [WCT-1:0]       adm_ct_ca02h,
@@ -244,6 +253,7 @@ module rau_admit #(
   (* keep *) logic [NW-1:0] admm_q_ca02h;
   (* keep *) logic admvo_q_ca02h;
   (* keep *) logic [NW-1:0] admmo_q_ca02h;
+  (* keep *) logic [NW*5-1:0] admwk_q_ca02h;   // drives adm_wk only
   (* keep *) logic [WSL-1:0] admso_q_ca02h;
   // internal copies of the staged fields (the outputs' flops start no other path)
   (* keep *) logic [WGE-1:0] isg_q_ca02h;
@@ -258,6 +268,31 @@ module rau_admit #(
   (* keep *) logic [NS-1:0] abs_q_ca02h;         // the same, a flop: the bypasses' select (so
                                                  // synthesis keeps the rows' clock gate apart)
   assign admo_ca02h = abs_q_ca02h;               // succ ? sp : 0, at admv (adm_en)
+  // The admission's masks span CFL cycles (WA re:WI-113 (2)): rau_ctx takes
+  // adm_v into admc (1), writes its table at the edge after (aev, isf; 2),
+  // and crd and cfree are those rows' _dv copies (3), so an admitted slot or
+  // context reads as free or drainable until adm_v + CFL.
+  localparam int CFL = 1 + 1 + 1;
+  // the staged slot 1 .. CFL-1 cycles on: not readable for drain until then
+  logic [NS-1:0]  admo_h_q_ca02h [1:CFL-1];
+  logic           admh_en_ca02h;
+  always_comb begin
+    admh_en_ca02h = rst_r02h | (|abs_q_ca02h);
+    for (int k = 1; k < CFL; k++) admh_en_ca02h |= |admo_h_q_ca02h[k];
+  end
+  always_ff @(posedge rau_core_clk)
+    if (admh_en_ca02h)
+      for (int k = 1; k < CFL; k++)
+        admo_h_q_ca02h[k] <= rst_r02h ? '0 : (k == 1 ? abs_q_ca02h : admo_h_q_ca02h[k-1]);
+  logic [NS-1:0]  admx_ca02h;                    // not readable: admitted now or in the CFL-1 cycles before
+`ifdef CCV_MUT_DRAIN_ADM_ONE   // run-rtl.sh's mutant: only the admission's own cycle masked
+  assign admx_ca02h = admo_ca02h;
+`else
+  always_comb begin
+    admx_ca02h = admo_ca02h;
+    for (int k = 1; k < CFL; k++) admx_ca02h |= admo_h_q_ca02h[k];
+  end
+`endif
 
   // ---- Search state ----------------------------------------------------------
   logic [WSC-1:0] sc_q_ca02h;                    // 0 idle; j while searching (1 is the start)
@@ -383,26 +418,36 @@ module rau_admit #(
   end
 
   // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
-  // The admitted contexts are masked two cycles (WA re:WI-62, X2): rau_ctx
-  // captures adm_v, writes its table at the edge after, so cfree shows them
-  // from t + 3. admm2 is the mask's second cycle, cleared when no admission
-  // was sent (its own flops' OR enables it: 32 flops, one gate).
-  (* keep *) logic [NW-1:0] admm2_q_ca02h;
-  logic am2_en_ca02h;
-  assign am2_en_ca02h = admv_q_ca02h | (|admm2_q_ca02h);
-  always_ff @(posedge rau_core_clk) begin
-    if (o_rst_r02h) admm2_q_ca02h <= '0;
-    else if (am2_en_ca02h) admm2_q_ca02h <= admv_q_ca02h ? admm_q_ca02h : NW'(0);
+  // The admitted contexts are masked CFL cycles (WA re:WI-62, X2; WA
+  // re:WI-113 (2), the third from rau_tb): cfree drops them at adm_v + CFL.
+  // admm_h[k] is the mask's (k+1)th cycle, cleared when the one before is
+  // (its own flops' OR enables it: 32 flops, one gate each).
+  (* keep *) logic [NW-1:0] admm_h_q_ca02h [1:CFL-1];
+  logic [CFL-1:1] amh_en_ca02h;
+  always_comb
+    for (int k = 1; k < CFL; k++)
+      amh_en_ca02h[k] = (k == 1 ? admv_q_ca02h : |admm_h_q_ca02h[k-1]) | (|admm_h_q_ca02h[k]);
+  for (genvar k = 1; k < CFL; k++) begin : g_amh   // a register per cycle, each its own gate
+    always_ff @(posedge rau_core_clk) begin
+      if (o_rst_r02h) admm_h_q_ca02h[k] <= '0;
+      else if (amh_en_ca02h[k])
+        admm_h_q_ca02h[k] <= (k == 1) ? (admv_q_ca02h ? admm_q_ca02h : NW'(0)) : admm_h_q_ca02h[k-1];
+    end
   end
   // Mutation control CCV_MUT_COPY1 (never defined by a unit, an ngd run or
-  // the SV-hosted build): the copy's second cycle dropped.
-`ifdef CCV_MUT_COPY1
+  // the SV-hosted build): every cycle after adm_v's dropped;
+  // CCV_MUT_COPY2 (run-rtl.sh's mutant): the last alone.
   logic  [NW-1:0]  cf_ca02h;
-  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
-`else
-  logic  [NW-1:0]  cf_ca02h;
-  assign cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0)) & ~admm2_q_ca02h;
+  always_comb begin
+    cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
+`ifndef CCV_MUT_COPY1
+    for (int k = 1; k < CFL; k++)
+`ifdef CCV_MUT_COPY2
+      if (k != CFL - 1)
 `endif
+        cf_ca02h &= ~admm_h_q_ca02h[k];
+`endif
+  end
   logic [NW-1:0]  cf1_q_ca02h;
   // A population count of 8 as a tree (a loop of adds is a chain).
   function automatic logic [3:0] pc8(input logic [7:0] v);
@@ -453,6 +498,47 @@ module rau_admit #(
       fce_q_ca02h <= enough_ca02h;
     end
   end
+  // warp_in_cta: each picked context's rank among the picked, from fct_q
+  // (the groups' counts in a tree, then the rank within a group). The lowest
+  // free contexts in context order are warp_in_cta 0, 1, ... (option D).
+  // Two stages (NGD-1: 33.5 as one, 29.7 with the prefixes in the first):
+  // at j = 3 the groups' counts (pg) and each context's rank within its
+  // group (lk) are registered, fct_q holding from j = 3 through the capture
+  // at j = SL (a hold included); the prefix and the sum are taken on the way
+  // into admwk_q.
+  logic [3:0]      pgn_ca02h [NW / 8];
+  logic [NW*3-1:0] lkn_ca02h;
+  always_comb begin
+    logic [2:0] lk;
+    for (int g = 0; g < NW / 8; g++) pgn_ca02h[g] = pc8(fct_q_ca02h[g * 8 +: 8]);
+    for (int c = 0; c < NW; c++) begin
+      lk = '0;
+      for (int k = (c / 8) * 8; k < c; k++) lk = lk + 3'(fct_q_ca02h[k]);
+      lkn_ca02h[c * 3 +: 3] = lk;
+    end
+  end
+  logic          c3_en_ca02h;
+  assign c3_en_ca02h = (sc_q_ca02h == WSC'(3));
+  logic [3:0]      pgr_q_ca02h [NW / 8];
+  logic [NW*3-1:0] lkr_q_ca02h;
+  always_ff @(posedge rau_core_clk)
+    if (c3_en_ca02h) begin
+      pgr_q_ca02h <= pgn_ca02h;
+      lkr_q_ca02h <= lkn_ca02h;
+    end
+  logic [4:0]      pp_ca02h [NW / 8];
+  assign pp_ca02h[0] = '0;
+  assign pp_ca02h[1] = 5'(pgr_q_ca02h[0]);
+  assign pp_ca02h[2] = 5'(pgr_q_ca02h[0]) + 5'(pgr_q_ca02h[1]);
+  assign pp_ca02h[3] = 5'(pgr_q_ca02h[0]) + 5'(pgr_q_ca02h[1]) + 5'(pgr_q_ca02h[2]);
+  logic [NW*5-1:0] wkn_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++)
+`ifdef CCV_MUT_WK_GROUP   // control: the groups below dropped, so a CTA past a group of 8 is misnumbered
+      wkn_ca02h[c * 5 +: 5] = 5'(lkr_q_ca02h[c * 3 +: 3]);
+`else
+      wkn_ca02h[c * 5 +: 5] = pp_ca02h[c / 8] + 5'(lkr_q_ca02h[c * 3 +: 3]);
+`endif
 
   // ---- SPM: one candidate a cycle (j = 1..9) ----------------------------------
   // The candidate is registered a cycle ahead (a slot's limit does not move
@@ -522,11 +608,13 @@ module rau_admit #(
   assign spm_ok_ca02h = (hgr_q_ca02h == '0) | fsv_q_ca02h;
   // WI-50 (b): any kill that may start at this cycle's end, or launch_enable
   // falling with this cycle's cfg.
-  logic abort_nd_ca01h, abort_ca01h;   // abort_nd: all but dead
-  assign abort_nd_ca01h = killing_ca01h | kmay_ca01h |
+  // ue (mig_done's, boundary-fed, arrival 11) joins last: abue only ANDs into
+  // each outcome term below, after the rest of the abort (R6: in 14).
+  logic abk_ca01h, abue_ca01h;   // the abort less ue (and less dead), and ue's
+  assign abk_ca01h = killing_ca01h | kmay_ca01h |
                      (cfgc_ca01h & (kreq_ca01h | !le_ca01h)) |
-                     (stc_ca01h & ft_ca01h) | (mdc_ca01h & ue_ca01h);
-  assign abort_ca01h = abort_nd_ca01h | dead_ca01h;
+                     (stc_ca01h & ft_ca01h);
+  assign abue_ca01h = mdc_ca01h & ue_ca01h;
   // A cfg kill_req taken in the cycle before named the search's grid: the
   // model aborted it then (takeCfg).
   logic kabort_ca02h;
@@ -536,17 +624,17 @@ module rau_admit #(
   logic apend_ca02h;
   assign apend_ca02h = apend_ca01h | admv_q_ca02h;
   logic succ_ca02h;
-  assign succ_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h;
+  assign succ_ca02h = (jl_ca02h & !(abk_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & !apend_ca02h) & !abue_ca01h;
   logic hold_ca02h;
-  assign hold_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & allok_ca02h & apend_ca02h;
+  assign hold_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h | dead_ca01h) & !kabort_ca02h & allok_ca02h & apend_ca02h;
   logic fail_ca02h;
-  assign fail_ca02h = jl_ca02h & !abort_ca01h & !kabort_ca02h & !allok_ca02h;
+  assign fail_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h | dead_ca01h) & !kabort_ca02h & !allok_ca02h;
   logic exh_now_ca02h;
   assign exh_now_ca02h = succ_ca02h & hl1_q_ca02h;
   // the exhaust were dead low: the order's next value is split on dead,
   // which only selects (IN-29, NGD-3); dead forces abort, so no exhaust
   logic exh_nd_ca02h;
-  assign exh_nd_ca02h = jl_ca02h & !abort_nd_ca01h & !kabort_ca02h & allok_ca02h & !apend_ca02h &
+  assign exh_nd_ca02h = jl_ca02h & !(abk_ca01h | abue_ca01h) & !kabort_ca02h & allok_ca02h & !apend_ca02h &
                         hl1_q_ca02h;
 
   // The new CTA's slot: the lowest FREE.
@@ -852,19 +940,23 @@ module rau_admit #(
   // and-or, not the capture's mux: a shared mux would fold dlq's gate (CG-4)
   logic [NS-1:0] dlv_ca02h;
   assign dlv_ca02h = ({NS{dlc_ca01h}} & dl_ca01h) | ({NS{!dlc_ca01h}} & dlq_q_ca02h);
-  // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
-  // admitted in the cycle before (rau_ctx drops the level at its capture).
+  // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not a slot
+  // admitted in this cycle or the 2 before (rau_ctx drops the level at
+  // adm_v + 3).
   // C3 (WA re:WI-55): the drain is applied a cycle after its condition first
   // holds (dr1), while it still holds: the state's gate is of own flops; the
   // wait's bound (CCV_MIU_KILL_QUIESCE + 2 hops' read) has ~4,100 of slack.
   logic [NS-1:0] drc_ca02h;
   assign drc_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
-                            (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+                            (sbusy_ca02h & crd_ca01h & ~admx_ca02h & dlv_ca02h) : NS'(0);
   // dr1 joins the flops' side, not the late inputs' (NGD-3: crd)
   logic          drg_ca02h;
   assign drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
   logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
-  assign drn0_ca02h = drg_ca02h ? (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  // the flops' side first (drp), the late inputs (crd, dl) last (NGD-3)
+  logic [NS-1:0] drp_ca02h;
+  assign drp_ca02h = drg_ca02h ? (sbusy_ca02h & ~admx_ca02h) : NS'(0);
+  assign drn0_ca02h = drp_ca02h & (crd_ca01h & dlv_ca02h);
   assign drn_ca02h  = dead_ca01h ? NS'(0) : drn0_ca02h;
   logic [NS-1:0] drz_ca02h;      // to ZEROING
   assign drz_ca02h = drn_ca02h & snz_ca02h;
@@ -907,6 +999,19 @@ module rau_admit #(
     if (o_rst_r02h) zpay_q_ca02h <= '0;
     else if (zpay_en_ca02h) zpay_q_ca02h <= {WSA'({zl_ca02h, 7'd0} - 1), WSA'({zb_ca02h, 7'd0})};
   end
+  // CR: spm_zero's credits not home, in A (WA rev 244, re:WI-111): a credit
+  // lands on the counter, which runs on the gated clock. REG: the count
+  // falls at go's edge, with the valid flop, so A holds across the send.
+  logic [$clog2(CR_DEPTH + 1)-1:0] zcq_ca02h;
+  // CR in the quiesced flop assumes REG ends: the count falls at go's edge,
+  // with the valid flop (WA rev 245, re:WI-112 (3)).
+  `CCV_ASSERT(admit_cr_reg, 64'(CR_AVAIL) == 64'("REG"))
+  logic zcrn_ca02h;
+`ifdef CCV_MUT_QSC_NO_CR
+  assign zcrn_ca02h = 1'b0;
+`else
+  assign zcrn_ca02h = zcq_ca02h != ($clog2(CR_DEPTH + 1))'(CR_DEPTH);
+`endif
   ccv_common_cr_src #(
     .FLOPPED (1'b0),
     .DEPTH   (CR_DEPTH),
@@ -925,7 +1030,7 @@ module rau_admit #(
     .valid_o   (zv_ca02h),
     .lead_o    (),
     .pay_o     (zp_ca03h),
-    .count_q   (),
+    .count_q   (zcq_ca02h),
     .thr_q     ()
   );
   // A shift register written only at a push (one gate; CG-4), the oldest at
@@ -1188,6 +1293,7 @@ module rau_admit #(
       admso_q_ca02h <= spi_ca02h;
       admm_q_ca02h  <= fct_q_ca02h;
       admmo_q_ca02h <= fct_q_ca02h;
+      admwk_q_ca02h <= wkn_ca02h;
       admg_q_ca02h  <= hsi_ca02h;
       msel_q_ca02h  <= hs_q_ca02h;
       admct_q_ca02h <= hn_q_ca02h;
@@ -1304,6 +1410,7 @@ module rau_admit #(
   assign adm_v_ca02h  = admvo_q_ca02h;
   assign adm_s_ca02h  = admso_q_ca02h;
   assign adm_m_ca02h  = admmo_q_ca02h;
+  assign adm_wk_ca02h = admwk_q_ca02h;
   assign adm_g_ca02h  = admg_q_ca02h;
   assign msel_ca02h   = msel_q_ca02h;
   assign adm_ct_ca02h = admct_q_ca02h;
@@ -1331,6 +1438,48 @@ module rau_admit #(
   `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
   `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && !zt_q_ca02h[0]))
   `CCV_ASSERT(admit_zero_fifo_full, !(zgq_q_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
+  // ---- channel ends and the sibling level (WA re:WI-108; WI-106 (i), (6)) ----
+  // A, own flops: the reset zero pending, a zero sending or awaiting its
+  // zero_done, a slot zeroing. (The model's A also holds a grid accepted or
+  // launching and the intake's staging: both are inside the I | staging the
+  // wake ORs in.) Read from flops only, so the copy holds A a cycle late.
+  // A slot is ZEROING exactly while its zero pends (zpd), sends (zgq) or
+  // waits its done in the FIFO (zt): no decode of st_q, whose compare sits
+  // on the kill inputs' paths (NGD-3).
+  logic alc_ca02h;
+  assign alc_ca02h = rzp_q_ca02h | zgq_q_ca02h | zt_q_ca02h[0] | (|zpd_q_ca02h);
+  logic aln_ca02h;   // from flops only (NGD-3: the slots' next state sits behind the kill inputs)
+  assign aln_ca02h = alc_ca02h | zt_q_ca02h[1] | zcrn_ca02h;   // and CR (WA rev 244)
+`ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
+  localparam logic WKR = 1'b0;
+`else
+  localparam logic WKR = 1'b1;   // reset to 1 (WI-107): held through reset
+`endif
+  (* keep *) logic alo_q_ca02h;   // ungated (counted in the allowance)
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) alo_q_ca02h <= 1'b1;
+    else            alo_q_ca02h <= aln_ca02h;
+  end
+  assign alv_ca02h = alo_q_ca02h;
+  // rau_intake's I lands in an ungated input flop: the wake reads own flops only (CG-5)
+  logic ilv_q_ca02h;
+  always_ff @(posedge rau_core_clk) ilv_q_ca02h <= ilv_ca01h;
+  (* keep *) logic zwk_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) zwk_q_ca02h <= WKR;
+    else            zwk_q_ca02h <= alc_ca02h | ilv_q_ca02h;
+  end
+  assign zwk_ca02h = zwk_q_ca02h;
+  (* keep *) logic ckzd_q_ca01h;   // the credit: one flop from the landing valid
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) ckzd_q_ca01h <= 1'b0;
+    else            ckzd_q_ca01h <= zdv_ca00h;
+  end
+  assign zd_cr_ca01h = ckzd_q_ca01h;
+  assign zd_sl_ca01h = 1'b0;
+  assign dl_cr_ca01h = 1'b0;
+  assign dl_sl_ca01h = 1'b0;
+
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

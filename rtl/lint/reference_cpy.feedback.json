@@ -1,0 +1,72 @@
+{
+  "_comment": "Fixture for bad_copy.sv: every copy declared here must be refused. DO NOT FIX.",
+  "reads": {
+    "o_cy02h": {
+      "from": {
+        "g_cy03h": 1
+      },
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "the loop every copy names: verified"
+    },
+    "nl_cy02h": {
+      "from": {
+        "s_cy03h": 1
+      },
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "no loop: s_cy03h's next value does not read nl_cy02h"
+    },
+    "cd_cy02h": {
+      "copy_of": "o_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "another next value"
+    },
+    "ce_cy02h": {
+      "copy_of": "o_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "written under an if its original is not"
+    },
+    "cf_cy02h": {
+      "copy_of": "o_cy02h",
+      "from": {
+        "g_cy03h": 1
+      },
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "lists reads of its own"
+    },
+    "cu_cy02h": {
+      "copy_of": "o_cy02h",
+      "by": "EI",
+      "date": "2026-12-21",
+      "why": "not an architect's"
+    },
+    "cs_cy03h": {
+      "copy_of": "o_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "another stage"
+    },
+    "cn_cy02h": {
+      "copy_of": "nl_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "its original's read closes no loop"
+    },
+    "cx_cy02h": {
+      "copy_of": "g_cy03h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "its original declares no reads"
+    },
+    "ck_cy02h": {
+      "copy_of": "o_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "written twice, its original once"
+    }
+  }
+}

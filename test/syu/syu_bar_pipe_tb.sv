@@ -101,6 +101,19 @@ module syu_bar_pipe_tb #(
   // To front: M's look-ahead (P7).
   output logic                 mla_o_cb01h,       // M holds an exit or an n = 0 init
   output logic [SW-1:0]        mlsl_o_cb01h,      //   its slot
+  // DFT (TI-958): the macros' BIST, repair and scan pins, held 0 by the bench.
+  input  logic                 bist_g1_en_cb00h,
+  input  logic                 bist_g1_re_cb00h,
+  input  logic [WW-1:0]        bist_g1_raddr_cb00h,
+  input  logic                 bist_g1_we_cb00h,
+  input  logic [WW-1:0]        bist_g1_waddr_cb00h,
+  input  logic [RW-1:0]        bist_g1_wdata_cb00h,
+  input  logic                 rep_bar_rf0_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf0_row_cb00h,
+  input  logic                 rep_bar_rf1_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf1_row_cb00h,
+  input  logic                 scan_en_cb00h,
+  input  logic                 test_en_cb00h,
   // The bench's view of pipe's state.
   output logic                 wv_tb,             // W, as the cycle starts: the write M made last cycle
   output logic [WW-1:0]        wrow_tb,

@@ -1781,9 +1781,9 @@ private:
     }
     // The drain level to RAU (ccv_miu_rau_drain; WA-16 (2), AR 475, MA-56):
     // the stub's is all ones, every slot drained (rau-impl.md, task 118:
-    // WA-26 (1)). The schema has no level channel yet, so it goes as one
-    // message, the level's one value, and RAU holds the last it took.
-    if (!drain_sent_ && can(c.miu_rau_drain, 0)) {
+    // WA-26 (1)). A level channel (schema level; TI-962 (b)): it goes once,
+    // the level's one value, with no credit, and RAU keeps the newest.
+    if (!drain_sent_) {
       Bits d = msgOf(c.miu_rau_drain);
       put(d, c.miu_rau_drain, "drained_slots", ~uint64_t(0));
       send(c.miu_rau_drain, 0, d, makeUid(IdClass::kNone, 0));
@@ -9666,7 +9666,8 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
       k.fail("%s: slot %u: %llu credit-free send(s) of a payload its exemption does not cover",
              nm, sl, (unsigned long long)n);
     if (const uint64_t n = m.tx(s).overCredit())
-      k.fail("%s: slot %u: %llu credit(s) back past the sender's depth, for messages that held none",
+      k.fail(m.tx(s).level() ? "%s: slot %u: %llu credit(s) on a level channel, which owes none (TI-962 (b))"
+                             : "%s: slot %u: %llu credit(s) back past the sender's depth, for messages that held none",
              nm, sl, (unsigned long long)n);
     if (const uint64_t n = m.rx(s).overReleased())
       k.fail("%s: slot %u: %llu release(s) past the messages taken", nm, sl,
