@@ -273,10 +273,20 @@ module ooe_sched #(
   // of its footprint. cnx is A, the credits left once this cycle's
   // departures (last cycle's grants, and a bulk discard on P0) are out,
   // with this cycle's returns in. The flag select reads is registered:
-  // set for the next cycle when A covers a grant made now, A >= 2, or
-  // A == 1 with no grant possible now (flag clear). At A == 1 and no event
-  // it alternates, so the enable takes A == 1 too.
+  // set for the next cycle when A covers a grant made now and the DR
+  // credits kept for a bulk discard (OA 752, below), A >= 2 + DR, or
+  // A == 1 + DR with no grant possible now (flag clear, no discard taking
+  // the slot). At A == 1 + DR and no event it alternates, so the enable
+  // takes A == 1 + DR too.
   localparam int MCW = $clog2(ccv_prov_pkg::CCV_MEMOP_CREDITS + 1);
+  // OA 752: an ordinary memop leaves a slot's last DR credits to a bulk
+  // discard (the model's discard_reserve, 1; none on a one-credit slot), so
+  // a demotion's discard never waits on credits that only memops MIU keeps
+  // behind its own store could return (cm128's hang, OI-471). Its flag
+  // reads this cycle's discard grant (busy) beside its own: a grant is not
+  // out of A yet. The discard's own flag (A >= 2, or 1 with no grant now)
+  // belongs to the discard sender, at the boundary.
+  localparam int DR = ccv_prov_pkg::CCV_MEMOP_CREDITS > 1 ? 1 : 0;
   logic [3:0]    cret_cq03h;              // a credit back on each slot this cycle
   logic [3:0]    cok_cq03h;               // the slots select may grant on
   logic [3:0]    cokd_cq04h;              // the flags last cycle's grants read (held between grants)
@@ -297,7 +307,7 @@ module ooe_sched #(
     cone_cq04h = 1'b0;
     for (int s = 0; s < 4; s++) begin
       cnx_cq03h[s] = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1);
+      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR);
     end
   end
   // The flag's next value reads the same A, apart: the counter is a
@@ -308,7 +318,7 @@ module ooe_sched #(
   always_comb
     for (int s = 0; s < 4; s++) begin
       ca_cq04h[s]     = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2) || (ca_cq04h[s] == MCW'(1) && !cok_cq03h[s]);
+      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2 + DR) || (ca_cq04h[s] == MCW'(1 + DR) && !(cok_cq03h[s] || busy_cq03h[s]));
     end
   assign cc_en_cq03h = gnt_cq04h[N-1:NR] != '0 || dsc_cq04h || cret_cq03h != '0 || cone_cq04h || rst_r01h;
   // cret and dsc capture pulses from outside (CG-5: no enable of this

@@ -96,6 +96,15 @@ struct Config {
   /// counted held through the next as well. rs_free_lag is 1 by default
   /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
   unsigned rs_free_lag = 1;
+  /// discard_reserve 1 (OA 752): per memop pipe, MIU's last credit is a
+  /// bulk discard's alone; an ordinary memop never takes it. Without it a
+  /// demotion's discard can wait for a credit that only the memops MIU
+  /// keeps behind the discard's own store could return (cm128's hang at
+  /// 2fbae874e, OI-471). 0 is the control no-reserve, which must hang.
+  unsigned discard_reserve = 1;
+  /// OA 752's assertion: a queued bulk discard leaves within this many
+  /// cycles of reaching the head of the discard queue.
+  unsigned discard_wait_max = 64;
   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
@@ -3191,12 +3200,19 @@ private:
   std::array<unsigned, 4> mcred_{};    ///< MA-5: MIU's credits per memop slot, as set
   bool mcred_set_ = false;
   std::array<unsigned, 4> mleft_{};    ///< MA-5: A, the credits left after this cycle's departures
+  std::array<unsigned, 4> mdepth_{};   ///< OA 752: each slot's depth (its most credits seen)
   std::array<unsigned, 4> mprev_{~0u, ~0u, ~0u, ~0u};  ///< MA-5: last cycle's A (~0u: none yet)
   unsigned mcok_ = 0xF;                ///< MA-5: the slots select may grant on (ooe_sched's cok)
+  unsigned mdok_ = 0xF;                ///< OA 752: the slots a bulk discard may take (the reserved credit too)
+  uint64_t disc_head_at_ = 0;          ///< OA 752: the cycle the discard queue's head got there; 0 none
+  uint64_t disc_sent_ = 0, disc_sent_seen_ = 0;   ///< OA 752: discards sent, and as last checked
+  bool disc_wait_err_ = false;
+  unsigned disc_grant_ = 0;             ///< OA 752: the pipes a bulk discard took this cycle
   unsigned memop_pick_ = ~0u;          ///< MA-5: the slot doIssue sends the granted memop on
   void memopCreditsLeft();
   void memopCreditsNext();
   unsigned memopCredited(unsigned pipes) const;
+  unsigned discardCredited(unsigned pipes) const;   ///< OA 752
   /// MA-40: entry e is an A3 that issues credit-free.
   bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
 };
