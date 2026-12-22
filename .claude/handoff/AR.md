@@ -286,6 +286,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rev 611; TI, RI notified): the stage goes in ccv_common_rpt (TI), not
   per wrapper (would put logic between children, RAU to 3); RI pushes
   once TI's change reaches it. WATCH: TI's ccv_common_rpt change.
+  IN-164 (IN rev 144): OOE's interim top resets its children from test
+  port tp_ooe_rst_r00h, so it's unmeasured. AR 601 (.976464, rev 612; IN,
+  OI, OA notified): the RST-2 global check reports it "unmeasured:
+  test-port reset", keyed to ccv_ooe.tp.txt (it ends when the port
+  leaves); no rst_n wiring now; OOE's reset (OA's tree) lands at 2 before
+  its RTL is SV-hosted.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
