@@ -171,6 +171,7 @@ struct Model {
   uint64_t wa = 0;
   unsigned wf = 0;
   bool cv[kNC] = {};
+  unsigned rr = 0;   // the round robin's pointer (miu_pass tm)
   unsigned tq = 0;       // the take, flopped (miu_lead's select at H)
   uint64_t ca[kNC] = {};
   unsigned cf[kNC] = {}, ck[kNC] = {}, ce[kNC] = {}, ct[kNC] = {};
@@ -421,13 +422,19 @@ struct Bench {
     if (o.wlq) { n.wa = in.wpa; n.wf = in.wf; }
     // The candidates: a hit the lowest free register, the walker the next
     // while a grant is in hand (else the lowest), off a pair's way 1.
-    int f0 = -1, f1 = -1, hf = -1;   // the two lowest free, and the highest (a pair's way 1)
-    for (unsigned k = 0; k < kNC; ++k)
+    // In order from the pointer (round robin; control rrfixed: from 0).
+    int f0 = -1, f1 = -1, hf = -1;   // the first two free, and the last (a pair's way 1)
+    const unsigned rp = ctl == "rrfixed" ? 0 : o.rr;
+    for (unsigned i = 0; i < kNC; ++i) {
+      const unsigned k = (rp + i) % kNC;
       if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); hf = int(k); }
+    }
     const bool rl = o.pgq && in.ph;
     const int lw = !wl ? -1 : !o.pgq ? f0 : (head.y && f1 == hf) ? -1 : f1;
     const int lr = !rl ? -1 : f0;
     const int l1 = !(rl && head.y) ? -1 : hf;
+    if (o.pgq && f0 >= 0) n.rr = (unsigned(f0) + 1) % kNC;
+    else if (lw >= 0) n.rr = (unsigned(lw) + 1) % kNC;
     if (rl && head.y && (l1 < 0 || l1 == lw || l1 == lr) && ++fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: a pair's hit finds no second register\n", (unsigned long long)cyc);
     cov_two += lw >= 0 && lr >= 0;
@@ -882,7 +889,7 @@ int main(int argc, char **argv) {
       if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
           ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask" && ctl != "overpass" &&
           ctl != "overfirst" && ctl != "pairgate" && ctl != "pairroom" && ctl != "pairmiss" && ctl != "pairdrop" &&
-          ctl != "slotfree" && ctl != "qroom") {
+          ctl != "slotfree" && ctl != "qroom" && ctl != "rrfixed") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }

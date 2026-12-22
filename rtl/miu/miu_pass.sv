@@ -742,17 +742,24 @@ module miu_pass #(
   // register spare past them, so the lower loads first, as the age bits
   // take it; and it needs no third-lowest).
   logic [NC-1:0] f0_cm02h, f1_cm02h, hf_cm02h;   // the two lowest free, the highest
-  // Flat one-hot terms, not a priority chain (NC registers): free below k,
-  // one or two of them, and free above.
+  // Round robin (MI, MA 696: the slot binding's cost): the free registers
+  // in order from a pointer, tm[j] = j at or past it (a thermometer of
+  // flops). j comes before k when both sit on one side of the pointer and
+  // j < k, or j sits past it and k before it. Flat one-hot terms, not a
+  // priority chain: free before k, one or two of them, and free after.
+  logic [NC-1:0] tm_q_cm02h;
   always_comb
     for (int k = 0; k < NC; k++) begin
       logic b1, b2, ab;
       b1 = 1'b0; b2 = 1'b0; ab = 1'b0;
-      for (int j = 0; j < k; j++) begin
-        b2 = b2 || (b1 && !cv_q_cm02h[j]);
-        b1 = b1 || !cv_q_cm02h[j];
-      end
-      for (int j = k + 1; j < NC; j++) ab = ab || !cv_q_cm02h[j];
+      for (int j = 0; j < NC; j++)
+        if (j != k) begin
+          logic bf;
+          bf = (j < k) ? (tm_q_cm02h[j] || !tm_q_cm02h[k]) : (tm_q_cm02h[j] && !tm_q_cm02h[k]);
+          b2 = b2 || (bf && b1 && !cv_q_cm02h[j]);
+          b1 = b1 || (bf && !cv_q_cm02h[j]);
+          ab = ab || (!bf && !cv_q_cm02h[j]);
+        end
       f0_cm02h[k] = !cv_q_cm02h[k] && !b1;
       f1_cm02h[k] = !cv_q_cm02h[k] && b1 && !b2;
       hf_cm02h[k] = !cv_q_cm02h[k] && !ab;
@@ -780,6 +787,11 @@ module miu_pass #(
   assign sx_cm02h = ~s1_cm02h & ~sw_cm02h;
   logic [NC-1:0] l1_cm02h;                   // a pair's way 1
   assign l1_cm02h = (rl_cm02h && hy_cm02h) ? hf_cm02h : '0;
+  // What a hit would load (flops alone): the hit (ph, a late input) meets
+  // the next state only at its last select (cv, co).
+  logic [NC-1:0] ah_cm02h, lh_cm02h;
+  assign ah_cm02h = !pg_q_cm02h ? '0 : f0_cm02h | (hy_cm02h ? hf_cm02h : '0);
+  assign lh_cm02h = lw_cm02h | ah_cm02h;     // ld with a hit
   // Offered (MA 696): register k is on slot k mod NS, and a slot offers the
   // older of its loaded registers (the age bits, flops alone).
   logic [NC-1:0] sof_cm02h;
@@ -873,8 +885,8 @@ module miu_pass #(
   always_ff @(posedge miu_core_clk) begin
     if (cv_en_cm02h) begin
       for (int k = 0; k < NC; k++) begin
-        cv_q_cm02h[k]  <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || l1_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
-        cvo_q_cm02h[k] <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || l1_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
+        cv_q_cm02h[k]  <= !rst_r01h && ((ph_cm01h ? lh_cm02h[k] : lw_cm02h[k]) || (cv_q_cm02h[k] && !tk_cm02h[k]));
+        cvo_q_cm02h[k] <= !rst_r01h && ((ph_cm01h ? lh_cm02h[k] : lw_cm02h[k]) || (cv_q_cm02h[k] && !tk_cm02h[k]));
       end
       tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
     end
@@ -884,15 +896,29 @@ module miu_pass #(
   // but the walker's above a hit's). It changes only on a
   // load, so its gate is a load's (6 flops, under 8: the module's 2%).
   logic co_en_cm02h;
-  assign co_en_cm02h = pg_q_cm02h || (ws_q_cm02h && !(&cv_q_cm02h));
+  assign co_en_cm02h = pg_q_cm02h || (ws_q_cm02h && !(&cv_q_cm02h)) || rst_r01h;
   logic [NC-1:0] ld_cm02h;                   // register k loads
   assign ld_cm02h = lw_cm02h | lr_cm02h | l1_cm02h;
+  // The pointer moves past the register a grant's result takes, hit or not
+  // (flops alone: the hit is a late input), else the walker's (one-hot
+  // each): tm[j] = some register before j, or the last.
+  logic [NC-1:0] lp_cm02h, tm_d_cm02h;
+  assign lp_cm02h = pg_q_cm02h ? lg_cm02h : lw_cm02h;
+  always_comb
+    for (int j = 0; j < NC; j++)
+      tm_d_cm02h[j] = (|lp_cm02h) ? (lp_cm02h[NC-1] || (j > 0 && (|(lp_cm02h & ((NC'(1) << j) - NC'(1)))))) : tm_q_cm02h[j];
   always_ff @(posedge miu_core_clk) begin
+    if (co_en_cm02h)
+      tm_q_cm02h <= rst_r01h ? '1 : tm_d_cm02h;
     if (co_en_cm02h)
       for (int j = 0; j < NC; j++)
         for (int k = j + 1; k < NC; k++)
-          co_q_cm02h[j*NC - j*(j+1)/2 + (k-j-1)] <= (ld_cm02h[k] && !(ld_cm02h[j] && lw_cm02h[k])) ||
-                                                     (co_q_cm02h[j*NC - j*(j+1)/2 + (k-j-1)] && !ld_cm02h[j]);
+          // Of two loaded together: the walker's, then the hit's, then its
+          // pair's (by role: the round robin orders no index).
+          co_q_cm02h[j*NC - j*(j+1)/2 + (k-j-1)] <= ph_cm01h ?
+            (lh_cm02h[k] && (!lh_cm02h[j] || lw_cm02h[j] || (lg_cm02h[j] && !lw_cm02h[k]))) ||
+            (co_q_cm02h[j*NC - j*(j+1)/2 + (k-j-1)] && !lh_cm02h[j]) :
+            (lw_cm02h[k] && !lw_cm02h[j]) || (co_q_cm02h[j*NC - j*(j+1)/2 + (k-j-1)] && !lw_cm02h[j]);
   end
   for (genvar k = 0; k < NC; k++) begin : g_c
     logic c_en_cm02h;
