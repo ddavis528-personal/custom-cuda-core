@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 691, FA 86, SA 32,
-DA 156, MI 267, WA 269, DI 353, TI 949, AR 608, SW 40, IN 55. MA 556
+Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 692, FA 86, SA 32,
+DA 156, MI 267, WA 269, DI 354, TI 949, AR 608, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
