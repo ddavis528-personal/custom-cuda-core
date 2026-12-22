@@ -108,6 +108,54 @@
       "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
       "date": "2026-12-19",
       "why": "S16, as syu_ctx's (SYU tab rev 111, S15 NGD): the input comes straight from each slice's wake-pending flop, with 3 NGD for the source's keep-copy tree, so the input side may take up to 22. Measured 15.3 to a flop (check-ngd, flop-flop 23.0)."
+    },
+    "cana_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "oka, each rel end's ok register but a landed credit, its own keep copy (NGD-7), every syu_ctx slice's credit term (P15: each slice forms can = cana | cancr and cxok = cxa | (cxcr & cxb)): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "cancr_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "crq, each rel end's landed credit, its own keep copy (NGD-7), every syu_ctx slice's credit term (P15: each slice forms can = cana | cancr and cxok = cxa | (cxcr & cxb)): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "cfree_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ans's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_front); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+    },
+    "cxa_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "cxa, the cancel's credit term but a landed credit, its own keep copy (NGD-7), every syu_ctx slice's credit term (P15: each slice forms can = cana | cancr and cxok = cxa | (cxcr & cxb)): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "cxb_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "cxb, the cancel's credit term with one, its own keep copy (NGD-7), every syu_ctx slice's credit term (P15: each slice forms can = cana | cancr and cxok = cxa | (cxcr & cxb)): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "cxcr_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "crq_x, cru_wait's landed credit (also cfcr_o), its own keep copy (NGD-7), every syu_ctx slice's credit term (P15: each slice forms can = cana | cancr and cxok = cxa | (cxcr & cxb)): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "kq_o_cb02h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "kq's own keep copy (NGD-7), every syu_ctx slice's kill flop (one for the 32, which hold none of their own: SYU's 2%, P15): 3.0 less the parent net's fanout term at 32 loads (1.4)."
+    },
+    "cfcr_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "crq_x, cru_wait's landed credit (P15, PCA's form), its own keep copy (NGD-7), into syu_front's cru test beside cfree: one load."
     }
   }
 }

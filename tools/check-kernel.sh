@@ -3646,10 +3646,10 @@ log="$B/kernel_predkill_oa618.log"
 env $OK618 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$log" 2>&1
 clog="$B/kernel_predkill_kill-discard.log"
 # OA 752's discard reserve (OI-476, TI-957) sends the kill's discard at
-# once, its ready landing while the warp is still killed, not FREE, which
-# RAU does not flag: under the default the injection goes uncaught. The
-# control runs at discard_reserve=0 until OI-477 lands (WA, WI; WI-119:
-# RAU flags a stray ready during a kill), then returns to the default.
+# once, so under the default the injection leaves RAU no stray ready to
+# catch (WI-122, with RAU's OI-477 check in f631738ce). The control needs a
+# discard starved of its credit, the path the reserve removes, so it stays
+# at discard_reserve=0 (OI-481).
 env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1,discard_reserve=0 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
 if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
   bad "predkill, a kill sends no discard (OA-618)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
