@@ -2,8 +2,15 @@
 # rau_ctx.sv from base.sv: mkp.py's steps, mkd.py's D view, then CCV-L31's
 # form (tools/split-decl-init.py: bare declarations, values as assigns) and
 # CCV-L30's (hoist.py: each declaration before its first use). Run from
-# anywhere; writes ../rau_ctx.sv (rtl/rau/ once it meets the gate).
+# anywhere; writes rtl/rau/rau_ctx.sv.
 set -euo pipefail
+# RETIRED at 258d870b8 (WA re:WI-108): from 197327bbf (WA rev 244) on,
+# rtl/rau/rau_ctx.sv and its split-out checks are edited by hand, and this
+# pipeline no longer reproduces them. Running it would drop those edits.
+# CCV_DPROTO_FORCE=1 runs it anyway, for history only.
+if [ "${CCV_DPROTO_FORCE:-}" != 1 ]; then
+  echo "dproto/build.sh: retired; rtl/rau/rau_ctx.sv is edited by hand (see ../README.md)" >&2; exit 2
+fi
 cd "$(dirname "$0")"
 t=$(mktemp -d)
 python3 mkp.py base.sv "$t/p.sv" >/dev/null
@@ -16,15 +23,15 @@ python3 shannon.py "$t/d.sv" wpnd_ca02h hpkd_w1_ca02h wage_ca02h
 python3 shannon.py "$t/d.sv" tad_ca02h dcsp_ca02h tkp_ca02h act1_ca02h tkp_ca02h eskn_ca02h tkp_ca02h
 SHANNON_TAG=d python3 shannon.py "$t/d.sv" dead_ca01h dcsp_ca02h tkp_ca02h   # step 121: dead meets the decline counts at their flop
 SHANNON_TAG=v python3 shannon.py "$t/d.sv" fbvok_ca02h mcw_ca02h fbon2_ca02h
-python3 hoist.py "$t/d.sv" ../rau_ctx.sv
+python3 hoist.py "$t/d.sv" ../../../../rtl/rau/rau_ctx.sv
 # CCV-L19: mkd.py's decision-view copies, x_D_caNNh, named x_dv_caNNh in the RTL
-sed -i 's/_D_ca02h/_dv_ca02h/g' ../rau_ctx.sv
+sed -i 's/_D_ca02h/_dv_ca02h/g' ../../../../rtl/rau/rau_ctx.sv
 # CCV-L23: nets over stage-01 inputs only carry stage 01
-for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../rau_ctx.sv; done
-python3 split.py ../rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
+for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../../../../rtl/rau/rau_ctx.sv; done
+python3 split.py ../../../../rtl/rau/rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
 # checks only (sim and the formal harness), never the measured design: the
 # synthesis reads define FORMAL and leave SYNTHESIS undefined (tools/ccv_slang.py)
-python3 - ../rau_ctx.sv <<'PY'
+python3 - ../../../../rtl/rau/rau_ctx.sv <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
 s = s.replace("`ifndef SYNTHESIS", "`ifdef RAU_CTX_CHK")
@@ -974,3 +981,4 @@ rp("    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];\n",
 open(p, "w").write(s)
 PY
 rm -rf "$t"
+python3 wake.py ../../../../rtl/rau/rau_ctx.sv   # WA re:WI-108: the channel ends

@@ -213,7 +213,7 @@ module dcu_fill #(
   assign rst_r01h = !rst_cr01h_n;
 
   // ---- F-1: the valid, and the buffer it takes ----------------------------
-  logic             fv_q_cc04h;
+  (* keep *) logic  fv_q_cc04h;        // fpend_q_cc04h's twin (NGD-7: both keep)
   logic [NFB-1:0]   fsel_q_cc05h;      // the lowest free buffer, one hot
   logic [NFB-1:0]   busy_q_cc05h;
   logic [NFB-1:0]   take_cc05h, free_cc05h, busyn_cc05h, fseln_cc05h;
@@ -267,7 +267,7 @@ module dcu_fill #(
       frl_cc05h = frl_cc05h | flist_cc05h[k*LD*WLE +: LD*WLE];
     end
   end
-  logic [NFB-1:0] new_q_cc05h;          // the buffer captured last cycle, one hot
+  (* keep *) logic [NFB-1:0] new_q_cc05h;  // the buffer captured last cycle, one hot; bnl_q_cc06h's twin (NGD-7: both keep)
   always_ff @(posedge dcu_core_clk) begin
     new_q_cc05h  <= rst_r01h ? '0 : take_cc05h;
   end

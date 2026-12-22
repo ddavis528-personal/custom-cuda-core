@@ -41,6 +41,7 @@ module syu_bar_tb #(
   input  logic [SW-1:0]        fxslr_cb00h,
   input  logic [IW-1:0]        fxid_cb00h,
   input  logic [IW-1:0]        fxidr_cb00h,
+  input  logic [IW-1:0]        fxidc_cb00h,
   input  logic [NI-1:0]        fxio_cb00h,
   input  logic [2:0]           fxkd_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,
@@ -97,6 +98,19 @@ module syu_bar_tb #(
   output logic                 c2first_o_cb01h,
   output logic                 c2final_o_cb01h,
   output logic                 busy_o_cb01h,    // ans's quiesced (S19)
+  // DFT (TI-958): the macros' BIST, repair and scan pins, held 0 by the bench.
+  input  logic                 bist_g1_en_cb00h,
+  input  logic                 bist_g1_re_cb00h,
+  input  logic [WW-1:0]        bist_g1_raddr_cb00h,
+  input  logic                 bist_g1_we_cb00h,
+  input  logic [WW-1:0]        bist_g1_waddr_cb00h,
+  input  logic [8*LM-1:0]      bist_g1_wdata_cb00h,
+  input  logic                 rep_bar_rf0_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf0_row_cb00h,
+  input  logic                 rep_bar_rf1_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf1_row_cb00h,
+  input  logic                 scan_en_cb00h,
+  input  logic                 test_en_cb00h,
   // The nets between the units.
   output logic                 mv_tb, mar_tb, mex_tb, min_tb, mown_tb, msnz_tb,
   output logic [SW-1:0]        msl_tb,

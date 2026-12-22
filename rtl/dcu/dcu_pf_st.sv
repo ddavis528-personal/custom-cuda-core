@@ -665,7 +665,12 @@ module dcu_pf_st #(
   assign end_cc12h = ax_cc12h ? (alim_cc12h ? x_cc12h : (abd_cc12h ? b12_q_cc12h : xd_cc12h))
                                       : (dd12_q_cc12h ? b12_q_cc12h : fd1_12_q_cc12h);
   logic trig_cc12h;
-  assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h) && !sfull_cc12h;
+  `ifdef CCV_CTL_ST_SFULL_IGNORED   // the control: a trigger not refused when the sequencer is full
+  localparam bit SFI = 1'b1;
+`else
+  localparam bit SFI = 1'b0;
+`endif
+  assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h) && (SFI || !sfull_cc12h);
   logic [WNX-1:0] nxp_cc12h;
   // A refused trigger (MA rev 544) keeps x, the next the table holds, so
   // only a next the table took is ever forwarded (MA rev 545).
@@ -766,6 +771,9 @@ module dcu_pf_st #(
 `ifndef SYNTHESIS
   `CCV_ASSERT(pf_st_sel_onehot, !evb_q_cc09h || $onehot0(sel_cc09h))
   `CCV_ASSERT(pf_st_w1_onehot, $onehot0(w1_q_cc10h))
+  // ccv_dcu's loop from dcu_pf_seq (sfull; CCV-L23): no trigger goes while the sequencer is full
+  // (sfull-ignored).
+  `CCV_ASSERT(pf_st_sfull_refused, !(sfull_cc12h && trig_cc12h))
   `CCV_COVER(pf_st_forward_c, evb_q_cc09h && |(hit_cc09h & w1_q_cc10h))
   `CCV_COVER(pf_st_forward_w, evb_q_cc09h && |(hit_cc09h & w2_q_cc10h))
   `CCV_COVER(pf_st_replace, wr_cc09h && alloc_cc09h && !anyinv_cc09h)

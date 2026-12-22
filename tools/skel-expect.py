@@ -34,6 +34,9 @@ print("X_FIXED=%d" % sum(c["rate"] * copies(c) for c in d["channels"]
 # Slots whose receiver promises never to stall (schema no_stall; WA-40).
 print("X_NOSTALL=%d" % sum(c["rate"] * copies(c) for c in d["channels"]
                            if c.get("no_stall")))
+# Level slots (schema level; WI-128, TI-962 (b)): no credit, no stall.
+print("X_LEVEL=%d" % sum(c["rate"] * copies(c) for c in d["channels"]
+                         if c.get("level")))
 print("X_BINDING=%d X_OUTSTANDING=%d" % (
     sum(copies(c) for c in d["channels"] if attr(c, "binding_key", None)),
     sum(1 for c in d["channels"] if "outstanding" in c)))

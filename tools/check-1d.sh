@@ -35,11 +35,13 @@ python3 tools/lint-rtl.py --schema=rtl/lint/bad_interfaces.json \
 python3 tools/lint-rtl.py rtl/lint/bad_xprop.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_naming.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_feedback.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_copy.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_compound.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_midx.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
@@ -175,7 +177,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
-         rtl/lint/reference_cmpdd.sv \
+         rtl/lint/reference_cmpdd.sv rtl/lint/reference_midxd.sv \
          rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
          rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
          rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
@@ -252,6 +254,28 @@ a bypass whose source is off the reader's path|offp_cy02h's declared bypass of o
 a table bypass whose same-stage source is another pipeline's|offt_cy02h's declared bypass of otab_cy04h does not hold: otab_cy04h is not loaded, 2 register(s) back
 a bypass at an offset the tags do not give|wofs_cy02h (stage 02) reads w2_cy03h (stage 03), 1 stage(s) ahead, but its bypass is declared 2 ahead
 a stage-03 read in an if's condition|cnd_cy02h is at stage 02 but combinational logic over stage(s) 02,03
+WANT
+
+# A declared copy (EI-43): reference_loop.sv's reqc_cy02h, req_cy02h's kept
+# port copy written beside it, takes the loop's verified read and passes
+# (above). bad_copy.sv's are refused, one condition each, and a refused
+# copy's stage skip stays reported.
+while IFS='|' read -r what want; do
+  if grep -qF "$want" "$TMP/bad.log"; then
+    say "CCV-L23 copy refused: $what" "PASS"
+  else
+    bad "CCV-L23 copy refused: $what" "no finding: $want"
+  fi
+done <<'WANT'
+another next value|cd_cy02h's declared copy of o_cy02h is refused: a write is not its original's
+...and its stage skip reported|cd_cy02h is at stage 02 but sequential logic over stage(s) 01,03
+under an if its original is not|ce_cy02h's declared copy of o_cy02h is refused: a write is not beside its original's
+reads of its own listed|cf_cy02h's declared copy of o_cy02h is refused: a copy takes its original's reads
+not an architect's|cu_cy02h's declared copy is not an architect's
+another stage|cs_cy03h's declared copy of o_cy02h is refused: it is not at its original's stage
+an original whose loop does not hold|cn_cy02h's declared copy of nl_cy02h is refused: the original's declared reads do not all hold
+an original with no declared reads|cx_cy02h's declared copy of g_cy03h is refused: 'g_cy03h' has no declared feedback reads
+a write count not the original's|ck_cy02h's declared copy of o_cy02h is refused: it is written 2 time(s), its original 1
 WANT
 
 # CCV-L23's declared table (DA rev 131, OA 452's seven conditions):
@@ -333,6 +357,16 @@ if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,0
   say "CCV-L23 reads a compound assignment's inputs" "PASS"
 else
   bad "CCV-L23 reads a compound assignment's inputs" "no finding for bad_compound.sv's acc_cy01h"
+fi
+
+# A target with two indices, "x[i][j] = y" (EI-43 (1)): bad_midx.sv writes
+# a stage-01 net so over a stage-04 register, and is refused. And
+# reference_midxd.sv builds a D-side net so (DI-303): such a target is no
+# read of it, so the net stays D-side; it is in the compliant list above.
+if grep -qF "m_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
+  say "CCV-L23 reads a write with two indices" "PASS"
+else
+  bad "CCV-L23 reads a write with two indices" "no finding for bad_midx.sv's m_cy01h"
 fi
 
 # reference_cnp.sv: a "from" cone over two listed parent registers (OA-495
