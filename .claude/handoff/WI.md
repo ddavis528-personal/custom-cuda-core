@@ -47,9 +47,9 @@ approved). Wake only on notices or Daniel.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
-  - TI-967 (TI rev 954): drain level landed bc8a956ba (no credit/stall, on change). TODO in w2
-    after the WA-42 bench: merge bc8a956ba, drop dl_cr/dl_sl in rau_admit + parent (WI-129),
-    then cherry-pick t11's drain-capture commit.
+  - DONE in w2 (unverified by gate): WA-42 run-rtl all PASS (93); merged TI bc8a956ba (TI-967);
+    dl_cr/dl_sl dropped, parent ties the drain credit/stall. NEXT: cherry-pick t11's drain-capture
+    commit, then gate-push w2 (one gate), after the t10/t11 agents finish (memory).
   - WA rev 276 re:WI-132: (1) a2 ruled only at 25 both settings + CG clean; where's the cut, what
     are +12 flops. (2) admit drain capture GOES, fix st_en/nol_en, push CG clean. (3) proto aov send
     stage + third retire stage alone. (4) explain ifm_same@195, try rows on admc_q + had in D.
