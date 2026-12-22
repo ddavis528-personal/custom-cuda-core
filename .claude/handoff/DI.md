@@ -42,7 +42,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): DI-306 (rev 355; TI-969/MI-253): once MI's cap-2 flip lands (MI rings with SHA), merge it
+NOW (newest): DI-307 (rev 356, TI notified): TI's script changes for the DCU model (heldrw at:760 -> 695;
+   stream host kill 2930 -> 2200; kill-cmpl controls with CCV_DCU_PF=0 at 1930). 4a16b1768: the model
+   takes CCV_DCU_CE_SECOND_UE (transient: CE, UE, corrected; line kept) + unit test ce-second-ue, and
+   DI's pair re-pins (ce_second_answer 93, lnorm1 398, held-wait 685, pca-kill 1428, stream l1_hit 407).
+   Full DCU-model check-kernel ($S/ck-dcu2.txt): 5 FAILs left = DI-307's 3 + gather/movi (DI-306).
+PREVIOUS (8): DI-306 (rev 355; TI-969/MI-253): once MI's cap-2 flip lands (MI rings with SHA), merge it
    by SHA, measure under CCV_DCU_IMPL=model CCV_MIU_IMPL=model, re-key tools/check-kernel.sh IMPL_PINS
    `dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3` -> IDS=8 (MI measured 10) and the
    movi-in-lane pair total (283 -> MI measured 285). Pin rows only. Also: 11 kernel checks fail under
