@@ -1,0 +1,12 @@
+?? rtl/pca/ccv_pca.ngd.json
+?? rtl/pca/ccv_pca.sv
+?? rtl/pca/pca_csr.sv
+?? test/pca/csr_tb.cpp
+?? test/pca/fv_csr.sv
+?? test/pca/fv_top.sv
+?? test/pca/tb_cg_pca.sv
+?? test/pca/tb_cg_pca_clk.sv
+?? test/pca/tb_cg_pca_err.sv
+?? test/pca/tb_cg_pca_hdr.sv
+?? tools/check-ngd-bb.py
+?? tools/check-ngd-bb.py.orig

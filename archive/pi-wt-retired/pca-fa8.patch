@@ -1,0 +1,658 @@
+diff --git a/sim/pca/pca_core.cpp b/sim/pca/pca_core.cpp
+index 7d99b1a5f..ad507952d 100644
+--- a/sim/pca/pca_core.cpp
++++ b/sim/pca/pca_core.cpp
+@@ -50,7 +50,7 @@ uint32_t Core::divOpen() const {
+ 
+ bool Core::busy() const {
+   if (outstanding() || !queue_.empty() || reader_ || !after_.empty() || !pipe_.empty() || !skid_.empty() ||
+-      fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
++      !fet_q_.empty() || fet_rd_ || !fet_sent_.empty() || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
+       alert_cand_ != alert_ || div_in_)
+     return true;
+   for (const Pend &p : pend_)
+@@ -60,7 +60,17 @@ bool Core::busy() const {
+ 
+ // ---- the cycle ------------------------------------------------------------------
+ 
+-void Core::cycle(uint64_t t, const In &in, Out &out) {
++void Core::cycle(uint64_t t, const In &in_port, Out &out) {
++  // The kill's entry flops (WA re:PI-31, TI-829, IN-79): kill_valid, its
++  // mask and its epoch reach the design a cycle after the port, as RCU's
++  // do. From here on, K names the cycle the flopped kill_valid is high (the
++  // port's kill_valid + 1); RCU's row stream (a check of RCU, below) and the
++  // clock enable still see the port.
++  In in = in_port;
++  in.kill_valid = kvd_;
++  in.kill = killd_;
++  kvd_ = in_port.kill_valid;
++  killd_ = in_port.kill;
+   // What reset leaves (WA rev 81, K5): valid bits, kill state, counters and
+   // the enable; data, addresses and the arrays are payload.
+   if (!started_) {
+@@ -71,7 +81,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
+   // A CSR write of ERR_CTRL's threshold lands like an input: ccv_common_err
+   // is ungated, and its ce_alert reaches the enable's D (the error term).
+   const bool csr = cfg_.thr_write_at && t == cfg_.thr_write_at;
+-  const bool inputs = in.kill_valid || in.kill || in.cmd || in.row || in.div || csr;
++  const bool inputs = in_port.kill_valid || in_port.kill || in.kill_valid || in.kill || in.cmd || in.row || in.div || csr;
+   const bool idle_in = !busy() && !inputs;
+ 
+   // kill_valid at K (PI-26): the RTL decides each output a cycle before it
+@@ -80,8 +90,10 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
+   // drop at the K+2 edge); no divergence state and no done at K+1 to K+3
+   // (E1, E7 moved a cycle later and held to the drop). It ends a ue's stop
+   // from K+1 (Flows, SECDED).
++  // CCV_PCA_KILL_ACK_BOUND counts from the port's kill_valid, a cycle
++  // before the flopped one's lead.
+   const bool kv_lead = in.kill_valid && !kv_prev_;
+-  if (kv_lead) kill_valid_t_ = t;
++  if (kv_lead) kill_valid_t_ = t - 1;
+   kv_prev_ = in.kill_valid;
+   // The ack decided last cycle (quiet_q_, below): the kill clears now,
+   // unless a kill_valid lands now (the RTL's ack waits on !kill_valid).
+@@ -107,7 +119,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
+                     " credit loop");
+   }
+   if (in.kill) takeKill(t, *in.kill);
+-  rowStream(t, in);
++  rowStream(t, in_port);
+ 
+   // A ue known at s+4: from the cycle after, nothing is read or sent, and the
+   // rows read ahead are dropped, the next restore's too (WA re PI-2 F4).
+@@ -146,10 +158,28 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
+   // (kFetLat), none at K+1 to K+3 (PI-26). Control pca-fet-early decides
+   // it with the row-0 read, as the RTL would without FET (a): out at s+1,
+   // blind to the kill.
+-  const bool fet_go = brk("pca-fet-early") ? t >= fet_due_ : t >= fet_due_ && !killBubble(3);
+-  if (fet_out_ && fet_go && in.fet_can) {
+-    out.div = *fet_out_;
+-    fet_out_.reset();
++  // FA-8: beats 1 on are read from the RF one a cycle, each with a credit
++  // in hand not yet promised to a beat read before it, and go out at their
++  // read + kFetLat in order.
++  if (fet_rd_ && !killBubble(2) && in.fet_cred > fet_q_.size()) {
++    fet_q_.push_back(FetBeat{DivMsg{fet_rd_->warp, divSlice(places_[fet_rd_->place].div, fet_rd_->next, cfg_.beats),
++                                    fet_rd_->next},
++                             t + kFetLat});
++    if (++fet_rd_->next == cfg_.beats) fet_rd_.reset();
++  }
++  if (!fet_q_.empty()) {
++    const uint64_t due = fet_q_.front().due;
++    const bool fet_go = brk("pca-fet-early") ? t >= due : t >= due && !killBubble(3);
++    if (fet_go && in.fet_can && in.fet_cred) {
++      out.div = fet_q_.front().m;
++      fet_q_.pop_front();
++      fet_sent_.push_back(out.div->warp);
++      fet_last_[out.div->warp] = t;
++      if (out.div->beat + 1 == cfg_.beats && beat_late_at_[out.div->warp]) {
++        st_.max_beat_lag = std::max<unsigned>(st_.max_beat_lag, unsigned(t - beat_late_at_[out.div->warp]));
++        beat_late_at_[out.div->warp] = 0;
++      }
++    }
+   }
+   alerts(t);
+   dones(t, in, out);
+@@ -171,6 +201,8 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
+     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
+     bool quiet = (brk("pca-kill-early-ack") || home_ >= kill_target_) && !(held & kill_union_) && !in.kill_valid;
+     for (const PipeRow &r : pipe_) quiet = quiet && !bit(kill_union_, r.warp);
++    if (cfg_.fet_ack)
++      for (unsigned w : fet_sent_) quiet = quiet && !bit(kill_union_, w);
+     for (const PipeRow &r : skid_) quiet = quiet && !bit(kill_union_, r.warp);
+     // The RTL sees a row landing now only with its payload, a cycle after
+     // its lead: it decides the ack from this cycle's quiet and clears the
+@@ -263,16 +295,28 @@ void Core::takeKill(uint64_t t, const Kill &k) {
+     for (PipeRow &r : pipe_) r.dead = r.dead || bit(k.mask, r.warp);
+     for (PipeRow &r : skid_) r.dead = r.dead || bit(k.mask, r.warp);
+   }
+-  if (fet_out_ && bit(k.mask, fet_out_->warp)) {
+-    ev(t, Ev::KillDrop, fet_out_->warp, kDropDiv);
+-    fet_out_.reset();
+-  }
++  for (auto it = fet_q_.begin(); it != fet_q_.end();)
++    if (bit(k.mask, it->m.warp)) {
++      ev(t, Ev::KillDrop, it->m.warp, kDropDiv, it->m.beat);
++      it = fet_q_.erase(it);
++    } else {
++      ++it;
++    }
++  if (fet_rd_ && bit(k.mask, fet_rd_->warp)) fet_rd_.reset();
++  for (unsigned w = 0; w != kWarps; ++w)
++    if (bit(k.mask, w)) div_beat_[w] = 0, beat_late_at_[w] = 0;
+   if (sending_warp_ >= 0 && bit(k.mask, unsigned(sending_warp_))) sending_open_ = false;
+ }
+ 
+ // ---- credits on ccv_pca_rcu_mig ------------------------------------------------------
+ 
+ void Core::credits(uint64_t t, const In &in) {
++  // ccv_pca_fet_mig (FA-8): the sends not yet credited, in order.
++  {
++    const unsigned fet_out = in.fet_cred >= kDepth ? 0u : kDepth - in.fet_cred;
++    if (fet_sent_.size() < fet_out) fail(t, "more credits out on ccv_pca_fet_mig than beats sent");
++    while (fet_sent_.size() > fet_out) fet_sent_.pop_front();
++  }
+   // In landing order (RA 193): the oldest sends are the ones home.
+   const unsigned home_now = in.rcu_cred + (cfg_.comb && in.rcu_cred_landing ? 1u : 0u);
+   const unsigned still_out = home_now >= kDepth ? 0u : kDepth - home_now;
+@@ -325,7 +369,9 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
+   }
+   if (c.dir == 1 && queue_.size() >= kQueue) return;
+   out.take_cmd = true;
+-  if (c.dir == 0 && kill_pending_ && bit(kill_union_, w))
++  // RAU's rule holds from the port's mask (killd_ holds it now, a cycle
++  // before the design takes it): a check, not a decision.
++  if (c.dir == 0 && ((kill_pending_ && bit(kill_union_, w)) || (killd_ && bit(killd_->mask, w))))
+     fail(t, "a demotion command for warp " + std::to_string(w) + ", killed by a kill PCA has not acked");
+   if (c.dir == 0) dead_ &= ~(1u << w);
+   Ctx &x = map_[w];
+@@ -411,6 +457,15 @@ void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
+     for (const Restore &a : after_)
+       if (a.warp != r.warp && a.sent == kRows && !a.credited)
+         fail(t, "the restore tail needs a second entry: warp " + std::to_string(a.warp) + " still has credits out");
++    // FA-8: the last beat goes no later than row 16.
++    if (cfg_.beats > 1) {
++      if (fetBusy(r.warp)) {
++        ++st_.beat_late;
++        beat_late_at_[r.warp] = t;
++      } else {
++        st_.min_beat_lead = std::min<unsigned>(st_.min_beat_lead, unsigned(t - fet_last_[r.warp]));
++      }
++    }
+     if (brk("pca-early-done")) pend_[r.warp] = Pend{true, 1, false, t};
+   }
+ }
+@@ -531,8 +586,8 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
+     // and the done first, the rows 40 cycles later, so the restored warp
+     // reads registers RCU has not written, and RCU must refuse the read.
+     if (brk("early-restore-done")) {
+-      fet_out_ = DivMsg{w, places_[map_[w].place].div};
+-      fet_due_ = t + 1;
++      fet_q_.push_back(FetBeat{DivMsg{w, divSlice(places_[map_[w].place].div, 0, cfg_.beats), 0}, t + 1});
++      if (cfg_.beats > 1) fet_rd_ = FetRd{w, map_[w].place, 1};
+       pend_[w] = Pend{true, 1, false, t};
+       early_hold_ = t + 40;
+     }
+@@ -542,7 +597,8 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
+   const unsigned k = r.next, bank = bankOf(r.place, k);
+   // Row 0 and the divergence RF read only with a ccv_pca_fet_mig credit in
+   // hand, so the state goes at s+2 (B3; FET (a)).
+-  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
++  // FA-8: a credit for beat 0, and the last restore's beats all read.
++  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || !fet_q_.empty() || fet_rd_ || !in.fet_cred)) return;
+   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
+   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
+   // A killed row popped this cycle still counts in q: the RTL decides B1 a
+@@ -566,8 +622,9 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
+   pipe_.push_back(PipeRow{r.warp, k, r.place, t, {}, false});
+   ev(t, Ev::Read, r.warp, k, r.place);
+   if (k == 0 && !brk("early-restore-done")) {
+-    fet_out_ = DivMsg{r.warp, places_[r.place].div};
+-    fet_due_ = t + (brk("pca-fet-early") ? 1 : kFetLat);
++    fet_q_.push_back(FetBeat{DivMsg{r.warp, divSlice(places_[r.place].div, 0, cfg_.beats), 0},
++                             t + (brk("pca-fet-early") ? 1 : kFetLat)});
++    if (cfg_.beats > 1) fet_rd_ = FetRd{r.warp, r.place, 1};
+   }
+   if (++r.next == kRows) {
+     after_.push_back(r);
+@@ -602,7 +659,9 @@ void Core::rowStream(uint64_t t, const In &in) {
+       st_.max_row_gap = std::max(st_.max_row_gap, stream_gap_);
+       if (stream_gap_ == kRowGapK - 1) h_.hit("row_gap_k");
+     }
+-    stream_open_ = !in.kill_valid && (next || (l.row == 0 && !bit(dead_, l.warp))) && l.row != kLastRow;
++    // in is the port's: its mask reaches dead_ only next cycle (the entry flop).
++    const uint32_t dead_now = dead_ | (in.kill ? in.kill->mask : 0u);
++    stream_open_ = !in.kill_valid && (next || (l.row == 0 && !bit(dead_now, l.warp))) && l.row != kLastRow;
+     stream_next_ = RowLand{l.warp, l.row + 1};
+     stream_gap_ = 0;
+     return;
+@@ -761,11 +820,21 @@ void Core::takeDiv(uint64_t t, const In &in, Out &out) {
+     st_.max_div_wait = std::max<uint64_t>(st_.max_div_wait, t - div_head_since_);
+     return;
+   }
+-  if (x.div || bit(div_in_, w)) fail(t, "a second divergence state for warp " + std::to_string(w));
+-  places_[x.place].div = in.div->bits;
+-  written_in(w);
++  // FA-8: the beats come in fixed order, the index checked, never steering.
++  const unsigned b = div_beat_[w];
++  if (in.div->beat != b)
++    fail(t, "beat " + std::to_string(in.div->beat) + " of warp " + std::to_string(w) + "'s divergence state where beat " +
++                std::to_string(b) + " is next");
++  if (b == 0 && (x.div || bit(div_in_, w))) fail(t, "a second divergence state for warp " + std::to_string(w));
++  if (b == 0) places_[x.place].div = Div{};
++  const Div sl = divSlice(in.div->bits, b, cfg_.beats);
++  for (unsigned i = 0; i != sl.size(); ++i) places_[x.place].div[i] |= sl[i];
++  if (++div_beat_[w] == std::max(cfg_.beats, 1u)) {
++    div_beat_[w] = 0;
++    written_in(w);
++  }
+   out.take_div = true;
+-  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u);
++  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u, b);
+   div_head_wait_ = false;
+ }
+ 
+diff --git a/sim/pca/pca_core.h b/sim/pca/pca_core.h
+index 0b0fdcf45..900bf11d3 100644
+--- a/sim/pca/pca_core.h
++++ b/sim/pca/pca_core.h
+@@ -45,6 +45,7 @@
+ 
+ #include "ccv_params.h"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cstdint>
+ #include <deque>
+@@ -112,7 +113,19 @@ struct Cmd { unsigned warp = 0, dir = 0, place = 0; };
+ /// wire carries it: the block marks Kernel::Parked::ue_rows from it (RI-87).
+ struct RowMsg { unsigned warp = 0, row = 0; Row data{}; bool ue = false; };
+ struct RowLand { unsigned warp = 0, row = 0; };
+-struct DivMsg { unsigned warp = 0; Div bits{}; };
++/// beat: FA-8 (WA rev 199), the beat's index, 0 to Config::beats - 1, in
++/// fixed order, checked and never used to steer; 0 with one beat.
++struct DivMsg { unsigned warp = 0; Div bits{}; unsigned beat = 0; };
++/// FA-8: the divergence state's 1,056 bits, beat b holding bits
++/// 212b + 211 to 212b (the last padded zero). With one beat, the whole Div.
++constexpr unsigned kDivBits = 1056, kBeatBits = 212;
++inline Div divSlice(const Div &d, unsigned b, unsigned beats) {
++  if (beats <= 1) return d;
++  Div o{};
++  for (unsigned i = b * kBeatBits; i < std::min((b + 1) * kBeatBits, kDivBits); ++i)
++    o[i / 64] |= d[i / 64] & (uint64_t(1) << (i % 64));
++  return o;
++}
+ struct Kill { uint32_t mask = 0; unsigned epoch = 0; };
+ 
+ struct In {
+@@ -133,6 +146,8 @@ struct In {
+   /// cycle). Under Config::rx it is not yet writable.
+   bool row_new = false;
+   bool fet_can = true, done_can = true, err_can = true;
++  /// ccv_pca_fet_mig's credits in hand, usable now (FA-8: a credit a beat).
++  unsigned fet_cred = kDepth;
+ };
+ 
+ struct Done { unsigned warp = 0, dir = 0; bool ue = false; };
+@@ -199,6 +214,12 @@ struct Config {
+   /// 0 off. 16 x max(K, loop/F) + max(loop, F x K) at K = 4 (OA 590), F = 4:
+   /// 80 at both loops (8 COMB, 9 REG_LATE).
+   unsigned restore_bound = 0;
++  /// FA-8 (WA rev 199): beats a divergence state takes on ccv_fet_pca_mig
++  /// and ccv_pca_fet_mig, one credit each; 1 today, 5 under FA-8.
++  unsigned beats = 1;
++  /// FA-8: the kill's ack also waits for every ccv_pca_fet_mig credit of a
++  /// killed warp's sent beats, as it does for its rows (PI-31's reading).
++  bool fet_ack = false;
+ };
+ 
+ /// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into
+@@ -229,7 +250,7 @@ class Core {
+ public:
+   Core(const Config &cfg, Hooks &h) : cfg_(cfg), h_(h) {}
+ 
+-  void cycle(uint64_t t, const In &in, Out &out);
++  void cycle(uint64_t t, const In &in_port, Out &out);
+ 
+   /// Quiet for the pending kill: every row sent for a killed warp has its
+   /// credit home, and none of theirs is left in a receiver. False with no
+@@ -250,6 +271,10 @@ public:
+     unsigned max_row_gap = 0;
+     /// A demotion's row-16 write to its done's cycle (WA re:PI-25 (c), R11).
+     unsigned max_r16_done = 0;
++    /// FA-8: restores whose last beat went after their last row, the worst
++    /// such lag, and the least lead of last row over last beat otherwise.
++    unsigned beat_late = 0, max_beat_lag = 0, min_beat_lead = ~0u;
++    unsigned max_fet_beats = 0;     ///< most beats on ccv_fet_pca_mig's receiver's view, as taken
+     /// Per restore: command landing to done send; first valid to last credit in count.
+     std::vector<unsigned> cmd_to_done, valid_to_credit;
+   };
+@@ -352,8 +377,23 @@ private:
+   std::optional<Restore> reader_;
+   std::deque<Restore> after_;       ///< read every row (or stopped); rows or credits out
+   std::deque<PipeRow> pipe_, skid_;
+-  std::optional<DivMsg> fet_out_;   ///< the divergence payload flop
+-  uint64_t fet_due_ = 0;
++  /// The divergence beats read from the RF and not yet sent: each out at
++  /// its read + kFetLat (FA-8: one RF read a cycle, a credit for each in
++  /// hand at its read). Today's single state is beat 0 alone.
++  struct FetBeat { DivMsg m; uint64_t due = 0; };
++  std::deque<FetBeat> fet_q_;
++  struct FetRd { unsigned warp = 0, place = 0, next = 0; };
++  std::optional<FetRd> fet_rd_;     ///< beats 1 on still to read
++  std::deque<unsigned> fet_sent_;   ///< ccv_pca_fet_mig's sends not yet credited, oldest first: warps
++  std::array<uint64_t, kWarps> fet_last_{};   ///< each warp's last beat's send
++  std::array<unsigned, kWarps> div_beat_{};   ///< ccv_fet_pca_mig: each warp's next beat
++  std::array<uint64_t, kWarps> beat_late_at_{};   ///< FA-8: row 16 sent with beats still to go (0: none)
++  bool fetBusy(unsigned w) const {
++    if (fet_rd_ && fet_rd_->warp == w) return true;
++    for (const FetBeat &b : fet_q_)
++      if (b.m.warp == w) return true;
++    return false;
++  }
+   /// Control early-restore-done (the stub's, kept for the model): the restore's
+   /// PCs and done first, its rows from this cycle on.
+   uint64_t early_hold_ = 0;
+@@ -381,6 +421,8 @@ private:
+   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
+   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
+   bool kv_prev_ = false;
++  bool kvd_ = false;                ///< the port's kill_valid last cycle (the entry flop)
++  std::optional<Kill> killd_;       ///< the port's mask and epoch last cycle (the entry flops)
+   bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
+   bool kv_q2_ = false, kv_q3_ = false;   ///< kill_valid two and three cycles ago (the kill's bubbles)
+   /// The kill's bubble: K+1 to K+n (kill_valid at K).
+diff --git a/sim/pca/pca_test.cpp b/sim/pca/pca_test.cpp
+index eb9b3b952..9179cd965 100644
+--- a/sim/pca/pca_test.cpp
++++ b/sim/pca/pca_test.cpp
+@@ -72,6 +72,11 @@ struct Bench : Hooks {
+   std::deque<FetItem> fet_q;
+   std::deque<uint64_t> fet_cred_back;
+   uint64_t fet_wait_max = 0;                     ///< longest a state waited at FET for a credit
++  // FA-8: FET's receiver on ccv_pca_fet_mig. PCA's credits, each back
++  // pfet_loop cycles after its send; each warp's next beat in order.
++  unsigned pfet_cred = kDepth, pfet_loop = 8;
++  std::deque<uint64_t> pfet_back;
++  std::array<unsigned, kWarps> pfet_next{};
+   // ccv_pca_rcu_mig: PCA's credits and when each lands back.
+   unsigned pca_cred = kDepth;
+   struct Fly { uint64_t t; unsigned w; size_t idx; };
+@@ -156,13 +161,17 @@ struct Bench : Hooks {
+     dms.push_back(Dm{w, rows_at});
+     dms.back().life = life;
+     for (unsigned r = 0; r != kRows; ++r) truth[w][r] = pattern(w, r, salt);
+-    if (div_at != ~0ull) fet_q.push_back({div_at, DivMsg{w, divPattern(w)}, life});
++    if (div_at != ~0ull)
++      for (unsigned b = 0; b != std::max(cfg.beats, 1u); ++b)
++        fet_q.push_back({div_at, DivMsg{w, divSlice(divPattern(w), b, cfg.beats), b}, life});
+   }
+   void restore(unsigned w, unsigned place, uint64_t at) { cmd(at, w, 1, place); }
+   void kill(uint64_t kv, uint32_t mask, unsigned epoch) { kills[kv] = Kill{mask, epoch}; }
+-  /// t is K+1 to K+3 of some kill_valid at K (PI-26).
++  /// t is K+1 to K+3 of some kill_valid at K (PI-26), K the cycle PCA's
++  /// entry flop of kill_valid is high: the port's kill_valid + 1 (WA
++  /// re:PI-31).
+   bool inKillBubble(uint64_t at) const {
+-    for (uint64_t d = 1; d <= 3; ++d)
++    for (uint64_t d = 2; d <= 4; ++d)
+       if (at >= d && kills.count(at - d)) return true;
+     return false;
+   }
+@@ -214,11 +223,20 @@ struct Bench : Hooks {
+     in.rcu_cred = pca_cred;
+     in.rcu_cred_landing = landing;
+     in.fet_can = fet_can;
++    while (!pfet_back.empty() && pfet_back.front() <= t) {
++      pfet_back.pop_front();
++      ++pfet_cred;
++    }
++    in.fet_cred = pfet_cred;
+     in.done_can = done_can;
+     in.err_can = err_can;
+ 
+     Out out;
+     core.cycle(t, in, out);
++    // The kill as PCA's design sees it, through its entry flops: the mask a
++    // cycle after the port's (WA re:PI-31). RCU's own view stays the port's.
++    std::optional<Kill> kin;
++    if (t >= 2 && kills.count(t - 2)) kin = kills[t - 2];
+ 
+     if (trace) traceCycle(in, out);
+     if (rtrace) rowTraceCycle(in, out);
+@@ -235,15 +253,17 @@ struct Bench : Hooks {
+     // is checked: the model drops the killed rows in the mask's cycle, so a
+     // row sent then is another restore's. From the mask on, no row of a
+     // killed warp goes until a command for it is taken (R4b).
+-    if (in.kill) {
+-      if (in.kill->mask >> rx_warp_ & 1u) rx_next_ = 0;
+-      masked |= in.kill->mask;
++    if (kin) {
++      if (kin->mask >> rx_warp_ & 1u) rx_next_ = 0;
++      for (unsigned w = 0; w != kWarps; ++w)
++        if (kin->mask >> w & 1u) pfet_next[w] = 0;
++      masked |= kin->mask;
+     }
+     if (out.take_cmd) masked &= ~(1u << in.cmd->warp);
+     if (out.take_cmd && in.cmd->dir == 0) ++taken0[in.cmd->warp];
+-    if (in.kill)
++    if (kin)
+       for (unsigned w = 0; w != kWarps; ++w)
+-        if (in.kill->mask >> w & 1u) dead_life[w] = std::max(dead_life[w], taken0[w]);
++        if (kin->mask >> w & 1u) dead_life[w] = std::max(dead_life[w], taken0[w]);
+     deadLandCheck();
+     if (out.row && (masked >> out.row->warp & 1u))
+       benchFail("a row of warp " + std::to_string(out.row->warp) + " sent after its kill's mask");
+@@ -276,7 +296,19 @@ struct Bench : Hooks {
+       // FET (a): decided at s+1 with the RF's read, so out at s+2 at the earliest.
+       if (out.div->warp < kWarps && row0_read[out.div->warp] && int64_t(t) < row0_read[out.div->warp] + int64_t(kFetLat))
+         benchFail("divergence state sent before its row 0's read + " + std::to_string(kFetLat));
+-      if (out.div->bits != divPattern(out.div->warp)) benchFail("divergence state differs");
++      if (out.div->warp < kWarps && out.div->bits != divSlice(divPattern(out.div->warp), out.div->beat, cfg.beats))
++        benchFail("divergence state differs");
++      // FA-8: on PCA's credits, each warp's beats in order 0-4.
++      if (!pfet_cred) benchFail("a divergence beat sent with no credit on ccv_pca_fet_mig");
++      else --pfet_cred;
++      pfet_back.push_back(t + pfet_loop);
++      if (out.div->warp < kWarps) {
++        unsigned &nx = pfet_next[out.div->warp];
++        if (out.div->beat != nx)
++          benchFail("beat " + std::to_string(out.div->beat) + " of warp " + std::to_string(out.div->warp) +
++                    " sent where beat " + std::to_string(nx) + " is next");
++        nx = (out.div->beat + 1) % std::max(cfg.beats, 1u);
++      }
+     }
+     if (out.done) {
+       // E7 (PI-26): no done at K+1 to K+3.
+@@ -290,13 +322,13 @@ struct Bench : Hooks {
+     if (out.err) errs_out.push_back({t, *out.err});
+ 
+     // The ack, as the stub raises it: quiet after work(), high on the wire a cycle later.
+-    if (in.kill) {
+-      rcu_dead |= in.kill->mask;
++    if (in.kill) rcu_dead |= in.kill->mask;
++    if (kin) {
+       ack = false;
+-      killed |= in.kill->mask;
+-      ack_epoch = in.kill->epoch;
++      killed |= kin->mask;
++      ack_epoch = kin->epoch;
+     }
+-    if (!ack && core.killQuiet() && !kills.empty() && t > kills.begin()->first) {
++    if (!ack && core.killQuiet() && !kills.empty() && t >= kills.begin()->first + 2) {   // the first mask in the design
+       ack = true;
+       ack_t = t + 1;
+       if (rtrace) std::fprintf(rtrace, "Y %llu %u\n", (unsigned long long)ack_t, ack_epoch);
+@@ -617,7 +649,7 @@ TEST(control_pca_dead_clears_at_ack) {
+ Bench killAroundState(uint64_t mask_at) {
+   Bench b;
+   b.demote(5, 1, 10, 12, 12);    // the state lands at L = 12, its command at 10
+-  b.kill(mask_at - 1, 1u << 5, 1);
++  b.kill(mask_at - 2, 1u << 5, 1);   // the mask reaches the design at the port's kill_valid + 2
+   b.run(200);
+   return b;
+ }
+@@ -654,6 +686,38 @@ TEST(control_pca_div_drop_keeps_credit) {
+   return "";
+ }
+ 
++// ---- FA-8: five beats a divergence state ---------------------------------------------------
++
++/// A demotion and its restore at five beats: the state lands whole, comes
++/// back in order 0-4 (the bench checks bits and order), the last beat ahead
++/// of row 16 (WA rev 199).
++TEST(fa8_beats_round_trip) {
++  Config c;
++  c.beats = 5;
++  Bench b(c);
++  b.demote(5, 2, 0, 0, 3);
++  b.restore(5, 2, 120);
++  b.run(400);
++  if (!b.clean()) return firstFail(b);
++  EXPECT(b.divs_out.size() == 5, "five beats back to FET");
++  EXPECT(b.core.stats().beat_late == 0, "the last beat after row 16");
++  EXPECT(b.doneAt(5, 1) > 0, "the restore's done");
++  return "";
++}
++
++/// The index is checked, never used to steer: a beat out of order is refused.
++TEST(fa8_refuse_beat_out_of_order) {
++  Config c;
++  c.beats = 5;
++  Bench b(c);
++  b.demote(5, 2, 0, 0, 3);
++  std::swap(b.fet_q[1], b.fet_q[2]);
++  b.run(200);
++  for (const std::string &f : b.fails)
++    if (f.find("where beat 1 is next") != std::string::npos) return "";
++  return "a beat out of order went unrefused";
++}
++
+ // ---- restore ---------------------------------------------------------------------------------
+ 
+ /// Demote warp w to place p, then restore it at `at`; returns the bench run.
+@@ -854,7 +918,7 @@ TEST(kill_valid_next_cycle_starts_nothing) {
+     Bench b;
+     b.demote(1, 3, 0, 0, 3);
+     b.restore(1, 3, 40);
+-    b.kill(kv, 1u << 20, 1);   // another warp's kill
++    b.kill(kv - 1, 1u << 20, 1);   // another warp's kill: kill_valid's flop high at kv
+     b.run(150);
+     if (!b.clean()) return firstFail(b);
+     const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 1);
+@@ -892,7 +956,7 @@ TEST(kill_mid_restore_pipe_dropped) {
+   Bench b;
+   b.demote(3, 2, 0, 0, 3);
+   b.restore(3, 2, 40);
+-  b.kill(43, 1u << 3, 1);
++  b.kill(42, 1u << 3, 1);   // kill_valid's flop high at 43
+   b.run(150);
+   if (!b.clean()) return firstFail(b);
+   const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 3);
+@@ -935,7 +999,7 @@ TEST(dead_restore_cmd_at_mask) {
+   Bench b;
+   b.demote(3, 5, 10, 10, 13);
+   b.kill(100, 1u << 3, 1);
+-  b.restore(3, 5, 101);
++  b.restore(3, 5, 102);   // the mask reaches the design at 102
+   b.run(160);
+   if (!b.clean()) return firstFail(b);
+   EXPECT(b.bins.count("dead_cmd"), "bin dead_cmd");
+@@ -1419,7 +1483,7 @@ TEST(control_pca_fet_early) {
+     Bench b(c);
+     b.demote(1, 3, 0, 0, 3);
+     b.restore(1, 3, 40);
+-    b.kill(41, 1u << 20, 1);   // another warp's kill at s (row 0 reads at s = 41, R5): its bubble 42 to 44
++    b.kill(40, 1u << 20, 1);   // another warp's kill, its flop high at s (row 0 reads at s = 41, R5): its bubble 42 to 44
+     b.run(150);
+     if (!*brk) {
+       if (!b.clean()) return firstFail(b);
+@@ -1612,8 +1676,12 @@ void table() {
+ 
+ bool trace_rand = false;   ///< --seed: the random bench's commands, dones and kill
+ 
++unsigned g_beats = 1;      ///< --beats: FA-8's beats a divergence state (1: today's single state)
++bool g_fet_ack = false;    ///< --fet-ack: the ack also waits for a killed warp's beats' credits
++
+ struct RandResult {
+   std::string fail;
++  unsigned beat_late = 0, max_beat_lag = 0, min_beat_lead = ~0u, max_fet_wait = 0;   ///< FA-8
+   std::set<std::string> bins;
+   unsigned migrations = 0, max_ack = 0;
+   uint64_t fet_wait = 0, div_wait = 0, max_close = 0;   ///< R10's figures (WA re:PI-18 (a))
+@@ -1646,12 +1714,15 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
+   if (opts & kRandRx) c.rx = true;
+   if (opts & kRandNoRx) c.rx = false;   // Config::rx is on by default (WA re:PI-23 (1))
+   if (opts & kRandR11) c.r11 = true;
++  c.beats = g_beats;
++  c.fet_ack = g_fet_ack;
+   Bench b(c);
+   b.fet_cred = fet_credits;
+   b.trace = g_trace;
+   b.rtrace = g_rtrace;
+   std::vector<uint64_t> dem_at(kWarps, 0);
+   b.loop_d = c.comb ? 8 : 9;
++  b.pfet_loop = b.loop_d;   // FA-8: FET's receiver loop taken as RCU's
+   b.spacing = 1 + pick(4);
+   b.dm_gap = 1 + pick(kRowGapK);
+   enum St { Free, Demoting, Parked, Restoring, Dead };
+@@ -1767,6 +1838,9 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
+   res.div_wait = b.core.stats().max_div_wait;
+   res.max_ww = b.core.stats().max_write_wait;
+   res.max_r16 = b.core.stats().max_r16_done;
++  res.beat_late = b.core.stats().beat_late;
++  res.max_beat_lag = b.core.stats().max_beat_lag;
++  res.min_beat_lead = b.core.stats().min_beat_lead;
+   for (unsigned v : b.core.stats().cmd_to_done) res.max_c2d = std::max(res.max_c2d, v);
+   for (unsigned v : b.core.stats().valid_to_credit) res.max_v2c = std::max(res.max_v2c, v);
+   if (!b.clean()) { res.fail = firstFail(b); return res; }
+@@ -1989,7 +2063,12 @@ int main(int argc, char **argv) {
+                           // A ce on rows 1 and 3, each read with the next
+                           // row right behind it: the ECC event's row is its
+                           // own (CCV_MUT_ENG_ECC_ROW).
+-                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1}};
++                          {"rr_ce_r1", 1, 300, 0, false, 1}, {"rr_ce_r3", 3, 700, 0, false, 1},
++                          // Flips pca_eng's own injection can make (ERR_CTRL's
++                          // INJECT: data bit 0 of one slice, and bit 1 with
++                          // two), for test/pca/run-rtl.sh's --rtl-inj runs: a
++                          // ce in slice 3, a ue in slice 4.
++                          {"rr_rinj_ce", 5, 384, 0, false, 1}, {"rr_rinj_ue", 6, 512, 513, true, 1}};
+       for (const Inj &j : injs) {
+         if (!rst) break;
+         open(j.name);
+@@ -2163,6 +2242,18 @@ int main(int argc, char **argv) {
+           b.kill(64, 1u << 3, 1);
+           b.kill(67, 1u << 5, 2);
+         }, 200);
++        // The machine check's preempt (WA's ruling on PI-31, (2)): a kill
++        // pending, then the all-ones mask with a new epoch, its kill_valid
++        // a cycle to six after the first's; one ack, the second epoch's.
++        for (uint64_t d = 1; d <= 6; ++d)
++          keep("kmc_" + std::to_string(d), [&](Bench &b) {
++            b.demote(3, 2, 0, 0, 3);
++            b.demote(5, 9, 20, 20, 23);
++            b.restore(3, 2, 60);
++            b.restore(5, 9, 61);
++            b.kill(64, 1u << 5, 1);
++            b.kill(64 + d, ~0u, 2);
++          }, 200);
+         keep("k2_relaunch", [&](Bench &b) {
+           b.demote(3, 5, 10, 10, 13);
+           b.kill(16, 1u << 3, 3);
+@@ -2211,6 +2302,8 @@ int main(int argc, char **argv) {
+       }
+       return 0;
+     }
++    else if (!std::strcmp(argv[i], "--beats") && i + 1 < argc) g_beats = unsigned(std::atoi(argv[++i]));
++    else if (!std::strcmp(argv[i], "--fet-ack")) g_fet_ack = true;
+     else if (!std::strcmp(argv[i], "--rx-worst") && i + 1 < argc) {
+       // WA re:PI-23 (1): the random bench's worst cases with R1's receive
+       // stage off and on, every seed both loops' pick as randomRun draws it.
+@@ -2219,6 +2312,7 @@ int main(int argc, char **argv) {
+       for (const unsigned opts : {unsigned(kRandNoRx), unsigned(kRandRx), unsigned(kRandRx | kRandR11),
+                                   unsigned(kRandRx | kRandR11 | kRandComb)}) {
+         unsigned fails = 0, ack = 0, c2d = 0, v2c = 0, ww = 0, r16 = 0;
++        unsigned late = 0, lag = 0, lead = ~0u;
+         uint64_t close = 0, last = 0, migs = 0;
+         std::map<std::string, unsigned> seeds_with;
+         for (uint32_t seed = 1; seed <= n; ++seed) {
+@@ -2234,6 +2328,9 @@ int main(int argc, char **argv) {
+           ww = std::max(ww, r.max_ww);
+           r16 = std::max(r16, r.max_r16);
+           close = std::max(close, r.max_close);
++          late += r.beat_late;
++          lag = std::max(lag, r.max_beat_lag);
++          lead = std::min(lead, r.min_beat_lead);
+           last = std::max(last, r.max_last_done);
+           for (const char *bin : {"kill_in_rx", "row_with_cmd", "dead_row", "kill_mid_demote", "bank_stall", "write_guard",
+                                 "kill_r11_window", "kill_drops_done"})
+@@ -2247,6 +2344,9 @@ int main(int argc, char **argv) {
+                     (unsigned long long)last, r16, ww, ack, kKillAckBound);
+         for (const auto &[bin, k] : seeds_with) std::printf(" %s %u", bin.c_str(), k);
+         std::printf("\n");
++        if (g_beats > 1)
++          std::printf("  beats %u%s: last beat after row 16 in %u restores (worst lag %u); otherwise last beat leads row 16 by at least %u\n",
++                      g_beats, g_fet_ack ? " fet-ack" : "", late, lag, lead);
+       }
+       return 0;
+     }

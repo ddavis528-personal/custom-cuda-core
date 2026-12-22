@@ -1,0 +1,6 @@
+?? build-cgb.log
+?? build-fv.log
+?? build-ngd.log
+?? build-rtl.log
+?? cecmiter.aig
+?? tools/check-ngd-bb.py

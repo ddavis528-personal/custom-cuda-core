@@ -1,0 +1,859 @@
+diff --git a/rtl/ngd-ratchet.json b/rtl/ngd-ratchet.json
+index 35692aa74..21257a5e4 100644
+--- a/rtl/ngd-ratchet.json
++++ b/rtl/ngd-ratchet.json
+@@ -39,8 +39,6 @@
+     },
+     "ooe_sched": {
+       "NGD-3 block_cq03h": 27.4,
+-      "NGD-3 busy_cq03h": 25.85,
+-      "NGD-3 older_m_cq03h": 25.45,
+       "NGD-3 sslot_cq03h": 28.25,
+       "NGD-3 wake_cq02h": 26.55
+     }
+diff --git a/rtl/ooe/ooe_sched.sv b/rtl/ooe/ooe_sched.sv
+index a445841ab..6006f531c 100644
+--- a/rtl/ooe/ooe_sched.sv
++++ b/rtl/ooe/ooe_sched.sv
+@@ -273,10 +273,20 @@ module ooe_sched #(
+   // of its footprint. cnx is A, the credits left once this cycle's
+   // departures (last cycle's grants, and a bulk discard on P0) are out,
+   // with this cycle's returns in. The flag select reads is registered:
+-  // set for the next cycle when A covers a grant made now, A >= 2, or
+-  // A == 1 with no grant possible now (flag clear). At A == 1 and no event
+-  // it alternates, so the enable takes A == 1 too.
++  // set for the next cycle when A covers a grant made now and the DR
++  // credits kept for a bulk discard (OA 752, below), A >= 2 + DR, or
++  // A == 1 + DR with no grant possible now (flag clear, no discard taking
++  // the slot). At A == 1 + DR and no event it alternates, so the enable
++  // takes A == 1 + DR too.
+   localparam int MCW = $clog2(ccv_prov_pkg::CCV_MEMOP_CREDITS + 1);
++  // OA 752: an ordinary memop leaves a slot's last DR credits to a bulk
++  // discard (the model's discard_reserve, 1; none on a one-credit slot), so
++  // a demotion's discard never waits on credits that only memops MIU keeps
++  // behind its own store could return (cm128's hang, OI-471). Its flag
++  // reads this cycle's discard grant (busy) beside its own: a grant is not
++  // out of A yet. The discard's own flag (A >= 2, or 1 with no grant now)
++  // belongs to the discard sender, at the boundary.
++  localparam int DR = ccv_prov_pkg::CCV_MEMOP_CREDITS > 1 ? 1 : 0;
+   logic [3:0]    cret_cq03h;              // a credit back on each slot this cycle
+   logic [3:0]    cok_cq03h;               // the slots select may grant on
+   logic [3:0]    cokd_cq04h;              // the flags last cycle's grants read (held between grants)
+@@ -297,7 +307,7 @@ module ooe_sched #(
+     cone_cq04h = 1'b0;
+     for (int s = 0; s < 4; s++) begin
+       cnx_cq03h[s] = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
+-      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1);
++      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR);
+     end
+   end
+   // The flag's next value reads the same A, apart: the counter is a
+@@ -308,7 +318,7 @@ module ooe_sched #(
+   always_comb
+     for (int s = 0; s < 4; s++) begin
+       ca_cq04h[s]     = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
+-      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2) || (ca_cq04h[s] == MCW'(1) && !cok_cq03h[s]);
++      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2 + DR) || (ca_cq04h[s] == MCW'(1 + DR) && !(cok_cq03h[s] || busy_cq03h[s]));
+     end
+   assign cc_en_cq03h = gnt_cq04h[N-1:NR] != '0 || dsc_cq04h || cret_cq03h != '0 || cone_cq04h || rst_r01h;
+   // cret and dsc capture pulses from outside (CG-5: no enable of this
+diff --git a/sim/ooe/ooe_block.cpp b/sim/ooe/ooe_block.cpp
+index e01fce37c..4913152ed 100644
+--- a/sim/ooe/ooe_block.cpp
++++ b/sim/ooe/ooe_block.cpp
+@@ -250,7 +250,8 @@ private:
+     else if (s == "retire") emit(now_, tid, EV_RETIRE, UNIT_OOE, w, uint32_t(a), 0xffffffffu);
+     // Coverage bins (docs/coverage.md), counted where the path is taken.
+     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
+-             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared")
++             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared" ||
++             s == "discard_reserved")
+       k_.hit(n);
+   }
+ 
+diff --git a/sim/ooe/ooe_core.cpp b/sim/ooe/ooe_core.cpp
+index d2640de3d..980cf185c 100644
+--- a/sim/ooe/ooe_core.cpp
++++ b/sim/ooe/ooe_core.cpp
+@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
+       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
+       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
+       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
+-      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
++      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_wait_max", &discard_wait_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
+       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
+       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
+@@ -3821,6 +3821,7 @@ void Core::control() {
+                                        [&](const Memop &d) { return d.warp == s.warp; }),
+                         discards_.end());
+         count("kill.discard_dropped", before - discards_.size());
++        if (before != discards_.size()) ++disc_sent_;   // OA 752: a new head, if any, starts its wait
+       }
+       killed_ |= 1u << (s.warp % kWarpIds);
+       killed_at_[s.warp % kWarpIds] = now_;
+@@ -4605,6 +4606,7 @@ void Core::memopCreditsLeft() {
+   const bool first = mprev_[0] == ~0u;
+   for (unsigned p = 0; p != 4; ++p) {
+     mleft_[p] = mcred_[p];
++    mdepth_[p] = std::max(mdepth_[p], mcred_[p]);   // the slot's depth: its most credits
+     // What came back since last cycle: the credits now less last cycle's
+     // A (its departures already out of it).
+     if (!first && mcred_[p] > mprev_[p]) wlog_.sel_cret |= 1u << p;
+@@ -4620,13 +4622,23 @@ void Core::memopCreditsLeft() {
+ /// memopCredits()); A is mleft_, before this cycle's grants.
+ void Core::memopCreditsNext() {
+   if (!mcred_set_) return;
+-  unsigned nx = 0;
++  unsigned nx = 0, dx = 0;
+   for (unsigned p = 0; p != 4; ++p) {
+     const unsigned a = mleft_[p];
+-    nx |= unsigned(a >= 2 || (a == 1 && !((mcok_ >> p) & 1u))) << p;
++    // A grant on p this cycle, a memop's (any cycle its flag was up) or a
++    // discard's (one taken), is not out of A yet. An ordinary memop leaves
++    // discard_reserve credits (OA 752); a discard may take the last.
++    const bool g = ((mcok_ | disc_grant_) >> p) & 1u;
++    // A slot of one credit keeps none back (depth-1 benches; the
++    // product's CCV_MEMOP_CREDITS is 10).
++    const unsigned r = std::min(cfg_.discard_reserve, mdepth_[p] ? mdepth_[p] - 1 : 0u);
++    nx |= unsigned(a >= 2 + r || (a == 1 + r && !g)) << p;
++    dx |= unsigned(a >= 2 || (a == 1 && !g)) << p;
+     mprev_[p] = a;
+   }
+   mcok_ = nx;
++  mdok_ = dx;
++  disc_grant_ = 0;
+ }
+ 
+ /// The pipes of a footprint (bit p for P<p>) whose slots may take a memop
+@@ -4637,6 +4649,14 @@ unsigned Core::memopCredited(unsigned pipes) const {
+   return pipes & mcok_;
+ }
+ 
++/// OA 752: the pipes a bulk discard may take this cycle, the reserved
++/// credit included.
++unsigned Core::discardCredited(unsigned pipes) const {
++  pipes &= 0xFu;
++  if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
++  return pipes & mdok_;
++}
++
+ void Core::selectSectioned() {
+   constexpr unsigned kP0 = 5, kR = 4, kRc = 9;
+   // RA-29 (a): RCU-only ops and warp-collectives are one issue class at R,
+@@ -4665,11 +4685,19 @@ void Core::selectSectioned() {
+   std::vector<bool> memop_block(slot_.size(), false);
+   // A bulk discard takes P0 for the cycle, and no memop of its warp goes
+   // with it (V-23); it waits while P0 holds no MIU credit (MA-5).
+-  if (!discards_.empty() && !memopCredited(1u)) count("select.discard_no_credit");
+-  if (!discards_.empty() && memopCredited(1u)) {
++  if (!discards_.empty() && !discardCredited(1u)) count("select.discard_no_credit");
++  if (!discards_.empty() && discardCredited(1u)) {
+     Memop d = discards_.front();
+     discards_.pop_front();
++    ++disc_sent_;
+     d.port = 0;
++    disc_grant_ |= 1u;
++    // A coverage bin (OA 752, TI-957): the discard took the credit an
++    // ordinary memop must leave.
++    if (mcred_set_ && !(mcok_ & 1u)) {
++      count("select.discard_reserved");
++      ev("discard_reserved", d.warp);
++    }
+     busy |= 1u << kP0;
+     const int si = slotOf(d.warp);
+     if (si >= 0) memop_block[si] = true;
+@@ -4933,6 +4961,16 @@ void Core::selectSectioned() {
+ void Core::select() {
+   unsigned reads = 0;   // this cycle's PRF operand reads (the non-sectioned select's)
+   memopCreditsLeft();   // MA-5
++  // OA 752: a queued bulk discard leaves within discard_wait_max cycles of
++  // reaching the queue's head (the reserved credit; control no-reserve).
++  if (discards_.empty()) disc_head_at_ = 0;
++  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) disc_head_at_ = now_;
++  disc_sent_seen_ = disc_sent_;
++  if (disc_head_at_ && now_ - disc_head_at_ > cfg_.discard_wait_max && !disc_wait_err_) {
++    disc_wait_err_ = true;
++    err("OA 752: warp %u's bulk discard waited %llu cycles for a memop credit (discard_wait)", discards_.front().warp,
++        (unsigned long long)(now_ - disc_head_at_));
++  }
+   // An atomic's read issuable but for the head (AR-21's head wait).
+   for (Slot &s : slot_)
+     for (unsigned k = 0; k != s.count; ++k) {
+@@ -4948,9 +4986,15 @@ void Core::select() {
+   std::vector<bool> memop_block(slot_.size(), false);
+   // Bulk discards first: each takes a memop slot, and no memop of the same
+   // warp goes in the same cycle (V-23).
+-  while (!discards_.empty() && mports != cfg_.memop_width && memopCredited(1u << mports)) {
++  while (!discards_.empty() && mports != cfg_.memop_width && discardCredited(1u << mports)) {
+     Memop d = discards_.front();
+     discards_.pop_front();
++    ++disc_sent_;
++    if (mcred_set_ && !((mcok_ >> mports) & 1u)) {   // OA 752's bin, as above
++      count("select.discard_reserved");
++      ev("discard_reserved", d.warp);
++    }
++    disc_grant_ |= 1u << mports;
+     d.port = mports++;
+     const int si = slotOf(d.warp);
+     if (si >= 0) memop_block[si] = true;
+diff --git a/sim/ooe/ooe_core.h b/sim/ooe/ooe_core.h
+index 7f079645d..8c87e0d62 100644
+--- a/sim/ooe/ooe_core.h
++++ b/sim/ooe/ooe_core.h
+@@ -96,6 +96,15 @@ struct Config {
+   /// counted held through the next as well. rs_free_lag is 1 by default
+   /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
+   unsigned rs_free_lag = 1;
++  /// discard_reserve 1 (OA 752): per memop pipe, MIU's last credit is a
++  /// bulk discard's alone; an ordinary memop never takes it. Without it a
++  /// demotion's discard can wait for a credit that only the memops MIU
++  /// keeps behind the discard's own store could return (cm128's hang at
++  /// 2fbae874e, OI-471). 0 is the control no-reserve, which must hang.
++  unsigned discard_reserve = 1;
++  /// OA 752's assertion: a queued bulk discard leaves within this many
++  /// cycles of reaching the head of the discard queue.
++  unsigned discard_wait_max = 64;
+   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
+   /// registered stages (8-entry partial sums, then their sum), so rename's
+   /// counters take a late free two edges after it, not one; the entry is
+@@ -3191,12 +3200,19 @@ private:
+   std::array<unsigned, 4> mcred_{};    ///< MA-5: MIU's credits per memop slot, as set
+   bool mcred_set_ = false;
+   std::array<unsigned, 4> mleft_{};    ///< MA-5: A, the credits left after this cycle's departures
++  std::array<unsigned, 4> mdepth_{};   ///< OA 752: each slot's depth (its most credits seen)
+   std::array<unsigned, 4> mprev_{~0u, ~0u, ~0u, ~0u};  ///< MA-5: last cycle's A (~0u: none yet)
+   unsigned mcok_ = 0xF;                ///< MA-5: the slots select may grant on (ooe_sched's cok)
++  unsigned mdok_ = 0xF;                ///< OA 752: the slots a bulk discard may take (the reserved credit too)
++  uint64_t disc_head_at_ = 0;          ///< OA 752: the cycle the discard queue's head got there; 0 none
++  uint64_t disc_sent_ = 0, disc_sent_seen_ = 0;   ///< OA 752: discards sent, and as last checked
++  bool disc_wait_err_ = false;
++  unsigned disc_grant_ = 0;             ///< OA 752: the pipes a bulk discard took this cycle
+   unsigned memop_pick_ = ~0u;          ///< MA-5: the slot doIssue sends the granted memop on
+   void memopCreditsLeft();
+   void memopCreditsNext();
+   unsigned memopCredited(unsigned pipes) const;
++  unsigned discardCredited(unsigned pipes) const;   ///< OA 752
+   /// MA-40: entry e is an A3 that issues credit-free.
+   bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
+ };
+diff --git a/sim/ooe/ooe_test.cpp b/sim/ooe/ooe_test.cpp
+index f56a00667..1cc3e1db4 100644
+--- a/sim/ooe/ooe_test.cpp
++++ b/sim/ooe/ooe_test.cpp
+@@ -367,6 +367,10 @@ struct Env {
+   unsigned mcred_ret = ccv::prov::kLatL1Cmpl + 2;
+   std::array<unsigned, 4> mcred{};
+   std::multimap<uint64_t, unsigned> mcred_back;
++  /// A bulk discard's credit: MIU takes a discard into no entry and returns
++  /// its credit as it takes it (the stub's and the MIU model's "a discard
++  /// holds no entry"), so no hold (st_hold, lock_spin) keeps it back.
++  std::multimap<uint64_t, unsigned> mcred_back_disc;
+   bool mcred_init = false;
+   unsigned mcred_over = 0;              ///< memops sent on a slot with no credit
+   std::array<unsigned, 4> mcred_sent{}; ///< memops per slot
+@@ -374,6 +378,11 @@ struct Env {
+   /// lines, MIU frees no other memop's entry (their credits come back once
+   /// the hold ends), so only A1's kept entry can take A3.
+   bool lock_spin = false;
++  /// OA 752: MIU keeps its memops in order behind a store it holds
++  /// uncommitted (st_ld_wait), so while any store sent is neither committed
++  /// nor discarded, no credit comes back (st_hold).
++  bool st_hold = false;
++  std::set<std::pair<unsigned, unsigned>> st_open;   ///< (warp, rob_tag) of stores at MIU, open
+   unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
+ 
+   struct Warp {
+@@ -1453,11 +1462,16 @@ struct Env {
+       bool held = false;
+       if (lock_spin)
+         for (const auto &kv : atom) held |= kv.second.hold;
++      held |= st_hold && !st_open.empty();
+       for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t;) {
+         if (held) { const auto v = *it; it = mcred_back.erase(it); mcred_back.emplace(t + 1, v.second); continue; }
+         ++mcred[it->second];
+         it = mcred_back.erase(it);
+       }
++      for (auto it = mcred_back_disc.begin(); it != mcred_back_disc.end() && it->first <= t;) {
++        ++mcred[it->second];
++        it = mcred_back_disc.erase(it);
++      }
+       core.memopCredits(mcred);
+     }
+     if (g_pre_cycle_hook) g_pre_cycle_hook(core);
+@@ -1513,6 +1527,16 @@ struct Env {
+     }
+     for (const Issue &is : o.issues) onIssue(is);
+     for (const Memop &m : o.memops) onMemop(m);
++    if (st_hold) {
++      for (const Memop &m : o.memops)
++        if (m.mem_op == 0xF) {
++          for (auto it = st_open.begin(); it != st_open.end();) it = it->first == m.warp ? st_open.erase(it) : std::next(it);
++        } else if (op_of.count(m.tid) && op_of[m.tid].k == kStore) {
++          st_open.insert({m.warp, m.rob_tag});
++        }
++      for (const Commit &x : o.commits)
++        for (auto it = st_open.begin(); it != st_open.end();) it = it->second == x.rob_tag ? st_open.erase(it) : std::next(it);
++    }
+     if (mcred_depth >= 0)
+       for (const Memop &m : o.memops) {
+         if (m.port >= 4) continue;
+@@ -1534,7 +1558,7 @@ struct Env {
+           atom[m.tid].cred_port = int(m.port);
+           continue;
+         }
+-        mcred_back.emplace(t + mcred_ret, m.port);
++        (m.mem_op == 0xF ? mcred_back_disc : mcred_back).emplace(t + mcred_ret, m.port);
+       }
+     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
+     // disjoint sections of the four operand ports, each op every section its
+@@ -3794,6 +3818,93 @@ void testA3CreditFree() {
+   EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
+ }
+ 
++/// OA 752 (cm128's hang at 2fbae874e, OI-471): MIU keeps memops in order
++/// behind a store it holds uncommitted, so no credit comes back while one is
++/// open (Env st_hold). Warp 0's stores reach MIU behind a missing load and
++/// it is demoted; warps 1-3's loads take every credit they may. The
++/// demotion's discard must still leave (the reserved credit) and every other
++/// warp finish; under the control no-reserve (discard_reserve 0) the loads
++/// take the last credit, the discard waits for good and discard_wait fires.
++/// Returns the cycles the discard took after the demotion (~0u: never).
++// OA 753: two == true demotes warps 0 and 1 in the same cycle, each with
++// stores held behind a missing load, so two bulk discards queue at once and
++// discard_wait must hold across the chain (each new head restarts its wait).
++unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two = false) {
++  Config c = baseConfig();
++  c.l1_spec = false;
++  c.sectioned = sectioned;
++  c.discard_reserve = control ? 0 : 1;
++  Env e(c, 7);
++  e.keep_log = true;
++  e.miss_extra = 400;
++  e.mcred_depth = 2;
++  e.st_hold = true;
++  std::vector<Op> p;
++  for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
++  Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
++  for (unsigned i = 0; i != 3; ++i) { Op st; st.k = kStore; st.src[0] = 1 + i; st.src[1] = 2; st.nsrc = 2; p.push_back(st); }
++  for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
++  Op ex; ex.k = kExit; p.push_back(ex);
++  std::vector<Op> lp;
++  for (unsigned k = 0; k != 12; ++k) { Op l; l.k = kLoad; l.dst = 1 + k % 8; l.nsrc = 1; lp.push_back(l); }
++  lp.push_back(ex);
++  const unsigned nd = two ? 2 : 1;
++  for (unsigned w = 0; w != nd; ++w) e.launch(w, w, p);
++  for (unsigned k = 0; k != 30; ++k) e.step();
++  for (unsigned w = nd; w != 4; ++w) e.launch(w, w, lp);
++  for (unsigned k = 0; k != 40; ++k) e.step();
++  const size_t from = e.log.size();
++  for (unsigned w = 0; w != nd; ++w) e.core.demote(w);
++  g_quiet = control;
++  unsigned took = ~0u;
++  for (unsigned k = 0; k != 3000 && !(took != ~0u && e.done()); ++k) {
++    e.step();
++    if (took == ~0u) {
++      unsigned left = 0;
++      for (unsigned w = 0; w != nd; ++w)
++        for (size_t i = from; i != e.log.size(); ++i) {
++          bool f = false;
++          for (const Memop &m : e.log[i].memops) f = f || (m.mem_op == 0xF && m.warp == w);
++          if (f) { ++left; break; }
++        }
++      if (left == nd) took = unsigned(e.log.size() - 1 - from);
++    }
++  }
++  g_quiet = false;
++  unsigned waited = 0;
++  for (const std::string &x : e.errors) waited += x.find("discard_wait") != std::string::npos;
++  *errs = waited;
++  if (!control) {
++    g_test = std::string("discard reserve (") + (sectioned ? "sectioned" : "unsectioned") + (two ? ", two" : "") + ")";
++    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
++    EXPECT(took != ~0u, "the demotion's discard%s never left", two ? "s" : "");
++    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
++    for (unsigned w = nd; w != 4; ++w)
++      EXPECT(e.w[w].retired.size() == lp.size(), "warp %u retired %zu of %zu", w, e.w[w].retired.size(), lp.size());
++  }
++  return took;
++}
++
++void testDiscardReserve() {
++  for (const bool sectioned : {true, false}) {
++    unsigned errs = 0;
++    const unsigned took = discardReserve(sectioned, false, &errs);
++    unsigned cerrs = 0;
++    const unsigned ctook = discardReserve(sectioned, true, &cerrs);
++    const std::string mode = sectioned ? "sectioned" : "unsectioned";
++    std::printf("  discard reserve %s: discard left %u cycles after the demotion\n", mode.c_str(), took);
++    const bool caught = ctook == ~0u && cerrs != 0;
++    std::printf("  %-24s %s\n", ("control no-reserve-" + mode).c_str(), caught ? "caught" : "MISSED");
++    g_test = "discard reserve (control: no-reserve-" + mode + ")";
++    EXPECT(caught, "without the reserve the discard should wait for good (left after %d, %u discard_wait)",
++           int(ctook), cerrs);
++    // OA 753: two discards queued at once, the second behind the first.
++    unsigned terrs = 0;
++    const unsigned ttook = discardReserve(sectioned, false, &terrs, true);
++    std::printf("  discard reserve %s, two at once: both left %u cycles after the demotions\n", mode.c_str(), ttook);
++  }
++}
++
+ /// OA 588 (re:MI-95 (A)): a demotion's bulk discard names the youngest
+ /// entry as the branch, so rob_tag's index == disp (branch == tail, the
+ /// whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
+@@ -4230,7 +4341,47 @@ unsigned restoreQueueRun(unsigned lag, bool control, unsigned &maps) {
+   return r;
+ }
+ 
++/// OA 709 (B)(i): a restore beside a slot that takes every cycle. Warp 5
++/// in slot 1 runs lane ops alone (no memop, so no MIU credit moves its
++/// timing), and warp 0's restore-allocate into slot 0 arrives at each of
++/// offsets 0..15, so some restore starts in a cycle slot 1 would take: the
++/// rename bench's rbusy-late control (the go reads rbusy a cycle late) must
++/// fire rbusy_no_take there, whatever the random tests' timing. Returns the
++/// offsets whose restore stalled a ready take (stall.restore).
++unsigned restoreBesideTake() {
++  unsigned stalled = 0;
++  for (unsigned d = 0; d != 16; ++d) {
++    Config c = baseConfig();
++    c.l1_spec = false;
++    Env e(c);
++    e.keep_log = true;
++    std::vector<Op> p;
++    for (unsigned k = 0; k != 120; ++k) { Op a; a.k = kLane; a.dst = 1 + k % 12; a.src[0] = 1 + (k + 5) % 12; a.nsrc = 1; p.push_back(a); }
++    Op ex; ex.k = kExit; p.push_back(ex);
++    e.launch(5, 1, p);
++    for (unsigned k = 0; k != 6 + d; ++k) e.step();
++    const uint64_t st = e.core.counters["stall.restore"];
++    Alloc ra; ra.warp = 0; ra.slot = 0; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(0);
++    e.core.alloc(ra);
++    bool got = false;
++    for (unsigned k = 0; k != 40 && !got; ++k) {
++      e.step();
++      for (const RatMap &m : e.log.back().maps) got = got || m.direction == 1;
++    }
++    stalled += e.core.counters["stall.restore"] != st;
++    EXPECT(got, "offset %u: no restore map", d);
++    Alloc act; act.warp = 0; act.slot = 0; act.op = kAllocRestoreActivate;
++    e.core.alloc(act);
++    e.finish();
++    for (const std::string &x : e.errors) EXPECT(false, "offset %u: %s", d, x.c_str());
++  }
++  return stalled;
++}
++
+ void testRestoreQueue() {
++  g_test = "restore beside take (OA 709 (B)(i))";
++  const unsigned bt = restoreBesideTake();
++  EXPECT(bt != 0, "no offset's restore stalled a ready take");
+   g_test = "restore queue (OA 605 (4))";
+   unsigned m0 = 0, m3 = 0, mc = 0;
+   const unsigned r0 = restoreQueueRun(0, false, m0), r3 = restoreQueueRun(3, false, m3);
+@@ -7361,6 +7512,8 @@ void testLateNames() {
+       c.rs_late_lag = 0;
+       // And OA 650's rs_free_lag 1, which moves it off late-unfilled-now's dip too.
+       c.rs_free_lag = 0;
++      // And OA 752's discard reserve, the same (its hang needs rs_free_lag 1).
++      c.discard_reserve = 0;
+       c.inject_late_reserve_seen = ctl == 1;
+       c.inject_late_room_no_floor = ctl == 2;
+       c.inject_late_unfilled_now = ctl == 3;
+@@ -9159,6 +9312,10 @@ int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const
+   g_pre_cycle_hook = pre;
+   g_cycle_hook = post;
+   g_config_hook = cfg;
++  // The rename bench's rbusy-late control (OA 709 (B)(i)) needs a take
++  // wanted in a restore's first cycle, which this test makes every run.
++  g_test = "restore beside take, hooked";
++  restoreBesideTake();
+   g_test = "restore queue, hooked";
+   unsigned m = 0;
+   for (const unsigned lag : {0u, 3u}) {
+@@ -9328,6 +9485,11 @@ int main(int argc, char **argv) {
+     std::printf("ooe-test --first-bind: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+     return g_fail ? 1 : 0;
+   }
++  if (argc > 1 && std::string(argv[1]) == "--discard-reserve") {   // OA 752's test alone
++    testDiscardReserve();
++    std::printf("ooe-test --discard-reserve: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
++    return g_fail ? 1 : 0;
++  }
+   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
+     testSqRenameGap();
+     std::printf("ooe-test --sq-gap: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+@@ -9539,6 +9701,7 @@ int main(int argc, char **argv) {
+   testCtaSlot();
+   testFaultOneReg();
+   testA3CreditFree();
++  testDiscardReserve();
+   testReleaseDrop();
+   testLaneCtx();
+   testCallLink();
+diff --git a/sim/skel/kernel.h b/sim/skel/kernel.h
+index 9307f4dc9..63a03a333 100644
+--- a/sim/skel/kernel.h
++++ b/sim/skel/kernel.h
+@@ -440,7 +440,10 @@ struct Kernel {
+       "decq_killed_late",
+       // The go's rotation stepped back one where a restore dropped a split
+       // that held an allowance (OA 652, OA-653; OI-372).
+-      "restore_stepback", "admit_keyed", "cru_script_grid", "cru_script_refused",
++      "restore_stepback",
++      // A bulk discard took the MIU credit an ordinary memop leaves it
++      // (OA 752, OI-476, TI-957).
++      "discard_reserved", "admit_keyed", "cru_script_grid", "cru_script_refused",
+       "cru_script_launch_off", "cru_script_launch_on",
+       // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
+       "host_irq",
+diff --git a/test/ooe/run-rtl.sh b/test/ooe/run-rtl.sh
+index ea3ae5879..68e754b39 100755
+--- a/test/ooe/run-rtl.sh
++++ b/test/ooe/run-rtl.sh
+@@ -1043,7 +1043,7 @@ fi
+ # with the ret hold cancelling after the pick, OA's rev 320: not caught in
+ # the first 6). no-rep-lead runs at least 12: since the timed and monitored
+ # waits (TI-808) moved the random streams, its first catch is seed 8.
+-for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h; do
++for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve; do
+   ns=$seeds; [ "$c" = no-rep-lead ] && [ "$ns" -lt 12 ] && ns=12
+   if TRIO_CONTROL=$c "$dir/trio_tb" "$ns" >/dev/null 2>&1; then
+     say "  control $c (trio)" "MISSED"; fail=1
+diff --git a/test/ooe/trio_tb.cpp b/test/ooe/trio_tb.cpp
+index 97b1f467c..44e2773d0 100644
+--- a/test/ooe/trio_tb.cpp
++++ b/test/ooe/trio_tb.cpp
+@@ -102,6 +102,9 @@ void trioConfig(Config &c) {
+   // no-c9h: the model without C9h (OA rev 372), its completions and hint
+   // acting as they land, against RTL built for C9h.
+   if (const char *s = std::getenv("TRIO_CONTROL"); s && std::string(s) == "no-c9h") c.cmpl_split = c.rx_lag = 0;
++  // no-reserve: the model without OA 752's discard reserve, against RTL
++  // whose memops leave a slot's last credit to a bulk discard.
++  if (const char *s = std::getenv("TRIO_CONTROL"); s && std::string(s) == "no-reserve") c.discard_reserve = 0;
+ }
+ /// The ret hold's run (OA's rev 293): testRetHold's settings over the trio's.
+ void trioRetConfig(Config &c) {
+diff --git a/tools/check-kernel.sh b/tools/check-kernel.sh
+index cbda1362d..96e919d86 100755
+--- a/tools/check-kernel.sh
++++ b/tools/check-kernel.sh
+@@ -254,10 +254,6 @@
+ #   a warp demoted while held at its wait    fet-ignore-held (transp4,
+ #     steps back to the wait and asks again     CCV_RAU_CONCURRENT=1): it
+ #     (MI-4 (B); TI-40)                         reads unmade stores
+-#   a wait parking every live lane carries   park-idle-unmarked (wait,
+-#     the parked idle mark, and OOE starts      demote_barrier=5): no
+-#     the demotion timer at its retire          demotion; park-idle-hold
+-#     (FA-30, OA 711; TI-884)                   (wait): OOE refuses it
+ #   a parked warp is restored, resumes at     pca-row-order (swap): it ends
+ #     its boundary and ends as ccv-sim         wrong; early-restore-done
+ #     does (TI-24)                             (swap): RCU refuses the read
+@@ -589,25 +585,6 @@ for brk in cor-late cor-drop; do
+   fi
+ done
+ 
+-# No stall (WA-40, from WI-106 (5)): RAU's ten outbound channels carry the
+-# schema's no_stall promise, and the kernel check fails a run on any stall
+-# their senders see (Sender::stalled; the bank's no_stall contract holds the
+-# SV side). --break nostall-stall stalls every such slot's receiver for one
+-# cycle at cycle 2000: each slot must be named once, with exactly one stall.
+-ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall")))')
+-log="$B/kernel_nostall-stall.log"
+-"$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break nostall-stall >"$log" 2>&1
+-ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
+-ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
+-ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
+-ns_bank=$(grep -c "CCV no_stall failed" "$log")
+-if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
+-   [ "$ns_chan" = "$ns_want" ] && [ "$ns_bank" = "$ns_want" ]; then
+-  say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall $ns_bank)"
+-else
+-  bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); bank no_stall fired $ns_bank times"
+-fi
+-
+ IMPL_PINS="
+ dcu=model ldpar l1_hit=2
+ dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+@@ -617,6 +594,7 @@ dcu=model no-resource-cap v60=16
+ dcu=model privwin priv_form=27
+ dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
+ miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
++miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=4
+ miu=model movi-in-lane total=266
+ miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
+ miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
+@@ -624,8 +602,7 @@ miu=model privwin priv_form=10
+ miu=model fet-kill-waits-exited scen=swap:1
+ miu=model lnorm1-straggler demote=385
+ miu=model occmo3-declined kernel=lnorm1
+-miu=model dcu-ft-margin kernel=stream
+-miu=model kill-cmpl at=2020
++miu=model dcu-ft-margin kernel=lnorm1
+ dcu=model kill-cmpl at=2000
+ dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+ dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
+@@ -647,9 +624,6 @@ miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
+ dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+ dcu=model,miu=model movi-in-lane total=283
+ dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+-miu=model bankgrp drop_bank>0
+-miu=model banklose8 l1_first_pass=4
+-miu=model winbank window_fill_bank_wait>0
+ "
+ impl_pins() {   # kernel key, its expectations: those under this run's models
+   local key=$1 want=$2 impl k w bin out i ok p x hit
+@@ -1055,16 +1029,6 @@ fi
+ # vadd's UE (CCV_DCU_UE_INJECT=1) to an access whose L1 answer comes late
+ # (l1_late=4), so nothing recovers there (0, as under MIU's model), and
+ # ldpar's second recovery away (1): hit and ldpar keep ue_recover covered.
+-# bankgrp, atomhold and banklose8 (MI-219, TI-898) reach MIU's bins no other
+-# kernel does: bankgrp a memop's group leaders on one L1 bank (drop_bank,
+-# the MIU model's eligibility; the stub never drops one), atomhold a load
+-# held behind an atomic to its line (atomic_hold_wait), and banklose8 four
+-# 8-bit loads, one a bank, each the first pass of its line (l1_first_pass
+-# under the model): l1_bank_loser stays 0 there until OOE packs two memops
+-# a cycle (V-60), so it is pinned 0, not reached. winbank (MI, MA-75; TI-904)
+-# meets a launch-slot load's window fill with an older load's first pass on
+-# its DCU bank, which the fill yields to under MIU's model
+-# (window_fill_bank_wait).
+ cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+ # ok: a run ended clean (field checks) and each named cover bin holds its
+ # value; it prints why not, or nothing. Defined before its first use, the
+@@ -1152,7 +1116,7 @@ missrun l1_hit=0 reexec=2
+ ldpar  l1_hit=4 hit_under_miss=4
+ mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
+ mwmiss l1_hit=0
+-vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
++vadd4  full_line=4 memop_entries_peak=9 memop_entry_at_send>0
+ vadd6  full_line=6
+ vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
+ swap   slot_reuse=2
+@@ -1201,10 +1165,6 @@ borrow credit_borrow=1 credit_wait>0 chw_converged=2
+ atom   atomic_pair=7 atomic=7 atomic_write=193 atomic_repass=186 atomic_lane>0 spm_pass>0
+ atomf  atomic_pair=2 atomic=2 atomic_write=64 atomic_repass=62 spm_pass>0
+ cas    atomic_pair=6 atomic=6 atomic_write=130 atomic_repass=124 cas_lane>0 cas_lane_off>0 spm_pass>0
+-bankgrp drop_bank=0
+-atomhold atomic_hold_wait>0
+-banklose8 l1_first_pass=0 l1_bank_loser=0
+-winbank window_fill=1
+ KERNELS
+ # O-80's sized loads and stores (DA tab rev 90): the transfer from DEC's
+ # xfer_size, never rdata's width, and a signed load sign-filled to rdata.
+@@ -1302,17 +1262,6 @@ for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnor
+   k=${kb%%:*}; b=${kb#*:}
+   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
+ done
+-# Fanout copies (schema fanout_copies; MA 659, AR-591, TI-948): send() fills
+-# each copy from its field and take() refuses one that differs. copy-drift
+-# flips the run's first copy, which its receiver must refuse by name, and
+-# as the run's first check (vadd's loads cross miu_dcu_req and mlc_dcu_rsp).
+-"$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break copy-drift --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_copy-drift.log"
+-re="^CHECK [a-z_]*: fanout copy [a-z_0-9]*_k[1-9][0-9]* differs from [a-z_0-9]*$"
+-if grep -m1 '^CHECK' "$B/kernel_copy-drift.log" | grep -qE "$re"; then
+-  say "--break copy-drift: the receiver refuses a fanout copy unlike its field" "PASS ($(field "$B/kernel_copy-drift.log" check_failures) checks)"
+-else
+-  bad "--break copy-drift" "first check: $(grep -m1 '^CHECK' "$B/kernel_copy-drift.log"); $(grep '^KERNEL' "$B/kernel_copy-drift.log")"
+-fi
+ ctl() {   # control, what must show in its log
+   if grep -q "$2" "$B/kernel_$1.log"; then
+     say "--break $1: refused" "PASS ($(field "$B/kernel_$1.log" check_failures) checks)"
+@@ -1356,35 +1305,6 @@ ctl held-over-r "^CHECK ooe: warp [0-9]* holds [0-9][0-9]* slots past its held w
+ ctl borrow-partial "^CHECK ooe: warp 0 holds 8 decode-queue slots, over its share outside a borrow (TI-46 (b))"
+ ctl warp-cap "^CHECK ooe: warp [0-9]*'s uop refused for a per-warp reason"
+ ctl slots-one "^CHECK fet: ATOM_[A-Z_]*'s slots 1, the crack's 2 (ops.json slots, TI-836)"
+-# The parked idle mark (FA-30, OA 711; TI-884, OI-450): wait's two timed
+-# waits park every live lane, so FET marks each all_waiting and final_exit,
+-# and OOE starts the barrier demotion timer at its retire. demote_barrier=5
+-# lets the timer fire inside the park, and CCV_RAU_DEMOTE=occmo3 (the
+-# default, off in this script) lets RAU act on it: the clean run demotes
+-# both, restores them and ends == ccv-sim.
+-#   park-idle-unmarked: no mark, no timer, no demotion
+-#   park-idle-hold: all_waiting alone, the converged hold, which OOE refuses
+-#     on a timed wait
+-for b in "" park-idle-unmarked park-idle-hold; do
+-  CCV_RAU_DEMOTE=occmo3 CCV_OOE_CONFIG=demote_barrier=5 "$SKEL" --kernel build/oracle/wait/oracle.jsonl ${b:+--break $b} \
+-    --cycles 20000 >"$B/kernel_${b:-park-idle}.log" 2>&1
+-done
+-# A restored warp parks again, so fet_park_idle counts 3 here (2 without
+-# the demotions); the claim is the two demotions.
+-w=$(ok "$B/kernel_park-idle.log"); d=$(field "$B/kernel_park-idle.log" demote)
+-n=$(cover "$B/kernel_park-idle.log" fet_park_idle)
+-if [ -z "$w" ] && [ "$d" = 2 ] && [ "${n:-0}" -ge 2 ]; then
+-  say "wait, demote_barrier=5: the parked idle mark starts the timer" "PASS (demote=2, fet_park_idle=$n)"
+-else
+-  bad "wait, demote_barrier=5: the parked idle mark starts the timer" "${w:-demote=$d, want 2; fet_park_idle=${n:-0}}"
+-fi
+-d=$(field "$B/kernel_park-idle-unmarked.log" demote)
+-if [ "$d" = 0 ]; then
+-  say "--break park-idle-unmarked: no timer, no demotion" "PASS (demote=0)"
+-else
+-  bad "--break park-idle-unmarked" "went unnoticed: demote=$d, want 0"
+-fi
+-ctl park-idle-hold "^CHECK ooe: FA-30: warp [0-9]*'s timed wait (serial [67]) carries all_waiting without final_exit"
+ # A demotion's rewind beat clears held-ahead (OA's revs 265, 270): every
+ # warp of transp4 demoted at cycle 760, three of them held at the converged
+ # wait, then restored. held-no-clear keeps it set, and the restored warps,
+@@ -1490,7 +1410,10 @@ fi
+ # MA-5 (AR 345/347): a memop's credit stands for its MIU queue entry and
+ # returns when its completion leaves (a miss's once its last line is sent, DA
+ # rev 137, below), 10 a slot; OOE's select waits for one
+-# (OI, efe09c78). vadd4 fills slot 0's 10 (memop_entries_peak, above).
++# (OI, efe09c78). vadd4 fills slot 0's 10 less OA 752's discard reserve:
++# ordinary memops hold 9, and only a bulk discard takes the 10th
++# (memop_entries_peak, above; OI-476, TI-957; contend's discard_reserved
++# bin, below, shows the 10th still taken).
+ # --break memop-credit-on-take returns it as MIU takes the memop, as before:
+ # vadd4 then holds up to 15 entries on slot 0, and MIU refuses each over 10.
+ "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-on-take >"$B/kernel_memop-credit-on-take.log" 2>&1
+@@ -2104,41 +2027,6 @@ else
+     bad "a machine check's kill completes under the RAU model" "failed:$why"
+   fi
+ fi
+-# SI's SYU model (makeSyu; sim/syu/, SA-28, TI-872): CCV_SYU_IMPL=stub is the
+-# default's stub, and =model, with no sim/syu/ file in blocks.list, stops the
+-# run with its reason instead of running the stub in its place. Linked, the
+-# model sends wait's NANOWAITs to CRU (CCV_SYU_CRU=1, its default; PF-63). The
+-# stub RAU demotes the parked waiter and SYU drops its timed lanes (S7 op 2);
+-# CRU's deadline wakes it, RAU restores it (TI-888) and FET re-runs the wait
+-# (FA-13 (3), TI-892). twake-no-restore (TI-899): RAU ignores the wake, the
+-# demoted waiter is never restored, and the run stops at the cycle cap.
+-CCV_SYU_IMPL=stub "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-stub.log" 2>&1
+-if ! grep -q '^sim/syu/' sim/skel/blocks.list; then
+-  CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_syu-impl-model.log" 2>&1
+-  st=$?
+-  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] && [ $st != 0 ] &&
+-     grep -q "^CCV_SYU_IMPL=model: no model is linked" "$B/kernel_syu-impl-model.log"; then
+-    say "CCV_SYU_IMPL: stub the default, no model yet" "PASS (=model stops: no sim/syu/ in blocks.list)"
+-  else
+-    bad "CCV_SYU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
+-  fi
+-else
+-  # The RAU stub's own defaults (DA rev 139): the pins above turn demotion
+-  # off, and the waiter must be demoted for the wake to matter.
+-  L="$B/kernel_wait-syu-model.log"
+-  sw() { env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX \
+-         CCV_SYU_IMPL=model "$SKEL" --kernel build/oracle/wait/oracle.jsonl "$@"; }
+-  sw >"$L" 2>&1
+-  sw --break twake-no-restore >"$L.brk" 2>&1
+-  if [ "$(grep '^KERNEL' "$B/kernel_syu-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] &&
+-     grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+-     [ "$(field "$L" demote)" -gt 0 ] 2>/dev/null && [ "$(field "$L" rau_twake_restore)" -gt 0 ] 2>/dev/null &&
+-     grep -q "^kernel wait: stopped at the cycle cap" "$L.brk" && [ "$(field "$L.brk" finished)" = 0 ]; then
+-    say "CCV_SYU_IMPL=model: wait's timed waits via CRU" "PASS ($(field "$L" cycles) cycles, $(field "$L" rau_twake_restore) wake restore; twake-no-restore stops at the cap)"
+-  else
+-    bad "CCV_SYU_IMPL=model: wait's timed waits via CRU" "model: $(grep '^KERNEL' "$L") demote=$(field "$L" demote) rau_twake_restore=$(field "$L" rau_twake_restore); twake-no-restore: $(grep '^KERNEL' "$L.brk")"
+-  fi
+-fi
+ # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
+ # the fallback policy declines no demotion at the default P, and some at a
+ # P no restored warp reaches, which only the cfg can have told RAU. OOE's
+@@ -3284,15 +3172,9 @@ fi
+ # replays); kill-hold-ack holds kill_ack past
+ # CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
+ # 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
+-# MA rev 606's never-happens checks (MI-220, TI-900): split-blind hides the
+-# page test from eligibility, so a two-page load reaches A2's split
+-# (pgcross, cold TLB; warm it never does); first-late takes first passes a
+-# cycle past H + 1 (hit).
+ for spec in "replay-late|swap|CCV_RAU_DEMOTE=mlc|past the discard bound|" \
+             "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
+-            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan" \
+-            "split-blind|pgcross|CCV_MIU_TLB=cold|past eligibility's drop_split|" \
+-            "first-late|hit||not at H + 1|"; do
++            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
+   IFS='|' read -r brk k envs pat bin <<<"$spec"
+   log="$B/kernel_${k}_miu_${brk}_clean.log"; clog="$B/kernel_${k}_miu_${brk}.log"
+   env CCV_MIU_IMPL=model $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+@@ -3401,9 +3283,10 @@ done
+ # across all slots, as before MA rev 488, so the 27th leaves at 26;
+ # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
+ # The kill's cycle per implementation set (IMPL_PINS): under the DCU model
+-# 1940 sees too few completions at once, 2000 enough; under the MIU model at
+-# its cap-2 default (MA 628) 2020, the middle of 2010-2030, where both trip.
+-kca=$(impl_pins kill-cmpl at=1960); kca=${kca#at=}
++# 1940 sees too few completions at once, 2000 enough.
++# OA 752's discard reserve (OI-476, TI-957) moved the default from 1960
++# to 2080.
++kca=$(impl_pins kill-cmpl at=2080); kca=${kca#at=}
+ for brk in kill-cmpl-across-slots kill-cmpl-late; do
+   log="$B/kernel_cru-script_$brk.log"
+   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
+@@ -3563,7 +3446,7 @@ else
+   fi
+ fi
+ # Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
+-# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
++# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=300 (1000 before OA 752's discard reserve, OI-476): MLC demotion
+ # parks CTA 0's warps while CTA 1's wait to launch, so a free slot has both
+ # to choose from. Each order must finish clean and hit its own bin; launch
+ # and restore must part. age takes the same restores as restore here: warps
+@@ -3576,13 +3459,22 @@ for so in launch restore age; do
+   case $so in launch) bin=slot_launch_first;; restore) bin=slot_restore_first;; age) bin=slot_age_restore;; esac
+   log="$B/kernel_slot-order_$so.log"
+   CCV_RAU_DEMOTE=occmo3 CCV_RAU_RULE=occmo3 CCV_RAU_CONCURRENT=1 CCV_RAU_MIG_MAX=0 \
+-    CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
++    CCV_TB_LATENCY=300 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
+   w=$(ok "$log"); n=$(cover "$log" "$bin"); so_cyc[$so]=$(field "$log" cycles)
+   if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+     bad "contend, CCV_RAU_SLOT_ORDER=$so" "${w:-$bin=${n:-0}}"
+   else
+     say "contend, CCV_RAU_SLOT_ORDER=$so" "PASS ($bin=$n, ${so_cyc[$so]} cycles)"
+   fi
++  # OA 752 (TI-957): a bulk discard takes the credit ordinary memops leave.
++  if [ $so = launch ]; then
++    d=$(cover "$log" discard_reserved)
++    if [ "${d:-0}" = 0 ]; then
++      bad "contend: a discard takes the reserved credit (OA 752)" "discard_reserved=${d:-0}"
++    else
++      say "contend: a discard takes the reserved credit (OA 752)" "PASS (discard_reserved=$d)"
++    fi
++  fi
+ done
+ if [ -n "${so_cyc[launch]}" ] && [ "${so_cyc[launch]}" != "${so_cyc[restore]}" ]; then
+   say "contend: launch and restore orders part" "PASS (${so_cyc[launch]} vs ${so_cyc[restore]} cycles)"
+@@ -3596,7 +3488,12 @@ OK618="CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_IMPL=model CCV_RAU_MIU_STRA
+ log="$B/kernel_predkill_oa618.log"
+ env $OK618 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$log" 2>&1
+ clog="$B/kernel_predkill_kill-discard.log"
+-env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
++# OA 752's discard reserve (OI-476, TI-957) sends the kill's discard at
++# once, its ready landing while the warp is still killed, not FREE, which
++# RAU does not flag: under the default the injection goes uncaught. The
++# control runs at discard_reserve=0 until OI-477 lands (WA, WI; WI-119:
++# RAU flags a stray ready during a kill), then returns to the default.
++env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1,discard_reserve=0 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
+ if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+   bad "predkill, a kill sends no discard (OA-618)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+ elif grep -q "^CHECK rau: rau: MIU sends a ready for warp [0-9]* in FREE" "$clog"; then
+@@ -3862,8 +3759,7 @@ for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:ln
+             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
+   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
+   # dcu-ft-margin's kernel per implementation set (IMPL_PINS, MI-185 (4)):
+-  # under the MIU model vadd6 never reads a fold row in a fill's margin, and
+-  # at its cap-2 default (MA 628) lnorm1 no longer does; stream does (11).
++  # under the MIU model vadd6 never reads a fold row in a fill's margin.
+   if [ "$brk" = dcu-ft-margin ]; then k=$(impl_pins dcu-ft-margin kernel=$k); k=${k#kernel=}; fi
+   envs="CCV_DCU_IMPL=model"; [ "$set" = models ] && envs=$MODELS
+   log="$B/kernel_${brk}_dcu.log"
+diff --git a/tools/check-ooe-unit.sh b/tools/check-ooe-unit.sh
+index 81f9ba208..09fadb5c5 100755
+--- a/tools/check-ooe-unit.sh
++++ b/tools/check-ooe-unit.sh
+@@ -36,7 +36,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
+           late-fill-cap late-ret-cap late-steal late-issue-overdraw free-pad mo-zero \
+           ath-late dp-no-exempt sq-gap-1 due-epoch-lost free1 pc-kept-lost-rst wait-count-zero wait-bit-stuck \
+           wait-guard-drop cause-stray old-redirect sfu-interval-off kill-keep-queue bar-credit-skip restore-count-extra v64-from-accept parked-idle-hold pxfer-narrow monitor-reorder \
+-          cw-hold-0; do
++          cw-hold-0 no-reserve-sectioned no-reserve-unsectioned; do
+   if grep -q "^  control $c  *caught$" "$log"; then
+     say "control $c" "caught"
+   else
+@@ -44,7 +44,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
+   fi
+ done
+ n=$(grep -c "^  control " "$log")
+-if [ "$n" != 119 ]; then
+-  say "control count" "$n, want 119 (add a new one to this list)"; fail=1
++if [ "$n" != 121 ]; then
++  say "control count" "$n, want 121 (add a new one to this list)"; fail=1
+ fi
+ exit $fail
