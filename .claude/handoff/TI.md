@@ -49,18 +49,22 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-963 at rev 950. Next TI-964.
-  TI-960 (WI-123/124 CG residue), TI-961/962 (drain: level attr, CCV_RST_LAT),
-  TI-963 (WI-130 (b): hosts add no stage; RAU model's kill_valid a cycle
-  late vs RTL; (a) reference is WA's).
-- ti-drain (worktree /home/user/ti-drain, gate-scratch/TI-drain), on ti-kwm:
-  4543019b2 schema `level` attr for ccv_miu_rau_drain (Sender/Receiver,
-  chk LEVEL, gen-top tie, check-top-wiring --mutate-level, --break
-  level-credit). UNTESTED: build + check-skel/kernel/top/sv-hosted after the
-  WA-42 gate; then gate (after ti-kwm lands) and write a row naming the
-  commit (WI-129 drops rau_admit's ties). Then CCV_RST_LAT=2 (AR 598 (a)):
-  rtl/phys second reset stage, hosts hold C++ blocks LAT less tree stages,
-  pins from reset release; PI, RI add their stage; IN's RST-2 check after.
+- Register: TI tab's last row TI-967 at rev 954. Next TI-968.
+  TI-966 (re:RI-133: wrapper repeaters get CCV_RST_LAT's stage; RI holds
+  RI-rst), TI-967 (drain level landed bc8a956ba; WI-129 may drop ties).
+- Drain level LANDED bc8a956ba (RESUMED SCOPED PASS 40/40). Tip bc8a956ba.
+- ti-syu3 (worktree /home/user/ti-fan, gate-scratch/TI-syutop3): swap
+  b94fe229e + IN's rzr9cy (b09fa8ea7: heavy-units syu, wake taps,
+  kill_warp_mask budgeted input) + bc8a956ba. Local checks running, then
+  gate, then answer SI-34/SA-31 and IN-161 (ring SI SA IN).
+- CCV_RST_LAT = 2 next (AR 598, AR 600, TI-966, IN-163/164): the stage goes
+  in ccv_common_rpt itself at both BOUNDARY settings (no per-wrapper stage).
+  The param push must carry every block's second stage at once: TI's rpt,
+  RI's RCU (gate-scratch/RI-rst), PI's PCA, DI's DCU; OOE's depth is
+  unmeasured (children reset from tp_ooe_rst_r00h) until OI wires rst_n or
+  AR exempts; RAU joins when ccv_rau exists. Hosts hold C++ blocks in reset
+  LAT less tree stages; pins from reset release. Name the branch to IN
+  before pushing so it runs check-cg with the param on it.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
