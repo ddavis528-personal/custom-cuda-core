@@ -3456,11 +3456,9 @@ private:
   /// lowest free register (miu_pass.sv: a TLB hit's f0), so it goes on that
   /// register's slot or waits (pass_slot_hold); 0 lets a line take any slot.
   /// 2 (an upper bound): the lowest free register whose slot is open this
-  /// cycle; 3: the next free register after the last one taken (round robin);
-  /// 4: the lowest and the highest free register in turn (a flop's toggle);
-  /// 5: the RTL's round robin (miu_pass.sv tm): a pick's first line the next
-  /// free register at or after the pointer, which moves past it, and a later
-  /// line (a pair's way 1) the last free one in that order.
+  /// cycle; 3: miu_pass.sv's round robin (tm): the next free register at or
+  /// after a pointer that moves past each one taken, so a pick's lines sit on
+  /// successive slots (the lowest-free binding cost cm32 +0.78%).
   const unsigned pass_bind_ = envU("CCV_MIU_PASS_BIND", 0);
   unsigned pass_rr_ = 0;
   std::vector<uint64_t> pass_regs_;     ///< each register's release cycle (free at or before now)
@@ -4291,15 +4289,6 @@ private:
             const unsigned t = r % rate;
             if (pass_regs_[r] <= now_ && !(used >> t & 1u) && can(c.miu_dcu, t) && ids_.any(t)) { preg = int(r); break; }
           }
-        } else if (pass_room_ && preg >= 0 && pass_bind_ == 4 && (pass_rr_ & 1u)) {
-          for (unsigned r = unsigned(pass_regs_.size()); r-- != 0;)
-            if (pass_regs_[r] <= now_) { preg = int(r); break; }
-        } else if (pass_room_ && preg >= 0 && pass_bind_ == 5) {
-          const unsigned n = unsigned(pass_regs_.size());
-          for (unsigned i = 0; i != n; ++i) {
-            const unsigned r = got ? (pass_rr_ + n - 1 - i) % n : (pass_rr_ + i) % n;
-            if (pass_regs_[r] <= now_) { preg = int(r); break; }
-          }
         } else if (pass_room_ && preg >= 0 && pass_bind_ == 3) {
           for (unsigned i = 0; i != pass_regs_.size(); ++i) {
             const unsigned r = (pass_rr_ + i) % unsigned(pass_regs_.size());
@@ -4356,8 +4345,7 @@ private:
         request(j, idx, s);
         if (pass_room_ && preg >= 0) {
           pass_regs_[unsigned(preg)] = now_ + pass_hold_;
-          if (pass_bind_ == 4) ++pass_rr_;
-          else if (pass_bind_ != 5 || !got) pass_rr_ = (unsigned(preg) + 1) % unsigned(pass_regs_.size());
+          pass_rr_ = (unsigned(preg) + 1) % unsigned(pass_regs_.size());
         }
         if (got) pbin("pass_way1_sent");
         if (s1_byp) pbin("s1_bypass");
