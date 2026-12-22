@@ -251,6 +251,7 @@ module ccv_rau (
     .kmask_ca02h    (kill_warp_mask),
     .kep_ca02h      (kill_epoch),
     .kmask_c_ca02h  (kmask_c_ca02h),
+    .kmask_s_ca02h  (kill_warp_mask_syu),
     .kkind_ca02h    (kkind_ca02h),
     .hk0_ca02h      (hk0_ca02h),
     .kph_ca02h      (kph_ca02h),
