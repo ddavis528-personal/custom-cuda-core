@@ -43,10 +43,15 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 194, next WI-132. Bookmarks: WA 273, IN 137, TI 951.
+  merged; OI-477 model check in). WI tab rev 194, next WI-132. Bookmarks: WA 276, IN 137, TI 951.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
+  - WA rev 276 re:WI-132: (1) a2 ruled only at 25 both settings + CG clean; where's the cut, what
+    are +12 flops. (2) admit drain capture GOES, fix st_en/nol_en, push CG clean. (3) proto aov send
+    stage + third retire stage alone. (4) explain ifm_same@195, try rows on admc_q + had in D.
+    (5) add clear-follows-ooe_alloc check. Agents: RTL t11 (commit for (2), $S/t11-proto-{a2v2,aov,
+    r3,d2}.diff), model t10 ($S/t10-model-v3.diff). Then WI-133.
   - WI-132 POSTED (rev 194, WA notified): answers rev 273. Asks WA: (1) a2 pairing (syu waits),
     needs one more cut; (2) rau_admit retire stage goes (proto $S/t11-proto-r-dr1.diff, fix 2 CG-5
     st_en/nol_en); (3) per-cycle reasons for S1 +54. Model v2 $S/t10-model-v2.diff (13 rau-test
