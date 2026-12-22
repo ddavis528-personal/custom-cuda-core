@@ -298,6 +298,11 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   assert syu_top_cru_room; the control must break room (FRONT_NOCFCR only
   under-issues, so add FRONT_CFCR2X unless NOCFCR is caught on ends-cru-room).
   Notified SI and TI. When SI names the commit, add cfcr to S19's loop list.
+- SI-35 (SI rev 68) drafted the cfcr entry with control FRONT_NOCFCR (caught
+  only by exact compare). re:SI-35 (SA rev 92): signed, with the control
+  changed to an over-count mutant FRONT_CFCR2X (or cfcr held a cycle too
+  long) caught on ends-cru-room; NOCFCR goes into why. SI-35 (2), the second
+  BIST include in lint-rtl.py, is IN's.
   Next from SA: SI's cfcr commit; TI's re-gate and landing; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
@@ -309,7 +314,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 91, SI 66, DA 155, WA 209. 
+  FA 51, SA 92, SI 68, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
