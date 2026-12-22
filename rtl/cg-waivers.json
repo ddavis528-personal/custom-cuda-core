@@ -262,6 +262,50 @@
    "credit": true
   },
   {
+   "module": "dcu_cred",
+   "rule": "CG-1",
+   "target": "ent_q_cc05h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "credit": true,
+   "by": "DI (MA 636 (2), the DCU tab; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-19",
+   "why": "ccv_dcu_miu_cred's first payload stage, each bank's entry return (dcu_bctl ent_ret) captured as it arrives, one flop a bank (8; the second stage, loaded under the valid's flop, is gated). NGD-5 keeps the OR of the banks' returns out of ccv_dcu between bctl and bstd, so the returns are captured here. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle. The valid cv_q_cc05h and rst_cr01h_n sit within the module's own allowance; its twin std_q_cc05h is waived below. Credit-return pulse flops, charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+  },
+  {
+   "module": "dcu_cred",
+   "rule": "CG-1",
+   "target": "std_q_cc05h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "credit": true,
+   "by": "DI (MA 636 (2), the DCU tab; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-19",
+   "why": "ccv_dcu_miu_cred's first payload stage, each bank's store-data return (dcu_bstd ret) captured as it arrives, one flop a bank (8; the second stage, loaded under the valid's flop, is gated). NGD-5 keeps the OR of the banks' returns out of ccv_dcu between bctl and bstd, so the returns are captured here. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle. The valid cv_q_cc05h and rst_cr01h_n sit within the module's own allowance; its twin ent_q_cc05h is waived above. Credit-return pulse flops, charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+  },
+  {
+   "module": "dcu_cap",
+   "rule": "CG-1",
+   "target": "crd_q_cc03h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "credit": true,
+   "by": "DI (DI-278; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-19",
+   "why": "ccv_miu_dcu_req's channel credit (DI-278; the model's receiver returns it the cycle after the pop, sim/skel/channel.h CreditAt::Pop): one flop, its D the valid's flop v_q_cc02h, so it is the valid a cycle on and nothing of this module's can gate it. With it the module's allowance (7 flops, taken smallest first) would be one over (rst_cr01h_n, we_q_cc03h, xg_q_cc02h/03h, mg_q_cc02h, mwe_q_cc03h and the lead pk_q's leftover). A credit-return pulse flop, charged to the DCU block's per-instance 2%, marked credit (Daniel's ruling on RI-14), as dcu_cred's."
+  },
+  {
+   "module": "dcu_pfcfg",
+   "rule": "CG-1",
+   "target": "crd_q_cc03h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "credit": true,
+   "by": "DI (DI-278 (3); Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-19",
+   "why": "cru_dcu_cfg_credit (DI-278 (3); the model's receiver returns it the cycle after the pop, CreditAt::Pop): one flop, its D the access valid's flop cv_q_cc02h, so it is the valid a cycle on and nothing of this module's can gate it. With it the module's allowance (7 flops, taken smallest first) is one over, and its answer valid rv_q_cc04h is the flop left out. A credit-return pulse flop, charged to the DCU block's per-instance 2%, marked credit (Daniel's ruling on RI-14), as dcu_cap's crd_q_cc03h."
+  },
+  {
    "module": "dcu_rarb",
    "rule": "CG-1",
    "target": "crf_q_cc06h",
@@ -679,6 +723,18 @@
    "block": true,
    "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
    "date": "2026-12-15"
+  },
+  {
+   "module": "dcu_mon",
+   "rule": "CG-3",
+   "target": "cq_q_cc03h",
+   "floor_pct": {"medium": 0, "high": 0},
+   "measured_pct": {"medium": 0, "high": 2},
+   "why": "The clear's entry flops, one an entry (32): rau_dcu_clr is a broadcast, which no_flop_port_budget cannot name, so it goes straight into these flops (AR rev 285 (5)) and every clear reads them a cycle late, which the schema allows (a late clear is a legal spurious wake). They sit under cq_en (any entry valid, an arm's lead or pending, or cq itself), the only enable from this module's own flops (CG-5: the clear mask has no valid of its own); clears are rare, so cq changes on 0% and 2% of its enabled cycles in medium and high. MA 668 (re:DI-297) rule (a): waived under MA rev 564 rule (b) and charged, with valid's and trig's 64, to the DCU block's 2% (96 flops).",
+   "by": "DI (dcu_mon's owner; MA 668, re:DI-297, rule (a), under MA rev 564 rule (b): cq waived and charged to the DCU block's 2%)",
+   "block": true,
+   "ruling": "MA 668 (re:DI-297), rule (a) under MA rev 564 rule (b): dcu_mon's clear entry flops charged, with valid and trig, to the DCU block's 2% (96 flops)",
+   "date": "2026-12-20"
   },
   {
    "module": "miu_rec",

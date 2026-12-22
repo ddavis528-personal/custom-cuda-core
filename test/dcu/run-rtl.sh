@@ -2,6 +2,11 @@
 # DI's DCU RTL benches under Verilator, assertions on (docs/dcu-impl.md; MA's
 # Phase 2 slice 1, DCU tab rev 82): each module against its value model, at
 # the sizes its units use. One PASS line each; any failure fails the run.
+#   ccv_dcu: the interim block top (DI-270, OA 522 form): its generator
+#            (test/dcu/gen-interim-top.py) writes rtl/dcu/ccv_dcu.sv and
+#            ccv_dcu.tp.txt unchanged from test/dcu/interim_top_conn.py, it
+#            lints whole under Verilator -Wall with every child, and its
+#            control wide (one connection a bit too wide) is refused
 #   dcu_wake: test/dcu/wake_tb.cpp, DCU's outbound wakes against the OR
 #            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
 #            and its control nowb (the writeback buffer's term dropped, MA
@@ -34,8 +39,14 @@
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
 #            unclamped), which must fail
-#   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
-#            early (the payload taken with its valid), which must fail
+#   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture and its channel
+#            credit, and its controls early (the payload taken with its
+#            valid) and dropcrd (CCV_CTL_CAP_DROP_NO_CREDIT), which must fail
+#   dcu_cred: test/dcu/cred_tb.cpp, ccv_dcu_miu_cred's valid a cycle, and its payload two,
+#            after the banks' entry and store-data returns (MA 636 (2)),
+#            and its controls nodelay (the bits expected as they arrive) and samepay (the payload in its valid's cycle),
+#            which must fail, and entonly (CCV_CTL_CRED_ENT_ONLY), which must
+#            trip cred_valid_is_or
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
 #            controls highest (the highest slot picked), xbusy (a relook taken
 #            beside a lead) and wbr (a same-edge
@@ -194,6 +205,7 @@ test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.buil
 control dcu_pf_st_rfwd rfwd --seed 1
 test/dcu/cg-build.sh dcu_pf_st_fm1 "$B/dcu_pf_st_fm1" >"$B/dcu_pf_st_fm1.build.log" 2>&1
 control dcu_pf_st_fm1 fm1 --seed 1
+asserts sfull_ignored dcu_pf_st_sfi pf_st_sfull_refused --seed 1   # CCV-L23 guard, u_pf_st.sfull (DI-273)
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done
@@ -203,6 +215,7 @@ for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
 done
 control dcu_pfcfg noclamp
+control dcu_pfcfg credlate
 for seed in 1 2; do
   bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
 done
@@ -214,6 +227,12 @@ done
 test/dcu/cg-build.sh dcu_mon_nprb "$B/dcu_mon_nprb" >"$B/dcu_mon_nprb.build.log" 2>&1
 control dcu_mon_nprb noprb
 control dcu_cap early
+test/dcu/cg-build.sh dcu_cap_dcrd "$B/dcu_cap_dcrd" >"$B/dcu_cap_dcrd.build.log" 2>&1
+control dcu_cap_dcrd dropcrd
+bench dcu_cred test/dcu/cg-build.sh dcu_cred "$B/dcu_cred" -- "$B/dcu_cred/tb"
+control dcu_cred nodelay
+control dcu_cred samepay
+asserts entonly dcu_cred_eo cred_valid_is_or   # the valid without the store returns
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
 control dcu_btag wbr
@@ -240,6 +259,13 @@ control dcu_btag pfheld
 for seed in 3 5 7; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
   bench "dcu_bctl vf seed $seed" true -- "$B/dcu_bctl/tb" --seed $seed --vf
+done
+# Bank 5's run (MA 649: the strap bank_cr00h tied at 5, the same netlist): the
+# bench drives bank 5's traffic and the other banks' noise around it, at the
+# default run's seeds.
+for seed in 3 7; do
+  bench "dcu_bctl bank 5 seed $seed" test/dcu/cg-build.sh dcu_bctl_bk5 "$B/dcu_bctl_bk5" -- \
+    "$B/dcu_bctl_bk5/tb" --seed $seed
 done
 # Flood seeds 1 and 3: under the store-read hold (MA rev 575) seed 2's
 # stimulus no longer meets a margin re-read; every bin is still required.
@@ -347,6 +373,13 @@ control dcu_bctl_fnk fixnokill
 # bench's model of k2's compare must catch it.
 test/dcu/cg-build.sh dcu_bctl_khd0 "$B/dcu_bctl_khd0" >"$B/dcu_bctl_khd0.build.log" 2>&1
 control dcu_bctl_khd0 khd0
+# CCV-L23 guards on the interim top's cross-module loops (MA 631/632; DI-273):
+# each assertion is the reader's check that its loop is honoured, with a build
+# that ignores the input it guards.
+asserts khd_wb dcu_bctl_khd0 bctl_khd_wb --seed 1
+asserts store_nobook dcu_bctl_snb bctl_store_booked --seed 1
+asserts mue_ignored dcu_bctl_mui bctl_mue_withholds --seed 1
+asserts nocap dcu_bctl_ncp bctl_cap_holds --seed 1
 # The victim's hold (MA rev 569): a check of a dirty victim's set whose k2
 # falls after the victim left the tags but before dcu_wb shows it live is
 # held; with no hold, the bench's model of k2's compare must catch it.
@@ -622,4 +655,33 @@ done
 # A bank sends a done for a buffer it never took (the bench's bank breaks
 # the contract): the assertion catches it.
 asserts untaken dcu_prb prb_done_in_bank --control untaken --seed 1
+# The interim top: generated from its table, lint-clean with every child,
+# and a connection of the wrong width refused by the generator.
+if python3 test/dcu/gen-interim-top.py --check >"$B/ccv_dcu.gen.log" 2>&1; then
+  say "ccv_dcu generated from its table" "PASS"
+else
+  say "ccv_dcu generated from its table" "FAIL ($B/ccv_dcu.gen.log)"; fail=1
+fi
+if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY \
+     --top-module ccv_dcu -Irtl/include -Irtl/generated -Irtl/top/ports \
+     -y rtl/common -y rtl/macro -y rtl/ctech/sim -y rtl/clk -y rtl/dcu \
+     rtl/generated/ccv_params_pkg.sv rtl/ccv_assert_pkg.sv rtl/dcu/ccv_dcu.sv \
+     >"$B/ccv_dcu.lint.log" 2>&1 && ! grep -q "ccv_dcu.sv" "$B/ccv_dcu.lint.log"; then
+  say "ccv_dcu lint" "PASS"
+else
+  say "ccv_dcu lint" "FAIL ($B/ccv_dcu.lint.log)"; fail=1
+fi
+# Control wide: bctl's req_id from a slice a bit too wide.
+python3 - "$B/ccv_dcu.wide.py" <<'PY'
+import sys
+s = open("test/dcu/interim_top_conn.py").read()
+s += '\nCONN["bctl.rid_cc02h"] = ("rarb.srid_cc06h[0 +: 33]", "")\n'
+open(sys.argv[1], "w").write(s)
+PY
+if ! python3 test/dcu/gen-interim-top.py --conn "$B/ccv_dcu.wide.py" --check >"$B/ccv_dcu.wide.log" 2>&1 &&
+   grep -q "width" "$B/ccv_dcu.wide.log"; then
+  say "ccv_dcu control wide" "caught"
+else
+  say "ccv_dcu control wide" "NOT CAUGHT ($B/ccv_dcu.wide.log)"; fail=1
+fi
 exit $fail

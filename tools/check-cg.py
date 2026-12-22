@@ -3468,25 +3468,60 @@ def block_reset(name, top, files, blackbox, units):
     return out, l
 
 
-def reset_global(units, blocks):
-    """The global balance, report-only until the reset tree is modelled
-    (Q-37: ccv_top fans rst_n to every block unflopped): each block's
-    latency and each repeater kind's, and the spread."""
+def rst_lat():
+    """CCV_RST_LAT from params, the one reset depth every RTL block top and
+    every repeater kind must reach (TI-961, AR 597 (1), Q-37), or None
+    while params holds none: then the global balance is report-only."""
+    try:
+        return int(param("CCV_RST_LAT"))
+    except KeyError:
+        return None
+
+
+def reset_global(units, blocks, want=None, tree=None):
+    """The global balance (RST-2 across blocks, Q-37): each block's latency
+    and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
+    TI-961, AR 598 (2), superseding AR 597 (a)), each one's own reset
+    stages plus the reset tree's stages to it, from the top's rst_n, must
+    equal it, a shallower one padding itself, and a block whose latency is
+    not measured fails too; without, report-only. `tree` maps a line's key
+    ("block <name>", "repeater <name>") to the tree's stages; none is built
+    until block z exists, so every receiver's is 0 today (AR 598 (2)).
+    Returns (lines, failures)."""
+    tree = tree or {}
     lat = {}
     for name, l in sorted(blocks.items()):
-        if l is not None:
+        if l is not None or want is not None:
             lat["block " + name] = l
     for u in units:
         if u.module == RPT and getattr(u, "rst_own", None):
             lat["repeater %s" % u.name] = max(u.rst_own)
-    lines = ["RST-2 global: %-40s reset arrives at cycle %d" % (k, v)
+    lines = ["RST-2 global: %-40s reset arrives at cycle %s" % (k, v)
              for k, v in sorted(lat.items())]
-    vals = set(lat.values())
-    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, not "
-                 "failed, until the reset tree is modelled (Q-37)"
-                 % ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
-                    if vals else "unknown", len(lat)))
-    return lines
+    vals = {v for v in lat.values() if v is not None}
+    spread = ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
+              if vals else "unknown")
+    if want is None:
+        lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, "
+                     "not failed, until params holds CCV_RST_LAT (Q-37)" % (spread, len(lat)))
+        return lines, []
+    fails = []
+    for k, v in sorted(lat.items()):
+        if v is None:
+            fails.append("RST-2 global: %s: its reset depth is not measured, so it cannot be "
+                         "held to CCV_RST_LAT %d (AR 598, Q-37)" % (k, want))
+            continue
+        t = tree.get(k, 0)
+        if v + t != want:
+            fails.append("RST-2 global: %s: reset arrives at cycle %d (%d own + %d tree), "
+                         "CCV_RST_LAT is %d: %s (every RTL top and repeater at the one depth "
+                         "from the top's rst_n, a shallower one padding itself; AR 598, Q-37)"
+                         % (k, v + t, v, t, want,
+                            "needs +%d reset stage(s)" % (want - v - t) if v + t < want
+                            else "%d reset stage(s) over" % (v + t - want)))
+    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s), held to "
+                 "CCV_RST_LAT %d (Q-37)" % (spread, len(lat), want))
+    return lines, fails
 
 
 INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
@@ -3612,38 +3647,44 @@ def module_budget(findings, units, waivers=(), arrivals=None):
     findings are taken smallest first while they fit. A finding of a module
     measured in several units is excused only if every one takes it. A
     repeater's control pulses are not its own to take: they count against
-    its wrapper's budget (status "wrapper"). A finding a lead- or
-    credit-marked waiver in `waivers` takes (block_charged_waiver) spends no
-    module allowance: it is left for that waiver, whose flops count against
-    the block's 2% (RI-75, RA-167). Returns a line per unit."""
+    its wrapper's budget (status "wrapper"). A finding a waiver in
+    `waivers` takes (accepted_waiver) spends no module allowance: it is left
+    for that waiver. A lead-, credit- or block-marked waiver's flops count
+    against the block's 2% (RI-75, RA-167); an unmarked one's leave both
+    (WI-125, IN-155, WA rev 264: a signed waiver wins over the allowance,
+    so a register the allowance would take can be waived). Returns a line
+    per unit."""
     for f in findings:
         if f.status == "open" and rpt_control(f):
             f.status = "wrapper"
     cand = [f for f in findings if f.status == "open" and f.budgetable
-            and block_charged_waiver(f, waivers, arrivals) is None]
+            and accepted_waiver(f, waivers, arrivals) is None]
     seen, taken, lines = collections.defaultdict(set), collections.defaultdict(set), []
     for u in units:
         if u.errors or u.nl is None:
             continue
         total = len(u.nl.flops)
         allow = max(total * BUDGET_PCT / 100.0, MODULE_FLOPS - 1)
-        items = []
+        groups = {}
         for k, f in enumerate(cand):
             if f.module != u.module or (f.unit is not None and f.unit != u.name):
                 continue
-            n = unit_flops(u, f)
             seen[k].add(u.name)
-            items.append((n, f.rule, sorted(f.regs), k))
+            g = groups.setdefault(charge_key(f), [unit_flops(u, f), f.rule, sorted(f.regs), []])
+            g[3].append(k)
+        # One register's flops are taken once, with every finding on them
+        # (charge_key: a CG-3 gate short in two scenarios; WI-123 (6)).
         used = count = 0
-        for n, _, _, k in sorted(items):
+        for n, _, _, ks in sorted(groups.values()):
             if used + n > allow:
                 break
             used += n
-            count += 1
-            taken[k].add(u.name)
+            count += len(ks)
+            for k in ks:
+                taken[k].add(u.name)
         wrap = sum(unit_flops(u, f) for f in findings if f.status == "wrapper"
                    and f.module == u.module and f.unit in (None, u.name))
-        if items or wrap:
+        if groups or wrap:
             lines.append("module budget: unit %-12s %5d flops, %4.1f allowed, %d auto-waived "
                          "in %d finding(s)%s" % (u.name, total, allow, used, count,
                                                  "; %d control flops to its wrapper's budget"
@@ -3700,6 +3741,18 @@ def took_flops(el, f):
     return n
 
 
+def charge_key(f):
+    """What a budget charges a finding's flops under: a CG-3 finding on a
+    gate is reported in each scenario its DCGE falls short in, but its
+    flops are one register's, so findings on the same unit, register and
+    enable share one charge in the module allowance and the block's 2%
+    (WI-123 (6): rau_admit's 8-flop nolo_q, short in medium and high, was
+    charged 16). Any other finding is its own charge."""
+    if f.rule == "CG-3" and f.scenario is not None:
+        return ("CG-3", f.module, f.unit, frozenset(f.regs), f.enable)
+    return ("f", id(f))
+
+
 def unit_flops(u, f):
     """A finding's flops as its unit's replayed netlist counts them, as the
     module budget took them."""
@@ -3728,8 +3781,12 @@ def block_budget(findings, parts, units):
         fails += cover
         el = {"total": total, "inst": inst}
         budget = el["total"] * BUDGET_PCT / 100.0
-        used, ctl, wvd, items = 0, 0, 0, []
+        used, ctl, wvd, items, charged = 0, 0, 0, [], set()
         for f in took:
+            # A register's flops count once in the block too (charge_key).
+            if charge_key(f) in charged:
+                continue
+            charged.add(charge_key(f))
             n = took_flops(el, f)
             if n:
                 used += n
@@ -3787,6 +3844,15 @@ def waiver_for(f, waivers):
             continue
         return w
     return None
+
+
+def accepted_waiver(f, waivers, arrivals=None):
+    """The waiver that will take finding f, or None: the waiver policy()
+    tries for it, not refused. Such a finding spends no module allowance:
+    the waiver takes it before the allowance does (WI-125, IN-155, WA rev
+    264). A refused waiver's finding is the allowance's as before."""
+    w = waiver_for(f, waivers)
+    return None if w is None or waiver_refusal(w, f, arrivals) else w
 
 
 def block_charged_waiver(f, waivers, arrivals=None):
@@ -3936,11 +4002,12 @@ def load(path, key):
 
 
 def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE, parts=(),
-           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None):
+           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None, reset_parts=(),
+           want_lat=None):
     """Apply each module's budget, then the waivers, then the ratchets: a
-    budget leaves what a lead- or credit-marked waiver takes to that waiver
-    (RI-75, RA-167), and a waiver for what a budget already takes is refused
-    as excusing nothing,
+    budget leaves what a waiver takes to that waiver (RI-75, RA-167 for a
+    lead- or credit-marked one; WI-125, IN-155 for any), and a waiver that
+    takes nothing is refused as excusing nothing,
     and a waiver takes effect with no ratchet edit, the ratchet entry it
     supersedes reported but not failed (OI-59). Then check that each block's
     budget holds what its modules' took. Returns the failures and the
@@ -3951,8 +4018,15 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in parts:
         more, blats[name] = block_reset(name, top, files, bbs, units)
         findings.extend(more)
+    # An interim top (RAU's, today) is in no block sum, but its reset depth
+    # is held to the global one all the same (TI-961); its own RST-2 inside
+    # the block waits for it to be assembled.
+    for name, top, files, bbs in reset_parts:
+        _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    lines += reset_global(units, blats)
+    glines, gfails = reset_global(units, blats, rst_lat() if want_lat is None else want_lat)
+    lines += glines
+    fails += gfails
     for f in findings:
         if f.status != "open":
             continue
@@ -4242,8 +4316,11 @@ def main_check(only=None, verbose=False):
                                        "budget and the other units aside"))
         return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
+    have = {p[0] for p in parts}
+    every = type("every", (), {"__contains__": lambda self, b: True})()
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
-                          fratchet=fratchet)
+                          fratchet=fratchet,
+                          reset_parts=[p for p in partitions(modules, every) if p[0] not in have])
     sums, ifails = interim_sums()
     more, ilines = interim_sums_check(sums, interim_state())
     fails += ifails + more
@@ -4589,17 +4666,116 @@ def charged_budget_selftest(expect):
                    % (total, bf))
     finally:
         globals()["block_parts"] = saved
-    #     The controls: the waiver unmarked, the captures spend the allowance
-    #     (7 taken, the eighth waived), and the 3 flops stand; marked but
-    #     refused (max_flops 0), the same, the refusal named.
+    #     Unmarked, the waiver still takes the captures before the allowance
+    #     (WI-125, IN-155, WA rev 264): all 8 waived, the 3 flops auto-waived,
+    #     and only those 3 count against the block's 2% (3 of 300 hold).
     fails, fs, _ = run(w)
-    expect(fs[-1].status == "open" and any("kack" in x for x in fails)
-           and sum(f.status == "module" for f in fs[:-1]) == 7,
-           "an unmarked waiver's captures left the module allowance: %s" % fails)
-    fails, fs, _ = run(dict(w, credit=True, max_flops=0))
-    expect(fs[-1].status == "open" and any("refused" in x for x in fails)
-           and any("kack" in x for x in fails),
-           "a refused credit waiver's captures left the module allowance: %s" % fails)
+    expect(not fails and fs[-1].status == "module"
+           and all(f.status == "waived" and not block_charged(f) for f in fs[:-1]),
+           "an unmarked waiver's captures spent the module allowance: %s; %s"
+           % (fails, [f.status for f in fs]))
+    saved = globals()["block_parts"]
+    try:
+        globals()["block_parts"] = lambda *a: (
+            300, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+        bl, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+        expect(not bf and any("3 auto-waived" in x for x in bl),
+               "an unmarked waiver's 8 flops counted against the block: %s; %s" % (bl, bf))
+    finally:
+        globals()["block_parts"] = saved
+    #     The control: marked but refused (max_flops 0), the captures spend
+    #     the allowance (7 taken, the eighth open), the 3 flops stand, and the
+    #     refusal is named; unmarked and refused, the same.
+    for ww, what in ((dict(w, credit=True, max_flops=0), "credit"), (dict(w, max_flops=0), "unmarked")):
+        fails, fs, _ = run(ww)
+        expect(fs[-1].status == "open" and any("refused" in x for x in fails)
+               and any("kack" in x for x in fails)
+               and sum(f.status == "module" for f in fs[:-1]) == 7,
+               "a refused %s waiver's captures left the module allowance: %s" % (what, fails))
+
+
+def scenario_charge_selftest(expect):
+    """A CG-3 gate short in two scenarios is one register's flops, charged
+    once (charge_key, WI-123 (6)), in pure Python (stand-in units): an
+    8-flop register short in medium and high, in a 400-flop unit (8.0
+    allowed), is taken whole and counts 8 in a 400-flop block (8.0
+    allowed). The controls: two different 8-flop registers, or one
+    register's two gates (two enables), are two charges: one is taken and
+    the other stands, and the block counts 16 when both are taken."""
+    class _NL:
+        flops = range(400)
+
+    class _U:
+        name, module, errors, nl, data = "fx_sc", "cg_fx_sc", [], _NL(), {}
+
+    def cg3(reg, sc, en):
+        f = Finding("CG-3", "cg_fx_sc", [reg], "%s DCGE short in %s" % (reg, sc), "fx_sc", 8, True)
+        f.scenario, f.pct, f.enable = sc, 50.0, en
+        return f
+
+    def block(fs, total):
+        saved = globals()["block_parts"]
+        try:
+            globals()["block_parts"] = lambda *a: (
+                total, [("cg_fx_sc", 1, {}, "fx_sc")], [], type("st", (), {"seconds": 0.0}))
+            return block_budget(fs, [("fx_sc", "cg_fx_sc", [], [])], [_U()])
+        finally:
+            globals()["block_parts"] = saved
+
+    fs = [cg3("nolo_q", "medium", "nolo_en"), cg3("nolo_q", "high", "nolo_en")]
+    lines = module_budget(fs, [_U()])
+    expect(all(f.status == "module" for f in fs)
+           and any("8 auto-waived in 2 finding(s)" in x for x in lines),
+           "one 8-flop register short in two scenarios was not taken once: %s; %s"
+           % ([f.status for f in fs], lines))
+    bl, bf = block(fs, 400)
+    expect(not bf and any("8 auto-waived" in x for x in bl),
+           "one register short in two scenarios was charged twice in the block: %s; %s" % (bl, bf))
+    #     The controls: two registers, or two gates of one, are two charges.
+    for a, b, what in ((("nolo_q", "nolo_en"), ("rdy_q", "rdy_en"), "two registers"),
+                       (("nolo_q", "nolo_en"), ("nolo_q", "nolo_b_en"), "two gates of one register")):
+        fs = [cg3(a[0], "medium", a[1]), cg3(b[0], "high", b[1])]
+        module_budget(fs, [_U()])
+        expect(sorted(f.status for f in fs) == ["module", "open"],
+               "%s, 8 flops each, both fit an 8.0 allowance: %s" % (what, [f.status for f in fs]))
+        for f in fs:
+            f.status = "module"
+        bl, bf = block(fs, 400)
+        expect(bool(bf) and any("16 flops auto-waived" in x for x in bf),
+               "%s taken were not charged 16 in the block: %s; %s" % (what, bl, bf))
+
+
+def reset_global_selftest(expect):
+    """RST-2 across blocks against CCV_RST_LAT (TI-961, AR 598, Q-37), in
+    pure Python: with the depth 2, a block at 2 and a repeater kind at 2
+    pass; a block at 1 fails needing +1, one at 3 fails one over, and one
+    not measured fails. The controls: with no CCV_RST_LAT the same
+    latencies are report-only, and at the depth they pass. The tree term
+    (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
+    2 with one tree stage fails over."""
+    class _R:
+        module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
+
+    blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
+    lines, fails = reset_global([_R()], blocks, 2)
+    expect(len(fails) == 3
+           and any("block bb: reset arrives at cycle 1" in x and "needs +1" in x for x in fails)
+           and any("block cc" in x and "1 reset stage(s) over" in x for x in fails)
+           and any("block dd" in x and "not measured" in x for x in fails)
+           and not any("block aa" in x or "rpt_x" in x for x in fails),
+           "RST-2 global against CCV_RST_LAT 2: %s" % fails)
+    _, fails = reset_global([_R()], blocks, None)
+    expect(not fails, "RST-2 global failed with no CCV_RST_LAT: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 2)
+    expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 1)
+    expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
+           "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
+    expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
+    _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
+    expect(len(fails) == 1 and "(2 own + 1 tree)" in fails[0] and "1 reset stage(s) over" in fails[0],
+           "RST-2 global missed 2 own + 1 tree over CCV_RST_LAT 2: %s" % fails)
 
 
 def bench_selftest(expect):
@@ -5904,6 +6080,8 @@ def selftest():
     heavy_selftest(expect)
     bench_selftest(expect)
     charged_budget_selftest(expect)
+    scenario_charge_selftest(expect)
+    reset_global_selftest(expect)
     reset_or_selftest(expect)
     common_factor_selftest(expect)
     macro_selftest(expect)

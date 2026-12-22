@@ -1,6 +1,6 @@
 //===-- mshr_tb.cpp - dcu_mshr bench: one bank's miss buffers ---------------===//
 //
-// Drives one bank's dcu_mshr (BK = MSHR_BK, the build's -GBK) as its
+// Drives one bank's dcu_mshr (its bank strap bank_cr00h = MSHR_BK) as its
 // neighbours do: dcu_cap's lookups (the lead at H+2 with its set index,
 // whose low bits are the bank; the payload at D1; other banks' lookups and
 // dropped ones in other slots beside this bank's one live lookup, MA-27),
@@ -428,6 +428,7 @@ struct Bench {
   }
   void reset() {
     dut->rst_n = 0;
+    dut->bank_cr00h = kBk;   // the strap, held from reset on (MA 645)
     quiet();
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
