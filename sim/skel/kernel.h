@@ -550,6 +550,12 @@ std::string kernelName(const std::string &oracle_path);
 /// Call once per cycle, after every block has run it; it clears k.busy.
 struct KernelEnd {
   static constexpr uint64_t kReset = 2, kTail = 8;
+  /// The first cycle a block runs: rst_n lets go at kReset, and every
+  /// block's flops, as every repeater's, leave reset CCV_RST_LAT cycles on
+  /// (AR 598 (a), AR 600). Both hosts hold their C++ blocks to it, so a C++
+  /// block and an RTL one beside it start the same cycle. The reset tree's
+  /// stages (block z) are none until it exists.
+  static constexpr uint64_t kRelease = kReset + ccv::kRstLat;
   uint64_t quiet = 0, finish = 0;
   bool finished = false;
   /// Per slot, the cycles its sender saw a stall on a no_stall channel

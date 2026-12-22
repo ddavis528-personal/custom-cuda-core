@@ -676,6 +676,28 @@ def wrapper_plan(binst, cinst, ports, names, ft, reuse):
     return plan
 
 
+# A repeater's reset stages (ccv_common_rpt RST_STAGES): CCV_RST_LAT less the
+# reset tree's, which are none until block z exists (AR 598 (2)). In SV the
+# package constant, so the wrapper cannot drift from params; in the unit
+# list (rtl/top/rpt-units.json) its value, read from the same source.
+RST_TREE_STAGES = 0
+RPT_RST_SV = ("ccv_params_pkg::CCV_RST_LAT" if not RST_TREE_STAGES else
+              "ccv_params_pkg::CCV_RST_LAT - %d" % RST_TREE_STAGES)
+
+
+def rpt_rst_stages():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                           "params", "ccv_params.json")) as f:
+        ps = {q["name"]: q for q in json.load(f)["params"]}
+    if "CCV_RST_LAT" not in ps:
+        sys.exit("gen-top: params/ccv_params.json has no CCV_RST_LAT, which every "
+                 "repeater's reset depth comes from")
+    n = ps["CCV_RST_LAT"]["value"] - RST_TREE_STAGES
+    if n < 1:
+        sys.exit("gen-top: CCV_RST_LAT less the reset tree's stages is %d; RST-1 needs 1" % n)
+    return n
+
+
 def rpt_inst(L, name, stages, c, src, dst, boundary=0, dst_end=False, cor=False):
     """One ccv_common_rpt for a channel instance. `src` and `dst` map a signal to
     its per-slot net names (a function of slot and sig); `boundary` is the
@@ -693,8 +715,11 @@ def rpt_inst(L, name, stages, c, src, dst, boundary=0, dst_end=False, cor=False)
         lead += ", .CREDIT_ON_RECEIPT(1'b1)"
     cat = lambda f, sig: "{%s}" % ", ".join(f(sl, sig) for sl in reversed(range(r)))
     dcat = (lambda f, sig: "'0" if sig == "credit" else cat(f, sig)) if cor else cat
-    L.append("  ccv_common_rpt #(.STAGES(%s), .BOUNDARY(%d), .SLOTS(%d), .PAYLOAD_W(%d)%s) %s ("
-             % (stages, boundary, r, c["bits"], lead, name))
+    # The reset's stages: CCV_RST_LAT less the reset tree's (AR 598 (a),
+    # AR 600), so every repeater leaves reset the cycle the blocks do.
+    L.append("  ccv_common_rpt #(.STAGES(%s), .BOUNDARY(%d), .RST_STAGES(%s), .SLOTS(%d), "
+             ".PAYLOAD_W(%d)%s) %s ("
+             % (stages, boundary, RPT_RST_SV, r, c["bits"], lead, name))
     L.append("    .clk(core_clk), .rst_n(rst_n),")
     L.append("    .src_valid(%s), .src_payload(%s)," % (cat(src, "valid"), cat(src, "payload")))
     L.append("    .src_wake(%s), .src_credit(%s), .src_stall(%s),"
@@ -1550,8 +1575,8 @@ def rpt_units(binst, cinst, names, ports, ft, plan):
                                                   r, w, lead_tag(lead)),
             "module": "ccv_common_rpt",
             "files": ["rtl/phys/ccv_common_rpt.sv"],
-            "params": dict({"STAGES": st, "BOUNDARY": b, "SLOTS": r, "PAYLOAD_W": w,
-                            "LEAD_MASK": lit}, **extra),
+            "params": dict({"STAGES": st, "BOUNDARY": b, "RST_STAGES": rpt_rst_stages(),
+                            "SLOTS": r, "PAYLOAD_W": w, "LEAD_MASK": lit}, **extra),
             "clock": "clk",
             "reset": "!rst_n",
             "instances": users,
