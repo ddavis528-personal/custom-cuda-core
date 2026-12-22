@@ -61,7 +61,7 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full", "pass_merged", "pass_room_hold", "pass_way1_drop", "pass_way1_sent", "s1_bypass", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
+                          "miu_memop_rec_full", "pass_merged", "pass_room_hold", "pass_way1_drop", "pass_way1_sent", "s1_bypass", "pass_slot_hold", "pick_page_held", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
@@ -3452,7 +3452,20 @@ private:
   /// unsent lines share one hash (VA[10:7]), the RTL's test (MA 694: miu_snd's
   /// one-hot found set off the write).
   const unsigned s1_bypass_ = envU("CCV_MIU_S1_BYPASS", 0);
-  std::multiset<uint64_t> pass_regs_;   ///< each held register's release cycle
+  /// MA 696: register r is on lookup slot r % 4, and a pass's line takes the
+  /// lowest free register (miu_pass.sv: a TLB hit's f0), so it goes on that
+  /// register's slot or waits (pass_slot_hold); 0 lets a line take any slot.
+  /// 2 (an upper bound): the lowest free register whose slot is open this
+  /// cycle; 3: the next free register after the last one taken (round robin).
+  const unsigned pass_bind_ = envU("CCV_MIU_PASS_BIND", 0);
+  unsigned pass_rr_ = 0;
+  std::vector<uint64_t> pass_regs_;     ///< each register's release cycle (free at or before now)
+  /// The lowest free register, or -1.
+  int passFree() const {
+    for (unsigned r = 0; r != pass_regs_.size(); ++r)
+      if (pass_regs_[r] <= now_) return int(r);
+    return -1;
+  }
   /// The record has asked its rec_cap_ lines this cycle.
   bool recCapped(const Job &j) const { return j.rec && j.rq_at == now_ && j.rq_n >= rec_cap_; }
   static bool envIs(const char *n, const char *v) {
@@ -4180,8 +4193,9 @@ private:
     // held, and a pair's later line goes only while the spare rule holds
     // (free >= reserved + 3: two registers left beyond it), else it is
     // dropped as at A2 and asked again pass_drop_ cycles on (tx1).
-    pass_regs_.erase(pass_regs_.begin(), pass_regs_.upper_bound(now_));
-    const unsigned room_occ = unsigned(pass_regs_.size());
+    pass_regs_.resize(kPassRegs, 0);
+    unsigned room_occ = 0;
+    for (uint64_t t : pass_regs_) room_occ += t > now_;
     for (Job &j : jobs_) {
       if (pick_job && !ctl("pick-many")) break;
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
@@ -4267,13 +4281,35 @@ private:
           continue;   // its other lines, to other lines and banks, may go
         }
         unsigned s = 0, open = rate;
-        while (s != rate && ((used >> s & 1u) || !can(c.miu_dcu, s) || !ids_.any(s))) {
-          if (open == rate && !(used >> s & 1u) && can(c.miu_dcu, s)) open = s;
-          ++s;
+        int preg = pass_room_ ? passFree() : -1;
+        if (pass_room_ && preg >= 0 && pass_bind_ == 2) {
+          for (unsigned r = 0; r != pass_regs_.size(); ++r) {
+            const unsigned t = r % rate;
+            if (pass_regs_[r] <= now_ && !(used >> t & 1u) && can(c.miu_dcu, t) && ids_.any(t)) { preg = int(r); break; }
+          }
+        } else if (pass_room_ && preg >= 0 && pass_bind_ == 3) {
+          for (unsigned i = 0; i != pass_regs_.size(); ++i) {
+            const unsigned r = (pass_rr_ + i) % unsigned(pass_regs_.size());
+            if (pass_regs_[r] <= now_) { preg = int(r); break; }
+          }
         }
-        if (s == rate) {
-          if (open != rate) idStall(open);
-          break;
+        if (pass_room_ && pass_bind_ && preg >= 0) {
+          // The line's register binds its slot (MA 696).
+          s = unsigned(preg) % rate;
+          if ((used >> s & 1u) || !can(c.miu_dcu, s) || !ids_.any(s)) {
+            if (!(used >> s & 1u) && can(c.miu_dcu, s)) idStall(s);
+            pbin("pass_slot_hold");
+            break;
+          }
+        } else {
+          while (s != rate && ((used >> s & 1u) || !can(c.miu_dcu, s) || !ids_.any(s))) {
+            if (open == rate && !(used >> s & 1u) && can(c.miu_dcu, s)) open = s;
+            ++s;
+          }
+          if (s == rate) {
+            if (open != rate) idStall(open);
+            break;
+          }
         }
         // The A1 gate (default; CCV_MIU_A1_FP=0 turns it off): a pass that overlaps is
         // skipped, not a stop, so a later disjoint one may go. Control
@@ -4305,7 +4341,10 @@ private:
           continue;
         }
         request(j, idx, s);
-        if (pass_room_) pass_regs_.insert(now_ + pass_hold_);
+        if (pass_room_ && preg >= 0) {
+          pass_regs_[unsigned(preg)] = now_ + pass_hold_;
+          pass_rr_ = unsigned(preg) + 1;
+        }
         if (got) pbin("pass_way1_sent");
         if (s1_byp) pbin("s1_bypass");
         if (!got++) pick_page = ln >> 16;
