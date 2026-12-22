@@ -215,7 +215,7 @@ module ccv_cru_w #(
 
   // ccv_syu_cru_wait, destination end, no-flop (params/links.json no_flop)
   if (RPT_SYU_CRU_WAIT > 0) begin : g_rpt_syu_cru_wait
-    ccv_common_rpt #(.STAGES(RPT_SYU_CRU_WAIT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(37)) u_rpt_syu_cru_wait (
+    ccv_common_rpt #(.STAGES(RPT_SYU_CRU_WAIT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(37)) u_rpt_syu_cru_wait (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({syu_cru_wait_valid}), .src_payload({syu_cru_wait_payload}),
       .src_wake(syu_cru_wait_wake), .src_credit({syu_cru_wait_credit}), .src_stall({syu_cru_wait_stall}),
@@ -237,7 +237,7 @@ module ccv_cru_w #(
   end
   // ccv_ooe_cru_fault, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_CRU_FAULT > 0) begin : g_rpt_ooe_cru_fault
-    ccv_common_rpt #(.STAGES(RPT_OOE_CRU_FAULT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(172)) u_rpt_ooe_cru_fault (
+    ccv_common_rpt #(.STAGES(RPT_OOE_CRU_FAULT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(172)) u_rpt_ooe_cru_fault (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({ooe_cru_fault_valid}), .src_payload({ooe_cru_fault_payload}),
       .src_wake(ooe_cru_fault_wake), .src_credit({ooe_cru_fault_credit}), .src_stall({ooe_cru_fault_stall}),
@@ -259,7 +259,7 @@ module ccv_cru_w #(
   end
   // ccv_dcu_cru_err, destination end, no-flop (params/links.json no_flop)
   if (RPT_DCU_CRU_ERR > 0) begin : g_rpt_dcu_cru_err
-    ccv_common_rpt #(.STAGES(RPT_DCU_CRU_ERR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(2)) u_rpt_dcu_cru_err (
+    ccv_common_rpt #(.STAGES(RPT_DCU_CRU_ERR), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(2)) u_rpt_dcu_cru_err (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({dcu_cru_err_valid}), .src_payload({dcu_cru_err_payload}),
       .src_wake(dcu_cru_err_wake), .src_credit({dcu_cru_err_credit}), .src_stall({dcu_cru_err_stall}),
@@ -281,7 +281,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_dcu_cfg, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_DCU_CFG > 0) begin : g_rpt_cru_dcu_cfg
-    ccv_common_rpt #(.STAGES(RPT_CRU_DCU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(39)) u_rpt_cru_dcu_cfg (
+    ccv_common_rpt #(.STAGES(RPT_CRU_DCU_CFG), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(39)) u_rpt_cru_dcu_cfg (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_dcu_cfg_valid}), .src_payload({b_cru_dcu_cfg_payload}),
       .src_wake(b_cru_dcu_cfg_wake), .src_credit({b_cru_dcu_cfg_credit}), .src_stall({b_cru_dcu_cfg_stall}),
@@ -303,7 +303,7 @@ module ccv_cru_w #(
   end
   // ccv_dcu_cru_cfg_rsp, destination end, no-flop (params/links.json no_flop)
   if (RPT_DCU_CRU_CFG_RSP > 0) begin : g_rpt_dcu_cru_cfg_rsp
-    ccv_common_rpt #(.STAGES(RPT_DCU_CRU_CFG_RSP), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(32)) u_rpt_dcu_cru_cfg_rsp (
+    ccv_common_rpt #(.STAGES(RPT_DCU_CRU_CFG_RSP), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(32)) u_rpt_dcu_cru_cfg_rsp (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({dcu_cru_cfg_rsp_valid}), .src_payload({dcu_cru_cfg_rsp_payload}),
       .src_wake(dcu_cru_cfg_rsp_wake), .src_credit({dcu_cru_cfg_rsp_credit}), .src_stall({dcu_cru_cfg_rsp_stall}),
@@ -325,7 +325,7 @@ module ccv_cru_w #(
   end
   // ccv_pca_cru_err, destination end, no-flop (params/links.json no_flop)
   if (RPT_PCA_CRU_ERR > 0) begin : g_rpt_pca_cru_err
-    ccv_common_rpt #(.STAGES(RPT_PCA_CRU_ERR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(7)) u_rpt_pca_cru_err (
+    ccv_common_rpt #(.STAGES(RPT_PCA_CRU_ERR), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(7)) u_rpt_pca_cru_err (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({pca_cru_err_valid}), .src_payload({pca_cru_err_payload}),
       .src_wake(pca_cru_err_wake), .src_credit({pca_cru_err_credit}), .src_stall({pca_cru_err_stall}),
@@ -347,7 +347,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_rau_cfg, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_RAU_CFG > 0) begin : g_rpt_cru_rau_cfg
-    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(42)) u_rpt_cru_rau_cfg (
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(42)) u_rpt_cru_rau_cfg (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_rau_cfg_valid}), .src_payload({b_cru_rau_cfg_payload}),
       .src_wake(b_cru_rau_cfg_wake), .src_credit({b_cru_rau_cfg_credit}), .src_stall({b_cru_rau_cfg_stall}),
@@ -369,7 +369,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_rau_grid, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_RAU_GRID > 0) begin : g_rpt_cru_rau_grid
-    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_GRID), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(69)) u_rpt_cru_rau_grid (
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_GRID), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(69)) u_rpt_cru_rau_grid (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_rau_grid_valid}), .src_payload({b_cru_rau_grid_payload}),
       .src_wake(b_cru_rau_grid_wake), .src_credit({b_cru_rau_grid_credit}), .src_stall({b_cru_rau_grid_stall}),
@@ -391,7 +391,7 @@ module ccv_cru_w #(
   end
   // ccv_rau_cru_grid_evt, destination end, no-flop (params/links.json no_flop)
   if (RPT_RAU_CRU_GRID_EVT > 0) begin : g_rpt_rau_cru_grid_evt
-    ccv_common_rpt #(.STAGES(RPT_RAU_CRU_GRID_EVT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(13)) u_rpt_rau_cru_grid_evt (
+    ccv_common_rpt #(.STAGES(RPT_RAU_CRU_GRID_EVT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(13)) u_rpt_rau_cru_grid_evt (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({rau_cru_grid_evt_valid}), .src_payload({rau_cru_grid_evt_payload}),
       .src_wake(rau_cru_grid_evt_wake), .src_credit({rau_cru_grid_evt_credit}), .src_stall({rau_cru_grid_evt_stall}),
@@ -413,7 +413,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_fet_inval, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_FET_INVAL > 0) begin : g_rpt_cru_fet_inval
-    ccv_common_rpt #(.STAGES(RPT_CRU_FET_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_fet_inval (
+    ccv_common_rpt #(.STAGES(RPT_CRU_FET_INVAL), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_fet_inval (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_fet_inval_valid}), .src_payload({b_cru_fet_inval_payload}),
       .src_wake(b_cru_fet_inval_wake), .src_credit({b_cru_fet_inval_credit}), .src_stall({b_cru_fet_inval_stall}),
@@ -435,7 +435,7 @@ module ccv_cru_w #(
   end
   // ccv_fet_cru_inval_done, destination end, no-flop (params/links.json no_flop)
   if (RPT_FET_CRU_INVAL_DONE > 0) begin : g_rpt_fet_cru_inval_done
-    ccv_common_rpt #(.STAGES(RPT_FET_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_fet_cru_inval_done (
+    ccv_common_rpt #(.STAGES(RPT_FET_CRU_INVAL_DONE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_fet_cru_inval_done (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({fet_cru_inval_done_valid}), .src_payload({fet_cru_inval_done_payload}),
       .src_wake(fet_cru_inval_done_wake), .src_credit({fet_cru_inval_done_credit}), .src_stall({fet_cru_inval_done_stall}),
@@ -457,7 +457,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_miu_inval, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_MIU_INVAL > 0) begin : g_rpt_cru_miu_inval
-    ccv_common_rpt #(.STAGES(RPT_CRU_MIU_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_miu_inval (
+    ccv_common_rpt #(.STAGES(RPT_CRU_MIU_INVAL), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_miu_inval (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_miu_inval_valid}), .src_payload({b_cru_miu_inval_payload}),
       .src_wake(b_cru_miu_inval_wake), .src_credit({b_cru_miu_inval_credit}), .src_stall({b_cru_miu_inval_stall}),
@@ -479,7 +479,7 @@ module ccv_cru_w #(
   end
   // ccv_miu_cru_inval_done, destination end, no-flop (params/links.json no_flop)
   if (RPT_MIU_CRU_INVAL_DONE > 0) begin : g_rpt_miu_cru_inval_done
-    ccv_common_rpt #(.STAGES(RPT_MIU_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_miu_cru_inval_done (
+    ccv_common_rpt #(.STAGES(RPT_MIU_CRU_INVAL_DONE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_miu_cru_inval_done (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({miu_cru_inval_done_valid}), .src_payload({miu_cru_inval_done_payload}),
       .src_wake(miu_cru_inval_done_wake), .src_credit({miu_cru_inval_done_credit}), .src_stall({miu_cru_inval_done_stall}),
