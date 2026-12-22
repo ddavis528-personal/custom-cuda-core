@@ -42,7 +42,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): PUSHED 2cfc35063 (SCOPED PASS 40/40; DI-main too): merged IN-158's f5d3bcea8 (multi-index
+NOW (newest): DI-306 (rev 355; TI-969/MI-253): once MI's cap-2 flip lands (MI rings with SHA), merge it
+   by SHA, measure under CCV_DCU_IMPL=model CCV_MIU_IMPL=model, re-key tools/check-kernel.sh IMPL_PINS
+   `dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3` -> IDS=8 (MI measured 10) and the
+   movi-in-lane pair total (283 -> MI measured 285). Pin rows only. Also: 11 kernel checks fail under
+   the DCU model regardless (MI-253 lists them): DI's toward DCU M0.
+PREVIOUS (7): PUSHED 2cfc35063 (SCOPED PASS 40/40; DI-main too): merged IN-158's f5d3bcea8 (multi-index
    lint + MA-signed u_fill.rstp_cc02h) as 1da100151. DI-305 (rev 354) closes DI-304, FYI IN, MA.
    gate-scratch/DI-rstp is spent. Next: DI-fan/DI-lead still wait on TI's 4 links.json ends + MIU's RTL top.
 PREVIOUS (6): PUSHED ae4851e33 (86e6cfd8c rarb retags for IN-152 (1); SCOPED PASS). MA 686 signed
