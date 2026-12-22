@@ -1586,10 +1586,10 @@ def rpt_units(binst, cinst, names, ports, ft, plan):
                 # reads them from the VCD.
                 "build": ("verilator --binary --timing --trace --trace-max-width %d "
                           "-Wno-fatal -Wno-lint -Wno-style "
-                          "-Irtl/include -Irtl/generated --top-module tb_cg_rpt -GSTAGES=%d "
+                          "-Irtl/include -Irtl/generated --top-module tb_cg_rpt -GSTAGES=%d -GRST_STAGES=%d "
                           "-GBOUNDARY=%d -GDST_END=%d%s -GS=%d -GW=%d \"-GLEAD=%s\" --Mdir {dir} -o tb "
                           "rtl/ccv_assert_pkg.sv rtl/phys/ccv_common_rpt.sv test/cg/tb_cg_rpt.sv"
-                          % (max(4096, r * w), st, b, de, " -GCOR=1" if co else "", r, w, lit)),
+                          % (max(4096, r * w), st, rpt_rst_stages(), b, de, " -GCOR=1" if co else "", r, w, lit)),
                 "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
                 "scope": "tb_cg_rpt.dut"}})
     return json.dumps({
