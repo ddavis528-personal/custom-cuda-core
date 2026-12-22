@@ -81,6 +81,7 @@ module ccv_ooe (
   input  logic [3:0] tp_sched_busy_cq03h,
   input  logic [3:0] tp_sched_block_cq03h,
   input  logic [3:0] tp_sched_cret_cq02h,
+  input  logic       tp_sched_rsv_cq02h,   // OA 762: P0 keeps the discard reserve next cycle (a lead)
   input  logic [29:0] tp_sched_ret_cq03h,
   input  logic [29:0] tp_sched_brk_cq03h,
   input  logic [0:0] tp_sched_mig_cq02h,
@@ -1101,6 +1102,7 @@ module ccv_ooe (
     .busy_cq03h(tp_sched_busy_cq03h),
     .block_cq03h(tp_sched_block_cq03h),
     .cret_cq02h(tp_sched_cret_cq02h),
+    .rsv_cq02h(tp_sched_rsv_cq02h),
     .ret_cq03h(tp_sched_ret_cq03h),
     .brk_cq03h(tp_sched_brk_cq03h),
     .mig_cq02h(tp_sched_mig_cq02h),

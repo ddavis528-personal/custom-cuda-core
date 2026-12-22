@@ -443,7 +443,11 @@ struct Kernel {
       "restore_stepback",
       // A bulk discard took the MIU credit an ordinary memop leaves it
       // (OA 752, OI-476, TI-957).
-      "discard_reserved", "admit_keyed", "cru_script_grid", "cru_script_refused",
+      "discard_reserved",
+      // OA 765-766: bulk discards past their wait bound (by kind, 64 with
+      // stores at MIU, CCV_P_TIMEOUT_MEMOP without), and the longest a
+      // store-less one waited, which check-kernel pins on coremark128.
+      "discard_wait_late", "discard_wait_free_max", "admit_keyed", "cru_script_grid", "cru_script_refused",
       "cru_script_launch_off", "cru_script_launch_on",
       // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
       "host_irq",

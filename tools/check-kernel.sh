@@ -2350,6 +2350,35 @@ else
     bad "coremark128, a CE on a parked line" "failed:$why"
   fi
 fi
+# OA 765-766 (OI-485): a store-less bulk discard (a demotion's discard_all)
+# waits on one P0 memop credit's service, bound by CCV_P_TIMEOUT_MEMOP
+# (discard_wait_free_max); a discard with stores at MIU keeps 64. That bound
+# is loose, so the longest store-less wait is pinned here, on coremark128
+# with the MIU model and a warm MLC (RH's arm, where it was found: about 445
+# in the whole run, OI-485), 50,000 cycles of the partial oracle: under
+# 1,024 and reached, no discard late. Move the pin only by a register row
+# (OA 766). Control: the store-less bound at 64 (CCV_OOE_CONFIG) must fire.
+if [ ! -f "$ecco" ]; then
+  bad "coremark128: store-less discard wait (OA 766)" "no partial oracle ($ecco)"
+else
+  L="$B/kernel_cm128_dwait.log"
+  CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  dw=$(cover "$L" discard_wait_free_max); dl=$(cover "$L" discard_wait_late)
+  why=""
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${dl:-x}" = 0 ] || why="$why discard_wait_late=${dl:-none}"
+  [ "${dw:-0}" -gt 64 ] || why="$why discard_wait_free_max=${dw:-none} (want >64: the bound unexercised)"
+  [ "${dw:-0}" -lt 1024 ] || why="$why discard_wait_free_max=$dw (want <1024)"
+  C="$B/kernel_cm128_dwait_ctl.log"
+  CCV_OOE_CONFIG=discard_wait_free_max=64 CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$C" 2>"$C.stderr"
+  cl=$(cover "$C" discard_wait_late)
+  if [ "${cl:-0}" -gt 0 ] && grep -aqF "(discard_wait_free)" "$C.stderr"; then :; else why="$why control-at-64-not-caught(discard_wait_late=${cl:-none})"; fi
+  if [ -z "$why" ]; then
+    say "coremark128: store-less discard wait (OA 766)" "PASS (50000 cycles, longest store-less wait $dw, pinned under 1024, none late; control at 64: $cl late)"
+  else
+    bad "coremark128: store-less discard wait (OA 766)" "failed:$why"
+  fi
+fi
 rm -rf "$cb/o"
 
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT

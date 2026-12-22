@@ -1043,7 +1043,7 @@ fi
 # with the ret hold cancelling after the pick, OA's rev 320: not caught in
 # the first 6). no-rep-lead runs at least 12: since the timed and monitored
 # waits (TI-808) moved the random streams, its first catch is seed 8.
-for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve; do
+for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve rsv-ungated rsv-low; do
   ns=$seeds; [ "$c" = no-rep-lead ] && [ "$ns" -lt 12 ] && ns=12
   if TRIO_CONTROL=$c "$dir/trio_tb" "$ns" >/dev/null 2>&1; then
     say "  control $c (trio)" "MISSED"; fail=1

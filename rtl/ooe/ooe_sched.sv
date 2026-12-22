@@ -129,6 +129,7 @@ module ooe_sched #(
   input  logic [3:0]        busy_cq03h,    // MIU pipes a bulk discard took
   input  logic [S-1:0]      block_cq03h,
   input  logic [3:0]        cret_cq02h,    // MA-5: a credit back per memop slot next cycle (a lead)
+  input  logic              rsv_cq02h,     // OA 762: P0 keeps OA 752's discard reserve next cycle (a lead)
   input  logic [NR-1:0]     ret_cq03h,     // an RCU entry is a ret (not a copy)
   input  logic [NR-1:0]     brk_cq03h,     // an RCU entry is a branch or call, not a ret (not a copy)
   input  logic              mig_cq02h,     // a migration is in flight next cycle (RA-17; a lead)
@@ -286,8 +287,16 @@ module ooe_sched #(
   // reads this cycle's discard grant (busy) beside its own: a grant is not
   // out of A yet. The discard's own flag (A >= 2, or 1 with no grant now)
   // belongs to the discard sender, at the boundary.
+  // OA 762 (OA 760 (b)): the reserve is kept on P0 only (a bulk discard's
+  // slot), and only while rsv is up: a warp holds an uncommitted store in
+  // its ROB, or a bulk discard is queued (the model's discard_reserve_cond
+  // 1, the default). P1-P3 take the plain rule. Its producer computes the
+  // condition a cycle ahead, as MIU's credit returns are. A change of rsv
+  // moves a flag only at A of 1 or 2, which the enable's boundary term
+  // already covers.
   localparam int DR = ccv_prov_pkg::CCV_MEMOP_CREDITS > 1 ? 1 : 0;
   logic [3:0]    cret_cq03h;              // a credit back on each slot this cycle
+  logic          rsv_cq03h;               // P0 keeps the reserve this cycle
   logic [3:0]    cok_cq03h;               // the slots select may grant on
   logic [3:0]    cokd_cq04h;              // the flags last cycle's grants read (held between grants)
   logic          dsc_cq04h;               // last cycle's bulk discard (P0)
@@ -307,7 +316,7 @@ module ooe_sched #(
     cone_cq04h = 1'b0;
     for (int s = 0; s < 4; s++) begin
       cnx_cq03h[s] = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR);
+      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR) || ccnt_cq04h[s] == MCW'(1);   // either rule's boundary
     end
   end
   // The flag's next value reads the same A, apart: the counter is a
@@ -318,7 +327,9 @@ module ooe_sched #(
   always_comb
     for (int s = 0; s < 4; s++) begin
       ca_cq04h[s]     = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2 + DR) || (ca_cq04h[s] == MCW'(1 + DR) && !(cok_cq03h[s] || busy_cq03h[s]));
+      cok_nx_cq02h[s] = s == 0 && rsv_cq03h
+          ? ca_cq04h[s] >= MCW'(2 + DR) || (ca_cq04h[s] == MCW'(1 + DR) && !(cok_cq03h[s] || busy_cq03h[s]))
+          : ca_cq04h[s] >= MCW'(2) || (ca_cq04h[s] == MCW'(1) && !(cok_cq03h[s] || busy_cq03h[s]));
     end
   assign cc_en_cq03h = gnt_cq04h[N-1:NR] != '0 || dsc_cq04h || cret_cq03h != '0 || cone_cq04h || rst_r01h;
   // cret and dsc capture pulses from outside (CG-5: no enable of this
@@ -326,6 +337,7 @@ module ooe_sched #(
   // after a grant, so it rides the grant register's enable.
   always_ff @(posedge ooe_core_clk) begin
     cret_cq03h <= cret_cq02h;
+    rsv_cq03h  <= rsv_cq02h;
     dsc_cq04h  <= busy_cq03h[0];
   end
   always_ff @(posedge ooe_core_clk)
