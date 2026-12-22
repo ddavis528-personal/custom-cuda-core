@@ -3415,8 +3415,12 @@ def block_reset(name, top, files, blackbox, units):
     wrapper, wiring) hands the reset on unflopped, so each child fed
     straight from one of its inputs arrives at its own latency. Every level
     in one cycle, or a finding names the shallower instances and the reset
-    stages each lacks. Returns the findings and the block's latency."""
+    stages each lacks. Returns the findings and the block's latency. When
+    the latency is None, RESET_WHY[name] says where a child's reset stops
+    short of the top's inputs (an interim top's test-port reset the wrapper
+    leaves unconnected, ccv_ooe's today), for RST-2 global's line (Q-37)."""
     st = structure("blk_" + name, top, files, blackbox)
+    cut = []
     keyed = cg_keyed(units)
     resets = child_resets(units)
     out = []
@@ -3455,6 +3459,12 @@ def block_reset(name, top, files, blackbox, units):
                 l, rp = lat(t, (mn, cn), kp)
                 bits = m["cells"][cn]["connections"].get(rp or "", [])
                 if l is None or len(bits) != 1 or bits[0] not in inbit:
+                    if l is not None and rp:
+                        cut.append("%s's %s, which carries its reset, is %s" % (
+                            kp, rp, "unconnected" if not bits
+                            else "tied to %s" % "".join(str(b) for b in bits)
+                            if all(isinstance(b, str) for b in bits)
+                            else "driven inside %s, not from its input" % src_name(mn)))
                     continue
                 arr[l].add(kp)
                 insts.add(kp)
@@ -3465,7 +3475,15 @@ def block_reset(name, top, files, blackbox, units):
                                     "block %s at %s" % (name, path or top)))
         return (max(arr) if arr else None), port
     l, _ = lat(st.top, None, "")
+    if l is None:
+        RESET_WHY[name] = ("no reset path from the top's rst_n: " + "; ".join(cut[:3])
+                           if cut else "no unit's reset endpoints reach the top")
+    else:
+        RESET_WHY.pop(name, None)
     return out, l
+
+
+RESET_WHY = {}
 
 
 def rst_lat():
@@ -3478,7 +3496,7 @@ def rst_lat():
         return None
 
 
-def reset_global(units, blocks, want=None, tree=None):
+def reset_global(units, blocks, want=None, tree=None, why=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
     TI-961, AR 598 (2), superseding AR 597 (a)), each one's own reset
@@ -3487,17 +3505,23 @@ def reset_global(units, blocks, want=None, tree=None):
     not measured fails too; without, report-only. `tree` maps a line's key
     ("block <name>", "repeater <name>") to the tree's stages; none is built
     until block z exists, so every receiver's is 0 today (AR 598 (2)).
-    Returns (lines, failures)."""
+    A block whose latency is not measured is listed in either mode, with
+    `why` (block_reset's RESET_WHY), so it is seen before CCV_RST_LAT fails
+    it. Returns (lines, failures)."""
     tree = tree or {}
+    why = RESET_WHY if why is None else why
     lat = {}
     for name, l in sorted(blocks.items()):
-        if l is not None or want is not None:
-            lat["block " + name] = l
+        lat["block " + name] = l
     for u in units:
         if u.module == RPT and getattr(u, "rst_own", None):
             lat["repeater %s" % u.name] = max(u.rst_own)
-    lines = ["RST-2 global: %-40s reset arrives at cycle %s" % (k, v)
-             for k, v in sorted(lat.items())]
+    def say(k, v):
+        if v is not None:
+            return "reset arrives at cycle %s" % v
+        w = why.get(k.split(" ", 1)[1]) if k.startswith("block ") else None
+        return "reset depth not measured" + (" (%s)" % w if w else "")
+    lines = ["RST-2 global: %-40s %s" % (k, say(k, v)) for k, v in sorted(lat.items())]
     vals = {v for v in lat.values() if v is not None}
     spread = ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
               if vals else "unknown")
@@ -3508,8 +3532,9 @@ def reset_global(units, blocks, want=None, tree=None):
     fails = []
     for k, v in sorted(lat.items()):
         if v is None:
-            fails.append("RST-2 global: %s: its reset depth is not measured, so it cannot be "
-                         "held to CCV_RST_LAT %d (AR 598, Q-37)" % (k, want))
+            fails.append("RST-2 global: %s: its %s, so it cannot be held to CCV_RST_LAT %d "
+                         "(AR 598, Q-37)" % (k, say(k, v).replace("reset depth", "reset depth is"),
+                                             want))
             continue
         t = tree.get(k, 0)
         if v + t != want:
@@ -4757,15 +4782,23 @@ def reset_global_selftest(expect):
         module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
 
     blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
-    lines, fails = reset_global([_R()], blocks, 2)
+    why = {"dd": "no reset path from the top's rst_n: u_blk's tp_rst, which carries its "
+                 "reset, is unconnected"}
+    lines, fails = reset_global([_R()], blocks, 2, why=why)
     expect(len(fails) == 3
            and any("block bb: reset arrives at cycle 1" in x and "needs +1" in x for x in fails)
            and any("block cc" in x and "1 reset stage(s) over" in x for x in fails)
            and any("block dd" in x and "not measured" in x for x in fails)
            and not any("block aa" in x or "rpt_x" in x for x in fails),
            "RST-2 global against CCV_RST_LAT 2: %s" % fails)
-    _, fails = reset_global([_R()], blocks, None)
+    expect(any("block dd" in x and "not measured" in x and "u_blk's tp_rst" in x
+               for x in fails),
+           "RST-2 global's failure gave no cause for the unmeasured block: %s" % fails)
+    lines, fails = reset_global([_R()], blocks, None, why=why)
     expect(not fails, "RST-2 global failed with no CCV_RST_LAT: %s" % fails)
+    expect(any("block dd" in x and "reset depth not measured" in x and "u_blk's tp_rst" in x
+               for x in lines),
+           "RST-2 global's report-only read hid the unmeasured block: %s" % lines)
     _, fails = reset_global([_R()], {"aa": 2}, 2)
     expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 1)
@@ -5836,6 +5869,19 @@ def selftest():
     expect(len(bf) == 1 and hit and hit[0].regs == {"u_one"}
            and "instance u_one, needs +1" in hit[0].msg,
            "RST-2 missed a wrapper feeding children of latency 2 and 1: %s" % [str(f) for f in bf])
+    # Q-37: an interim top whose children's reset comes from a test port
+    # the wrapper leaves unconnected (ccv_ooe's) has no depth from rst, and
+    # RESET_WHY names the port; the control connects it and measures 1.
+    tfile = "test/cg/fixtures/cg_fx_rst2t.sv"
+    _, tlat = block_reset("fx_rst2t", "cg_fx_rst2t", [gfile, tfile], [], [good])
+    tw = RESET_WHY.get("fx_rst2t", "")
+    expect(tlat is None and "u_blk.u_kid's rst" not in tw and "u_blk's tp_rst" in tw
+           and "unconnected" in tw,
+           "RST-2 global: an interim top's unconnected test-port reset read %s (%r)" % (tlat, tw))
+    _, clat = block_reset("fx_rst2c", "cg_fx_rst2c", [gfile, tfile], [], [good])
+    expect(clat == 1 and "fx_rst2c" not in RESET_WHY,
+           "RST-2 global: a test-port reset the wrapper connects to rst read %s (%r)"
+           % (clat, RESET_WHY.get("fx_rst2c")))
     amod = {"cg_fx_rst2a": ("f", "", 1)}
     fails, _ = policy(list(fa), amod, [ua], [wv("cg_fx_rst2a", "RST-2", "a_q")], {})
     expect(fa and all(f.status == "waived" for f in fa) and not fails,
