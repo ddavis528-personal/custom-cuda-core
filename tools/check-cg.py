@@ -3429,12 +3429,14 @@ def block_reset(name, top, files, blackbox, units):
         return "%s.%s" % (path, cn) if path else cn
 
     def lat(mn, cell, path):
-        """(latency or None, the reset port it came in on)"""
+        """(latency or None, the reset ports it came in on: a frozenset, as a
+        level's children may reset from more than one of its inputs, ccv_ooe's
+        clock gate from rst_n and the rest from tp_ooe_rst_r00h; Q-37)"""
         u = find_unit(st, st.key(mn, cell), keyed)
         arr, insts = collections.defaultdict(set), set()
         if u is not None:
             if not hasattr(u, "rst_own"):
-                return None, None
+                return None, frozenset()
             for k, ns in u.rst_own.items():
                 arr[k] |= {join(path, n) if path else n for n in ns}
             bb = set(u.spec.get("blackbox", {}))
@@ -3448,6 +3450,7 @@ def block_reset(name, top, files, blackbox, units):
                     arr[kid[1] + l].add(kp)
                     insts.add(kp)
             mod, port = u.module, (u.spec.get("reset") or "").lstrip("!") or None
+            port = frozenset([port] if port else [])
             done = getattr(u, "rst2_tree", False)
         else:
             m = st.mods[mn]
@@ -3456,21 +3459,33 @@ def block_reset(name, top, files, blackbox, units):
             ports = set()
             for cn, t in st.cells(mn):
                 kp = join(path, cn)
-                l, rp = lat(t, (mn, cn), kp)
-                bits = m["cells"][cn]["connections"].get(rp or "", [])
-                if l is None or len(bits) != 1 or bits[0] not in inbit:
-                    if l is not None and rp:
-                        cutp.append((src_name(t), rp, "%s's %s" % (kp, rp)))
-                        cut.append("%s's %s, which carries its reset, is %s" % (
-                            kp, rp, "unconnected" if not bits
+                l, rps = lat(t, (mn, cn), kp)
+                if l is None:
+                    continue
+                # Every reset port the child's endpoints come in on must be
+                # one of this level's inputs, or the child does not count, and
+                # each one that is not is a cut (a port with none known is one
+                # too, which no .tp.txt can list).
+                bad = []
+                for rp in sorted(rps) or [None]:
+                    bits = m["cells"][cn]["connections"].get(rp or "", [])
+                    if rp and len(bits) == 1 and bits[0] in inbit:
+                        continue
+                    bad.append(rp)
+                    cutp.append((src_name(t), rp, "%s's %s" % (kp, rp or "reset")))
+                    cut.append(("%s's %s" % (kp, rp) if rp else kp + "'s") + (
+                        ", which carries its reset, is %s" % (
+                            "unconnected" if not bits
                             else "tied to %s" % "".join(str(b) for b in bits)
                             if all(isinstance(b, str) for b in bits)
-                            else "driven inside %s, not from its input" % src_name(mn)))
+                            else "driven inside %s, not from its input" % src_name(mn))
+                        if rp else " reset port is not known"))
+                if bad:
                     continue
                 arr[l].add(kp)
                 insts.add(kp)
-                ports.add(inbit[bits[0]])
-            mod, port, done = src_name(mn), (ports.pop() if len(ports) == 1 else None), False
+                ports |= {inbit[m["cells"][cn]["connections"][rp][0]] for rp in rps}
+            mod, port, done = src_name(mn), frozenset(ports), False
         if len(arr) > 1 and insts and not done:
             out.append(rst2_finding(mod, u.name if u else None, arr, insts,
                                     "block %s at %s" % (name, path or top)))
@@ -5932,6 +5947,19 @@ def selftest():
     tt = RESET_TP.get("fx_rst2t", "")
     expect("u_blk's tp_rst" in tt and "test/cg/fixtures/cg_fx_rst2i.tp.txt" in tt,
            "RST-2 global: a test port the interim top's .tp.txt lists was not exempt: %r" % tt)
+    # Two reset ports at one level (ccv_ooe's u_cg on rst, the rest on tp_rst):
+    # the unconnected one is still the cut, and the exemption still holds;
+    # both wired from rst measures 1.
+    _, xlat = block_reset("fx_rst2x", "cg_fx_rst2x", [gfile, tfile], [], [good])
+    xw, xt = RESET_WHY.get("fx_rst2x", ""), RESET_TP.get("fx_rst2x", "")
+    expect(xlat is None and "u_blk's tp_rst, which carries its reset, is unconnected" in xw
+           and "cg_fx_rst2k.tp.txt" in xt,
+           "RST-2 global: a level with two reset ports hid its unconnected test port: %s %r %r"
+           % (xlat, xw, xt))
+    _, ylat = block_reset("fx_rst2y", "cg_fx_rst2y", [gfile, tfile], [], [good])
+    expect(ylat == 1 and "fx_rst2y" not in RESET_WHY,
+           "RST-2 global: a level with two reset ports, both from rst, read %s (%r)"
+           % (ylat, RESET_WHY.get("fx_rst2y")))
     for v in "uv":
         _, ulat = block_reset("fx_rst2" + v, "cg_fx_rst2" + v, [gfile, tfile], [], [good])
         expect(ulat is None and "fx_rst2" + v not in RESET_TP and "fx_rst2" + v in RESET_WHY,

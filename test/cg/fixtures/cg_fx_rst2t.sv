@@ -83,3 +83,54 @@ module cg_fx_rst2v (
   cg_fx_rst2j u_b (.clk(clk), .tp_rst2(), .in_v(in_v), .in_d(in_d), .out_v(out_v2),
                    .out_d(out_d2));
 endmodule
+
+// Q-37 (the full run's OOE): an interim top whose clock gate resets from
+// its rst and every other child from tp_rst, as ccv_ooe's u_cg does. The
+// level has two reset ports; cg_fx_rst2x leaves tp_rst unconnected, so
+// the block is unmeasured, the cut names u_blk's tp_rst, and the
+// exemption holds (cg_fx_rst2k.tp.txt lists it). cg_fx_rst2y wires both
+// from rst and measures 1.
+module cg_fx_rst2k (
+  input  logic        clk,
+  input  logic        rst,
+  input  logic        tp_rst,
+  input  logic        in_v,
+  input  logic [15:0] in_d,
+  output logic        out_v,
+  output logic [15:0] out_d,
+  output logic        aux_v,
+  output logic [15:0] aux_d
+);
+  cg_fx_good u_cg  (.clk(clk), .rst(rst), .in_v(in_v), .in_d(in_d), .out_v(aux_v),
+                    .out_d(aux_d));
+  cg_fx_good u_kid (.clk(clk), .rst(tp_rst), .in_v(in_v), .in_d(in_d), .out_v(out_v),
+                    .out_d(out_d));
+endmodule
+
+module cg_fx_rst2x (
+  input  logic        clk,
+  input  logic        rst,
+  input  logic        in_v,
+  input  logic [15:0] in_d,
+  output logic        out_v,
+  output logic [15:0] out_d,
+  output logic        aux_v,
+  output logic [15:0] aux_d
+);
+  cg_fx_rst2k u_blk (.clk(clk), .rst(rst), .tp_rst(), .in_v(in_v), .in_d(in_d),
+                     .out_v(out_v), .out_d(out_d), .aux_v(aux_v), .aux_d(aux_d));
+endmodule
+
+module cg_fx_rst2y (
+  input  logic        clk,
+  input  logic        rst,
+  input  logic        in_v,
+  input  logic [15:0] in_d,
+  output logic        out_v,
+  output logic [15:0] out_d,
+  output logic        aux_v,
+  output logic [15:0] aux_d
+);
+  cg_fx_rst2k u_blk (.clk(clk), .rst(rst), .tp_rst(rst), .in_v(in_v), .in_d(in_d),
+                     .out_v(out_v), .out_d(out_d), .aux_v(aux_v), .aux_d(aux_d));
+endmodule
