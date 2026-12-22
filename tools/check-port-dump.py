@@ -111,11 +111,29 @@ def read_dump(path):
     return scope, vars_, rises, highs
 
 
+def level_chans():
+    """Level channels, without ccv_ (schema level; WI-128, TI-962 (b)): no
+    credit flows on them, so a drained run's valids are not balanced."""
+    import json
+    d = json.load(open(os.path.join(ROOT, "schema", "interfaces.json")))
+    return {c["name"][4:] for c in d["channels"] if c.get("level")}
+
+
+LEVEL = level_chans()
+LEVEL_SLOT = re.compile(r"^(?P<base>.+?)(?:_c\d\d)?(?:_s\d+)?_valid$")
+
+
 def balance(highs):
-    """Slots whose valids and credits differ."""
+    """Slots whose valids and credits differ (a level's: credits, none)."""
     errs = []
     for n in sorted(highs):
         c = n[:-len("_valid")] + "_credit"
+        m = LEVEL_SLOT.match(n)
+        if m and m.group("base") in LEVEL and c in highs:
+            if highs[c]:
+                errs.append("%s: %d credits on a level channel, which owes none"
+                            % (n[:-len("_valid")], highs[c]))
+            continue
         if n.endswith("_valid") and c in highs:   # a channel slot, not kill_valid
             if highs[n] != highs.get(c, -1):
                 errs.append("%s: %d valids, %d credits; a drained run credits each message"
