@@ -72,7 +72,9 @@
 // loads in a cycle, a pair taken together over one footprint, a pair's miss
 // and a way 1 dropped for room. Controls: pairgate (the pair gated as any
 // two), pairroom (way 1 always keeps a register), pairmiss (a pair's miss
-// returns way 0's tag alone) and pairdrop (a dropped way 1 not returned).
+// returns way 0's tag alone) and pairdrop (a dropped way 1 not returned) and
+// slotfree (MA 696: every loaded register offered, not each slot's elder alone) and
+// qroom (a pick past the TLB's pass queue of kNS).
 //===----------------------------------------------------------------------===//
 #include "Vmiu_pass.h"
 #include "verilated.h"
@@ -92,7 +94,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = ccv::prov::kWPaFold, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
+constexpr unsigned kNS = 4, kNC = 7, kNE = 40, kNB = 8, kFW = ccv::prov::kWPaFold, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
 #ifdef CCV_PASS_POP
 constexpr bool kPopBuild = true;    // the RTL built with pass-over-pass (CCV_CTL_PASS_OVER_PASS)
 #else
@@ -168,16 +170,16 @@ struct Model {
   bool ws = false;
   uint64_t wa = 0;
   unsigned wf = 0;
-  bool cv[kNS] = {};
+  bool cv[kNC] = {};
   unsigned tq = 0;       // the take, flopped (miu_lead's select at H)
-  uint64_t ca[kNS] = {};
-  unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
-  bool cr[kNS] = {};
-  unsigned ci[kNS] = {};
-  unsigned cp[kNS] = {};          // a later pass's footprint
-  uint64_t cs[kNS] = {};          // load order: lower is older
-  bool py[kNS] = {};              // loaded from a pair's hit
-  unsigned pw[kNS] = {};          //   its partner
+  uint64_t ca[kNC] = {};
+  unsigned cf[kNC] = {}, ck[kNC] = {}, ce[kNC] = {}, ct[kNC] = {};
+  bool cr[kNC] = {};
+  unsigned ci[kNC] = {};
+  unsigned cp[kNC] = {};          // a later pass's footprint
+  uint64_t cs[kNC] = {};          // load order: lower is older
+  bool py[kNC] = {};              // loaded from a pair's hit
+  unsigned pw[kNC] = {};          //   its partner
   uint64_t ncs = 0;
 };
 
@@ -200,7 +202,7 @@ struct Bench {
   unsigned cov_g = 0, cov_f = 0, cov_d = 0, cov_full = 0, cov_wwait = 0, cov_own = 0, cov_gate = 0,
            cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0, cov_bb = 0, cov_rmlow = 0,
            cov_x = 0, cov_xm = 0, cov_xtake = 0, cov_xoverf = 0, cov_fpo = 0, cov_fpc = 0, cov_skip = 0,
-           cov_pair = 0, cov_three = 0, cov_pairtk = 0, cov_pairmiss = 0, cov_pairroom = 0;
+           cov_pair = 0, cov_three = 0, cov_pairtk = 0, cov_pairmiss = 0, cov_pairroom = 0, cov_slotwait = 0;
   unsigned cov_occ[kNS + 1] = {};
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
@@ -310,15 +312,17 @@ struct Bench {
     n.raq = (in.rg | in.rf | in.rd) != 0 || in.xv != 0;
     n.wlq = in.wv;
     unsigned occ = 0;
-    for (unsigned k = 0; k < kNS; ++k) occ += o.cv[k];
+    for (unsigned k = 0; k < kNC; ++k) occ += o.cv[k];
     // A pick, or the walker's read, leaves a register free past the held
     // ones, those its queue reserves and last cycle's pick's (noroom: one
     // too few); a pair's way 1 keeps one if spare past those and this
     // cycle's pick or walker's load (pairroom: always).
     const unsigned rsv = occ + o.nr + o.pv;
-    const bool room = ctl == "noroom" ? rsv < kNS + 1 : rsv < kNS;
-    const bool wroom = rsv < kNS;
-    const bool spare = ctl == "pairroom" || occ + o.nr + 3 <= kNS;
+    // and the TLB's pass queue holds kNS picks (qroom: one too many).
+    const bool qroom = o.ni + o.pv < (ctl == "qroom" ? kNS + 1 : kNS);
+    const bool room = (ctl == "noroom" ? rsv < kNC + 1 : rsv < kNC) && qroom;
+    const bool wroom = rsv < kNC;
+    const bool spare = ctl == "pairroom" || occ + o.nr + 3 <= kNC;
     cov_full += !room && (in.rg | in.rf | in.rd);
     // The pick.
     const uint64_t mask = o.pk >= 0 ? ~(uint64_t(1) << o.pk) : ~uint64_t(0);
@@ -415,13 +419,14 @@ struct Bench {
     cov_wwait += o.ws && !wroom;
     if (o.wlq || o.ws) n.ws = o.wlq || (o.ws && !wl);
     if (o.wlq) { n.wa = in.wpa; n.wf = in.wf; }
-    // The candidates: the walker the lowest free register, a hit the next.
+    // The candidates: a hit the lowest free register, the walker the next
+    // while a grant is in hand (else the lowest), off a pair's way 1.
     int f0 = -1, f1 = -1, hf = -1;   // the two lowest free, and the highest (a pair's way 1)
-    for (unsigned k = 0; k < kNS; ++k)
+    for (unsigned k = 0; k < kNC; ++k)
       if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); hf = int(k); }
     const bool rl = o.pgq && in.ph;
-    const int lw = wl ? f0 : -1;
-    const int lr = !rl ? -1 : wl ? f1 : f0;
+    const int lw = !wl ? -1 : !o.pgq ? f0 : (head.y && f1 == hf) ? -1 : f1;
+    const int lr = !rl ? -1 : f0;
     const int l1 = !(rl && head.y) ? -1 : hf;
     if (rl && head.y && (l1 < 0 || l1 == lw || l1 == lr) && ++fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: a pair's hit finds no second register\n", (unsigned long long)cyc);
@@ -430,29 +435,36 @@ struct Bench {
     cov_three += lw >= 0 && l1 >= 0;
     // The take: eligible ones, oldest loaded first, each skipped if its
     // footprint meets a first pass's or an older one taken this cycle.
-    bool el[kNS] = {}, tkn[kNS] = {};
-    unsigned ord[kNS];
-    for (unsigned k = 0; k < kNS; ++k) {
+    // MA 696: register k is on slot k mod kNS, which offers the older of its
+    // loaded registers (slotfree: every loaded register offered).
+    bool el[kNC] = {}, tkn[kNC] = {};
+    unsigned ord[kNC];
+    for (unsigned k = 0; k < kNC; ++k) {
       ord[k] = k;
       const unsigned b = unsigned(o.ca[k] & (kNB - 1));
-      const bool own = (in.own >> k & 1) && ctl != "owned";
+      const unsigned sl = k % kNS;
+      bool of = o.cv[k];
+      for (unsigned j = sl; j < kNC; j += kNS)
+        if (j != k && o.cv[j] && o.cs[j] < o.cs[k] && ctl != "slotfree") of = false;
+      cov_slotwait += o.cv[k] && !of;
+      const bool own = (in.own >> sl & 1) && ctl != "owned";
       const bool fo = (o.cp[k] & in.own) && ctl != "overfirst";
-      el[k] = o.cv[k] && !own && !fo && gate(in, b);
-      cov_fpo += o.cv[k] && !(in.own >> k & 1) && (o.cp[k] & in.own) && gate(in, b);
+      el[k] = of && !own && !fo && gate(in, b);
+      cov_fpo += of && !(in.own >> sl & 1) && (o.cp[k] & in.own) && gate(in, b);
     }
-    std::sort(ord, ord + kNS, [&](unsigned a, unsigned c) { return o.cs[a] < o.cs[c]; });
+    std::sort(ord, ord + kNC, [&](unsigned a, unsigned c) { return o.cs[a] < o.cs[c]; });
     // A pair's two (each naming the other) are exempt from each other
     // (pairgate: not).
     auto mate = [&](unsigned j, unsigned k) {
       return ctl != "pairgate" && j != k && o.py[j] && o.py[k] && o.pw[j] == k && o.pw[k] == j;
     };
     bool held_fp = false;
-    for (unsigned i = 0; i < kNS; ++i) {
+    for (unsigned i = 0; i < kNC; ++i) {
       const unsigned k = ord[i];
       if (!el[k]) continue;
       unsigned acc = 0;
       bool viamate = false;
-      for (unsigned j = 0; j < kNS; ++j)
+      for (unsigned j = 0; j < kNC; ++j)
         if (tkn[j]) {
           if (!mate(j, k)) acc |= o.cp[j];
           else viamate = viamate || (o.cp[j] & o.cp[k]);
@@ -462,11 +474,11 @@ struct Bench {
       cov_pairtk += viamate;
       cov_skip += held_fp;
     }
-    for (unsigned k = 0; k < kNS; ++k) {
+    for (unsigned k = 0; k < kNC; ++k) {
       const unsigned b = unsigned(o.ca[k] & (kNB - 1));
       const bool tk = tkn[k];
-      cov_own += o.cv[k] && (in.own >> k & 1);
-      cov_gate += o.cv[k] && !(in.own >> k & 1) && !gate(in, b);
+      cov_own += o.cv[k] && (in.own >> (k % kNS) & 1);
+      cov_gate += o.cv[k] && !(in.own >> (k % kNS) & 1) && !gate(in, b);
       cov_race += o.cv[k] && tk && (int(k) == lw || int(k) == lr);
       took[k] = tk;
       cov_take += tk;
@@ -514,17 +526,17 @@ struct Bench {
               unsigned(dut->tq_cm03h) == m.tq && bool(dut->tx1_cm03h) == m.tx1 &&
               (!m.tx1 || (dut->tt1_cm03h == m.tt1 && dut->te_cm03h == m.te));
     if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
-    for (unsigned k = 0; k < kNS; ++k) {
+    for (unsigned k = 0; k < kNC; ++k) {
       ++checked;
       ok = ok && bool(dut->cv_cm02h >> k & 1) == m.cv[k];
       if (!m.cv[k]) continue;
       ok = ok && getb(dut->ca_cm02h, k * kLW, kLW) == m.ca[k] &&
            unsigned(getb(&dut->cf_cm02h, k * kFW, kFW)) == m.cf[k] &&
            unsigned(dut->ck_cm02h >> (k * kKW) & 7) == m.ck[k] &&
-           unsigned(getb(&dut->ct_cm02h, k * kTW, kTW)) == m.ct[k] &&
+           unsigned(uint64_t(dut->ct_cm02h) >> (k * kTW) & ((1u << kTW) - 1)) == m.ct[k] &&
            bool(dut->cr_cm02h >> k & 1) == m.cr[k] &&
-           (!m.cr[k] || (dut->ci_cm02h >> (k * 8) & 0xff) == m.ci[k]) &&
-           (m.cr[k] || unsigned(getb(&dut->ce_cm02h, k * kEW, kEW)) == m.ce[k]);
+           (!m.cr[k] || (uint64_t(dut->ci_cm02h) >> (k * 8) & 0xff) == m.ci[k]) &&
+           (m.cr[k] || unsigned(uint64_t(dut->ce_cm02h) >> (k * kEW) & ((1u << kEW) - 1)) == m.ce[k]);
     }
     // The miss a cycle on (MA-54): tv is last cycle's tx, te4/tt4 its entry and tag.
     ++checked;
@@ -532,9 +544,13 @@ struct Bench {
     ok = ok && bool(dut->tv1_cm04h) == ptx1 && (!ptx1 || (dut->tt1_cm04h == ptt1 && dut->te_cm04h == pte));
     ptx = m.tx; pte = m.te; ptt = m.tt; ptx1 = m.tx1; ptt1 = m.tt1;
     if (!ok && ++fails <= 20)
-      std::fprintf(stderr, "pass: cycle %llu: an output differs (pv %d/%d pe %u/%u tx %d/%d cv %x)\n",
+    {
+      unsigned mcv = 0;
+      for (unsigned k = 0; k < kNC; ++k) mcv |= unsigned(m.cv[k]) << k;
+      std::fprintf(stderr, "pass: cycle %llu: an output differs (pv %d/%d pe %u/%u tx %d/%d cv %x/%x tq %x/%x)\n",
                    (unsigned long long)cyc, int(dut->pv_cm02h), int(m.pv), unsigned(dut->pe_cm02h), m.pe,
-                   int(dut->tx_cm03h), int(m.tx), unsigned(dut->cv_cm02h));
+                   int(dut->tx_cm03h), int(m.tx), unsigned(dut->cv_cm02h), mcv, unsigned(dut->tq_cm03h), m.tq);
+    }
   }
   int rd_pair = -1;               // the entry whose pick read a pair this cycle (the requester's count)
   bool vq_due = false;
@@ -758,7 +774,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       tq.pop_front();
     }
     b.drive(in);
-    bool picked = false, took[kNS] = {};
+    bool picked = false, took[kNC] = {};
     const Model o = b.m;
     b.edge();
     b.m = b.next(o, in, picked, took);
@@ -787,7 +803,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (b.m.px == int(k)) { xq[k].st = 2; xq[k].hold = 1; }
       if (b.m.xm >> k & 1) { xq[k].st = 3; xq[k].hold = 1; }
     }
-    for (unsigned k = 0; k < kNS; ++k)
+    for (unsigned k = 0; k < kNC; ++k)
       if (took[k] && o.cr[k]) xq[o.ci[k] % kNS].st = 0;
     if (b.m.tx || b.m.tx1) {
       Ent &x = ent[b.m.te];
@@ -796,15 +812,15 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (x.cls == 0 || x.cls == 2) { x.cls = 2; x.u.push_back(rndReq(g.r)); }
       ends += nm;
     }
-    for (unsigned k = 0; k < kNS; ++k)
+    for (unsigned k = 0; k < kNC; ++k)
       if (took[k] && o.ck[k] != kWalk && !o.cr[k]) { Ent &x = ent[o.ce[k]]; if (x.out) --x.out; ++ends; }
     if (tq.size() > kNS && ++b.fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: %zu picks at the TLB, over its %u\n",
                    (unsigned long long)b.cyc, tq.size(), kNS);
-    for (unsigned k = 0; k < kNS; ++k) {
+    for (unsigned k = 0; k < kNS; ++k)
       if (in.own >> k & 1) lb |= 1u << gu.below(kNB);
+    for (unsigned k = 0; k < kNC; ++k)
       if (took[k]) lc |= 1u << unsigned(o.ca[k] & (kNB - 1));
-    }
     lu = la; la = lb; lb = lc; lc = 0;
     prev = in;
     pmv = prev.mv;
@@ -813,9 +829,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
               !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || !b.cov_bb || !b.cov_rmlow || ends + kNS * 2 < picks ||
               !b.cov_x || !b.cov_xm || !b.cov_xtake || !b.cov_xoverf || !b.cov_fpo || !b.cov_fpc || !b.cov_skip ||
-              !b.cov_pair || !b.cov_three || !b.cov_pairtk || !b.cov_pairmiss || !b.cov_pairroom)) {
-    std::fprintf(stderr, "pass: coverage: pairs loaded %u, three loads %u, taken together %u, missed %u, way 1 dropped %u\n",
-                 b.cov_pair, b.cov_three, b.cov_pairtk, b.cov_pairmiss, b.cov_pairroom);
+              !b.cov_pair || !b.cov_three || !b.cov_pairtk || !b.cov_pairmiss || !b.cov_pairroom || !b.cov_slotwait)) {
+    std::fprintf(stderr, "pass: coverage: pairs loaded %u, three loads %u, taken together %u, missed %u, way 1 dropped %u, "
+                 "behind its slot's elder %u\n",
+                 b.cov_pair, b.cov_three, b.cov_pairtk, b.cov_pairmiss, b.cov_pairroom, b.cov_slotwait);
     std::fprintf(stderr, "pass: coverage: A1 gate: held by a first pass %u, by an older candidate %u, a younger taken past %u\n",
                  b.cov_fpo, b.cov_fpc, b.cov_skip);
     std::fprintf(stderr, "pass: coverage: re-asks picked %u, missed %u, taken %u, over a fill %u\n", b.cov_x, b.cov_xm,
@@ -864,7 +881,8 @@ int main(int argc, char **argv) {
       ctl = argv[i + 1];
       if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
           ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask" && ctl != "overpass" &&
-          ctl != "overfirst" && ctl != "pairgate" && ctl != "pairroom" && ctl != "pairmiss" && ctl != "pairdrop") {
+          ctl != "overfirst" && ctl != "pairgate" && ctl != "pairroom" && ctl != "pairmiss" && ctl != "pairdrop" &&
+          ctl != "slotfree" && ctl != "qroom") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }
