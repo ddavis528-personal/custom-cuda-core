@@ -617,7 +617,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+miu=model gather@CCV_MIU_DCU_IDS=8 hit_under_miss=1
 miu=model movi-in-lane total=262
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -646,7 +646,7 @@ dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
-dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=8 hit_under_miss=10
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
@@ -1092,7 +1092,7 @@ while read -r k want; do
   [ -z "$k" ] && continue
   want=$(impl_pins "$k" "$want")
   # k@VAR=N: the run under that environment, for a bin only a narrower
-  # resource reaches (gather@CCV_MIU_DCU_IDS=16: MIU waits for a DCU id,
+  # resource reaches (gather@CCV_MIU_DCU_IDS=8: MIU waits for a DCU id (16 since the cap-2 flip's round robin, MI-253),
   # which MA-6's 64 ids leave unreached by any kernel).
   # Two variables join with + (transp4@A=1+B=1).
   env=""; case "$k" in *@*) env=${k#*@}; env=${env//+/ }; k=${k%%@*} ;; esac
@@ -1120,7 +1120,7 @@ while read -r k want; do
 done <<'KERNELS'
 unal   line_split=3 lines_peak=2 partial_line=2 full_line=0 l1_inelig=2 l1_nohit=2
 gather lines_peak=32 line_split=2 partial_line=32 full_line=0 dcu_id_wait=0 l1_inelig=1 l1_nohit=1
-gather@CCV_MIU_DCU_IDS=16 lines_peak=32 dcu_id_wait>0 hit_under_miss=2
+gather@CCV_MIU_DCU_IDS=8 lines_peak=32 dcu_id_wait>0 hit_under_miss=2
 loop   redirect=99 ckpt_free=1 reg_reuse>0
 brs    redirect=1 ckpt_peak=4 ckpt_full>0 ckpt_free=5
 mload  copy=2 zero_read=1
