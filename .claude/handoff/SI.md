@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 69 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 70 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-35. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
@@ -31,21 +31,26 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 957, SA 91, IN 147, OI 641, CP 191,
+- Bookmarks: AR 610, OA 735, IS 250, TI 961, SA 93, IN 147, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 69, SYU 172, Conventions 24.
+  FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-00. SI-35 done on SI's side: PUSHED b142d8254 (the SA-signed cfcr entry,
-   control FRONT_CFCRHOLD on ends-cru-drip; SWEEP 3bed903cf merged). IN's
-   BIST lint fix is c1e7db5e2. TI was rung to merge both into TI-syutop3
-   (SI rev 69). Open with SA: syu_top_cru_room never fires (ans FIFO peaks
-   at 2, ANS_NOFRSV at 4, bound 8); tightening it is SA's call. Note: a
-   change to syu_front.sv runs most of the gate (about 5 h at CCV_JOBS=2),
-   and gate-wait's 2 h limit counts from the job's start: watch the job
-   log for CCV-JOB-EXIT instead.
+00. AFTER TI's swap lands (TI-974: TI-syutop3 9a1f37c3a holds b142d8254
+   and IN's c1e7db5e2, lint 0; it gates after TI's CCV_RST_LAT gate), ahead
+   of other SYU work (SA rev 93, answered at SI rev 70): merge the swap,
+   run test/syu/run-svh.sh, then in rtl/syu/ccv_syu.sv
+   (a) add to the why of the three feedback entries: "the loop's claim is
+       exactness, held by the compare; the assert is the overflow backstop";
+   (b) add syu_top_cru_rsv (scratchpad/s19/rsv.diff: cfree + cfcr <=
+       CCV_CREDIT_DEPTH; ANS_NOFRSV trips it, the unmutated design passes),
+       and make it the cfree entry's assert, once SA agrees.
+   (c) is answered (FIFO 8 = 2 x credits + 1 leaving; 46 flops a slot).
+   A change to syu_front.sv or ans runs most of the gate, about 5 h at
+   CCV_JOBS=2. gate-wait's 2 h limit counts from the job's start: watch
+   the job log for CCV-JOB-EXIT instead.
 0. PUSHED b8af43500. SA (rev 89) and AR 599 accept P15; nothing more asked.
    TI rebuilt the swap on it: b94fe229e, gate-scratch/TI-syutop3 (checked:
    SYU's files move unchanged). Its gate waits on IN's in-waketap push
