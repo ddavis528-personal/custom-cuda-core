@@ -42,7 +42,10 @@ beside its RTL (`<module>.ngd.json`). Where convergence times the connection
 where it does not yet (no measured parent, a block boundary port, or a
 child port wired straight to one), its
 architect does (Daniel, 2026-11-15; `docs/rtl-coding-style.md`, "Who may
-move a budget"). Nothing straight
+move a budget"): inside a block, the block's own architect, a boundary
+input's in-side budget over 12 included (Daniel, 2026-12-21; DA tab rev
+159, AR 596 (1), replacing AR 572's routing to Daniel), while an input
+arriving before 13 and the pair's 25 stay AR's (Q-42). Nothing straight
 through a module, input to output, not even a wire, nor logic in a parent
 between its children (2026-10-18): connect a wire directly, group logic with
 one sequential side, or declare a combinational module an inner helper in
