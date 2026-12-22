@@ -618,7 +618,7 @@ dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
 miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
-miu=model movi-in-lane total=266
+miu=model movi-in-lane total=262
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
@@ -707,7 +707,7 @@ impl_pins() {   # kernel key, its expectations: those under this run's models
 # 354 -> 258 when ccv_lane_rcu_res's end at RCU went zero-cycle (RA's rev
 # 95: CCV_LAT_LANE 7, CCV_LAT_SFU 12): the movi's result lands a cycle
 # sooner again, so the count is the one before the bases (RI-16's list).
-# Under the MIU model its own timing gives 266 (MI-131): an IMPL_PINS row.
+# Under the MIU model its own timing gives 262 (MI-131; 266 before the cap-2 flip): an IMPL_PINS row.
 MOVI_TOTAL=$(impl_pins movi-in-lane total=258); MOVI_TOTAL=${MOVI_TOTAL#total=}
 run movi-in-lane
 L="$B/kernel_movi-in-lane.log"
