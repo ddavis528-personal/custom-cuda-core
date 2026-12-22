@@ -49,6 +49,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   for one combined push; PI answered at PI rev 103 (rung): merge 98d9da5a9
   (0f7ce2053 + 4d5b9b403). If TI rings that pca's block budget is over
   242.6, gate pca_eng flops (never a waiver).
+  Retired worktrees' diffs and tarballs saved on gate-scratch/PI-pca,
+  archive/pi-wt-retired/ (44e9803dc); Daniel: such saves need no asking.
   Next: TI-840 (beats 5 -> 4) when it lands (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
