@@ -43,13 +43,20 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 195, next WI-132. Bookmarks: WA 276, IN 137, TI 954.
+  merged; OI-477 model check in). WI tab rev 195, next WI-132. Bookmarks: WA 277, IN 137, TI 954.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
   - GATE-PUSH RUNNING: wk at ee38b2a7f, log /root/ccv-logs/job-gate-push-20261222-084730-24314.log
     (WA-42 + drain ties + drain capture 9e13678ad). Disk was short: cleared old $S/b114,b117,wkb,
     bctx and trees' build/; ccache capped 8G.
+  - WA rev 277 re:WI-133 RULED: A' accepted (S1 +54). a2 stands (12 late-op flops stay); try
+    counter 4 gated on a run bit from its own flop within NGD, else counter 4 + scp/scs granted as
+    module waivers citing re:WI-133 + rates (block residue, DA 218). crl acked: from a flop in
+    rau_ctx; make ctx_tb's led-by-crl an assertion + mutant. aov/fet_launch/r3/row write keep
+    cycles. Model -> B2d, retune 13 (agent in t10 now). WA-42 closes when 9e13678ad passes its gate:
+    say so in next row. NEXT after gate: RTL commit a2v2 ($S/t11-proto-a2v2.diff) + counter-4 run
+    bit + crl assertion/mutant (+ waivers if needed), in t11.
   - WI-133 POSTED (rev 195, WA notified): asks (i) accept A' S1 +54 w/ per-cycle reasons, (ii) a2v2's
     2 CG floors, (iii) ack crl, (iv) aov kill-drop (optional). Model v3 $S/t10-model-v3.diff (A'
     default, clr check in rau_block.cpp; TODO move pairing B2 -> B2d to match RTL a2; 13 rau-test
