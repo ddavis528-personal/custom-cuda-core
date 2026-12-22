@@ -390,11 +390,13 @@ void Core::parkTick() {
       own->ce = true;
       own->has_cfx = true;
       own->cfx = it->e.cfx;
+      own->ce_ue_done = it->e.ce_ue_done;
       h_.hit("dcu_park_ce_merge");
     } else if (own != late_.end()) {
       own->ce = true;
       own->has_cfx = true;
       own->cfx = it->e.cfx;
+      own->ce_ue_done = it->e.ce_ue_done;
       auto co = ce_open_.find(own->pa);
       if (co != ce_open_.end()) ce_open_.erase(co);
       h_.hit("dcu_park_ce_merge_reread");
@@ -537,7 +539,18 @@ bool Core::parkReread(unsigned b) {
   // second CHECK must fire.
   best->fly = now_ + 8;
   best->ent = -1;   // a late answer's credit leaves with its first answer
-  if (x.ce && !x.lst) {   // the corrected second answer, through bstm's corrector
+  if (x.ce && !x.lst && c_.ce_second_ue && !x.ce_ue_done) {
+    // CCV_DCU_CE_SECOND_UE (MI-219): the re-read finds a double-bit error,
+    // a transient one, as the stub's: its answer carries a UE syndrome in
+    // word 0, and the entry stays, its line pinned and its lookup's credit
+    // held, for one more re-read, the corrected answer MIU waits for after
+    // any UE answer (MA rev 447 (a)).
+    r.flip = 0;
+    r.flip2 = 1;
+    best->ce_ue_done = true;
+    best->stay = true;
+    h_.hit("dcu_ce_second_ue");
+  } else if (x.ce && !x.lst) {   // the corrected second answer, through bstm's corrector
     r.flip = -1;
     h_.hit("dcu_ce_second");
     auto co = ce_open_.find(x.pa);
@@ -1197,11 +1210,20 @@ void Core::serveLook(const Req &r, uint64_t born) {
   // A CE's second answer reads through bstm's corrector: syndrome zero,
   // whatever the array still holds (MA rev 441 (2)).
   s.flip = r.ce_fix ? -1 : eccOnHit(*w, r);
-  if (r.ce_fix) h_.hit("dcu_ce_second");
+  // CCV_DCU_CE_SECOND_UE (MI-219): the re-read finds a transient double-bit
+  // error: a UE syndrome in word 0, and one more corrected re-read (below).
+  const bool ce_ue = r.ce_fix && c_.ce_second_ue && !r.ce_ue_done;
+  if (ce_ue) {
+    s.flip = 0;
+    s.flip2 = 1;
+    h_.hit("dcu_ce_second_ue");
+  } else if (r.ce_fix) {
+    h_.hit("dcu_ce_second");
+  }
   // MA rev 441 (2): a CE answered again keeps its lookup entry (MIU's
   // credit) until its re-read, so MIU's credits pace the re-reads and
   // the bank's work per entry stays counted (CCV_DCU_LOAD_QUEUE_BOUND).
-  const bool ce_again = c_.ce_second && s.flip >= 0 && !r.ce_fix && c_.brk != "ce-second-drop";
+  const bool ce_again = (c_.ce_second && s.flip >= 0 && !r.ce_fix && c_.brk != "ce-second-drop") || ce_ue;
   if (!hold && !left_early && !ce_again) entLeave(b, r, hit_ret);
   s.hit = true;
   exclAnswer(r, *w, s);
@@ -1249,6 +1271,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
     x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
     x.ce_fix = true;
     x.ce_way = s.way;
+    x.ce_ue_done = ce_ue;
     // DI-158, MA rev 465 (b): on a way a fill holds, the second answer is
     // no park entry and no pin: it looks the line up again, a miss once the
     // fill has written (the fill's answer, corrected), else a corrected
@@ -1275,6 +1298,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
       e.has_cfx = true;
       e.cfx = x;
       e.ent = -1;
+      e.ce_ue_done = ce_ue;
       ce_pend_.push_back(CePend{now_ + 8, e});
       h_.hit("dcu_ce_reread");
       return;

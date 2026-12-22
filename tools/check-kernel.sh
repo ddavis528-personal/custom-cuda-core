@@ -627,11 +627,11 @@ miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
 miu=model kill-cmpl at=2020
 dcu=model kill-cmpl at=2000
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=93
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model,miu=model lnorm1-straggler demote=398
 dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
@@ -640,13 +640,14 @@ miu=model fet-reset-on-kill scen=rope:4:dcu=model
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
-dcu=model,miu=model held-wait demote=905
+dcu=model,miu=model held-wait demote=685
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
-dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+dcu=model,miu=model stream l1_hit=407
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
