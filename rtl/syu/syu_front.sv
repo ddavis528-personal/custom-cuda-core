@@ -468,6 +468,14 @@ module syu_front #(
 `ifdef CCV_MUT_FRONT_NOCFCR
   logic m_cfcr_cb00h;
   assign m_cfcr_cb00h = 1'b0;   // mutant: the landed credit left out
+`elsif CCV_MUT_FRONT_CFCRHOLD
+  // mutant: the landed credit held a cycle too long, so the cycle after it
+  // lands it is counted again on top of cfree's own count (an over-count
+  // syu_top_cru_room must catch; SA, re:SI-35)
+  logic m_cfcr_cb00h, m_cfcrd_cb01h, m_cfcrd_en;
+  assign m_cfcrd_en = 1'b1;
+  always_ff @(posedge syu_core_clk) if (m_cfcrd_en) m_cfcrd_cb01h <= cfcr_cb00h;
+  assign m_cfcr_cb00h = cfcr_cb00h || m_cfcrd_cb01h;
 `else
   logic m_cfcr_cb00h;
   assign m_cfcr_cb00h = cfcr_cb00h;

@@ -26,6 +26,19 @@
    "by": "SA",
    "date": "2026-12-21",
    "why": "S16/S17: front's cru test reads ans's cfree, which counts D's reservation a cycle late, and subtracts its own (frsv) for that cycle. syu_top_cru_room: ans's cru FIFO never holds more than 2 x CCV_CREDIT_DEPTH (ans's CCV_CHECK count port, cqn_o_cb03h). Controls: syu_ans's CCV_MUT_ANS_NOFRSV (cfree leaves out frsv) and syu_front's CCV_MUT_FRONT_NOFRSV (the cru test leaves out its own), both caught on ends-cru-room."
+  },
+  "u_front.cfcr_cb00h": {
+   "from": "u_ans.cfcr_o_cb03h",
+   "ahead": 3,
+   "loop": [
+    "u_front",
+    "u_ans"
+   ],
+   "assert": "syu_top_cru_room",
+   "control": "FRONT_CFCRHOLD",
+   "by": "SA",
+   "date": "2026-12-22",
+   "why": "P15 (SYU tab rev 171-172): front's cru test adds the cru_wait credit ans landed last cycle (ans's crq copy, cfcr), as cfree counts it a cycle late. syu_top_cru_room: ans's cru FIFO never holds more than 2 x CCV_CREDIT_DEPTH (cqn_o_cb03h). Control: syu_front's CCV_MUT_FRONT_CFCRHOLD (the landed credit held a cycle too long, an over-count), caught on ends-cru-drip (credits returned one at a time), as FRONT_NOFRSV and ANS_NOFRSV are on ends-cru-room, by the compare. CCV_MUT_FRONT_NOCFCR (the landed credit left out, an under-issue) is the exactness control. SA signed, re:SI-35 (SA tab rev 91)."
   }
  }
 }

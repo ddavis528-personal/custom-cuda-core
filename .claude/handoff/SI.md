@@ -38,13 +38,14 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-00. SI-35 (rev 68), blocks TI's swap gate (TI-970). On TI's tip e4138cfe8,
-   lint shows 56 lines. 44 are the cfcr cross-child loop: the drafted entry
-   is in scratchpad/s19/cfcr-feedback.diff, for test/syu/top/ccv_syu.feedback.json.
-   It waits on SA's signature; once signed, commit it with this handoff,
-   gate-push, and ring TI to re-merge. 12 are BIST ports that lint reads as
-   untagged, since it inlines only <top>_ports.svh: IN's fix, in
-   scratchpad/s19/lint-bist.diff. Both fixes pass lint in scratch p7.
+00. SI-35: SA signed the cfcr entry (SA rev 91), with an over-count
+   control. FRONT_CFCR2X is never reached; FRONT_CFCRHOLD is caught on the
+   new ends-cru-drip trace, by front's bench and the top's (compare).
+   syu_top_cru_room never fires on any control: ans's FIFO peaks at 2,
+   ANS_NOFRSV at 4, against the bound of 8. Reported to SA. Committed on
+   the branch with test/syu/top/ccv_syu.feedback.json; TI re-merges it into
+   TI-syutop3. The 12 BIST lines are IN's: inline <top>_bist_ports.svh
+   (scratchpad/s19/lint-bist.diff).
 0. PUSHED b8af43500. SA (rev 89) and AR 599 accept P15; nothing more asked.
    TI rebuilt the swap on it: b94fe229e, gate-scratch/TI-syutop3 (checked:
    SYU's files move unchanged). Its gate waits on IN's in-waketap push
