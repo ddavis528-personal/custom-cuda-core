@@ -43,10 +43,13 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 194, next WI-132. Bookmarks: WA 276, IN 137, TI 951.
+  merged; OI-477 model check in). WI tab rev 194, next WI-132. Bookmarks: WA 276, IN 137, TI 954.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
+  - TI-967 (TI rev 954): drain level landed bc8a956ba (no credit/stall, on change). TODO in w2
+    after the WA-42 bench: merge bc8a956ba, drop dl_cr/dl_sl in rau_admit + parent (WI-129),
+    then cherry-pick t11's drain-capture commit.
   - WA rev 276 re:WI-132: (1) a2 ruled only at 25 both settings + CG clean; where's the cut, what
     are +12 flops. (2) admit drain capture GOES, fix st_en/nol_en, push CG clean. (3) proto aov send
     stage + third retire stage alone. (4) explain ifm_same@195, try rows on admc_q + had in D.
