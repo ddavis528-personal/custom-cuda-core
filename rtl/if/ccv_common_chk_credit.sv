@@ -91,6 +91,12 @@ module ccv_common_chk_credit #(
   // holds is no breach; a stall is. 0 on every other channel, which makes
   // the property vacuous.
   parameter int NO_STALL   = 0,
+  // A LEVEL (schema level; WI-128, MA 688, AR 597 (2), TI-962 (b)): the
+  // sender sends its value whenever it changes and the receiver keeps the
+  // newest, so no message is owed a credit. Nothing is counted outstanding,
+  // and a credit or a stall at either end is a breach. 0 on every other
+  // channel, which makes both properties vacuous.
+  parameter int LEVEL      = 0,
   // A DECLARED CREDIT EXEMPTION (schema credit_exempt; AR 436, MA-40,
   // TI-619): a message whose payload bits under EXEMPT_MASK equal
   // EXEMPT_VALUE is sent without spending a credit, and its receiver returns
@@ -178,7 +184,7 @@ module ccv_common_chk_credit #(
   logic pop;
   assign pop = returned && (held != '0);
   logic push;
-  assign push = sent;
+  assign push = sent && LEVEL == 0;   // a level's message owes nothing
 
   // AGE IS PER MESSAGE. The previous version kept one counter for the oldest
   // message and reset it when that message was answered -- so the NEXT
@@ -316,6 +322,8 @@ module ccv_common_chk_credit #(
                  FIXED_LAT == 0 || (PROMPT >= 1 && PROMPT <= TIMEOUT_N))
   `CCV_CONTRACT_M(MODE, fixed_latency_no_stall, FIXED_LAT == 0 || !ch_stall)
   `CCV_CONTRACT_M(MODE, no_stall, NO_STALL == 0 || !ch_stall)
+  `CCV_CONTRACT_M(MODE, level_no_credit, LEVEL == 0 || !ch_credit)
+  `CCV_CONTRACT_M(MODE, level_no_stall, LEVEL == 0 || !ch_stall)
   `CCV_CONTRACT_M(MODE, fixed_latency_prompt,
                   FIXED_LAT == 0 || age_q[TW-1:0] <= PROMPT[TW-1:0])
 

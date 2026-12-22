@@ -238,6 +238,14 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
         for (unsigned s = 0; s != kNumSlots; ++s)
           if (kChanNoStall[m.chanInstOf(s).chan]) m.rx(s).stall(true);
       });
+    // --break level-credit (TI-962 (b)): every level slot's receiver
+    // returns one credit at cycle 2000, which its sender must count and the
+    // bank's level_no_credit refuse.
+    else if (brk == "level-credit" && c == 2000)
+      m.step(false, [&] {
+        for (unsigned s = 0; s != kNumSlots; ++s)
+          if (kChanLevel[m.chanInstOf(s).chan]) m.rx(s).forceCredit();
+      });
     else
       m.step(c < KernelEnd::kReset);
     if (end.after(c, k, m)) break;
@@ -299,7 +307,7 @@ int main(int argc, char **argv) {
                         brk == "atomic-all" || brk == "lockstep-all" ||
                         brk == "fixed-all";
   const bool kbreak = brk == "corrupt-fetch" || brk == "corrupt-load" ||
-                      brk == "nostall-stall" ||
+                      brk == "nostall-stall" || brk == "level-credit" ||
                       brk == "drop-store" || brk == "corrupt-req-id" ||
                       brk == "itlb-double" || brk == "corrupt-disp" ||
                       brk == "drop-negate" || brk == "drop-pred-data" ||

@@ -1,12 +1,12 @@
 //===-- ctx_tb.cpp - rau_ctx against a value model --------------------------===//
 //
-// Drives sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate) and holds its outputs, every cycle, to a value
+// Drives rtl/rau/rau_ctx.sv and holds its outputs, every cycle, to a value
 // model of the RAU tab's contexts in the model's terms (sim/rau/rau_core.cpp:
 // decideDemote(), tryDemote(), decideFallback(), decideAlloc(), decideSlot(),
 // decideMig(), sendFree(), freeContext(), sendActivate(), sendAdmission(),
 // takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
 // and end, flushJoins(), fallbackCount()), at the RTL's documented timing
-// (sim/rau/rtl-wip/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
+// (rtl/rau/rau_ctx.sv's header; sim/rau/notes/ctx-design.md) and the model
 // alignments WA ruled: the admission's contexts, its slot's row and
 // unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
 // kill's end applied at the end of kend's cycle, which counts as a kill
@@ -33,6 +33,7 @@
 // and the run must fail (test/rau/run-rtl.sh):
 //   kendlate  the kill's end applied a cycle after kend's
 //   kvopen    kv's cycle not masked by rau_ctx's own copy of the kill's mask
+//   dropkeep  a send dropped at the send stage keeps its credit a cycle more
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
@@ -121,6 +122,7 @@ struct In {
   // PF-63/64: status's waiting; CRU's timed and DCU's monitored wake (lead, then the take)
   bool wt = false, twv = false, mwv = false, tw = false, mw = false;
   unsigned tww = 0, mww = 0;
+  unsigned twvw = 0, mwvw = 0;   // the id on the wire, with its valid (a broadcast: one beat)
   std::array<bool, kNCr> cr{};
   // rau_admit (the payload held from one adm_v to the next)
   bool av = false;
@@ -151,6 +153,7 @@ struct Sends {
   uint32_t fl_m = 0;
   unsigned mg_w = 0, mg_t = 0, mg_p = 0;
   bool mg_d = false;
+  unsigned mg_as = 0; uint64_t mg_clo = 0, mg_chi = 0;   // fet_mig's asid and code bounds (direction 1)
   uint32_t clr = 0;   // rau_dcu_clr (PF-63/64)
   bool dm_wait = false, dm_woken = false;   // the bench's: a WAIT trigger's demote (CRU or DCU readies it, not SYU), and woken with it
 };
@@ -200,6 +203,11 @@ struct Model {
   bool ccc = false, kvq = false;
   unsigned cci = 0;
   std::array<unsigned, kNCr> cr{};
+  // the kill at the send stage (WA re:WI-113 (4); PI-7 (3)): last cycle's
+  // restore-allocate or trio for a warp in the kill now does not go; its
+  // credit, counted spent for this cycle's decisions, comes back after them
+  Sends lo{};
+  bool dao = false, dmg = false, dao1 = false, dmg1 = false, dao2 = false, dmg2 = false;
   // outputs held in flops
   bool sfv = false, rf = false;
   unsigned sfs = 0, fsel = 0, fw = 0;
@@ -305,6 +313,11 @@ struct Model {
       kin |= uint32_t(k) << w;
     }
     auto inkill = [&](unsigned w) { return (kin >> w) & 1u; };
+    dao = lo.ao && lo.ao_op == 2 && inkill(lo.ao_w);
+    dmg = lo.mg && inkill(lo.mg_w);
+    if (dao) hit("restore_alloc_in_kill");
+    if (dmg) hit(lo.mg_d ? "dir1_in_kill" : "dir0_in_kill");
+    if ((dao || dmg) && in.kv) hit("drop_at_kill_valid");   // WA re:WI-117 (1a)(iii): a go in kill_valid's own cycle
     const Rows V = pvv ? pv : Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
     const bool fbr0 = fbr;
     const unsigned fbrw0 = fbrw, fbrt0 = fbrt;
@@ -360,7 +373,11 @@ struct Model {
       const int nl = int(g.T) - int(32 * x.wic);
       o.fl_m = nl >= 32 ? ~0u : nl <= 0 ? 0u : ((1u << nl) - 1);
     }
-    if (d1v) { o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p; }
+    if (d1v) {
+      o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p;
+      const Grid &g = (*grids)[s[c[d1w].cta].gr];
+      o.mg_as = in.asid; o.mg_clo = g.clo; o.mg_chi = g.chi;   // direction 1 only; 0 otherwise
+    }
 
     // ---- 2. demotion
     const bool fbf0 = fbf;   // the RTL's fbf_q: this cycle's fallback sets fbf after
@@ -587,7 +604,8 @@ struct Model {
         const Cand &k = cand;
         const bool hold = g_ctl != "pick-no-hold";
         auto held = [&](unsigned w) { return hold && (int(w) == k.q || int(w) == k.p || int(w) == k.o || (k.r >= 0 && int(w) == k.rw)); };
-        auto t1held = [&](unsigned t) { return hold && (int(t) == k.slot || (k.r >= 0 && int(t) == k.rt)); };
+        const bool kany = k.q >= 0 || k.p >= 0 || k.o >= 0 || k.r >= 0;   // the slot held out only behind a warp candidate
+        auto t1held = [&](unsigned t) { return hold && ((kany && int(t) == k.slot) || (k.r >= 0 && int(t) == k.rt)); };
         for (unsigned t = 0; t < kNT && n.slot < 0; ++t)
           if (!occ(t) && !(fbr0 && t == fbrt0) && !t1held(t)) n.slot = int(t);
         if (fbg0 && !occ(fbgt0)) hit("fb_gap_slot_free");   // the slot free in the gap: unreached (a fallback is never in a kill; the victim frees 2+ cycles on); the RTL's fb_gap_occ
@@ -722,6 +740,7 @@ struct Model {
         x.st = R; t1r[slot] = -1; ++mig;
         if (prov) x.prv = x.ow = true;
         d1v_n = true; d1w = w; d1t = slot; d1p = x.pl;
+        fsel_n = 1u << s[x.cta].gr;   // a restore pick loads fsel too (fet_mig's code_bounds; WA re:WI-112)
       }
     }
     if (bw >= 0) {
@@ -902,10 +921,18 @@ struct Model {
     if (in.st) fw = in.stw, fwv = true;
     // credits: a send spends now; a credit returned now counts next cycle
     const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
+    // a send dropped after go (rau_ctx's own valid flop) spends at go and its
+    // refund, the drop's flop, counts the cycle after: its credit is back two
+    // cycles after the want (control dropkeep: a cycle later still)
+    const bool bao = g_ctl == "dropkeep" ? dao2 : dao1, bmg = g_ctl == "dropkeep" ? dmg2 : dmg1;
+    dao2 = dao1, dmg2 = dmg1;
+    dao1 = dao, dmg1 = dmg;
+    const bool back[kNCr] = {bao, false, false, false, false, bmg, bmg, bmg};
     for (unsigned ch = 0; ch < kNCr; ++ch) {
       if (sent[ch] && cr[ch] == 0) std::fprintf(stderr, "ctx_tb model: channel %u sends with no credit\n", ch);
-      cr[ch] = cr[ch] - sent[ch] + in.cr[ch];
+      cr[ch] = cr[ch] - sent[ch] + in.cr[ch] + back[ch];
     }
+    lo = o;
     (void)ag0;
     if (prs > pfc()) std::fprintf(stderr, "ctx_tb model: reserved %u > free %u\n", prs, pfc());
     {   // the reservation and the migrations, recounted (the model's own check)
@@ -934,6 +961,13 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
+  // WA re:WI-114 (4b): a send dropped at the send stage costs only its own
+  // credit's round: spent at go, refunded the cycle after (rau_ctx's drop
+  // after go). Every cycle, each channel's credit count equals the model's,
+  // which gives the dropped send's credit back then (control dropkeep: a
+  // cycle late)
+  bool dropAo = false, dropMg = false;
+  uint64_t drops = 0, dropChecks = 0;
   Model m;
   std::array<Grid, kNG> grids{};
   Sends d1{}, v1{}, p2{};   // decided last cycle (option D: the send stage), valid now, payload now
@@ -973,7 +1007,7 @@ struct Bench {
     auto &d = *dut;
     d.stv_ca00h = in.stv; d.stw_ca01h = in.stw; d.ft_ca01h = in.ft; d.stl_ca01h = in.stl; d.mlc_ca01h = in.mlc;
     d.ret_ca01h = in.ret; d.ex_ca01h = in.ex; d.mo_ca01h = in.mo; d.wt_ca01h = in.wt;
-    d.twv_ca00h = in.twv; d.tww_ca01h = in.tww; d.mwv_ca00h = in.mwv; d.mww_ca01h = in.mww;
+    d.twv_ca00h = in.twv; d.tww_ca00h = in.twvw; d.mwv_ca00h = in.mwv; d.mww_ca00h = in.mwvw;
     d.drv_ca00h = in.drv; d.drw_ca01h = in.drw; d.dref_ca01h = in.dref;
     d.mdv_ca00h = in.mdv; d.mdw_ca01h = in.mdw; d.mdd_ca01h = in.mdd; d.ue_ca01h = in.ue;
     d.syv_ca00h = in.syv; d.syw_ca01h = in.syw; d.mrv_ca00h = in.mrv; d.mrw_ca01h = in.mrw;
@@ -1073,6 +1107,9 @@ struct Bench {
       chk("fet_mig warp", d.fmw_ca03h, p.mg_w);
       chk("fet_mig tier1", d.fmt_ca03h, p.mg_t);
       chk("fet_mig dir", d.fmd_ca03h, p.mg_d);
+      chk("fet_mig asid", d.fmas_ca03h, p.mg_as);
+      chk("fet_mig code_lo vpn", uint64_t(d.fmcb_ca03h) & 0xffffffffu, (p.mg_clo >> 16) & 0xffffffffu);
+      chk("fet_mig code_hi vpn", uint64_t(d.fmcb_ca03h) >> 32, (p.mg_chi >> 16) & 0xffffffffu);
       chk("pca_mig warp", d.pmw_ca03h, p.mg_w);
       chk("pca_mig dir", d.pmd_ca03h, p.mg_d);
       chk("pca_mig place", d.pmp_ca03h, p.mg_p);
@@ -1138,7 +1175,24 @@ struct Bench {
       std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
         unsigned(r->rau_ctx__DOT__fbwh_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
-    if (!rst) st = m.step(in);
+    if (!rst) {
+      // every channel's credit count against the model's: the count is the
+      // model's plus last cycle's send, still in its event flop
+      const bool lsent[kNCr] = {m.lo.ao, m.lo.dm, m.lo.sy, m.lo.mc, m.lo.fl, m.lo.mg, m.lo.mg, m.lo.mg};
+      static const char *crn[kNCr] = {"credit count ao", "credit count dm", "credit count sy", "credit count mc",
+                                      "credit count fl", "credit count rm", "credit count fm", "credit count pm"};
+      for (unsigned ch = 0; ch < kNCr; ++ch)
+        chk(crn[ch], dut->rootp->rau_ctx__DOT__crq_ca02h[ch], m.cr[ch] + lsent[ch]);
+      dropChecks += dropAo + dropMg;   // the cycle after a drop: its credit home
+    }
+    dropAo = dropMg = false;
+    if (!rst) {
+      st = m.step(in);
+      if (m.dao) d1.ao = false;   // the send stage's kill (WA re:WI-113 (4))
+      if (m.dmg) d1.mg = false;
+      dropAo = m.dao, dropMg = m.dmg;
+      drops += m.dao + m.dmg;
+    }
     static const char *tr = std::getenv("CTX_TB_TRACE");
     static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;
     if (tr && !rst && cyc >= uint64_t(std::atoll(tr)) && cyc < uint64_t(std::atoll(tr)) + trn) {
@@ -1189,13 +1243,14 @@ struct World {
     if (wbusy[k].count(c + 1)) return;
     wbusy[k][c + 1] = true;
     (k == 0 ? in.twv : in.mwv) = true;
+    (k == 0 ? in.twvw : in.mwvw) = w;
     sched(c + 1, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
   }
   // a wake take at d or the next free cycle on its channel, its lead the cycle before (d > c + 1)
   void wakeAt(uint64_t d, unsigned w) {
     const unsigned k = p2(50) ? 0 : 1;
     d = slot_at(wbusy[k], d);
-    sched(d - 1, [k](In &i) { (k == 0 ? i.twv : i.mwv) = true; });
+    sched(d - 1, [k, w](In &i) { (k == 0 ? i.twv : i.mwv) = true; (k == 0 ? i.twvw : i.mwvw) = w; });
     sched(d, [k, w](In &i) { if (k == 0) i.tw = true, i.tww = w; else i.mw = true, i.mww = w; });
   }
   std::map<uint64_t, std::vector<std::function<void(In &)>>> at;
@@ -1350,6 +1405,12 @@ struct World {
       for (unsigned w = 0; w < kNW; ++w)
         if (m.c[w].st != F && (in.kkind != 0 || ((in.kph >> m.s[m.c[w].cta].gr) & 1u))) kmask |= 1u << w;
       m.hit(in.kkind == 0 ? "kill_host" : in.kkind == 1 ? "kill_fault" : "kill_mc");
+      // a neighbour drops what it owed a killed context: a send whose lead
+      // has not gone out never comes, even after kend (one left queued
+      // outlived the kill and reached a later context of the warp: seed 5)
+      for (auto &qk : q)
+        for (auto e = qk.upper_bound(c); e != qk.end();)
+          e = ((kmask >> e->second.w) & 1u) ? qk.erase(e) : std::next(e);
     }
     if (in.kwait || in.kend) in.kmask = kmask;
     if (c > kill_to && killing) killing = false;
@@ -1521,7 +1582,9 @@ int run(const std::string &scenario, const char *vcd) {
                         "bu_restore_off", "cwic_after_exit", "wake_lead_wait", "wake_lapsed",
                         // PF-63/64 (RAU tab rev 182)
                         "wait_demoted", "wait_no_competitor", "wait_p_declined", "wake_dropped",
-                        "wake_with_trigger", "wait_demoted_woken", "wake_ready", "dcu_clr_sent"};
+                        "wake_with_trigger", "wait_demoted_woken", "wake_ready", "dcu_clr_sent",
+                        // WA re:WI-117 (1a)(iii): a send dropped at go in kill_valid's own cycle
+                        "drop_at_kill_valid"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};
@@ -1536,6 +1599,8 @@ int run(const std::string &scenario, const char *vcd) {
       }
   if (std::getenv("CTX_TB_HITS"))
     for (auto &kv : hits_all) std::fprintf(stderr, "  %-24s %u\n", kv.first.c_str(), kv.second);
+  std::printf("rau_ctx: dropped sends %llu, each checked through its refund: %llu\n", (unsigned long long)b.drops,
+              (unsigned long long)b.dropChecks);
   const bool ok = b.fails == 0 && miss == 0;
   // decline_cap needs CONC = 0: at MIG_MAX = 4 the migrations hold every
   // tier-1 slot, so no ACTIVE warp is left to trigger

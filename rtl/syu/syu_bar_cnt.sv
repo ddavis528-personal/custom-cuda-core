@@ -151,6 +151,7 @@ module syu_bar_cnt #(
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
   output logic                 mcwa_o_cb01h,    // M holds a count-rule arrive phase (P10: X holds when its warp is M's)
+  output logic                 mcwap_o_cb01h,   //   pipe's copy
   // To the slices: C1's lead and C2's completion (S14 P2).
   output logic [NW-1:0]        c1hit_o_cb01h,
   output logic [NW-1:0]        c2hit_o_cb01h,
@@ -362,7 +363,8 @@ module syu_bar_cnt #(
   (* keep *) logic [NS*NW-1:0] smk_q_cb01h, smk_k_cb01h;
   logic [NS*EW-1:0] sbs_q_cb01h;
   logic [NS*BCW-1:0] sct_q_cb01h;
-  logic [NS-1:0]    chka_q_cb01h;              // chk_o
+  (* keep *) logic [NS-1:0] chka_q_cb01h;     // the slot's check bits: any set
+  (* keep *) logic [NS-1:0] chka_k_cb01h;     // chk_o's own copy (NGD-7, TI-958)
   // X's report as M reads it (forwarded at X: S18's split), and M's held
   // phase: p, need = n - counter, need2 = 2n - counter, n, counter, the
   // remainder after the next phase; an init's n; an exit's slot contexts
@@ -402,6 +404,7 @@ module syu_bar_cnt #(
   // M's other uses of mdf do not slow them.
   (* keep *) logic  mdfw_q_cb01h;
   (* keep *) logic  mdf_k_cb01h, mclr_k_cb01h, xhold_k_cb01h, mcwa_k_cb01h, xhold_s_cb01h, xhold_r_cb01h;
+  (* keep *) logic  mcwa_p_cb01h;   // pipe's own copy of mcwa (NGD-7, TI-958: mcwa_o goes to front)
   // mfl: pipe's copy of mclr && !mq0f, for X's parity forward (P13).
   (* keep *) logic  mfl_k_cb01h;
   // The forward's own copies of M's kind flops, for its operand select
@@ -1167,6 +1170,7 @@ module syu_bar_cnt #(
       xhold_s_cb01h <= 1'b0;
       xhold_r_cb01h <= 1'b0;
       mcwa_k_cb01h  <= 1'b0;
+      mcwa_p_cb01h  <= 1'b0;
       m1_q_cb01h    <= 1'b0;
       m2_q_cb01h    <= 1'b0;
       mpf_q_cb01h   <= 1'b0;
@@ -1192,6 +1196,7 @@ module syu_bar_cnt #(
       xhold_s_cb01h <= nmore_cb01h;
       xhold_r_cb01h <= nmore_cb01h;
       mcwa_k_cb01h  <= mcwa_n_cb01h;
+      mcwa_p_cb01h  <= mcwa_n_cb01h;
       m1_q_cb01h    <= xmore_cb01h;
       m2_q_cb01h    <= gh_cb01h && m1_q_cb01h;
       mpf_q_cb01h   <= gh_cb01h && m2_q_cb01h;
@@ -1383,10 +1388,12 @@ module syu_bar_cnt #(
         z_q_cb01h[NI*s +: NI]   <= '1;
         chk_q_cb01h[NI*s +: NI] <= '0;
         chka_q_cb01h[s]         <= 1'b0;
+        chka_k_cb01h[s]         <= 1'b0;
       end else if (sk_en_cb01h) begin
         z_q_cb01h[NI*s +: NI]   <= z_n_cb01h[NI*s +: NI];
         chk_q_cb01h[NI*s +: NI] <= chk_n_cb01h[NI*s +: NI];
         chka_q_cb01h[s]         <= chka_n_cb01h[s];
+        chka_k_cb01h[s]         <= chka_n_cb01h[s];
       end
     end
     always_ff @(posedge syu_core_clk) begin
@@ -1480,11 +1487,12 @@ module syu_bar_cnt #(
   assign dhid_o_cb01h    = dhid_k_cb01h;
   assign dhn0_o_cb01h    = dhn0_q_cb01h;
   assign dtok_o_cb01h    = dtok_k_cb01h;
-  assign chk_o_cb01h     = chka_q_cb01h;
+  assign chk_o_cb01h     = chka_k_cb01h;
   assign xhold_o_cb01h   = xhold_k_cb01h;
   assign xhs_o_cb01h     = xhold_s_cb01h;
   assign xhr_o_cb01h     = xhold_r_cb01h;
   assign mcwa_o_cb01h    = mcwa_k_cb01h;
+  assign mcwap_o_cb01h   = mcwa_p_cb01h;
   assign c1hit_o_cb01h   = c1hit_q_cb01h;
   assign c2hit_o_cb01h   = c2hit_q_cb01h;
   assign c2id_o_cb01h    = c2id_q_cb01h;
@@ -1546,7 +1554,7 @@ module syu_bar_cnt #(
   // The copies agree.
   `CCV_ASSERT(syu_bar_cnt_copy, mdf_k_cb01h == mdf_q_cb01h && mdfw_q_cb01h == mdf_q_cb01h &&
                                 mclr_k_cb01h == mclr_q_cb01h &&
-                                xhold_k_cb01h == xhold_q_cb01h && xhold_s_cb01h == xhold_q_cb01h && xhold_r_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h &&
+                                xhold_k_cb01h == xhold_q_cb01h && xhold_s_cb01h == xhold_q_cb01h && xhold_r_cb01h == xhold_q_cb01h && mcwa_k_cb01h == mcwa_q_cb01h && mcwa_p_cb01h == mcwa_q_cb01h &&
                                 mi1_k_cb01h == mi1_q_cb01h &&
                                 dhv_k_cb01h == dhv_q_cb01h && smk_k_cb01h == smk_q_cb01h &&
                                 dhsl_k_cb01h == dhsl_q_cb01h && dhid_k_cb01h == dhid_q_cb01h &&
