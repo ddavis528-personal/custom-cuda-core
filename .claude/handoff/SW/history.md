@@ -148,3 +148,19 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   Route 10 after it: rang DI (IN-143), EI (11: AR 583, FA rev 165 set), SI
   (4: SA rev 67 set), TI (SA rev 67, 67b), WI (IN-146); 7 pairs dropped on
   the ring check; 117 rows waiting.
+- **SWEEP-18 (12-22, regular, the daily task).** Pre-check green (lint 0;
+  regen, check-skel, gen-oracle rc 0; FET 45, DEC 18, SYU 111 unit tests and
+  pca_stats 48 PASS; no tip moved before launch). Gate PASS on the first
+  attempt (the first gate-wait hit its 110 min limit, the second returned 0).
+  Release d049e4edb from 3bed903cf. Merged 16: RA 1, SA 17, TI 34, IN 127,
+  WA 41, OI 6, DI 7, WI 60 (SWEEP-17's dropped branch, now in), FA 16, SI 23,
+  RI 4, OA 22, RH 3, PI 15 (carries 9a72712cb for OI-480), EI 16, MA 23.
+  MI's 0ch1hh was already contained. Dropped: AR ccr-80102643-4n8bv4 (14) on
+  docs/open-items.md; the owner merges origin/release and settles. None
+  moved after the fetch. Row at SW rev 68. CI on release: run 51059460137,
+  from 12:38 UTC (see SW.md for its result).
+- Route 11 (12-22, after SWEEP-18): 160 digest rows (RH dropped from
+  needs); dry run rang DI, MI, OI, RA, SA, SI, TI, WI; the ring check
+  dropped 21 pairs (answered or asking nothing), so only MI (MA 671) and
+  OI (MA 673) were rung; 78 rows waiting, 61 stuck lines. Bookmarks as of
+  route 11.
