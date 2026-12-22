@@ -43,13 +43,15 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 196, next WI-132. Bookmarks: WA 277, IN 137, TI 954.
+  merged; OI-477 model check in). WI tab rev 196, next WI-132. Bookmarks: WA 277, IN 137, TI 955.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
   - GATE-PUSH RUNNING: wk at ee38b2a7f, log /root/ccv-logs/job-gate-push-20261222-084730-24314.log
     (WA-42 + drain ties + drain capture 9e13678ad). Disk was short: cleared old $S/b114,b117,wkb,
     bctx and trees' build/; ccache capped 8G.
+  - w2 97c8fd12f: merged 449f75771 + TI's b3c59e987 (pin 1460, TI-968). Gate this after the
+    running gate (ee38b2a7f) finishes.
   - MODEL COMMIT 449f75771 in t10 (A' + B2d default, 13 checks retuned, new b2d-pairing test,
     clr check): S1 15,629, cm32 1,858,318, run-tests + --controls pass. NOT pushable: check-kernel
     host pin kill-cmpl at=2090 misses -> WI-134 (rev 196) to TI to move it (scan $S/t10dbg/kc.txt).
