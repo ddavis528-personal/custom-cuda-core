@@ -148,7 +148,11 @@ def build(d, pv, blocks):
                           # its receiver's owner has stated the hold.
                           held=c.get("backpressure", "").startswith("held:"),
                           # The receiver never stalls (no_stall; WA-40).
-                          no_stall=bool(c.get("no_stall")),
+                          # A level implies it (schema level; TI-962 (b)).
+                          no_stall=bool(c.get("no_stall") or c.get("level")),
+                          # A level channel (schema level; WI-128, TI-962
+                          # (b)): no credit either way, newest value kept.
+                          level=bool(c.get("level")),
                           credits_param=c.get("credits_param"),
                           credits=pv[c["credits_param"]] if c.get("credits_param") else pv["CCV_CREDIT_DEPTH"],
                           # Its response bound (AR rev 350): the schema's
@@ -442,6 +446,11 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("/// WA-40). The kernel check fails a run on any stall it sees there.")
     L.append("inline constexpr bool kChanNoStall[] = {%s};"
              % ", ".join("true" if c["no_stall"] else "false" for c in chans))
+    L.append("/// Per channel: a level (schema level; WI-128, TI-962 (b)). Its")
+    L.append("/// Sender ignores credits and counts any it sees; its Receiver keeps")
+    L.append("/// the newest value it has taken and returns no credit.")
+    L.append("inline constexpr bool kChanLevel[] = {%s};"
+             % ", ".join("true" if c["level"] else "false" for c in chans))
     L.append("")
     L.append("/// Block INSTANCES: 45 of them. A multi-instance type's copies")
     L.append("/// are contiguous.")
@@ -610,7 +619,9 @@ def gen_sv(chans, cinst, nslots, pbits, H=()):
                 lm += ", .ZERO_MASK(%d'h%x)" % (c["bits"], zm)
             if c["attrs"]["fixed_latency"]:
                 lm += ", .FIXED_LAT(1)"   # no stall, credit on landing (A-47)
-            if c["no_stall"]:
+            if c["level"]:
+                lm += ", .LEVEL(1)"       # no credit, no stall (TI-962 (b))
+            elif c["no_stall"]:
                 lm += ", .NO_STALL(1)"    # the receiver never stalls (WA-40)
             # A backpressured channel's response bound is the watchdog
             # CCV_P_TIMEOUT_BP, not CCV_P_TIMEOUT_N (AR's response TI-22).

@@ -49,8 +49,18 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-959 at rev 946. Next TI-960.
-  TI-956 MI-246 consent; TI-957 OI-476 conditions.
+- Register: TI tab's last row TI-963 at rev 950. Next TI-964.
+  TI-960 (WI-123/124 CG residue), TI-961/962 (drain: level attr, CCV_RST_LAT),
+  TI-963 (WI-130 (b): hosts add no stage; RAU model's kill_valid a cycle
+  late vs RTL; (a) reference is WA's).
+- ti-drain (worktree /home/user/ti-drain, gate-scratch/TI-drain), on ti-kwm:
+  4543019b2 schema `level` attr for ccv_miu_rau_drain (Sender/Receiver,
+  chk LEVEL, gen-top tie, check-top-wiring --mutate-level, --break
+  level-credit). UNTESTED: build + check-skel/kernel/top/sv-hosted after the
+  WA-42 gate; then gate (after ti-kwm lands) and write a row naming the
+  commit (WI-129 drops rau_admit's ties). Then CCV_RST_LAT=2 (AR 598 (a)):
+  rtl/phys second reset stage, hosts hold C++ blocks LAT less tree stages,
+  pins from reset release; PI, RI add their stage; IN's RST-2 check after.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

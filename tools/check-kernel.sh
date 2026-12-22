@@ -594,18 +594,35 @@ done
 # their senders see (Sender::stalled; the bank's no_stall contract holds the
 # SV side). --break nostall-stall stalls every such slot's receiver for one
 # cycle at cycle 2000: each slot must be named once, with exactly one stall.
-ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall")))')
+# A level channel (TI-962 (b)) implies the promise; its bank contract is
+# level_no_stall.
+ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall") or c.get("level")))')
 log="$B/kernel_nostall-stall.log"
 "$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break nostall-stall >"$log" 2>&1
 ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
 ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
 ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
-ns_bank=$(grep -c "CCV no_stall failed" "$log")
+ns_bank=$(grep -c "CCV \(level_\)\?no_stall failed" "$log")
 if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
    [ "$ns_chan" = "$ns_want" ] && [ "$ns_bank" = "$ns_want" ]; then
   say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall $ns_bank)"
 else
   bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); bank no_stall fired $ns_bank times"
+fi
+
+# Level channels (WI-128, TI-962 (b)): no credit flows either way. --break
+# level-credit has every level slot's receiver return one credit at cycle
+# 2000: the sender must count it on each slot, and the bank's
+# level_no_credit refuse it there.
+lv_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("level")))')
+log="$B/kernel_level-credit.log"
+"$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break level-credit >"$log" 2>&1
+lv_one=$(grep -c "slot [0-9]*: 1 credit(s) on a level channel" "$log")
+lv_bank=$(grep -c "CCV level_no_credit failed" "$log")
+if [ "$lv_want" -gt 0 ] && [ "$lv_one" = "$lv_want" ] && [ "$lv_bank" = "$lv_want" ]; then
+  say "--break level-credit: every level slot refuses a credit" "PASS ($lv_want slots; bank level_no_credit $lv_bank)"
+else
+  bad "--break level-credit" "$lv_one of $lv_want level slots counted one credit; bank level_no_credit fired $lv_bank times"
 fi
 
 IMPL_PINS="
