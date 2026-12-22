@@ -462,8 +462,11 @@ public:
   /// popped under the other would lose its credit or return two. Landing on a credit-on-receipt slot changes nothing but
   /// pop (which drives none there anyway): the boundary stage returns it.
   void creditAt(CreditAt c) {
-    land_credit_ = c == CreditAt::Landing && !s_.cor;
-    rel_credit_ = c == CreditAt::Release && !s_.cor;
+    // A level (levelRecv, set when the slot is built) returns no credit in
+    // any mode: a block that puts all its inputs under Landing changes
+    // nothing there.
+    land_credit_ = c == CreditAt::Landing && !s_.cor && !level_;
+    rel_credit_ = c == CreditAt::Release && !s_.cor && !level_;
   }
   CreditAt creditAt() const {
     return land_credit_ ? CreditAt::Landing : rel_credit_ ? CreditAt::Release : CreditAt::Pop;
