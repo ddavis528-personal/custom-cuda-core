@@ -45,11 +45,21 @@ module syu_ans_tb (
   output logic              qsc, output logic kq, output logic kpend, output logic [3:0] vld
 );
   logic [31:0] wp, armed;
+  // P15: ans's cfree and counts are a credit behind (crq, the credit's
+  // flop); the bench compares the credits held, the model's.
+  logic signed [5:0] cfree_a;
+  logic              cfcr;
+  logic              kqc;   // ans's kq copy, every slice's
+  assign cfree = cfree_a + 6'(cfcr);
+  logic [2:0]        cana, cancr;   // can's terms, and cxok's (each slice's form)
+  logic              cxa, cxb, cxcr;
+  assign can  = cana | cancr;
+  assign cxok = cxa || (cxcr && cxb);
   for (genvar i = 0; i < 32; i++) begin : g
     logic [2:0] slot;
     syu_ctx #(.C(i)) u (
       .syu_core_clk, .rst_n,
-      .xhit_cb01h(xhit[i]), .o1hit_cb01h(o1hit[i]), .c1hit_cb01h(c1hit[i]), .kv_cb01h(kv),
+      .xhit_cb01h(xhit[i]), .o1hit_cb01h(o1hit[i]), .c1hit_cb01h(c1hit[i]), .kv_cb01h(kv), .kq_cb02h(kqc),
       .mhit_cb02h(mhit[i]), .mkw_cb02h(mk[0]), .mkp_cb02h(mk[1]), .mkn_cb02h(mk[2]), .mkm_cb02h(mk[3]),
       .mka_cb02h(mk[4]), .mid_cb02h(mid), .mheld_cb02h(mheld), .mpar_cb02h(mpar), .maux_cb02h(|maux),
       .missue_cb02h(missue), .mguard_cb02h(mguard), .mmet_cb02h(mmet), .mexp_cb02h(mexp),
@@ -57,7 +67,8 @@ module syu_ans_tb (
       .o2sl_cb02h(o2sl),
       .c2hit_cb02h(c2hit[i]), .c2id_cb02h(c2id), .c2par_cb02h(c2par),
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
-      .can_cb02h(can), .cxok_cb02h(cxok), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
+      .cana_cb02h(cana), .cancr_cb02h(cancr),
+      .cxa_cb02h(cxa), .cxb_cb02h(cxb), .cxcr_cb02h(cxcr), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
       .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
@@ -88,7 +99,7 @@ module syu_ans_tb (
     .credit_cb02h(credit), .stall_cb02h(stall),
     .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx), .wdr_cb03h(wdr), .wdx_cb03h(wdx),
     .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev), .wp_cb03h(wp), .armed_cb03h(armed), .pend_cb03h(pend),
-    .can_o_cb03h(can), .cxok_o_cb03h(cxok), .cfree_o_cb03h(cfree),
+    .cana_o_cb03h(cana), .cancr_o_cb03h(cancr), .cxa_o_cb03h(cxa), .cxb_o_cb03h(cxb), .cxcr_o_cb03h(cxcr), .cfree_o_cb03h(cfree_a), .cfcr_o_cb03h(cfcr), .kq_o_cb02h(kqc),
     .ooe_v_o_cb03h(pv[0]), .ooe_p_o_cb04h(ooe_p), .fet_v_o_cb03h(pv[1]), .fet_p_o_cb04h(fet_p), .rau_v_o_cb03h(pv[2]), .rau_p_o_cb04h(rau_p),
     .cru_v_o_cb03h(pv[3]), .cru_p_o_cb04h(cru_p), .kill_ack_o_cb03h(kill_ack), .kill_ack_epoch_o_cb03h(kill_ack_epoch),
     .qsc_o_cb03h(qsc)
@@ -100,9 +111,9 @@ module syu_ans_tb (
   assign kpend = a.kpend_q_cb03h;
   assign vld = a.vld_cb03h;
   assign go = a.go_cb03h;
-  assign ok = a.ok_q_cb03h;
+  assign ok = a.ok_cb03h;
   for (genvar k = 0; k < 4; k++) begin : gk
-    assign cnt[k] = a.cnt_cb03h[3*k +: 3];
+    assign cnt[k] = a.cnt_cb03h[3*k +: 3] + 3'(a.crq_q_cb03h[k]);
   end
   for (genvar i = 0; i < 9; i++) begin : gq
     assign qw[i] = a.qw_q_cb03h[5*i +: 5];

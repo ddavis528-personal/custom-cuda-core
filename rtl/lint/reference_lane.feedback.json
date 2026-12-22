@@ -1,0 +1,19 @@
+{
+  "_comment": "reference_lane.sv's loop, compliant: cb_cy06h is named, so each lane's write to ca_cy06h comes from a listed register.",
+  "reads": {
+    "ok_nx_cy02h": {
+      "from": {
+        "ca_cy06h": 4
+      },
+      "loop": [
+        "ok_cy03h",
+        "okd_cy04h",
+        "cnt_cy05h",
+        "cb_cy06h"
+      ],
+      "by": "OA",
+      "date": "2026-12-22",
+      "why": "a credit loop over a net of two lanes, every member named (OA 771 (3))"
+    }
+  }
+}

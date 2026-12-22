@@ -188,10 +188,10 @@
       "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
     },
     "kph_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+      "arrival": 3.0,
+      "by": "WA rev 252 (re:WI-117 (1b))",
+      "date": "2026-12-21",
+      "why": "from rau_kill's kept flops (measured 0.0 out, check-ngd --unit rau_kill), matching rau_kill.ngd.json's required 3.0 on kph_ca02h: in 22 (was arrival 11, in 14, R6; measured 14.0 to 14.7 inside since c27504528's adm_wk)."
     },
     "kreq_ca01h": {
       "arrival": 11.0,
@@ -200,16 +200,16 @@
       "why": "boundary-fed cfg field (launch_enable, kill_req): in 14, arrival 11, under the 16 it has at rau_kill (re:WI-53 (2) R6; le stays on the re-pipeline list)."
     },
     "kv_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+      "arrival": 3.0,
+      "by": "WA rev 252 (re:WI-117 (1b))",
+      "date": "2026-12-21",
+      "why": "from rau_kill's kept flops (measured 0.0 out, check-ngd --unit rau_kill), matching rau_kill.ngd.json's required 3.0 on kv_ca02h: in 22 (was arrival 11, in 14, R6; measured 14.0 to 14.7 inside since c27504528's adm_wk)."
     },
     "kwait_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+      "arrival": 3.0,
+      "by": "WA rev 252 (re:WI-117 (1b))",
+      "date": "2026-12-21",
+      "why": "from rau_kill's kept flops (measured 0.0 out, check-ngd --unit rau_kill), matching rau_kill.ngd.json's required 3.0 on kwait_ca02h: in 22 (was arrival 11, in 14, R6; measured 14.0 to 14.7 inside since c27504528's adm_wk)."
     },
     "le_ca01h": {
       "arrival": 11.0,

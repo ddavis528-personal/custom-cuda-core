@@ -1,0 +1,31 @@
+{
+  "_comment": "CCV-L23's cross-module loops for ccv_rau.sv (WI-112 (5), approved WA rev 245).",
+  "reads": {
+    "u_admit.acc_ld_ca00h": {
+      "from": "u_intake.acc_ld_ca03h",
+      "ahead": 3,
+      "loop": [
+        "u_admit",
+        "u_intake"
+      ],
+      "assert": "admit_ld_before_v",
+      "control": "nolead",
+      "by": "WA",
+      "date": "2026-12-20",
+      "why": "WI-51's lead: rau_intake's acc_ld leads acc_v by a cycle so rau_admit stages the entry; rau_admit's A feeds rau_intake back. A stale or missing lead is acc_v without its lead the cycle before."
+    },
+    "u_kill.stend_ca00h": {
+      "from": "u_intake.stend_ca03h",
+      "ahead": 3,
+      "loop": [
+        "u_kill",
+        "u_intake"
+      ],
+      "assert": "kill_stend_staged",
+      "control": "stendidle",
+      "by": "WA",
+      "date": "2026-12-20",
+      "why": "the staged grid's last beat clears rau_kill's pending host kill on the staging grid (ph[NG]); rau_kill's dead and kill marks feed rau_intake back. The hazard is a stend that does not follow rau_intake's staging by a cycle."
+    }
+  }
+}

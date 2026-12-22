@@ -26,11 +26,25 @@ module syu_ctx_tb (
   output logic [31:0][31:0] pend,
   output logic [31:0][31:0][7:0] lw    // kind | id << 2 | expect << 6
 );
+  // ans's kill flop, kq (one for every slice).
+  logic kq;
+  always_ff @(posedge syu_core_clk) kq <= rst_n && kv;
+  // ans's credit terms (P15): the trace's can and cxok, split by turns
+  // between ok's register and a landed credit.
+  logic sp;
+  always_ff @(posedge syu_core_clk) sp <= rst_n && !sp;
+  logic [2:0] cana, cancr;
+  logic       cxa, cxb, cxcr;
+  assign cana  = sp ? 3'b0 : can;
+  assign cancr = sp ? can : 3'b0;
+  assign cxa   = sp ? 1'b0 : cxok;
+  assign cxcr  = sp;
+  assign cxb   = sp ? cxok : 1'b1;
   for (genvar i = 0; i < 32; i++) begin : g
     logic [2:0] slot;
     syu_ctx #(.C(i)) u (
       .syu_core_clk, .rst_n,
-      .xhit_cb01h(xhit[i]), .o1hit_cb01h(o1hit[i]), .c1hit_cb01h(c1hit[i]), .kv_cb01h(kv),
+      .xhit_cb01h(xhit[i]), .o1hit_cb01h(o1hit[i]), .c1hit_cb01h(c1hit[i]), .kv_cb01h(kv), .kq_cb02h(kq),
       .mhit_cb02h(mhit[i]), .mkw_cb02h(mk[0]), .mkp_cb02h(mk[1]), .mkn_cb02h(mk[2]), .mkm_cb02h(mk[3]),
       .mka_cb02h(mk[4]), .mid_cb02h(mid), .mheld_cb02h(mheld), .mpar_cb02h(mpar), .maux_cb02h(maux),
       .missue_cb02h(missue), .mguard_cb02h(mguard), .mmet_cb02h(mmet), .mexp_cb02h(mexp),
@@ -38,7 +52,8 @@ module syu_ctx_tb (
       .o2sl_cb02h(o2sl),
       .c2hit_cb02h(c2hit[i]), .c2id_cb02h(c2id), .c2par_cb02h(c2par),
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
-      .can_cb02h(can), .cxok_cb02h(cxok), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
+      .cana_cb02h(cana), .cancr_cb02h(cancr),
+      .cxa_cb02h(cxa), .cxb_cb02h(cxb), .cxcr_cb02h(cxcr), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
       .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
