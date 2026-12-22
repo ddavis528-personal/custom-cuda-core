@@ -281,6 +281,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   will need it); PCA (PI), RCU (RI), repeaters (TI) add a stage; IN's
   definition taken, supersedes AR 597 (a); C++ hold = LAT - tree stages.
   WATCH: the stages landing; IN's check.
+  RI-133 (RI rev 185): RCU's stage built (gate-scratch/RI-rst) but block
+  RST-2 fails: ccv_rcu_w's repeaters at 1, u_blk at 2. AR 600 (.975388,
+  rev 611; TI, RI notified): the stage goes in ccv_common_rpt (TI), not
+  per wrapper (would put logic between children, RAU to 3); RI pushes
+  once TI's change reaches it. WATCH: TI's ccv_common_rpt change.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
