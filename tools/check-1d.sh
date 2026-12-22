@@ -165,7 +165,7 @@ fi
 # X-determinism rules: a rule that fires on correct code gets switched off, and
 # a rule that is switched off protects nothing. reference_common_xprop.sv exercises all
 # three legal routes on control inputs exactly as suspicious as the fixture's.
-gfail=0
+gfail=0 gn=0   # the count is the lists', not a number kept by hand
 # One fixture per shape the namespace accepts: a block top, its wrapper, a
 # sub-block and two common modules, all of the lint fixtures' own block. And
 # reference_compare.sv: comparisons in a condition and in a macro call with
@@ -173,7 +173,7 @@ gfail=0
 for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/ccv_reference_w.sv rtl/lint/reference_gated_enable.sv \
          rtl/lint/reference_common_yosys.sv rtl/lint/reference_compare.sv \
-         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv \
+         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv rtl/lint/reference_lane.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
@@ -196,6 +196,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
          rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv \
          rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv; do
+  gn=$((gn + 1))
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -204,12 +205,13 @@ done
 # reference_lkp.sv's sibling has no timing unit: name it a verified unit for
 # this fixture alone (OA-501; the env honours reference_* modules only).
 for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
+  gn=$((gn + 1))
   if ! CCV_LINT_FIXTURE_UNITS=reference_xc python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (58 fixtures)" "PASS"
+[ "$gfail" = "0" ] && say "compliant code is silent ($gn fixtures)" "PASS"
 
 # A block top's port list is two generated headers, <top>_ports.svh then
 # <top>_bist_ports.svh (tools/gen-top.py; ccv_syu has both, SI-35 (2)), and
@@ -291,7 +293,10 @@ done
 # bypass passes too (DA, 2026-10-23; OI-72 (A)), and its if's condition
 # counts; bad_feedback.sv's bypass of another pipeline's register, its bypass
 # at an offset the tags do not give, and a stage-03 read in an if's condition
-# (OI's rev 188) are refused.
+# (OI's rev 188) are refused. reference_lane.sv's loop over a net of two
+# lanes, every member named, passes, and bad_feedback.sv's reference_lanebad,
+# the same with cb_cy06h left out, is refused: lane 0's write comes from it
+# (OA 771 (3)).
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 feedback refused: $what" "PASS"
@@ -314,6 +319,8 @@ a bypass whose source is off the reader's path|offp_cy02h's declared bypass of o
 a table bypass whose same-stage source is another pipeline's|offt_cy02h's declared bypass of otab_cy04h does not hold: otab_cy04h is not loaded, 2 register(s) back
 a bypass at an offset the tags do not give|wofs_cy02h (stage 02) reads w2_cy03h (stage 03), 1 stage(s) ahead, but its bypass is declared 2 ahead
 a stage-03 read in an if's condition|cnd_cy02h is at stage 02 but combinational logic over stage(s) 02,03
+a loop member left out on a net of two lanes (OA 771 (3))|ok_nx_cy02h's declared loop ok_cy03h -> okd_cy04h -> cnt_cy05h for its read of ca_cy06h does not hold: a write to ca_cy06h comes from cb_cy06h, not cnt_cy05h
+...and its stage skip reported|ok_nx_cy02h is at stage 02 but combinational logic over stage(s) 02,06
 WANT
 
 # A declared copy (EI-43): reference_loop.sv's reqc_cy02h, req_cy02h's kept
