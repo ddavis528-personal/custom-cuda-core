@@ -248,6 +248,7 @@ control miu_pass pairdrop
 control miu_pass slotfree
 control miu_pass qroom
 control miu_pass rrfixed
+control miu_pass csmap
 # pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
 # candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
 # module's a1_fp assertion must fire.

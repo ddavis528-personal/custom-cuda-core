@@ -62,8 +62,8 @@
 //
 // NC candidate registers (MA 696; 7, from MI-245's room measure): register
 // r is on lookup slot r mod NS, and a slot offers the older of its loaded
-// registers; the outputs are the NC registers, and miu_lead and miu_a2
-// take a slot's by the take (tq). The take runs over the NS slots' offers.
+// registers; the outputs are the NC registers, and miu_lead takes a slot's
+// by the take (tq); miu_a2 and miu_hitq read cs, a slot's any-register valid. The take runs over the NS slots' offers.
 // A candidate on its slot is offered to that lookup slot at H-1, and it is
 // taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
 // H-1 flop), its own footprint meets none of A1's first passes' (own) nor
@@ -234,6 +234,7 @@ module miu_pass #(
   output logic [NS-1:0]      xm_cm03h,      // a re-ask missed the TLB: quarter k's offered again
   // ---- out: the candidates, one a lookup slot (miu_lead, miu_a2) ---------
   output logic [NC-1:0]      cv_cm02h,
+  output logic [NS-1:0]      cs_cm02h,      // slot k has a register standing (miu_a2, miu_hitq: per slot)
   output logic [NC*LW-1:0]   ca_cm02h,      // PA line: set index [8:0], bank [BW-1:0]
   output logic [NC*FW-1:0]   cf_cm02h,
   output logic [NC*KW-1:0]   ck_cm02h,
@@ -950,6 +951,14 @@ module miu_pass #(
   end
   assign tq_cm03h = tq_q_cm03h;
   assign cv_cm02h = cvo_q_cm02h;
+  // A slot's candidate valid, for the readers that see one candidate a slot:
+  // any of its registers (r mod NS) standing, from the output copies.
+  always_comb
+    for (int k = 0; k < NS; k++) begin
+      cs_cm02h[k] = 1'b0;
+      for (int r = k; r < NC; r += NS)
+        cs_cm02h[k] = cs_cm02h[k] | cvo_q_cm02h[r];
+    end
   assign ca_cm02h = ca_q_cm02h;
   assign cf_cm02h = cf_q_cm02h;
   assign ck_cm02h = ck_q_cm02h;

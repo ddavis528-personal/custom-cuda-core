@@ -533,6 +533,12 @@ struct Bench {
               unsigned(dut->tq_cm03h) == m.tq && bool(dut->tx1_cm03h) == m.tx1 &&
               (!m.tx1 || (dut->tt1_cm03h == m.tt1 && dut->te_cm03h == m.te));
     if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
+    {  // cs: a slot's candidate valid, any of its registers (r mod kNS)
+      unsigned mcs = 0;
+      for (unsigned k = 0; k < kNC; ++k) mcs |= unsigned(m.cv[k]) << (ctl == "csmap" ? k : k % kNS);
+      ++checked;
+      ok = ok && unsigned(dut->cs_cm02h) == mcs;
+    }
     for (unsigned k = 0; k < kNC; ++k) {
       ++checked;
       ok = ok && bool(dut->cv_cm02h >> k & 1) == m.cv[k];
@@ -889,7 +895,7 @@ int main(int argc, char **argv) {
       if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
           ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask" && ctl != "overpass" &&
           ctl != "overfirst" && ctl != "pairgate" && ctl != "pairroom" && ctl != "pairmiss" && ctl != "pairdrop" &&
-          ctl != "slotfree" && ctl != "qroom" && ctl != "rrfixed") {
+          ctl != "slotfree" && ctl != "qroom" && ctl != "rrfixed" && ctl != "csmap") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }

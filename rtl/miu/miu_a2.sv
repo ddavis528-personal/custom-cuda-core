@@ -79,7 +79,6 @@ module miu_a2 #(
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
   parameter  int TW = 8,                                      // a pass's tag {record, L}
   parameter  int IW = ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU,      // req_id, 8
-  parameter  int NC = 7,                                      // miu_pass's candidate registers (MA 696)
   localparam int LW = 41,                                     // a PA line, PA[47:7]
   localparam int EW = $clog2(NE),
   localparam int SB = $clog2(NS),
@@ -106,7 +105,7 @@ module miu_a2 #(
   input  logic [NS*7-1:0]     l6_cm06h,
   input  logic [NS*52-1:0]    rh_cm06h,      // R(ctx)'s VPN[31:6], carry 1 high
   // ---- miu_pass's candidates and miu_lead's take (MI-52, MA rev 224) -----
-  input  logic [NC-1:0]       cv_cm04h,      // register r stands at H-1, on slot r mod NS (the lead)
+  input  logic [NS-1:0]       cv_cm04h,      // candidate k stands at H-1 (the lead)
   input  logic [NS-1:0]       pv_cm06h,      // slot k launched a pass (miu_lead's flop)
   input  logic [NS*LW-1:0]    ppa_cm06h,     // its PA line
   input  logic [NS*FW-1:0]    ppf_cm06h,     // its pa_fold

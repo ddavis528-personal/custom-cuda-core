@@ -58,7 +58,6 @@
 
 namespace {
 
-constexpr unsigned kNC = 7;   // miu_pass's registers (MA 696)
 constexpr unsigned kNS = 4, kNQ = 4, kN0 = 6, kVW = 50, kSW = 9, kFW = ccv::prov::kWPaFold, kBW = 3;
 #ifndef CCV_A2_SETS
 #define CCV_A2_SETS 512   // miu_a2's DS: the L1's sets, its built 512 unless the build overrides
@@ -578,7 +577,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (live || rnd || b.c2) g.fill(x, b, live);
     else x.rv = 0, x.pv = 0;
     const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 5 : 4;
-    x.cv = g.below(10) < pc ? 1u << g.below(kNC) : 0u;   // any of miu_pass's NC registers
+    x.cv = g.below(10) < pc ? 1u << g.below(kNS) : 0u;
     b.step(v, x);
   }
   bool cov = true;
