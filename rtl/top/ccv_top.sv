@@ -1395,8 +1395,12 @@ module ccv_top (
   // ccv_miu_rau_drain: miu -> rau, 1 copy x 1 slot
   logic miu_rau_drain_valid;
   ccv_miu_rau_drain_t miu_rau_drain_payload;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic miu_rau_drain_credit;
+  /* verilator lint_on UNUSEDSIGNAL */
+  /* verilator lint_off UNUSEDSIGNAL */
   logic miu_rau_drain_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic miu_rau_drain_wake;
 `ifdef CCV_TRACE
   logic [63:0] miu_rau_drain_tid;
@@ -3613,8 +3617,8 @@ module ccv_top (
     .rau_miu_cta_wake(rau_miu_cta_wake),
     .miu_rau_drain_valid(miu_rau_drain_valid),
     .miu_rau_drain_payload(miu_rau_drain_payload),
-    .miu_rau_drain_credit(miu_rau_drain_credit),
-    .miu_rau_drain_stall(miu_rau_drain_stall),
+    .miu_rau_drain_credit(1'b0),
+    .miu_rau_drain_stall(1'b0),
     .miu_rau_drain_wake(miu_rau_drain_wake),
     .cru_miu_inval_valid(cru_miu_inval_valid),
     .cru_miu_inval_payload(cru_miu_inval_payload),

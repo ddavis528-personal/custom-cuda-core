@@ -981,7 +981,8 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
                     w = c["bits"] if sig == "payload" else 1
                     typ = "ccv_%s_t" % c["name"][4:] if sig == "payload" else None
                     d = "  %s%s;" % (decl(w, typ), seg_net(ci, sl, sig, j))
-                    if sig == "stall" and c.get("no_stall"):
+                    if (sig == "stall" and (c.get("no_stall") or c.get("level"))) or \
+                       (sig == "credit" and c.get("level")):
                         # No sender reads a no-stall channel's stall (AR 586):
                         # only the checker bank, under CCV_CHECK.
                         d = ("  /* verilator lint_off UNUSEDSIGNAL */\n" + d +
@@ -1049,6 +1050,13 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
                     # receiver's stall still drives the net, which the
                     # checker bank reads (its no_stall contract); check-top
                     # refuses an untied one.
+                    ex = "1'b0"
+                if sig in ("stall", "credit") and c["src"] == t and c.get("level"):
+                    # A level's sender sees neither (schema level; WI-128,
+                    # TI-962 (b)): both inputs are tied low here. The
+                    # receiver's credit and stall still drive the nets,
+                    # which the checker bank reads (level_no_credit,
+                    # level_no_stall); check-top refuses an untied one.
                     ex = "1'b0"
             if tr:
                 trconns.append((tr, ".%s(%s)" % (pname, ex)))

@@ -26,13 +26,17 @@ to where it ends:
 On a no-stall channel (schema no_stall; WA-40, re:TI-943) the sender's
 stall port must be tied to 0 and the receiver's stall must end on no block
 port (only the checker bank, absent here, reads it); an untied sender stall
-there is refused.
+there is refused. A level channel (schema level; WI-128, TI-962 (b)) ties
+both its sender's stall and its credit, and the receiver's credit ends free
+the same way.
 
 and the resulting (channel, copy, slot) -> (producer, consumer, stages) map
 must equal the one ccv-skel --dump-wiring reports from the C++ skeleton.
 
 --mutate-nostall reconnects RAU's rau_fet_launch stall input to the net in
 a temporary copy; the check must then fail (an untied no-stall sender).
+--mutate-level does the same to MIU's miu_rau_drain credit input (an untied
+level sender).
 
 A broadcast's dedicated destinations (schema fabric dedicated; WA-42, AR
 596 (2a)) read a net of their own: each such destination's input is,
@@ -78,6 +82,7 @@ def schema():
         ch[c["name"][4:]] = dict(name=c["name"], src=c["src"], dst=c["dst"],
                                  rate=c["rate"], bits=bits,
                                  no_stall=bool(c.get("no_stall")),
+                                 level=bool(c.get("level")),
                                  copies=max(ninst[c["src"]], ninst[c["dst"]]))
     ded = [(cp["name"], cp["fabric"]["from"], t, cp["fabric"]["to"])
            for cp in d["common_ports"]
@@ -188,6 +193,7 @@ def main():
     mutate = "--mutate" in sys.argv
     mutate_ns = "--mutate-nostall" in sys.argv
     mutate_ded = "--mutate-dedicated" in sys.argv
+    mutate_lv = "--mutate-level" in sys.argv
     dump = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--wiring=")),
                 os.path.join(ROOT, "build", "wiring.txt"))
     ch, ninst, ded = schema()
@@ -215,6 +221,15 @@ def main():
             top_path = os.path.join(t, "ccv_top.sv")
             open(top_path, "w").write(
                 src.replace(want, ".rau_fet_launch_stall(rau_fet_launch_stall)", 1))
+        elif mutate_lv:
+            src = open(top_src).read()
+            want = ".miu_rau_drain_credit(1'b0)"
+            if want not in src:
+                print("level mutation site not found")
+                sys.exit(3)
+            top_path = os.path.join(t, "ccv_top.sv")
+            open(top_path, "w").write(
+                src.replace(want, ".miu_rau_drain_credit(miu_rau_drain_credit)", 1))
         elif mutate_ded:
             src = open(top_src).read()
             want = ".kill_warp_mask(kill_warp_mask_syu)"
@@ -228,8 +243,13 @@ def main():
 
     # Every endpoint bit -- a block port bit or a top port bit -- with its
     # coordinate, and whether it drives (a block output, a top input).
-    ns_names = {c["name"] for c in ch.values() if c["no_stall"]}
+    # The sender inputs the top ties low: a no-stall channel's stall (WA-40),
+    # and a level's stall and credit (schema level; TI-962 (b)).
+    ns_names = {c["name"] for c in ch.values() if c["no_stall"] or c["level"]}
+    lv_names = {c["name"] for c in ch.values() if c["level"]}
     ns_chan = lambda name: name in ns_names
+    tie_sig = lambda name, sig: ((sig == "stall" and name in ns_names) or
+                                 (sig == "credit" and name in lv_names))
     tied, untied = set(), []   # no-stall senders' stall bits
     ends = {}                  # net bit -> [(who, coord, drives)]
     loads = {}                 # net bit -> [(cell, port)] for every cell input
@@ -248,7 +268,7 @@ def main():
                     co = coord_of(ch, ninst, inst, btype, port, i)
                     if co is None:
                         continue
-                    if (co[3] == "stall" and ns_chan(co[0])
+                    if (tie_sig(co[0], co[3])
                             and dirs.get(port) == "input"):
                         # the no-stall sender's stall: tied to 0, or refused
                         if b == "0":
@@ -299,7 +319,7 @@ def main():
                     # Credit on receipt: the boundary valid flop also loads
                     # the credit stage. Followed below, from that flop.
                     branch, nxt = nxt[0], []
-                if (co[3] == "stall" and ns_chan(co[0]) and not sinks
+                if (tie_sig(co[0], co[3]) and not sinks
                         and not nxt and not other and co in tied):
                     # a no-stall receiver's stall: its sender's port is tied
                     # low, so the net ends here (the bank reads it)
@@ -362,8 +382,9 @@ def main():
                             "other signals %s" % (key, sig, co[4], prod, cons, n, edge[key]))
 
     for who, co in untied[:3]:
-        errs.append("no stall: %s's stall input %s is not tied to 0; its receiver "
-                    "promises never to stall (schema no_stall, WA-40)" % (who, co))
+        errs.append("no stall: %s's %s input %s is not tied to 0; its receiver "
+                    "promises never to drive it (schema no_stall, WA-40; level, TI-962 (b))"
+                    % (who, co[3], co))
     for co in sorted(tied - seen)[:3]:
         errs.append("no stall: %s's sender stall is tied, but its receiver's stall "
                     "does not end free" % (co,))
@@ -395,6 +416,7 @@ def main():
 
     label = ("mutated top" if mutate else
              "no-stall-untied top" if mutate_ns else
+             "level-untied top" if mutate_lv else
              "dedicated-shared top" if mutate_ded else "SV top")
     if errs:
         print("TOPWIRING %s: FAIL (%d problem(s))" % (label, len(errs)))
