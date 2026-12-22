@@ -261,6 +261,7 @@ control miu_lead used
 control miu_lead scale
 control miu_lead lowest
 control miu_lead passused
+control miu_lead slotsel
 # The credit count (MI-91 (5), MA rev 324): with ge1/ge2 from an exact count
 # and passes taken by miu_pass's gate, no bank's count goes below 0; rev 235's
 # pass gate (control passrule) must take one below.
