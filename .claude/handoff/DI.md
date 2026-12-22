@@ -42,7 +42,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): DI-308 (rev 357; TI, IN notified): DCU's reset stage for CCV_RST_LAT 2 (TI-972, AR 598):
+NOW (newest): DI-310 (rev 359, row m8yvbw8rqgz.555664; IN, TI notified) answers IN-168 (3): 4a12170d7 on
+   gate-scratch/DI-rst (di-rst in $S/rst, on bef8fcb81): unit ccv_dcu in test/dcu/cg-units.json (PCA's
+   ccv_pca form; 33 blackboxes from $S/dcu_hier.py), cg-build.sh case ccv_dcu, bench test/dcu/tb_cg_dcu.sv.
+   check-cg --unit ccv_dcu passes (6 flops, 7 allowed; $S/cgdcu/cg.txt). NGD needs no top unit. Waits on
+   IN's merge rerun and TI taking it into TI-rst2.
+   Main: PUSHED b299c081b (SCOPED PASS 12/40; DI-main too). DI-309 (rev 358, Closed) answered TI-971.
+PREVIOUS (10): DI-308 (rev 357; TI, IN notified): DCU's reset stage for CCV_RST_LAT 2 (TI-972, AR 598):
    bef8fcb81 on gate-scratch/DI-rst (worktree $S/rst, branch di-rst, on 37ed77e27): six kept rst_n
    copies in ccv_dcu (gen-interim-top.py), top nets stage-tagged (CCV-L29), lint 0. TI merges it into the
    one RST_LAT gate; IN runs check-cg RST-2 on it + TI-rst2. Main: merged TI-971's 2312be1bf (DI-307's 3
