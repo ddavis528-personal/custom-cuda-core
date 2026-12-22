@@ -1252,6 +1252,31 @@ void tEndsCruRoom(Rig &t, Result &res) {
   EXPECT(nb == 8 && ncru() == 8);
 }
 
+// SI-35 (SA, re:SI-35): the cfcr loop's control. As ends-cru-room, but the
+// returns come back one at a time with gaps, so each landed credit is the
+// only room D has: front's cru test counts it the cycle it lands (cfcr) and
+// cfree from the next. Counting it again the cycle after (FRONT_CFCRHOLD,
+// the cfcr loop's control) lets a take go with no credit for it, a cycle
+// before the model's: ccv_syu's bench fails it on the compare.
+constexpr unsigned N_DRIP = 8;
+void tEndsCruDrip(Rig &t, Result &res) {
+  t.cta(N_DRIP);
+  t.in.can[kCruWait] = false;
+  unsigned nb = 0;
+  const auto ncru = [&t] { unsigned n = 0; for (const auto &o : t.sent) n += o.s.chan == kCruWait; return n; };
+  for (unsigned w = 0; w != N_DRIP; ++w) { t.report(w, kNanowait, 0, ~0u, ~0u, 100); t.step(); nb += t.core.barTaken(); }
+  for (unsigned i = 0; i != 8; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == 4 && ncru() == 4);
+  for (unsigned i = 0; i != 4 * N_DRIP; ++i) {
+    t.in.can[kCruWait] = true; t.step(); nb += t.core.barTaken();
+    t.in.can[kCruWait] = false;
+    for (unsigned j = 0; j != 3; ++j) { t.step(); nb += t.core.barTaken(); }
+  }
+  t.in.can[kCruWait] = true;
+  for (unsigned i = 0; i != 40; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == N_DRIP && ncru() == N_DRIP);
+}
+
 // The same queue killed: the warp's entries are void, and its reservation
 // at X or M goes back (at each offset of the kill from the reports).
 void tEndsKillAt(Rig &t, Result &res, unsigned off) {
@@ -1425,7 +1450,7 @@ const std::vector<std::pair<std::string, Test>> kTopTests = [] {
 
 const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
   std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
-                                              {"ends-cru-room", tEndsCruRoom},
+                                              {"ends-cru-room", tEndsCruRoom}, {"ends-cru-drip", tEndsCruDrip},
                                               {"ends-kill-twice", tEndsKillTwice}};
   for (unsigned o = 0; o != 8; ++o) {
     v.push_back({"ends-kill-" + std::to_string(o), [o](Rig &t, Result &r) { tEndsKillAt(t, r, o); }});
