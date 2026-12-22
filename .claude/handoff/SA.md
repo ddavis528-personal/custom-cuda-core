@@ -291,7 +291,14 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   --mutate-dedicated control); (b) in Q-42 (cd072c5d8). SYU's RTL unchanged;
   RAU's keep flop on that net is WI's. SA-34 status updated (SA rev 90), P15
   notes it (SYU tab rev 173). No notice needed (close-out).
-  Next from SA: IN's three items; TI's re-gate of the swap; WI's keep flop.
+- TI-970 (TI rev 957): the swap gate (e4138cfe8 on gate-scratch/TI-syutop3)
+  is red only on CCV-L23: u_front.cfcr_cb00h (P15's landed credit) not in
+  ccv_syu.feedback.json. IN's items all passed in that gate. SA signed the
+  feedback route (re:TI-970, SA rev 91): from u_ans.cfcr_o_cb03h, ahead 3,
+  assert syu_top_cru_room; the control must break room (FRONT_NOCFCR only
+  under-issues, so add FRONT_CFCR2X unless NOCFCR is caught on ends-cru-room).
+  Notified SI and TI. When SI names the commit, add cfcr to S19's loop list.
+  Next from SA: SI's cfcr commit; TI's re-gate and landing; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -302,7 +309,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 90, SI 66, DA 155, WA 209. 
+  FA 51, SA 91, SI 66, DA 155, WA 209. 
 - Newest SWEEP source merged: c9a0d266a (2026-12-21).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
