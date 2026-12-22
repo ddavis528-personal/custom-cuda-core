@@ -34,10 +34,9 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   (run-rtl.sh), skeleton-allowed break addr-nodata-base (base's lowest pipe, the pre-widening issue slot) for MI's addr_lead
   control. RI-131 (rev 183), MA, MI, OA notified. The CHECK fires until OI widens no-data footprints to all four pipes; no
   current kernel trips it. Worktree /home/user/ri-oi395 on ri-p0 (merged; disposable).
-- RA-275 MEASURED (RI-132, rev 184; RA, TI, WA notified; table RI/ra275.md): contend's delta is seed noise both ways
-  (l2000 a 2.7% mean gain), stream_at140/at300 a small consistent loss (~0.5%). Waiting on RA's ruling. If adopt: model
-  (pick-lowest control) + rcu_mig (4-entry age matrix), docs, tests, gate; new baseline to TI and WA.
-- Block report re-measured at 16195bf3a with the strap form (36e1afb5a): 248,013 flops, 99.22% gated, budget 2,755 of
+- RA-275 CLOSED: RA-276 (RA rev 254) keeps the spec's lowest-entry pick; no age matrix; baseline 37149/215 stands.
+  OA 742 (rev 743) accepted RI-131; OI's all-four widening is 7a54b3564, so mem_nodata_p0 goes quiet once a SWEEP has both.
+- Block report re-measured at 16195bf3a with the strap form (36e1afb5a, pushed with 6dca87f3f): 248,013 flops, 99.22% gated, budget 2,755 of
   4,960.3, worst depth rcu_r 24.8. rcu_mem DCGE 74/75 is g_a1[3] (out slot 3's address group, enable |v[s:0]) since RA-268
   (0bf3358fc): reloads zeros when nothing routes to s. Exact enable sel_cr02h is port-derived (CG-5); an own lead copy costs
   ~100 flops to save ~25% of 29 flops' clocks, so it stays on the module's 2% (76 of 251.5). No RTL change.
