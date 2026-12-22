@@ -47,8 +47,11 @@ approved). Wake only on notices or Daniel.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
-  - GATE-PUSH RUNNING: wk at ee38b2a7f, log /root/ccv-logs/job-gate-push-20261222-084730-24314.log
-    (WA-42 + drain ties + drain capture 9e13678ad). Disk was short: cleared old $S/b114,b117,wkb,
+  - GATE-PUSH RUNNING: wk at 9479fb361, log /root/ccv-logs/job-gate-push-20261222-210049-8546.log.
+    Carries WA-42, drain ties, drain capture 9e13678ad, model 449f75771 + TI pin b3c59e987, fix
+    201061005 (drg = rzd_q & dpr_q, NGD-3 dead 24.4; 3 stale waivers dropped), SWEEP 3bed903cf.
+    First gate (8318b6b83) FAILED on exactly those cg/ngd findings, after 11 h (check-port-dump.py
+    maps ALL, so full scope). On pass: tell WA WA-42 closes (next row). Disk was short: cleared old $S/b114,b117,wkb,
     bctx and trees' build/; ccache capped 8G.
   - w2 97c8fd12f: merged 449f75771 + TI's b3c59e987 (pin 1460, TI-968). Gate this after the
     running gate (ee38b2a7f) finishes.
