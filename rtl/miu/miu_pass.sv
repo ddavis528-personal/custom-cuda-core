@@ -766,31 +766,32 @@ module miu_pass #(
     end
   logic rl_cm02h;                            // a TLB hit loads now
   assign rl_cm02h = pg_q_cm02h && ph_cm01h;
-  // A grant's result takes the lowest free register, and the walker's read
-  // the next while a grant is in hand, else the lowest; the data selects
-  // are of flops alone (not room's), and only cv says what loaded (a free
-  // register's contents are unread).
+  // In the round robin's order: a grant's result takes the first free
+  // register, a pair's way 1 the next, and the walker's read the last while
+  // a grant is in hand (else the first): the pass lines of a pick sit on
+  // successive slots. The data selects are of flops alone (not room's), and
+  // only cv says what loaded (a free register's contents are unread).
   logic [NC-1:0] sw_cm02h;                   // the walker's data select
-  // Kept off a pair's way 1 (hf): with two free, the walker has no room then.
-  assign sw_cm02h = !ws_q_cm02h ? '0 : pg_q_cm02h ? f1_cm02h & ~(hy_cm02h ? hf_cm02h : '0) : f0_cm02h;
+  // Kept off the grant's and its pair's: then the walker has no room.
+  assign sw_cm02h = !ws_q_cm02h ? '0 : pg_q_cm02h ? hf_cm02h & ~f0_cm02h & ~(hy_cm02h ? f1_cm02h : '0) : f0_cm02h;
   logic [NC-1:0] lw_cm02h, lr_cm02h;         // the register each loads
   assign lw_cm02h = wl_cm02h ? sw_cm02h : '0;
   logic [NC-1:0] lg_cm02h;                   // the register a grant's result loads
   assign lg_cm02h = pg_q_cm02h ? f0_cm02h : '0;
   assign lr_cm02h = rl_cm02h ? lg_cm02h : '0;
-  // Way 1's data goes to the highest free register unless it is way 0's or
-  // the walker's (flops alone).
+  // Way 1's data goes to the second free register unless it is the
+  // walker's (flops alone).
   logic [NC-1:0] s1_cm02h;
-  assign s1_cm02h = hf_cm02h & ~f0_cm02h & ~sw_cm02h;
+  assign s1_cm02h = f1_cm02h & ~sw_cm02h;
   logic [NC-1:0] sy_cm02h, sx_cm02h;         // the data selects: way 1's, way 0's (the walker's sw)
   assign sy_cm02h = s1_cm02h;
   assign sx_cm02h = ~s1_cm02h & ~sw_cm02h;
   logic [NC-1:0] l1_cm02h;                   // a pair's way 1
-  assign l1_cm02h = (rl_cm02h && hy_cm02h) ? hf_cm02h : '0;
+  assign l1_cm02h = (rl_cm02h && hy_cm02h) ? f1_cm02h : '0;
   // What a hit would load (flops alone): the hit (ph, a late input) meets
   // the next state only at its last select (cv, co).
   logic [NC-1:0] ah_cm02h, lh_cm02h;
-  assign ah_cm02h = !pg_q_cm02h ? '0 : f0_cm02h | (hy_cm02h ? hf_cm02h : '0);
+  assign ah_cm02h = !pg_q_cm02h ? '0 : f0_cm02h | (hy_cm02h ? f1_cm02h : '0);
   assign lh_cm02h = lw_cm02h | ah_cm02h;     // ld with a hit
   // Offered (MA 696): register k is on slot k mod NS, and a slot offers the
   // older of its loaded registers (the age bits, flops alone).
@@ -899,11 +900,12 @@ module miu_pass #(
   assign co_en_cm02h = pg_q_cm02h || (ws_q_cm02h && !(&cv_q_cm02h)) || rst_r01h;
   logic [NC-1:0] ld_cm02h;                   // register k loads
   assign ld_cm02h = lw_cm02h | lr_cm02h | l1_cm02h;
-  // The pointer moves past the register a grant's result takes, hit or not
-  // (flops alone: the hit is a late input), else the walker's (one-hot
-  // each): tm[j] = some register before j, or the last.
+  // The pointer moves past the last register a grant's result takes, hit
+  // or not (flops alone: the hit is a late input), its pair's way 1 if
+  // any, else the walker's (one-hot each): tm[j] = some register before j,
+  // or the last.
   logic [NC-1:0] lp_cm02h, tm_d_cm02h;
-  assign lp_cm02h = pg_q_cm02h ? lg_cm02h : lw_cm02h;
+  assign lp_cm02h = pg_q_cm02h ? (hy_cm02h ? f1_cm02h : f0_cm02h) : lw_cm02h;
   always_comb
     for (int j = 0; j < NC; j++)
       tm_d_cm02h[j] = (|lp_cm02h) ? (lp_cm02h[NC-1] || (j > 0 && (|(lp_cm02h & ((NC'(1) << j) - NC'(1)))))) : tm_q_cm02h[j];

@@ -420,8 +420,8 @@ struct Bench {
     cov_wwait += o.ws && !wroom;
     if (o.wlq || o.ws) n.ws = o.wlq || (o.ws && !wl);
     if (o.wlq) { n.wa = in.wpa; n.wf = in.wf; }
-    // The candidates: a hit the lowest free register, the walker the next
-    // while a grant is in hand (else the lowest), off a pair's way 1.
+    // The candidates: a hit the first free register, its pair's way 1 the
+    // next, the walker the last while a grant is in hand (else the first).
     // In order from the pointer (round robin; control rrfixed: from 0).
     int f0 = -1, f1 = -1, hf = -1;   // the first two free, and the last (a pair's way 1)
     const unsigned rp = ctl == "rrfixed" ? 0 : o.rr;
@@ -430,10 +430,10 @@ struct Bench {
       if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); hf = int(k); }
     }
     const bool rl = o.pgq && in.ph;
-    const int lw = !wl ? -1 : !o.pgq ? f0 : (head.y && f1 == hf) ? -1 : f1;
+    const int lw = !wl ? -1 : !o.pgq ? f0 : (hf == f0 || (head.y && hf == f1)) ? -1 : hf;
     const int lr = !rl ? -1 : f0;
-    const int l1 = !(rl && head.y) ? -1 : hf;
-    if (o.pgq && f0 >= 0) n.rr = (unsigned(f0) + 1) % kNC;
+    const int l1 = !(rl && head.y) ? -1 : f1;
+    if (o.pgq && f0 >= 0) n.rr = (unsigned(head.y && f1 >= 0 ? f1 : f0) + 1) % kNC;
     else if (lw >= 0) n.rr = (unsigned(lw) + 1) % kNC;
     if (rl && head.y && (l1 < 0 || l1 == lw || l1 == lr) && ++fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: a pair's hit finds no second register\n", (unsigned long long)cyc);
