@@ -1444,6 +1444,7 @@ inline constexpr DpiPort kDpiPorts_mlc[] = {
 inline constexpr DpiPort kDpiPorts_rau[] = {
   {0, -1, 0, DpiSig::FABRIC, 1, true},  // kill_valid
   {1, -1, 0, DpiSig::FABRIC, 32, true},  // kill_warp_mask
+  {1, -1, 0, DpiSig::FABRIC, 32, true},  // kill_warp_mask_syu
   {2, -1, 0, DpiSig::FABRIC, 2, true},  // kill_epoch
   {3, -1, 0, DpiSig::FABRIC, 8, false},  // kill_acks
   {4, -1, 0, DpiSig::FABRIC, 16, false},  // kill_ack_epochs
@@ -1746,7 +1747,7 @@ inline constexpr DpiType kDpiTypes[] = {
   {"spm", kDpiPorts_spm, 55, 10815, 4495},
   {"dcu", kDpiPorts_dcu, 104, 14508, 7520},
   {"mlc", kDpiPorts_mlc, 40, 7000, 3486},
-  {"rau", kDpiPorts_rau, 105, 2338, 1452},
+  {"rau", kDpiPorts_rau, 106, 2370, 1484},
   {"syu", kDpiPorts_syu, 39, 706, 351},
   {"pca", kDpiPorts_pca, 40, 3040, 1537},
   {"cru", kDpiPorts_cru, 68, 1295, 500},

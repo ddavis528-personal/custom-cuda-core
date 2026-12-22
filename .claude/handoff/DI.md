@@ -42,6 +42,159 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+NOW (newest): PUSHED 2cfc35063 (SCOPED PASS 40/40; DI-main too): merged IN-158's f5d3bcea8 (multi-index
+   lint + MA-signed u_fill.rstp_cc02h) as 1da100151. DI-305 (rev 354) closes DI-304, FYI IN, MA.
+   gate-scratch/DI-rstp is spent. Next: DI-fan/DI-lead still wait on TI's 4 links.json ends + MIU's RTL top.
+PREVIOUS (6): PUSHED ae4851e33 (86e6cfd8c rarb retags for IN-152 (1); SCOPED PASS). MA 686 signed
+   u_fill.rstp_cc02h (5328bc3b0 on gate-scratch/DI-rstp); DI-304 (rev 353) asked IN to land the pair.
+PREVIOUS (5): PUSHED 93297e20f (SCOPED PASS 40/40; gate-scratch/DI-main too). Carries d6249a816 NGD-7
+   budgets, 009af0060 bctl copies, ba10e522a fwent, TI d9073e7c8 (DI-301 fix, merged as fecd8108f), and
+   de7d48465: fill's keep copies bnl_q/fpend_q were merged with their non-keep twins new_q/fv_q (NGD-7
+   wants BOTH twins (* keep *)); twins now keep, fill required and rarb arrivals back to 0.7. DI-302 (rev
+   351, row .547033) answered TI-955 and IN-143 (ce08b6e00 already an ancestor), FYI MA. DI-301 closed.
+   LESSON: after notice.py fresh, merge by full SHA, never FETCH_HEAD (fresh refetches it).
+   Next: the DI-fan/DI-lead pushes still wait on TI's 4 links.json ends + MIU's RTL top (PREVIOUS (3)).
+   ($S/fb, $S/da114 removed; the diff is $S/da114-experiment.diff.)
+PREVIOUS (4): main tip d6249a816 (on gate-scratch/DI-top), NOT pushed (origin ee9962058). Over 1e17531df:
+   ba10e522a fwent feedback entry (MA 678 signed), 009af0060 bctl fl2s + gfar copies (NGD-1 26.86 -> 26.3,
+   ratchet 26.81; gfar is 1 ungated flop in the module allowance 90/111), d6249a816 NGD-7 required = reach
+   + 0.1 on DCU-internal outputs, reader arrivals raised (MA 678 (3); bctl mc_cc04h 19.9 and vck_set 2.8
+   cover map and map -r). All checked in $S/fb: units clean, block dcu fails 0, run-rtl 221 pass, lint 0.
+   BLOCKED on DI-301: TI's sim/skel/channel.h Sender keeps valid_k lead bits after a message; fix proposed
+   in $S/ti-lead-clear.patch (TI's file: never commit it). TI ccr-183cc441-doowtf still 5cd82da25 without it.
+   When it lands: notice.py fresh, merge TI, one scoped gate-push (everything bundled), then DI-main.
+   Maybe a DI row to MA: mc_cc04h required 18.0 -> 19.9 (internal). Remove $S/fb and $S/da114 when idle.
+PREVIOUS (3): main tip aa41d38f2 (SWEEP merge on c1ff68d0a, 72fff3b9d bctl fix), on gate-scratch/DI-top,
+   NOT pushed (origin ee9962058). Option (1) zero-cycle: MA 666 approved under DA-114, AR-592 confirmed.
+   Worktree $S/fan (keep until merged; gate-scratch/DI-fan): 7f6c0b995 merges TI-fan 6bc183a00 (Unbuilt),
+   6158d4c03 rewires DCU to fanout_copies (boundary fanout 274 -> 0), aa7c4f81d flops rau_dcu_clr into
+   dcu_mon's cq (a broadcast can't be in links.json no_flop_port_budget: must go straight into a flop;
+   model mon_clr_q_, mon_tb, dcu_test move with it). cq fails CG-3 (0%/2%).
+   DI-297 (rev 346, row .536895; corrected by delete+insert) to TI, MA, AR: TI add 4 links.json ends
+   (miu_dcu_req@dcu, mlc_dcu_rsp@dcu, mlc_dcu_probe@dcu, dcu_mlc_probe_ack@dcu port credit); MA rule cq:
+   (a) CG-3 waiver under rule (b) rev 564, block 2% (96) [DI rec] or (b) rau_dcu_clr valid lead (TI, WA).
+   Measured with the 4 entries + arrivals 0 ($S/ccvdcu-ov.json) + cq: block dcu fails 0.
+   When TI lands: merge TI's branch, cherry-pick 6158d4c03 + aa7c4f81d (+ waiver per MA), add
+   rtl/dcu/ccv_dcu.ngd.json (arrivals 0; >2.2 on miu_dcu_req lead fails), one scoped gate-push.
+   MA 668 ruled cq (a); AR-593/MA 669: lead_set_index (+k1..k8, s0..3) arrival 2.2 in ccv_dcu.ngd.json,
+   MIU required 0 (MI). 75037ee6c split: f3627bdd8 (cq waiver, push set, gate-scratch/DI-fan) and
+   50f13071c (36 lead arrivals 2.2, gate-scratch/DI-lead), held until MIU's RTL top lands: MI-243, MIU
+   can't declare on a stub, and lead_cross's field sum fails at the default (34.8). DI-299 (rev 348,
+   row .542280) asks MI to cherry-pick 50f13071c with its top. Push needs only TI's 4 ends + fanout_copies
+   on a working branch; then cherry-pick 6158d4c03 aa7c4f81d 0f8c7738a f3627bdd8.
+   Bookmarks: MA tab rev 664, AR tab rev 603.
+   Block check tool: NGDROOT=<repo> $S/ngdopt3.py check [ov] (10-15 min, bg); remeasure <unit>.
+   Worktree $S/da114: experiment only, remove when idle.
+PREVIOUS: tip 72fff3b9d (bctl tpf-late fix) on e9c1fafe0 (IN rzr9cy merged), on gate-scratch/DI-top,
+   NOT pushed (origin ee9962058): the gate stays red on ccv_dcu's boundary fanout until it is settled.
+   DI-295 (rev 343, .529903): per-field counts (valid/lsi k9, rid/fold/drop k3, mlc valid/rid k3, 432 flops).
+   AR 590: (2) flopped ends default; zero-cycle needs DA-114's run; if approved, (1) preferred.
+   DI-296 (rev 344, row .532237) to MA, AR, TI: DA-114 run S1 +1.30% (170158->172361, 78 kernels;
+   cm32 -1.7%, cm128 +1.5% retired in 45k) = over 0.5%: MA's to approve zero-cycle -> option (1);
+   option (2) check: all clear after 72fff3b9d (bctl lsb_cc01h 24.74 -> 22.8 <= 23.6).
+   Waiting: MA/AR confirm, TI's fanout_copies (option 1: rewire banks to copies) or links.json/params
+   (option 2: budgets at fanout-term arrivals, $S/opt2-overlay.json). Worktrees $S/da114 (experiment,
+   never push), $S/bfix (done; remove). $S/s1.sh <repo> <out> runs S1+cm.
+EARLIER: branch tip 0fce21583 (on gate-scratch/DI-top), NOT pushed (origin still ee9962058).
+   25f4e9166's gate was red on logic depth (block sums) + SV-hosted; SV-hosted fixed by 6a9704019
+   (svh.py: a tp-idle stop is a divergence; check-sv-hosted svh=0). Block sums: Daniel allows DI to set
+   budgets whose two ends are DCU child ports; 0fce21583 sets 158 from measurements ($S/ngdopt.py
+   measure|check [overlay], $S/ngdprop.py -> $S/dcu-overlay.json): 1095 child-to-child findings -> 0.
+   Left 274 boundary findings (miu_dcu_req_s0..3 valid/payload 25-26 pins, mlc_dcu_rsp 9 pins: >4 pins,
+   not straight into a flop, AR rev 285 (5)); no budget fixes it (bctl rv/lsb ir 23.1/24.7).
+   DI-293 (rev 341) to MA+AR: (1) link copies [DI recommends] (2) +1 cycle capture (3) AR excuse.
+   MA 659 (MA tab rev 654) RULED (1): sender copies, kept flops, bit-equal, arrival 0; Needs TI (schema +
+   mlc stub), MI (miu_snd), DI (each bank reads its copy, recount, block check), AR (consent).
+   DI-294 (rev 342, row .528301) gives the pin counts + grouping (8 per-bank copies for valid/lsi,
+   2 for rid/fold/drop and mlc valid/rid); waits on MA's confirmation and TI's copy names.
+   Push waits on DI-293 (block sums red otherwise) unless Daniel says to push the interim top red-free
+   some other way. Also pending: merge IN's rzr9cy (conflict heavy-units.json: take IN's side).
+OLDER: bundle gate on 073e4db7e (log /root/ccv-logs/verify-073e4db7e-20261219-1219.log) RED, nothing pushed.
+   Fixed (uncommitted in main): ngd-units dcu_top blackbox +dcu_cred; pfcfg_tb result line labels
+   "control credlate:"; dcu_cap crd_d_cc02h assigned under `ifdef (check-cg's source form read rst_r01h as an
+   enable); cg-waivers split dcu_cred's multi-name waiver into ent/std (credit), + dcu_cap and dcu_pfcfg
+   crd_q_cc03h credit waivers (max 1). New units dcu_clk (NWAKE 1) and dcu_hdr (type 7, INST 0, OWN 0),
+   benches test/dcu/tb_cg_dcu_{clk,hdr}.sv (PCA's pattern). OPEN: block dcu needs units at BANK/BK 1..7 for
+   bctl/bord/bstd/btag/mshr: DI-283 (rev 331, .512382) asks IN+MA (a) 35 units (b) straps in check-cg
+   (DI prefers) (c) BANK port. Push waits on that ruling (block budget otherwise red). dcu_hdr fails CG-3 (rdata_q 47-52% at OWN 0):
+   DI-284 (rev 332) to TI (header fix/waiver) and MA (OWN 1?). Committed 80c5d7c7f, on gate-scratch/DI-top.
+   TI-934 (rev 921): TI takes (a) for DI-284 (rdata_q loads only on non-err); merge it when it lands.
+   DI-285 (rev 333) to MA, IN: strap option (c) measured in worktree $S/strap, commit c7a470d49 on
+   gate-scratch/DI-strap (own-flop capture). bctl misses NGD (fls 25.6, fbk/lsb 25.1, NGD-7 on vent);
+   btag/bstd miss the CG module allowance (+3 strap flops). DI recommends IN-136's fallback (straps as
+   constants in the checks).
+   IN-138 (IN rev 122): strap = .ngd.json {strap:true}; folding stays Daniel's question; interim
+   step 4 keeps a parameter whose strap fails only on folding. DONE in $S/strap d0d840b38
+   (gate-scratch/DI-strap): bord/bstd/btag/mshr read bank_cr00h directly (CG passes, benches 92/127,
+   lint clean); bctl keeps BANK. DI-286 (rev 334) asks MA: 8 bctl units or bctl out of the block sum;
+   asks IN the cost. NEXT: when IN's 87799acd3 lands, merge it, rerun check-ngd on the 4 units, then
+   bring d0d840b38 into main (after TI-934's header fix), gate-push.
+   MA 647: eight dcu_bctl units (not bctl out). DONE 669c059d3 on gate-scratch/DI-strap: units
+   dcu_bctl_bk1..7 (params BANK k, cg-build -GBANK=k -DBCTL_BK=k); bctl_tb's other-bank noise avoids
+   kBank (bank-0 stream unchanged); run-rtl.sh bank 5 seeds 3, 7; check-cg dcu_bctl_bk5 rc 0. Seeds
+   outside the suite (2, flood 5, park flood 4) fail only bin pf_head_left, at bank 0 too: not a bug.
+   DI-287 (rev 335, .519196) asks IN to add bk1..7 to heavy-units.json BEFORE the next gate-push
+   (else check-cg fails them as unlisted over 2048 MiB), and re-asks for 87799acd3.
+   IN-139 (IN 123): 8 units ~25 min serial on a cache miss, no objection; 87799acd3 lands with
+   878191a38 (strap_cover proves ccv_dcu's 3'd<i> ties) and 5e6b5d34e, not pushed yet: wait for IN's row.
+   TI-935 (TI 922): DI-276 (1) + DI-279 (b)(c) at 3aa125f58 (ccr-183cc441-doowtf). Direct merge FAILS:
+   sweep-merge can't settle rtl/lint/bad_conn12.sv (IN 9c73d66b6 vs OI e2e3c5e06, different fixtures,
+   same name) and tools/check-1d.sh. DI-288 (rev 336, .520546) to IN, SW. Take TI-935 via SWEEP-15.
+   IN rev 124: IN merges TI's branch with bad_conn12 resolved (e2e's fixture -> bad_conn14) after the
+   strap push; bk1..7 heavy entries in 200f095ab.
+   MA 649 (Daniel): no folding through ports; bctl goes to the strap port, the bk units go. DONE 107152b97
+   on gate-scratch/DI-strap: binary bank_cr00h (one-hot measured: lsb 26.8, ff 27.5, did not fit;
+   kept in $S/bctl-onehot.sv); binary gives ff 26.3, inputs under 25; strap finding (arrival 13) left
+   for IN-138's code. CG 108/111.1, run-rtl 221/221. bk1..7 units removed from cg-units.json. DI-289
+   (rev 337, .521712) to MA, IN (drop bk1..7 heavy entries; DI-287 withdrawn).
+   IN-142 (rev 125): straps live on IN's branch 932c0d507. DONE a9084cf37 on gate-scratch/DI-strap
+   (merge of 932c0d507 onto 107152b97): check-ngd bctl/bord/bstd/btag/mshr/dcu_top all rc 0, strap
+   finding gone (bctl ff 26.3 <= 26.81, bstd fi 25.9 <= 25.95), lint clean. DI-290 (rev 338, .523293) to IN.
+   NEXT: when TI-934 lands: merge it + IN's branch into main, merge gate-scratch/DI-strap (a9084cf37),
+   regen, back up DI-top, notice fresh, gate-push (scoped).
+   SWEEP-15 (SW rev 59): source 64be2e6ad (has TI-935, not TI-934) conflicts with main on bad_conn12.sv +
+   check-1d.sh (IN's vs TI's fixture). DI-291 (rev 339, .524141) to IN, SW: take it via IN's merge
+   (TI's fixture -> bad_conn14), never resolve it here. Merge IN's branch first, then 64be2e6ad.
+STATUS (container restarted; old $S, worktrees and logs gone): main = gate-scratch/DI-top 8a61292bd
+   (fast-forward over ee9962058): dcu_cred (MA 636 (2)), interim ccv_dcu + svh lockstep (DI-276), dcu_pfcfg
+   credit flop (DI-278 (3)), tp-idle per cycle (MA 637; DI-280 accepted by MA 638), tp classes in Core
+   (Core::tpEvents/tpMask, testTpKill) with dcu_test tp-<class>-fires / -dead-control (DI-281, rev 329,
+   answers MA 638), IN-134 merged (42935280c: interim sums, CCV-L23 kind keys, DCU svh scope; lint 0 over 329
+   files; DI-282 rev 330 .511907 answers IN). Being gated as ONE bundle (first measure of ccv_dcu's block sums,
+   NGD/CG on dcu_pfcfg). On green: push gate-scratch/DI-main; then the MA 630 exit items left: dcu_err (DI-75).
+   SVH set (hit): warm 0 div; cold/one-warm fail first "tp-idle: miss" at 1097/1191; flip, skew, msg caught.
+A000000000000000000000. #53 Phase 2d, the interim ccv_dcu (Daniel: "start on the ccv_dcu top"). Work in
+   worktree $S/top (detached; tip 0d9904683 on gate-scratch/DI-top, parents bbab9a6ac, 49e16cdad, 019f7f8af;
+   rtl/generated, sim/generated copied in from main, never checked in). Generator
+   test/dcu/gen-interim-top.py + test/dcu/interim_top_conn.py (FRAME = {wake:4, pf_bq:4, rslot:4}: L23
+   misnumbering 54 -> 49 keys, all real loops); rtl/dcu/ccv_dcu.sv + ccv_dcu.tp.txt (84 instances, 157
+   tps; --check fresh); children -Wall clean; test/dcu/ngd-units.json unit dcu_top.
+   L23 (MA 631/632, option 3, IN-132 (b)): rtl/dcu/ccv_dcu.feedback.json SIGNED by MA (MA 633: 49 keys; bha has bord's
+   own why; 8-source loops use {i}, every hop i=0..7 checked with $S/hops.py); regenerate with python3 $S/mkfb.py $S/fbdraft.json <out>, its map of keys to
+   assert/control/why). New guards + controls (run-rtl asserts lines): bctl_store_booked (store_nobook,
+   dcu_bctl_snb), bctl_mue_withholds (mue_ignored, _mui), bctl_cap_holds (nocap, _ncp), bctl_khd_wb (khd_wb,
+   _khd0; the khd0 scoreboard control now runs with assertOn(false), the bench's rule), pf_st_sfull_refused
+   (sfull_ignored, dcu_pf_st_sfi). Suite dcutop3 green: 213 PASS/caught, 0 NOT CAUGHT.
+   DI-273 (rev 320) to MA; DI-274 (rev 321, .498933) answers MA 633 and tells IN the
+   per-kind lint must expand [*] and each source's {i}; both notified. IN-132 (a) interim-sums.json + per-kind lint: NOT
+   landed (IN rings DI); then lint ccv_dcu with the declarations.
+   MA 630 (rev 628) conditions for the 2d exit: tps off the L1-hit path allowed IF each tp checked idle every
+   cycle (miss kernel = negative control), dcu_err lands, sums per module over the named interim top;
+   ccv_dcu becomes an RTL top only when tp.txt is empty.
+   DI-275 (rev 322) to MA: warm start. MA 634 closed DI-274 (feedback final; (a)'s expansion as DI read it).
+   MA 635 accepted CCV_DCU_WARM: a bench knob only (no port, no schema); model and RTL preload the same lines;
+   data = the kernel's initial memory, check bits from the fill's ECC function; only tag + data (PLRU, park,
+   mon, pf at reset). Controls: cold, and one-warm (0x30000 only: hit's last load at 0x30080 misses).
+   MODEL DONE, main 177ca75de (gate-scratch/DI-wip, NOT gated): Core::preload, DcuModel::warm(), unit test
+   warm-preload. hit: cold 2 misses/1416 cyc, one-warm 1/1383, warm 0 misses 0 fills/1344; mismatches 0.
+   DI-276 (rev 323, .502263) TI: dcu_dpi shadow in gen-top, CCV_DCU_RTL section in check-sv-hosted (hit warm
+   +, cold/one-warm/shadow-late controls). DI-277 (rev 324, .504149) IN: gate scope. DI-278 (rev 325,
+   .505021, moved below DI-277 at rev 326) MA: interim outputs on the hit path: (1) req credits from dcu_cap
+   (a flop of the landing valid), (2) dcu_miu_cred_valid = OR of 16 bits: a dcu_cred child or a parent OR,
+   MA's call, (3) cru_dcu_cfg_credit from dcu_pfcfg, (4) cfg_rsp_wake later. All notified.
+   NEXT: test/dcu/ccv_dcu_svh.sv + test/dcu/svh.py (prep --shim, compare) in $S/top, RCU's pattern
+   (test/rcu/ccv_rcu_svh.sv, svh.py; check-sv-hosted.sh 297-376); backdoor preload of btag/bdat/bctl fold;
+   tp-idle = the shadow's miss/fill/store/probe/mon/pf counts 0. Then (1)/(3) in RTL unless MA objects.
 A00000000000000000000. DONE: #52 the khd victim hold (MA rev 569) pushed, cbd15fb9a (SCOPED PASS; DI-main).
    bctl evh/vfv/vfs group + kvs/vfm at k1; wof joins the grant after the slots' reduction (wof 18.0;
    NGD-1 26.6 of 26.81). Bench --vf (victim lean + stretch) only on seeds 3/5/7 and control novf: without
@@ -322,8 +475,9 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; the gate skill).
 
 ## Register bookmarks
-Now: MI 256, MA 627, AR 589, OA 726, TI 903, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
-WI 156, PI 89, SW 45, IN 115, Conventions 24, DI 316. DI tab last row DI-269 (rev 316, m8yvbw8rqgz.491211; confirm by read).
+Now: MI 256, MA 664, AR 603, OA 726, TI 922, OI 633, DA 157, RA 248, RI 170, WA 220, IS 250, CP 191,
+WI 156, PI 89, SW 45, IN 125, Conventions 24, DI 344, SW 59. DI tab last row DI-299 (rev 348, m8yvbw8rqgz.542280; DI-298 .540659; DI-297 .536895; DI-296 .532237; DI-295 .529903; DI-294 .528301; DI-291 (rev 339) .524141; DI-290 .523293; DI-289 .521712; DI-288 .520546; DI-287 .519196; DI-286 .517665; DI-285 .515237; DI-284 .514026; DI-283 .512382; DI-282 .511907;
+DI-281 .510797, DI-280 .509303).
 Sweep 12-15 (read since): MI 221, MA 557, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
 WA 167, IS 217, CP 169, WI 117, PI 53, SW 31 (SWEEP-8 src 86671343e merged on main; DI rides SWEEP-9),
 IN 37 (node a6dde2ca-33a6), Conventions 24, DI 277. DI tab last row DI-229 (.421305): answers all 19 SW-route rows (MA 530-550, PI 48/50/51, RI 139 (4), TI 781); DI-228 (.420928) re:IN-38. 9036400fa SCOPED PASS, pushed.

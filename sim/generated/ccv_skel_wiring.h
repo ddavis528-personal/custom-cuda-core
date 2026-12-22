@@ -723,7 +723,11 @@ constexpr unsigned kNumChans = 70;
 inline constexpr bool kChanCombSend[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
 /// Per channel: its receiver promises never to stall (schema no_stall;
 /// WA-40). The kernel check fails a run on any stall it sees there.
-inline constexpr bool kChanNoStall[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, true, false, true, false, false, false, false, false, true, false, true, false, true, false, false, false, false, false, true, false, false, false, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false};
+inline constexpr bool kChanNoStall[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, true, false, true, false, false, false, false, false, true, false, true, false, true, false, false, false, false, false, true, false, false, false, false, false, false, false, true, true, false, true, false, false, false, false, false, false, false, false};
+/// Per channel: a level (schema level; WI-128, TI-962 (b)). Its
+/// Sender ignores credits and counts any it sees; its Receiver keeps
+/// the newest value it has taken and returns no credit.
+inline constexpr bool kChanLevel[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false, false};
 
 /// Block INSTANCES: 45 of them. A multi-instance type's copies
 /// are contiguous.
@@ -952,11 +956,14 @@ constexpr uint64_t kPayloadBits = 70627;
 /// own copy, and read whole by `end` (its port `port`). Registered:
 /// a block reads the value as the cycle starts and drives the next.
 /// slot_base locates it in the hosts' fabric state: one slot for a
-/// broadcast, one per source for a gather, in `blks` order.
+/// broadcast, one per source for a gather, in `blks` order. `ded`
+/// names a broadcast source's ports to its dedicated destinations
+/// (schema fabric dedicated; WA-42), each the broadcast's own slot.
 enum class FabKind : uint8_t { BROADCAST, GATHER };
 struct FabDesc {
   const char *name, *port; uint32_t width; FabKind kind; Blk end;
   const Blk *blks; uint8_t nblks; uint16_t slot_base;
+  const char *const *ded; uint8_t nded;
 };
 inline constexpr Blk kFabBlks_kill_valid[] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU, Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
 inline constexpr Blk kFabBlks_kill_warp_mask[] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU, Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
@@ -969,19 +976,20 @@ inline constexpr Blk kFabBlks_dcu_mwake_id[] = {Blk::SYU, Blk::RAU};
 inline constexpr Blk kFabBlks_cru_twake_valid[] = {Blk::SYU, Blk::RAU};
 inline constexpr Blk kFabBlks_cru_twake_id[] = {Blk::SYU, Blk::RAU};
 inline constexpr Blk kFabBlks_rau_dcu_clr[] = {Blk::DCU};
+inline constexpr const char *kFabDed_kill_warp_mask[] = {"kill_warp_mask_syu"};
 inline constexpr FabDesc kFabs[] = {
-  {"kill_valid", "kill_valid", 1, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_valid, 8, 0},
-  {"kill_warp_mask", "kill_warp_mask", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_warp_mask, 8, 1},
-  {"kill_epoch", "kill_epoch", 2, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_epoch, 8, 2},
-  {"kill_ack", "kill_acks", 1, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack, 8, 3},
-  {"kill_ack_epoch", "kill_ack_epochs", 2, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack_epoch, 8, 11},
-  {"slot_guar", "slot_guar", 1, FabKind::BROADCAST, Blk::DCU, kFabBlks_slot_guar, 1, 19},
-  {"dcu_mwake_valid", "dcu_mwake_valid", 1, FabKind::BROADCAST, Blk::DCU, kFabBlks_dcu_mwake_valid, 2, 20},
-  {"dcu_mwake_id", "dcu_mwake_id", 5, FabKind::BROADCAST, Blk::DCU, kFabBlks_dcu_mwake_id, 2, 21},
-  {"cru_twake_valid", "cru_twake_valid", 1, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_valid, 2, 22},
-  {"cru_twake_id", "cru_twake_id", 5, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_id, 2, 23},
-  {"rau_dcu_clr", "rau_dcu_clr", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_rau_dcu_clr, 1, 24},
-  {"host_irq", "host_irq", 1, FabKind::BROADCAST, Blk::CRU, nullptr, 0, 25},
+  {"kill_valid", "kill_valid", 1, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_valid, 8, 0, nullptr, 0},
+  {"kill_warp_mask", "kill_warp_mask", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_warp_mask, 8, 1, kFabDed_kill_warp_mask, 1},
+  {"kill_epoch", "kill_epoch", 2, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_epoch, 8, 2, nullptr, 0},
+  {"kill_ack", "kill_acks", 1, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack, 8, 3, nullptr, 0},
+  {"kill_ack_epoch", "kill_ack_epochs", 2, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack_epoch, 8, 11, nullptr, 0},
+  {"slot_guar", "slot_guar", 1, FabKind::BROADCAST, Blk::DCU, kFabBlks_slot_guar, 1, 19, nullptr, 0},
+  {"dcu_mwake_valid", "dcu_mwake_valid", 1, FabKind::BROADCAST, Blk::DCU, kFabBlks_dcu_mwake_valid, 2, 20, nullptr, 0},
+  {"dcu_mwake_id", "dcu_mwake_id", 5, FabKind::BROADCAST, Blk::DCU, kFabBlks_dcu_mwake_id, 2, 21, nullptr, 0},
+  {"cru_twake_valid", "cru_twake_valid", 1, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_valid, 2, 22, nullptr, 0},
+  {"cru_twake_id", "cru_twake_id", 5, FabKind::BROADCAST, Blk::CRU, kFabBlks_cru_twake_id, 2, 23, nullptr, 0},
+  {"rau_dcu_clr", "rau_dcu_clr", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_rau_dcu_clr, 1, 24, nullptr, 0},
+  {"host_irq", "host_irq", 1, FabKind::BROADCAST, Blk::CRU, nullptr, 0, 25, nullptr, 0},
 };
 constexpr unsigned kNumFabs = 12;
 constexpr unsigned kNumFabSlots = 26;

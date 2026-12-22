@@ -3532,6 +3532,22 @@
    }
   },
   {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1113,
+   "pid": 1005,
+   "tid": 0,
+   "args": {
+    "instr_uid": 11529215046068469765,
+    "unit": "txn 0",
+    "channel_id": 16,
+    "payload_lo": 112383,
+    "payload_hi": 0
+   }
+  },
+  {
    "name": "EV_RETIRE",
    "cat": "arbitration_sensitive",
    "ph": "i",
@@ -3552,23 +3568,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1114,
-   "pid": 1005,
-   "tid": 0,
-   "args": {
-    "instr_uid": 11529215046068469765,
-    "unit": "txn 0",
-    "channel_id": 16,
-    "payload_lo": 112383,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1116,
+   "ts": 1115,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3584,7 +3584,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1119,
+   "ts": 1118,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3600,7 +3600,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1120,
+   "ts": 1119,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3616,7 +3616,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1123,
+   "ts": 1122,
    "pid": 1005,
    "tid": 0,
    "args": {
@@ -3632,7 +3632,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1123,
+   "ts": 1122,
    "pid": 1006,
    "tid": 0,
    "args": {
@@ -3648,7 +3648,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1123,
+   "ts": 1122,
    "pid": 1006,
    "tid": 0,
    "args": {

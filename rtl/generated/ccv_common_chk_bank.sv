@@ -1346,7 +1346,7 @@ module ccv_common_chk_bank (
     , .ch_tid(tid[11455:11392])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(61)) u_miu_rau_drain_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(8), .CHANNEL(61), .LEVEL(1)) u_miu_rau_drain_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[179]), .ch_credit(credit[179]), .ch_stall(stall[179]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[69330:69323])
 `ifdef CCV_TRACE

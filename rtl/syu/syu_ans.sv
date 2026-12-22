@@ -13,17 +13,25 @@
 // under the same credit flop. ans's want for a channel is the OR over the
 // slices of a candidate that is not clocked this cycle (P5: ev, the
 // won-deferred pair and the wake bits, every slice's flops), and go is
-// want and the end's ok and not its stall.
+// want and the end's ok (P15: the stall leaves go; SYU's receivers never
+// stall it).
 //
 // The ends (SI-14 (1)): each is a ccv_common_cr_cnt, as miu_out's. go goes
 // into ans's own valid flop (vld, with a kept copy for the port), which
-// spends the counter the cycle after; the credit is wired straight in.
-// ok, ans's own register, is the counter's ok from the same next count
-// (next >= 2, or next == 1 and ok clear), formed from the counter's
-// thresholds (count >= 1, 2, 3), the credit and the spend. The slices'
-// credit flops (can) read ok (SI-14 (2)): a win is a candidate under can,
-// and go never meets a stall (assertion no_stall; the receivers of SYU's
-// four channels never stall, RCU's convention). Each payload register is
+// spends the counter the cycle after. Each credit lands straight in a
+// flop (crq, P15: PCA's form, AR 569), the counter's credit_in, so the
+// counter is a credit behind: the credits held are its count and crq.
+// ok, ans's own, is the counter's ok as SI-14 (1) had it (next >= 2, or
+// next == 1 and ok clear, from a next count with the credit in): oka, a
+// register formed from the counter's thresholds (count >= 1, 2, 3), crq
+// and the spend, takes the next count with no credit landing, and ok is
+// oka or crq (a landed credit is always free: with the count after the
+// spend at 0, ok was clear). So a credit is free the cycle after it
+// lands, as before, with no logic before its flop. The slices' credit terms (can)
+// are the same ok (SI-14 (2)): a win is a candidate under can. The
+// stalls reach no logic (P15; the receivers of SYU's four channels never
+// stall, RCU's convention): under CCV_CHECK each lands in a flop that
+// assertion no_stall reads beside the valid. Each payload register is
 // ans's own, loaded on its valid flop the cycle after go: under P5 a win
 // is never in a cycle its slice is clocked, so the cycle after it the
 // winner's won-deferred flop is set (a one-hot: wdr for the rel channels,
@@ -110,7 +118,9 @@
 // voids reach cfree in the kill's own cycle), ANS_NOFRSV (cfree leaves out
 // D's reservation, frsv: front's cru test without its own term then
 // over-admits; ccv_syu's bench, SI-29 (2)), TOP_QSC_NOWAKEBIT (qsc
-// ignores the slices' wake bits: S19's control, for ccv_syu's bench too).
+// ignores the slices' wake bits: S19's control, for ccv_syu's bench too),
+// ANS_NOCRQ (a landed credit is not free until the counter holds it) and
+// ANS_NOCXB (nor for the cancel), P15's.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK syu_core_clk
@@ -162,10 +172,16 @@ module syu_ans #(
   input  logic [NW-1:0]         wp_cb03h,      // wake-pending
   input  logic [NW-1:0]         armed_cb03h,
   input  logic [NW*NL-1:0]      pend_cb03h,    // context c's pending lanes at [NL*c +: NL]
-  // To the slices and front, each a flop.
-  output logic [2:0]            can_o_cb03h,   // [0] ooe_rel [1] fet_rel [2] rau_ready
-  output logic                  cxok_o_cb03h,
-  output logic signed [FW-1:0]  cfree_o_cb03h,
+  // To the slices and front: flops, or ok's form from flops (P15).
+  // can = cana | cancr and cxok = cxa | (cxcr & cxb), each slice's (P15).
+  output logic [2:0]            cana_o_cb03h,  // oka's copy: [0] ooe_rel [1] fet_rel [2] rau_ready
+  output logic [2:0]            cancr_o_cb03h, // crq's copy, the same ends
+  output logic                  cxa_o_cb03h,
+  output logic                  cxb_o_cb03h,
+  output logic                  cxcr_o_cb03h,  // cru_wait's crq copy
+  output logic                  kq_o_cb02h,    // the kill acts this cycle (kq's copy)
+  output logic signed [FW-1:0]  cfree_o_cb03h, // cfree, a cru_wait credit behind (P15)
+  output logic                  cfcr_o_cb03h,  // that credit: cru_wait's crq
   // The ports.
   output logic                  ooe_v_o_cb03h,
   output logic [WW-1:0]         ooe_p_o_cb04h,       // ccv_syu_ooe_rel_t: warp_id
@@ -200,41 +216,79 @@ module syu_ans #(
   end
 
   // ---- The kill this cycle (P4) ----
-  logic kq_q_cb02h;
+  // kq, and its copy for the slices (kq_o: one flop for all 32, so none
+  // holds its own; NGD-7).
+  (* keep *) logic kq_q_cb02h;
+  (* keep *) logic kq_k_cb02h;
   always_ff @(posedge syu_core_clk) begin
-    if (rst_r01h) kq_q_cb02h <= 1'b0;
-    else          kq_q_cb02h <= kv_cb01h;
+    if (rst_r01h) begin
+      kq_q_cb02h <= 1'b0;
+      kq_k_cb02h <= 1'b0;
+    end else begin
+      kq_q_cb02h <= kv_cb01h;
+      kq_k_cb02h <= kv_cb01h;
+    end
   end
 
   // ---- The ends: ccv_common_cr_cnt, ans's valid flops (SI-14 (1)) ----
-  // Each end's count is a ccv_common_cr_cnt (LATE_COUNT 1, REG_LATE): its
-  // spend is ans's valid flop, last cycle's go; its thresholds (thr_q, its
-  // own flops, which leave at 0) are count >= 1, 2, 3. ok is ans's register
-  // of the end's ok_q, from the same next count: next >= 2, or next == 1
-  // and ok clear (ccv_common_cr_nxt). It drives can and go; the credit is
-  // an input, so it is on the credit waiver (re:SI-14 (6)).
+  // Each credit lands in crq (P15, PCA's form: straight into a flop), and
+  // crq is the counter's credit_in (LATE_COUNT 1, REG_LATE): its spend is
+  // ans's valid flop, last cycle's go; its thresholds (thr_q, its own
+  // flops, which leave at 0) are count >= 1, 2, 3. The credits held are
+  // the count and crq. ok is SI-14 (1)'s, the end's ok_q from the next
+  // count with the credit in: next >= 2, or next == 1 and ok clear
+  // (ccv_common_cr_nxt). Its register, oka, takes next without the credit
+  // now landing, and ok = oka | crq: with one landing, next + 1 >= 2 or
+  // next + 1 == 1 with ok clear, and next == 0 only with ok clear (the
+  // count after a send in flight at 0 means ok was clear for it; a count
+  // of 0 with none means ok was), so a landed credit is free (assertion
+  // crq_free). ok drives go; can is the same from the outputs' own copies
+  // (NGD-7). crq is written every cycle from an input,
+  // so it, the ok registers and their copies are on the credit waiver
+  // (re:SI-14 (6)).
   localparam int NT = 3;                        // the thresholds: count >= 1, 2, 3
   localparam logic [NT*16-1:0] THR = {16'd3, 16'd2, 16'd1};
-  (* keep *) logic [3:0] ok_q_cb03h;            // each end's ok: go's, and [2:0] can
+  (* keep *) logic [3:0] crq_q_cb03h;           // each end's credit, landed last cycle
+  (* keep *) logic [3:0] oka_q_cb03h;           // ok's register: go's
+  (* keep *) logic [2:0] crq_k_cb03h, oka_k_cb03h;   // can_o's own copies (NGD-7, TI-958)
+  (* keep *) logic       crq_x_cb03h;           // cru_wait's crq: cxok_o's and cfcr_o's copy
   (* keep *) logic [3:0] vld_cb03h;             // each end's valid flop
+  logic [3:0]          ok_cb03h;                // each end's ok
   logic [4*NT-1:0]     thr_cb03h;               // end k's count >= j + 1 at [NT*k + j]
   logic [4*CW-1:0]     cnt_cb03h;               // each end's count_q, at [CW*k +: CW] (qsc's: a credit away)
-  logic [3:0]          ok_n_cb03h;
+  logic [3:0]          oka_n_cb03h, zl_cb03h;   // zl: next == 0 (crq_free's)
+`ifdef CCV_MUT_ANS_NOCRQ
+  assign ok_cb03h = oka_q_cb03h;                 // mutant: a landed credit not free until counted
+`else
+  assign ok_cb03h = oka_q_cb03h | crq_q_cb03h;
+`endif
   always_comb
     for (int k = 0; k < 4; k++) begin
       logic t1, t2, t3, up, dn, ge2, eq1;
       t1 = thr_cb03h[NT*k];
       t2 = thr_cb03h[NT*k + 1];
       t3 = thr_cb03h[NT*k + 2];
-      up = credit_cb02h[k] && !vld_cb03h[k];    // next = count + 1
-      dn = !credit_cb02h[k] && vld_cb03h[k];    // next = count - 1
+      up = crq_q_cb03h[k] && !vld_cb03h[k];     // the counter's next = count + 1
+      dn = !crq_q_cb03h[k] && vld_cb03h[k];     // next = count - 1
       ge2 = up ? t1 : (dn ? t3 : t2);
       eq1 = up ? !t1 : (dn ? (t2 && !t3) : (t1 && !t2));
-      ok_n_cb03h[k] = ge2 || (eq1 && !ok_q_cb03h[k]);
+      zl_cb03h[k] = !up && (dn ? !t2 : !t1);
+      oka_n_cb03h[k] = ge2 || (eq1 && !ok_cb03h[k]);   // next, no credit landing
     end
   always_ff @(posedge syu_core_clk) begin
-    if (rst_r01h) ok_q_cb03h <= '1;
-    else          ok_q_cb03h <= ok_n_cb03h;
+    if (rst_r01h) begin
+      crq_q_cb03h <= '0;
+      oka_q_cb03h <= '1;
+      crq_k_cb03h <= '0;
+      oka_k_cb03h <= '1;
+      crq_x_cb03h <= 1'b0;
+    end else begin
+      crq_q_cb03h <= credit_cb02h;
+      oka_q_cb03h <= oka_n_cb03h;
+      crq_k_cb03h <= credit_cb02h[2:0];
+      oka_k_cb03h <= oka_n_cb03h[2:0];
+      crq_x_cb03h <= credit_cb02h[KC];
+    end
   end
   for (genvar k = 0; k < 4; k++) begin : g_cnt
     logic ok_unused_cb03h;
@@ -244,19 +298,29 @@ module syu_ans #(
       .clk      (syu_core_clk),
       .rst_n    (rst_cb01h_n),
       .spend_n  (vld_cb03h[k]),
-      .credit_in(credit_cb02h[k]),
+      .credit_in(crq_q_cb03h[k]),
       .refund_n (1'b0),
       .count_q  (cnt_cb03h[CW*k +: CW]),
       .thr_q    (thr_cb03h[NT*k +: NT]),
       .ok_q     (ok_unused_cb03h)
     );
   end
+`ifdef CCV_CHECK
+  // The stalls, each straight into a flop, read only by no_stall (P15).
+  logic [3:0] stq_q_cb03h;
+  always_ff @(posedge syu_core_clk) stq_q_cb03h <= stall_cb02h;
+`endif
 
   // ---- A: some slice wins (S16: ans decides no winner) ----
   // P5: a slice clocked this cycle is no candidate (the slices' own mask).
   logic [NW-1:0] bz_cb03h;
   assign bz_cb03h = ev_cb02h | wdr_cb03h | wdx_cb03h | tw_cb03h | mw_cb03h;
-  logic cxok_q_cb03h;   // drives cxok too
+  // cxok: its registers without the cru_wait credit now landing (cxa) and
+  // with it (cxb), and cxok = cxa | (crq & cxb).
+  (* keep *) logic cxa_q_cb03h, cxb_q_cb03h;
+  (* keep *) logic cxa_k_cb03h, cxb_k_cb03h;   // cxok_o's own copies (NGD-7, TI-958)
+  logic cxok_q_cb03h;
+  assign cxok_q_cb03h = cxa_q_cb03h | (crq_q_cb03h[KC] & cxb_q_cb03h);
   logic [QS-1:0] qv_q_cb03h;   // the FIFO's slots: valid
   logic [3:0] want_cb03h, go_cb03h;
   assign want_cb03h[KO] = |(cooe_cb03h & ~bz_cb03h);
@@ -351,10 +415,10 @@ module syu_ans #(
   logic [WW+WC-1:0] pcru_cb03h;
   assign pcru_cb03h = (|wdx_cb03h) ? {pcx_cb03h, WC'(0)} : {hw_cb03h, hc_cb03h};
 
-  // go (ccv_common_cr_go's REG form): want, ok and no stall, into ans's
-  // valid flop; the payload register loads under it, the cycle after go
-  // (SI-14 (1), a no_flop end's convention).
-  assign go_cb03h = want_cb03h & ok_q_cb03h & ~stall_cb02h;
+  // go (ccv_common_cr_go's REG form): want and ok, into ans's valid flop
+  // (P15: no stall); the payload register loads under it, the cycle after
+  // go (SI-14 (1), a no_flop end's convention).
+  assign go_cb03h = want_cb03h & ok_cb03h;
   // The valid and the ports' kept copy (NGD-7: the counter's spend takes
   // the valid past the outputs' required 12).
   (* keep *) logic [3:0] vld_k_cb03h;
@@ -484,7 +548,7 @@ module syu_ans #(
   // a send's chance (an entry and the end's ok), the pop, or the kill with
   // an entry (S16).
   logic pl_q_cb03h, fifo_en_cb03h;
-  assign fifo_en_cb03h = pl_q_cb03h | px_q_cb03h | (|nk_q_cb03h) | ((|qv_q_cb03h) & (ok_q_cb03h[KC] | kq_q_cb02h));
+  assign fifo_en_cb03h = pl_q_cb03h | px_q_cb03h | (|nk_q_cb03h) | ((|qv_q_cb03h) & (ok_cb03h[KC] | kq_q_cb02h));
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       qv_q_cb03h <= '0;
@@ -540,8 +604,10 @@ module syu_ans #(
   logic           mres_cb02h, xdec_cb02h;
   assign mres_cb02h = (|mt_cb02h) && ((mkn_cb02h && anz_cb02h) || mkm_cb02h);   // killed or not
   assign xdec_cb02h = kq_q_cb02h && (|(xr_cb02h & kmask_cb02h));
-  // cfree = next cycle's credits - queued - reserved, as its flop plus this
-  // cycle's change: a credit in, a cancel sent (a popped entry leaves the
+  // cfree = next cycle's credits - queued - reserved, less the cru_wait
+  // credit landing (crq's, P15: cfree is a credit behind, as the counter
+  // is), as its flop plus this cycle's change: last cycle's credit, a
+  // cancel sent (a popped entry leaves the
   // queue as its credit goes), M's pushes, the kill's voids, D's
   // reservation, M's and a killed X's release. The late terms (go, M's
   // push) choose among sums made from the flops.
@@ -554,31 +620,32 @@ module syu_ans #(
   assign nkx_cb03h = nk_q_cb03h;
 `endif
   // From the flops: cfv[j] = cfree + last cycle's voids + j - 4, j = 0 ..
-  // 7, and whether each is 2 or more (cxok's credit term). The cycle's
-  // terms each move the pick by one, in a chain of 2:1 stages in the order
-  // they arrive, the latest (M's push) last: D's reservation (-1), a credit
-  // in, a killed X's and M's release (+1 each), the cancel's go, M's 0 and
-  // M's push (-1 each). The partial sums stay within -4 .. 3, the 8 sums.
+  // 8, and whether each is 2 or more (cxok's credit terms, at j = 4 and
+  // 5). The cycle's terms each move the pick by one, in a chain of 2:1
+  // stages in the order they arrive, the latest (M's push) last: D's
+  // reservation (-1), crq, a killed X's and M's release (+1 each), the
+  // cancel's go, M's 0 and M's push (-1 each). The picks from j = 4 and 5
+  // stay within 0 .. 8, the 9 sums.
   localparam int NCS = 7;
-  logic signed [FW-1:0] cfv_cb03h [NCS+1][8];
-  logic [7:0]           cfg_cb03h [NCS+1];
+  logic signed [FW-1:0] cfv_cb03h [NCS+1][9];
+  logic [8:0]           cfg_cb03h [NCS+1];
   logic [NCS-1:0]       cft_cb03h;   // each stage's term
   localparam logic [NCS-1:0] CFUP = 7'b0001110;   // the stages that add
 `ifdef CCV_MUT_ANS_NOFRSV
-  assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, credit_cb02h[KC], 1'b0};
+  assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, crq_q_cb03h[KC], 1'b0};
 `else
-  assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, credit_cb02h[KC], frsv_cb02h};
+  assign cft_cb03h = {push_cb03h, push0_cb03h, gcx_cb03h, mres_cb02h, xdec_cb02h, crq_q_cb03h[KC], frsv_cb02h};
 `endif
   always_comb begin
-    for (int j = 0; j < 8; j++) begin
+    for (int j = 0; j < 9; j++) begin
       cfv_cb03h[0][j] = cfree_q_cb03h + FW'($signed({1'b0, nkx_cb03h}) + (j - 4));
       cfg_cb03h[0][j] = cfv_cb03h[0][j] > $signed(FW'(1));
     end
     for (int t = 0; t < NCS; t++)
-      for (int j = 0; j < 8; j++) begin
+      for (int j = 0; j < 9; j++) begin
         int k;
         k = CFUP[t] ? j + 1 : j - 1;
-        if (cft_cb03h[t] && k >= 0 && k < 8) begin
+        if (cft_cb03h[t] && k >= 0 && k < 9) begin
           cfv_cb03h[t+1][j] = cfv_cb03h[t][k];
           cfg_cb03h[t+1][j] = cfg_cb03h[t][k];
         end else begin
@@ -590,22 +657,35 @@ module syu_ans #(
   assign cfree_n_cb03h = cfv_cb03h[NCS][4];
   // cxok: the queue empty after the cycle, the cru end's ok, and next
   // cycle's credits past the reserved and one more. With the queue empty
-  // (and nothing voided this cycle), cfree's next value is exactly next
-  // cycle's credits less the reserved, so the term is cfree's >= 2.
-  logic qz0_cb03h, qz1_cb03h, qz_cb03h, cxok_n_cb03h;
+  // (and nothing voided this cycle), cfree's next value and next cycle's
+  // crq are exactly next cycle's credits less the reserved, so the term is
+  // cfree's next >= 2 (cxa, no credit landing, with oka) or >= 1 (cxb,
+  // one landing: ok then holds).
+  logic qz0_cb03h, qz1_cb03h, qz_cb03h, cxa_n_cb03h, cxb_n_cb03h;
   assign qz0_cb03h = !(|qe_cb03h);                  // nothing queued, the kill's voids counted (SI-14 (2))
   assign qz1_cb03h = $onehot(qe_cb03h);             // a pop leaves nothing (no kill: want's)
   assign qz_cb03h  = !push_cb03h && (gpop_cb03h ? qz1_cb03h : qz0_cb03h);
-  assign cxok_n_cb03h = qz_cb03h && ok_n_cb03h[KC] && cfg_cb03h[NCS][4];
+  assign cxa_n_cb03h = qz_cb03h && oka_n_cb03h[KC] && cfg_cb03h[NCS][4];
+`ifdef CCV_MUT_ANS_NOCXB
+  assign cxb_n_cb03h = 1'b0;   // mutant: a cancel waits for its landed credit to be counted
+`else
+  assign cxb_n_cb03h = qz_cb03h && cfg_cb03h[NCS][5];
+`endif
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       cfree_q_cb03h <= FW'(CD);
       cfree_k_cb03h <= FW'(CD);
-      cxok_q_cb03h  <= 1'b1;
+      cxa_q_cb03h   <= 1'b1;
+      cxb_q_cb03h   <= 1'b1;
+      cxa_k_cb03h   <= 1'b1;
+      cxb_k_cb03h   <= 1'b1;
     end else begin
       cfree_q_cb03h <= cfree_n_cb03h;
       cfree_k_cb03h <= cfree_n_cb03h;
-      cxok_q_cb03h  <= cxok_n_cb03h;
+      cxa_q_cb03h   <= cxa_n_cb03h;
+      cxb_q_cb03h   <= cxb_n_cb03h;
+      cxa_k_cb03h   <= cxa_n_cb03h;
+      cxb_k_cb03h   <= cxb_n_cb03h;
     end
   end
 
@@ -654,7 +734,9 @@ module syu_ans #(
                      ((tw_cb03h | mw_cb03h) & {NW{!M_QSCNOWAKE}});
   logic [3:0] away_cb03h;     // an end with a credit away
   always_comb
-    for (int k = 0; k < 4; k++) away_cb03h[k] = cnt_cb03h[CW*k +: CW] != CW'(CD);
+    for (int k = 0; k < 4; k++)   // the count and crq short of the depth
+      away_cb03h[k] = cnt_cb03h[CW*k +: CW] != CW'(CD) &&
+                      !(crq_q_cb03h[k] && cnt_cb03h[CW*k +: CW] == CW'(CD - 1));
   logic qsc_n_cb03h;
   assign qsc_n_cb03h = !(bv_cb01h || ov_cb01h || fbusy_cb02h || bbusy_cb02h || kv_cb01h || kq_q_cb02h ||
                          kpend_q_cb03h || (|qv_q_cb03h) || px_q_cb03h || (|vld_cb03h) || (|away_cb03h) ||
@@ -665,10 +747,16 @@ module syu_ans #(
     else          qsc_q_cb03h <= qsc_n_cb03h;
   end
 
-  // ---- Outputs: the registers themselves, every path they start within
-  // the outputs' required 12 (NGD-7), but cfree's (its kept copy) ----
-  assign can_o_cb03h      = ok_q_cb03h[2:0];
-  assign cxok_o_cb03h     = cxok_q_cb03h;
+  // ---- Outputs: the registers themselves, or their own copies (NGD-7),
+  // every path they start within the outputs' required time; the slices
+  // form can and cxok from the copies (P15) ----
+  assign cana_o_cb03h     = oka_k_cb03h;
+  assign cancr_o_cb03h    = crq_k_cb03h;
+  assign cxa_o_cb03h      = cxa_k_cb03h;
+  assign cxb_o_cb03h      = cxb_k_cb03h;
+  assign cxcr_o_cb03h     = crq_x_cb03h;
+  assign cfcr_o_cb03h     = crq_x_cb03h;
+  assign kq_o_cb02h       = kq_k_cb02h;
   assign cfree_o_cb03h    = cfree_k_cb03h;
   assign kill_ack_o_cb03h       = ack_q_cb03h;
   assign kill_ack_epoch_o_cb03h = kep_q_cb03h;
@@ -689,8 +777,17 @@ module syu_ans #(
   `CCV_ASSERT(syu_ans_fifo_bound, qn_n_cb03h <= (QW+1)'(QD))
   // The reservation stays within the credits.
   // No receiver stalls a win (a slice clears a cycle after it).
-  `CCV_ASSERT(syu_ans_no_stall, !(|(stall_cb02h & want_cb03h & ok_q_cb03h)))
+`ifdef CCV_CHECK
+  `CCV_ASSERT(syu_ans_no_stall, !(|(stq_q_cb03h & vld_cb03h)))
+`endif
+  // A landed credit is free (ok's form): the next count without it at 0
+  // only with ok clear; and cxb holds wherever cxa does (cxok's).
+  `CCV_ASSERT(syu_ans_crq_free, !(|(zl_cb03h & ok_cb03h)) && !(cxa_q_cb03h && !cxb_q_cb03h))
   // A cancel only from an empty FIFO; M's record is one context.
+  `CCV_ASSERT(syu_ans_out_copy, oka_k_cb03h == oka_q_cb03h[2:0] &&
+                                crq_k_cb03h == crq_q_cb03h[2:0] && crq_x_cb03h == crq_q_cb03h[KC] &&
+                                cxa_k_cb03h == cxa_q_cb03h && cxb_k_cb03h == cxb_q_cb03h &&
+                                kq_k_cb02h == kq_q_cb02h)
   `CCV_ASSERT(syu_ans_cancel_empty, !(cxok_q_cb03h && (|qe_cb03h)))
   // A pop never in the kill's cycle (want's term), so qz1 needs no kill.
   `CCV_ASSERT(syu_ans_pop_no_kill, !(gpop_cb03h && kq_q_cb02h))

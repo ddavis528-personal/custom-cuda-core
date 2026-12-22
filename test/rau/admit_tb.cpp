@@ -141,6 +141,7 @@ struct Model {
   int fbar = -1, fspm = -1;
   bool rf = false, sf = false;
   bool dr1 = false;      // a drain's condition held in the cycle before (C3)
+  unsigned admh1 = 0, admh2 = 0;   // the slot admitted 1 and 2 cycles before
   uint64_t bf = ~0ull;
   uint64_t relp = 0;      // R4: the syu free's release, in the map a cycle later (release late)
   std::array<Slot, kNS> s{};
@@ -149,7 +150,7 @@ struct Model {
   bool admv = false;
   unsigned adms = 0, admg = 0, admsb = 0, admsl = 0, admbb = 0, admbc = 0, admw = 0;
   uint32_t admm = 0, admct = 0;
-  uint32_t admm2 = 0;   // the mask's second cycle (WA re:WI-62, X2)
+  uint32_t admm2 = 0, admm3 = 0;   // the mask's second and third cycles: rau_admit's CFL, 3 (WA re:WI-62, X2; WA re:WI-113 (2))
   std::array<uint32_t, kNCN> cnt{};
   unsigned dlq = 0xff;
   std::map<std::string, unsigned> hits;
@@ -176,7 +177,7 @@ struct Model {
     Step o;
     const bool dead = in.dead;
     const bool killing = in.kv || in.kwait;
-    const uint32_t cf = in.cfree & ~(admv && g_ctl != "ctxsend" ? admm : 0u) & ~admm2;
+    const uint32_t cf = in.cfree & ~(admv && g_ctl != "ctxsend" ? admm : 0u) & ~admm2 & ~admm3;
     const uint32_t admm_was = admv ? admm : 0u;
     const bool late = in.kend || in.sfv || in.rf;
     const bool rfe = rf || late, sfe = sf && !late;
@@ -255,11 +256,14 @@ struct Model {
     unsigned drc = 0;
     if (rzd && !dead)
       for (unsigned i = 0; i < kNS; ++i) {
-        const bool stale = admv && adms == i && g_ctl != "rdstale";
+        // rau_ctx's crd falls 3 cycles after adm_v (admc, aev, srt): the slot
+        // admitted in this cycle or either of the 2 before is not readable
+        const bool stale = ((admv && adms == i) || (((admh1 | admh2) >> i) & 1u)) && g_ctl != "rdstale";
         if (s[i].st == 1 && ((in.crd >> i) & 1u) && !stale && ((lvl >> i) & 1u)) drc |= 1u << i;
       }
     const unsigned drn = dr1 ? drc : 0;
     dr1 = drc != 0;
+    admh2 = admh1; admh1 = admv ? 1u << adms : 0u;
     bool drain_free = false;
     for (unsigned i = 0; i < kNS; ++i)
       if (((drn >> i) & 1u) && !snz(i)) drain_free = true;
@@ -365,7 +369,7 @@ struct Model {
     if (hold || (sc == kSL && !succ && !hold) || succ) {
       // the slot fields the RTL writes at j = 9 regardless (FREE slot: unread)
     }
-    admm2 = admm_was;
+    admm3 = admm2; admm2 = admm_was;
     admv = admv_n;
     // the syu free's barrier release (rau_ctx, a cycle late), seen by C7 a
     // cycle after that (R4: the map's flops take it, the finder reads them)
@@ -540,6 +544,8 @@ struct Bench {
     if (M.admv) {
       chk("adm slot", dut->adm_s_ca02h, M.adms);
       chk("adm mask", dut->adm_m_ca02h, M.admm);
+      for (unsigned w = 0, k = 0; w < kNW; ++w)   // warp_in_cta: the rank in the mask (option D)
+        if ((M.admm >> w) & 1u) chk("adm warp_in_cta", get(dut->adm_wk_ca02h, 5 * w, 5), k++);
       chk("adm grid", dut->adm_g_ca02h, M.admg);
       chk("adm msel", dut->msel_ca02h, 1u << M.admg);
       chk("adm ctaid", dut->adm_ct_ca02h, M.admct);
@@ -599,7 +605,7 @@ struct World {
   void sched(uint64_t c, std::function<void(In &)> f) { at[c].push_back(std::move(f)); }
 
   std::array<int, kNW> cslot{};     // -1 free
-  uint32_t rsv = 0;                 // admitted last cycle: rau_ctx's table writes them a cycle after its adm_v capture (X2)
+  uint32_t rsv = 0, rsv2 = 0;                 // admitted last cycle: rau_ctx's table writes them a cycle after its adm_v capture (X2)
   std::array<unsigned, kNS> held{}; // contexts held per slot
   std::array<bool, kNS> sret{}, crd{};
   std::array<uint64_t, kNG> acc_at{};
@@ -678,7 +684,8 @@ struct World {
     uint32_t free = 0;
     for (unsigned w = 0; w < kNW; ++w)
       if (cslot[w] < 0) free |= 1u << w;
-    in.cfree = free | rsv;
+    in.cfree = free | rsv | rsv2;   // rau_ctx's cfree drops an admission's contexts at adm_v + 3
+    rsv2 = rsv;
     rsv = m.admv ? m.admm : 0u;
     in.apend = c < apend_to;
     for (unsigned s = 0; s < kNS; ++s) {
@@ -704,7 +711,8 @@ struct World {
           ++held[s];
           free_ctx(c + 2 + pick(g_r7n ? 20 : load > 60 ? (cgm ? 60 : 400) : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
         }
-      sret[s] = crd[s] = false;
+      sret[s] = false;
+      sched(c + 3, [this, s](In &) { crd[s] = false; });   // rau_ctx's crd falls at adm_v + 3 (rau_tb)
       apend_to = c + 1 + pick(p(15) ? 24 : 4);   // ctx's write at times outlasts the next search
     }
     if (dead) return in;
