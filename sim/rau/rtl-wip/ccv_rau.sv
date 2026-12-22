@@ -385,8 +385,6 @@ module ccv_rau (
     .zwk_ca02h      (rau_spm_zero_wake),
     .zd_cr_ca01h    (spm_rau_zero_done_credit),
     .zd_sl_ca01h    (spm_rau_zero_done_stall),
-    .dl_cr_ca01h    (miu_rau_drain_credit),
-    .dl_sl_ca01h    (miu_rau_drain_stall),
     .alv_ca02h      (alv_ca02h),
     .ilv_ca01h      (ilv_ca02h),
     .zp_ca03h       ({rau_spm_zero_payload.spm_limit, rau_spm_zero_payload.spm_base}),
@@ -586,5 +584,9 @@ module ccv_rau (
   assign rau_syu_alloc_tid    = '0;
   assign rau_cru_grid_evt_tid = '0;
   assign rau_spm_zero_tid     = '0;
+  // ccv_miu_rau_drain is a level (schema level; TI-962 (b), TI-967): no
+  // credit and no stall; the checker bank holds both low.
+  assign miu_rau_drain_credit = 1'b0;
+  assign miu_rau_drain_stall  = 1'b0;
 `endif
 endmodule

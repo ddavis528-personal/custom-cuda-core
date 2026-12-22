@@ -134,8 +134,6 @@ module rau_admit #(
   output logic                 zwk_ca02h,      // its wake: A | rau_intake's I (WA re:WI-108)
   output logic                 zd_cr_ca01h,    // ccv_spm_rau_zero_done's credit, at landing (WI-106 (i))
   output logic                 zd_sl_ca01h,    // its stall: constant 0
-  output logic                 dl_cr_ca01h,    // ccv_miu_rau_drain's credit and stall: constant 0
-  output logic                 dl_sl_ca01h,
   // the sibling levels (WA re:WI-108)
   output logic                 alv_ca02h,      // A, a (* keep *) copy holding the level: a zero queued, sending or pending
   input  logic                 ilv_ca01h,      // rau_intake's I | a grid staging
@@ -1477,8 +1475,6 @@ module rau_admit #(
   end
   assign zd_cr_ca01h = ckzd_q_ca01h;
   assign zd_sl_ca01h = 1'b0;
-  assign dl_cr_ca01h = 1'b0;
-  assign dl_sl_ca01h = 1'b0;
 
 endmodule
 `undef CCV_CLK
