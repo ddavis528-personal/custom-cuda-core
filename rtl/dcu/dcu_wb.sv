@@ -92,7 +92,6 @@ module dcu_wb #(
   localparam int R   = $clog2(K + $clog2(K) + 1) + 1,                // check bits a code word, 9
   localparam int CW  = K + R,                                        // 137
   localparam int WD  = NI * K,                                       // 1024
-  localparam int WNB = $clog2(NBK),                                  // 3
   localparam int WNW = NWB > 1 ? $clog2(NWB) : 1                     // 1
 ) (
   input  logic                   dcu_core_clk,

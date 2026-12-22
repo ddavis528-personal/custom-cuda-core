@@ -89,6 +89,8 @@ void PortDump::build() {
       if (fd.blks[i] == type) at = i;
     if (fd.kind == FabKind::BROADCAST) {
       if (fd.end == type || at != ~0u) add(fd.name, fd.width, kFab).slot = fd.slot_base;
+      if (fd.end == type)            // its dedicated destinations' ports (WA-42)
+        for (unsigned d = 0; d != fd.nded; ++d) add(fd.ded[d], fd.width, kFab).slot = fd.slot_base;
     } else if (fd.end == type) {
       Var &v = add(fd.port, fd.width * fd.nblks, kGather);
       v.slot = fd.slot_base;

@@ -54,7 +54,6 @@
 `define CCV_RST rst_r01h
 
 module dcu_bstm #(
-  parameter  int BANK = 0,                                           // this bank
   localparam int NI   = 8,                                           // code words a line
   localparam int K    = 128,                                         // data bits a code word
   localparam int R    = $clog2(K + $clog2(K) + 1) + 1,               // check bits a code word, 9

@@ -116,6 +116,7 @@ module ccv_top (
   // Common-port fabrics.
   logic kill_valid;   // from rau
   logic [31:0] kill_warp_mask;   // from rau
+  logic [31:0] kill_warp_mask_syu;   // from rau, to syu alone (dedicated)
   logic [1:0] kill_epoch;   // from rau
   logic [7:0] kill_ack;   // gathered at rau from fet, dec, ooe, rcu, miu, spm, syu, pca
   logic [15:0] kill_ack_epoch;   // gathered at rau from fet, dec, ooe, rcu, miu, spm, syu, pca
@@ -1394,8 +1395,12 @@ module ccv_top (
   // ccv_miu_rau_drain: miu -> rau, 1 copy x 1 slot
   logic miu_rau_drain_valid;
   ccv_miu_rau_drain_t miu_rau_drain_payload;
+  /* verilator lint_off UNUSEDSIGNAL */
   logic miu_rau_drain_credit;
+  /* verilator lint_on UNUSEDSIGNAL */
+  /* verilator lint_off UNUSEDSIGNAL */
   logic miu_rau_drain_stall;
+  /* verilator lint_on UNUSEDSIGNAL */
   logic miu_rau_drain_wake;
 `ifdef CCV_TRACE
   logic [63:0] miu_rau_drain_tid;
@@ -3612,8 +3617,8 @@ module ccv_top (
     .rau_miu_cta_wake(rau_miu_cta_wake),
     .miu_rau_drain_valid(miu_rau_drain_valid),
     .miu_rau_drain_payload(miu_rau_drain_payload),
-    .miu_rau_drain_credit(miu_rau_drain_credit),
-    .miu_rau_drain_stall(miu_rau_drain_stall),
+    .miu_rau_drain_credit(1'b0),
+    .miu_rau_drain_stall(1'b0),
     .miu_rau_drain_wake(miu_rau_drain_wake),
     .cru_miu_inval_valid(cru_miu_inval_valid),
     .cru_miu_inval_payload(cru_miu_inval_payload),
@@ -3992,6 +3997,7 @@ module ccv_top (
     .rst_n(rst_n),
     .kill_valid(kill_valid),
     .kill_warp_mask(kill_warp_mask),
+    .kill_warp_mask_syu(kill_warp_mask_syu),
     .kill_epoch(kill_epoch),
     .kill_acks(kill_ack),
     .kill_ack_epochs(kill_ack_epoch),
@@ -4129,7 +4135,7 @@ module ccv_top (
     .core_clk(core_clk),
     .rst_n(rst_n),
     .kill_valid(kill_valid),
-    .kill_warp_mask(kill_warp_mask),
+    .kill_warp_mask(kill_warp_mask_syu),
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack[6]),
     .kill_ack_epoch(kill_ack_epoch[12 +: 2]),

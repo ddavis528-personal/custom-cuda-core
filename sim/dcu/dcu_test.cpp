@@ -85,6 +85,8 @@ struct Bench {
   /// seen 2 cycles on (DCU's flop and a link), stands.
   bool yield = false;
   bool lv1 = false, lv2 = false;
+  /// The test-port classes (TpClass) the core reported since this was cleared.
+  unsigned tp_seen = 0;
   explicit Bench(Config c) : core(c, h) {}
 
   void run(uint64_t until) {
@@ -129,6 +131,7 @@ struct Bench {
       auto pi = probes.find(t);
       if (pi != probes.end()) pr = pi->second;
       Out o = core.cycle(t, in, f, p, pr);
+      tp_seen |= core.tpMask();
       lv2 = lv1;
       lv1 = o.slot_guarantee;
       if (fill_credits) fcred += o.fill_release;
@@ -1820,8 +1823,10 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
   test("mon-clr-takes-the-pick", [&] {
-    // Find W from a first run, then clear at W+1 in a second, same traffic;
-    // a clear at W+2, the send's cycle, is too late: the wake's flop is set.
+    // Find W from a first run, then clear at W in a second, same traffic:
+    // dcu_mon's entry flop (cq) holds it to W+1, the pick's cycle. A clear
+    // at the port at W+1 is too late: cq has it at W+2, the send's cycle,
+    // when the wake's flop is set.
     uint64_t W = 0;
     for (int pass = 0; pass != 3; ++pass) {
       Bench b(cfg(9));
@@ -1830,15 +1835,15 @@ int main(int argc, char **argv) {
       b.run(b.t + 40);
       const uint64_t P = b.t;
       b.probes[P] = Probe{0, 0x2000, true};
-      if (pass) b.clrs[W + pass] = 1u << 6;
+      if (pass) b.clrs[W + pass - 1] = 1u << 6;
       b.run(P + 30);
       if (!pass) {
         W = b.core.lastMonTouch();
         EXPECT(b.wakes.size() == 1, "the first pass wakes");
       } else if (pass == 1) {
-        EXPECT(b.wakes.empty(), "a clear in the pick's cycle sends no wake (%zu)", b.wakes.size());
+        EXPECT(b.wakes.empty(), "a clear a cycle before the pick's sends no wake (%zu)", b.wakes.size());
       } else {
-        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+2 is too late (%zu)", b.wakes.size());
+        EXPECT(b.wakes.size() == 1 && b.wakes[0].first == W + 2, "a clear at W+1 is too late (%zu)", b.wakes.size());
       }
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     }
@@ -2900,6 +2905,85 @@ int main(int argc, char **argv) {
     warm(b, 0x1000);
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
+
+  // CCV_DCU_WARM (MA 635): a preloaded line is resident before the first
+  // cycle; its first read hits with the preloaded data, sends nothing to MLC,
+  // and the preload leaves PLRU at reset.
+  test("warm-preload", [&] {
+    Bench b(cfg(7));
+    const unsigned v0 = b.core.victimWay(0x1000);
+    Line l{};
+    for (unsigned i = 0; i != kLineBytes; ++i) l[i] = uint8_t(0x5a ^ i);
+    b.core.preload(0x1010, l);   // any address in the line
+    EXPECT(b.core.victimWay(0x1000) == v0, "preload touched PLRU: victim %u, was %u", b.core.victimWay(0x1000), v0);
+    b.reqs[2].push_back(rd(0, 1, 0x1000));
+    b.run(40);
+    EXPECT(b.rsp(1) && b.rsp(1)->hit && b.rsp(1)->data && b.rsp(1)->line == l, "a hit with the preloaded data");
+    EXPECT(b.mlc.empty(), "a preloaded line sent %zu request(s) to MLC", b.mlc.size());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // MA 638 (on DI-280): the SV-hosted lockstep's tp-idle check (MA 637)
+  // reads the core's tpMask() every cycle, and its controls make only the
+  // miss class fire. Here each of the eight classes fires on a stimulus that
+  // makes its event, from a warm line whose hits report none; tp-<class>-dead,
+  // each class's control, clears that bit (testTpKill) and must be caught, so
+  // a dead class cannot pass as idle.
+  {
+    struct Cls { unsigned bit; const char *name; };
+    const Cls cls[] = {{kTpMiss, "miss"}, {kTpFill, "fill"}, {kTpStore, "store"}, {kTpWb, "wb"},
+                       {kTpPrb, "prb"},   {kTpMon, "mon"},   {kTpPf, "pf"},       {kTpErr, "err"}};
+    const uint64_t L = 0x3000, M = 0x3000 + 64 * kLineBytes;
+    test("tp-hit-idle", [&] {
+      Bench b(cfg(9));
+      warm(b, L);
+      EXPECT(b.tp_seen & kTpMiss && b.tp_seen & kTpFill, "the warm's miss and fill reported (%#x)", b.tp_seen);
+      b.tp_seen = 0;
+      for (unsigned k = 0; k != 20; ++k) b.reqs[b.t + 3 * k] = {rd(k % kSlots, k, L)};
+      b.run(b.t + 80);
+      EXPECT(b.tp_seen == 0, "hits report no class (%#x)", b.tp_seen);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+    for (const Cls &k : cls)
+      for (bool ctl : {false, true}) {
+        const std::string name = std::string("tp-") + k.name + (ctl ? "-dead-control" : "-fires");
+        test(name.c_str(), [&] {
+          Config c = cfg(9);
+          const std::string n = k.name;
+          if (n == "wb") c.ways = 1;
+          if (n == "pf") c.pf.en = true;
+          if (n == "err") c.ecc_every = 1;
+          Bench b(c);
+          if (ctl) b.core.testTpKill(k.bit);
+          if (n == "wb") {   // a dirty line, then a read of its set evicts it
+            b.reqs[b.t] = {st(0, 70, L, 0, 0x11)};
+            b.run(b.t + 60);
+          } else if (n != "pf") {
+            warm(b, L);
+          }
+          b.tp_seen = 0;
+          const uint64_t T = b.t;
+          if (n == "miss" || n == "fill") b.reqs[T] = {rd(0, 1, M)};
+          if (n == "store") b.reqs[T] = {st(0, 1, L, 0, 0x22)};
+          if (n == "wb") b.reqs[T] = {rd(0, 1, L + uint64_t(c.sets) * kLineBytes)};
+          if (n == "prb") b.probes[T] = Probe{0, L, true};
+          if (n == "mon") {
+            Req r = rd(0, 1, L);
+            r.arm = true;
+            r.arm_warp = 3;
+            b.reqs[T] = {r};
+          }
+          if (n == "err") b.reqs[T] = {rd(0, 1, L)};
+          if (n == "pf")   // a stream the prefetcher trains on
+            for (unsigned d = 0; d != 200; ++d) b.reqs[T + d] = {rd(d % kSlots, d & 0xff, 0x40000 + uint64_t(d) * kLineBytes)};
+          b.run(T + (n == "pf" ? 400 : 80));
+          const bool fired = b.tp_seen & k.bit;
+          if (ctl) EXPECT(!fired, "the dead class passes as idle (%#x)", b.tp_seen);
+          else EXPECT(fired, "class %s fired (%#x)", k.name, b.tp_seen);
+          EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        });
+      }
+  }
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
