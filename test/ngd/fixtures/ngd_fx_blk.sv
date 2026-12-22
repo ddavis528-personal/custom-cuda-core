@@ -510,6 +510,10 @@ endmodule
 //       excuses only the wake path)
 //   OI  1: another input, oth, ORed into the wake beside kill_valid
 //       (not on the tap list: refused, as any input into logic)
+//   WK  1: an outbound wake keep flop of the block's own, wk_q (AR 594 (4):
+//       SYU's wake_*_cb04h), takes kill_valid through ngd_fx_wclk's cone
+//       inline, WN bits wide and WG XOR stages deep: a flop endpoint of
+//       the tap, held to 12 as the wake port is
 module ngd_fx_wclk #(parameter int N = 4, parameter int G = 0) (
   input  logic         clk,
   input  logic [N-1:0] wake,
@@ -528,14 +532,34 @@ module ngd_fx_wclk #(parameter int N = 4, parameter int G = 0) (
 endmodule
 
 module ngd_fx_blk_kv #(parameter int N = 4, parameter int G = 0, parameter int DG = 0,
-                       parameter int OI = 0) (
+                       parameter int OI = 0, parameter int WK = 0, parameter int WN = 4,
+                       parameter int WG = 0) (
   input  logic clk,
   input  logic kill_valid,
   input  logic x_wake,
   input  logic oth,
   output logic kv_o,
-  output logic w_o
+  output logic w_o,
+  output logic wk_o
 );
+  if (WK) begin : g_wk
+    logic [WN-2:0] wr_q;
+    logic [WG:0]   ws_q;
+    (* keep *) logic wk_q;
+    logic wv;
+    always_comb begin
+      wv = |{wr_q, kill_valid};
+      for (int k = 0; k < WG; k++) wv = wv ^ ws_q[k];
+    end
+    always_ff @(posedge clk) begin
+      wr_q <= {wr_q[WN-3:0], wk_q};
+      ws_q <= (ws_q << 1) | (WG+1)'(wk_q);
+      wk_q <= wv;
+    end
+    assign wk_o = wk_q;
+  end else begin : g_nwk
+    assign wk_o = 1'b0;
+  end
   logic [N-1:0] r_q;
   logic kv_q, o_q;
   always_ff @(posedge clk) begin

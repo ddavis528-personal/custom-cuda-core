@@ -1,0 +1,964 @@
+{
+  "_comment": "CCV-L23's cross-module loops of ccv_dcu, the interim top (MA 630-632; DI-271, DI-273): per-kind keys (IN-132 (b)), {i} where a field differs by instance, verified per instance. FRAME in test/dcu/interim_top_conn.py puts wake, pf_bq and rslot 4 stages on (no loop through them). Signed by MA (MA 633): where from lists several sources, loop's {i} is each source's index.",
+  "reads": {
+    "dcu_btag[*].mc_cc01h": {
+      "from": "u_bctl{i}.mc_cc04h",
+      "ahead": 3,
+      "loop": [
+        "u_btag{i}",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "btag_rmw_free"
+      ],
+      "control": [
+        "rmw_rbw"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's tag RMW offer, from bctl's flops; btag takes it only with its port free (DI-25, MA rev 234; DI-72); signed MA 633"
+    },
+    "dcu_btag[*].mw_cc02h": {
+      "from": "u_bctl{i}.mw_cc04h",
+      "ahead": 2,
+      "loop": [
+        "u_btag{i}",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "btag_rmw_taken",
+        "btag_rmw_rbw"
+      ],
+      "control": [
+        "rmwrbw"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "mw confirms at W the take btag made; ms and mwy are its payload (DI-73, DI-25); signed MA 633"
+    },
+    "dcu_btag[*].xv_cc01h": {
+      "from": "u_bctl{i}.xv_cc04h",
+      "ahead": 3,
+      "loop": [
+        "u_btag{i}",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "btag_relook_free"
+      ],
+      "control": [
+        "rmw_rbw"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the relook's valid, from a bctl flop, taken only with no lead on the bank (DI-70); signed MA 633"
+    },
+    "dcu_btag[*].ms_cc02h": {
+      "from": "u_bctl{i}.ms_cc04h",
+      "ahead": 2,
+      "loop": [
+        "u_btag{i}",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "btag_rmw_taken",
+        "btag_rmw_rbw"
+      ],
+      "control": [
+        "rmwrbw"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "mw confirms at W the take btag made; ms and mwy are its payload (DI-73, DI-25); signed MA 633"
+    },
+    "dcu_btag[*].mwy_cc02h": {
+      "from": "u_bctl{i}.mwy_cc04h",
+      "ahead": 2,
+      "loop": [
+        "u_btag{i}",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "btag_rmw_taken",
+        "btag_rmw_rbw"
+      ],
+      "control": [
+        "rmwrbw"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "mw confirms at W the take btag made; ms and mwy are its payload (DI-73, DI-25); signed MA 633"
+    },
+    "dcu_bctl[*].bh_cc04h": {
+      "from": "u_bord{i}.bh_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_book_free",
+        "bctl_bh_own",
+        "bctl_bw_own"
+      ],
+      "control": [
+        "reread_book"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord's flopped booking: bh at W - 2, bw at W - 1 (DI-188, MA rev 513; DI-240 (a1)); signed MA 633"
+    },
+    "dcu_bctl[*].bk0_cc04h": {
+      "from": "u_bord{i}.bk0_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_store_booked"
+      ],
+      "control": [
+        "store_nobook"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "bord's book for the access after next, flopped into bkq; no store read passes it (DI-190 (C)); signed MA 633"
+    },
+    "dcu_bctl[*].bk1_cc04h": {
+      "from": "u_bord{i}.bk1_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_store_booked"
+      ],
+      "control": [
+        "store_nobook"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "bord's book for the access after next, flopped into bkq; no store read passes it (DI-190 (C)); signed MA 633"
+    },
+    "dcu_bctl[*].bkl_cc04h": {
+      "from": "u_bord{i}.bkl_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_book_seen"
+      ],
+      "control": [
+        "no_g2"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the live bookings' sets, flopped here (lbk); the lead compare never blocks too little (DI-190 (A)(C), MA rev 516); signed MA 633"
+    },
+    "dcu_bctl[*].bks_cc04h": {
+      "from": "u_bord{i}.bks_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_book_seen"
+      ],
+      "control": [
+        "no_g2"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the live bookings' sets, flopped here (lbk); the lead compare never blocks too little (DI-190 (A)(C), MA rev 516); signed MA 633"
+    },
+    "dcu_bctl[*].bw_cc04h": {
+      "from": "u_bord{i}.bw_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_book_free",
+        "bctl_bh_own",
+        "bctl_bw_own"
+      ],
+      "control": [
+        "reread_book"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord's flopped booking: bh at W - 2, bw at W - 1 (DI-188, MA rev 513; DI-240 (a1)); signed MA 633"
+    },
+    "dcu_bctl[*].bwa_cc04h": {
+      "from": "u_bord{i}.bwa_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_ba_held",
+        "bctl_ba_copy"
+      ],
+      "control": [
+        "reread_book"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the booked write's {set, way}, loaded at bh and held through W (DI-188, DI-240 (a1)); signed MA 633"
+    },
+    "dcu_bctl[*].fbk_cc03h": {
+      "from": "u_mshr{i}.fbk_cc05h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_slot",
+        "bctl_vck_pay"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's lead at F + 1, flopped into fl_q; its payload follows at F + 2 (DI-39, MA rev 177); signed MA 633"
+    },
+    "dcu_bctl[*].fls_cc03h": {
+      "from": "u_mshr{i}.fpa_cc05h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's set at F + 1, the same fill's as fwset at F + 2 (MA rev 566, DI-243; DI-158); signed MA 633"
+    },
+    "dcu_bctl[*].flv_cc03h": {
+      "from": "u_mshr{i}.flv_cc05h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_slot",
+        "bctl_vck_pay"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's lead at F + 1, flopped into fl_q; its payload follows at F + 2 (DI-39, MA rev 177); signed MA 633"
+    },
+    "dcu_bctl[*].fwfold_cc03h": {
+      "from": "u_mshr{i}.fwfold_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's F + 2 payload, captured under fl_q: the lead before the payload (DI-39, MA rev 177; DI-46); signed MA 633"
+    },
+    "dcu_bctl[*].fwpf_cc03h": {
+      "from": "u_mshr{i}.fwpf_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's F + 2 payload, captured under fl_q: the lead before the payload (DI-39, MA rev 177; DI-46); signed MA 633"
+    },
+    "dcu_bctl[*].fwent_cc03h": {
+      "from": "u_mshr{i}.fwent_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-21",
+      "why": "the EvictR fill's entry, the fill payload's own back edge, held by the lead (DI-256); signed MA 678 (on DI-300)"
+    },
+    "dcu_bctl[*].fwset_cc03h": {
+      "from": "u_mshr{i}.fwpa_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_mshr{i}"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's F + 2 payload, captured under fl_q: the lead before the payload (DI-39, MA rev 177; DI-46); signed MA 633"
+    },
+    "dcu_bctl[*].fxv_cc03h": {
+      "from": "u_fix.fxv_cc05h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_fix"
+      ],
+      "assert": [
+        "bctl_wd_onehot"
+      ],
+      "control": [
+        "fixnokill"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_fix's lead, flopped and held in fp_q until its grant, which goes back from a flop (DI-18); signed MA 633"
+    },
+    "dcu_bctl[*].mue_cc04h": {
+      "from": "u_bstm{i}.mue_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_bdat{i}",
+        "u_bstm{i}"
+      ],
+      "assert": [
+        "bctl_mue_withholds"
+      ],
+      "control": [
+        "mue_ignored"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the merge read's UE at W - 1 withholds the booked write's ce and we; the slot is spent (DI-188, DI-240); signed MA 633"
+    },
+    "dcu_bctl[*].pcap_cc04h": {
+      "from": "u_park{i}.cap_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_cap_holds"
+      ],
+      "control": [
+        "nocap"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's cap, read at arbitration a cycle ahead of the access; no lookup, wake or aged retry while it holds (DI-142, MA rev 451, 461 (2)); signed MA 633"
+    },
+    "dcu_bctl[*].phla_cc04h": {
+      "from": "u_pf_bq.hla_cc14h",
+      "ahead": 14,
+      "loop": [
+        "u_bctl{i}",
+        "u_pf_bq"
+      ],
+      "assert": [
+        "bctl_pf_one"
+      ],
+      "control": [
+        "khd0"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the prefetch queue's head, taken only with none in flight (pgo); the 14 is pf_bq's own frame (DI-232, MA-70, MA rev 539/557); signed MA 633"
+    },
+    "dcu_bctl[*].phv_cc04h": {
+      "from": "u_pf_bq.hv_cc14h",
+      "ahead": 14,
+      "loop": [
+        "u_bctl{i}",
+        "u_pf_bq"
+      ],
+      "assert": [
+        "bctl_pf_one"
+      ],
+      "control": [
+        "khd0"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the prefetch queue's head, taken only with none in flight (pgo); the 14 is pf_bq's own frame (DI-232, MA-70, MA rev 539/557); signed MA 633"
+    },
+    "dcu_bctl[*].pkg_cc04h": {
+      "from": "u_rarb.go_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_rarb"
+      ],
+      "assert": [
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "rarb's go and park's request, from their flops, held to G + 2, where bctl takes the re-read (MA rev 565-579); signed MA 633"
+    },
+    "dcu_bctl[*].pkr_set_cc04h": {
+      "from": "u_park{i}.rq_set_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "rarb's go and park's request, from their flops, held to G + 2, where bctl takes the re-read (MA rev 565-579); signed MA 633"
+    },
+    "dcu_bctl[*].pkr_way_cc04h": {
+      "from": "u_park{i}.rq_way_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "rarb's go and park's request, from their flops, held to G + 2, where bctl takes the re-read (MA rev 565-579); signed MA 633"
+    },
+    "dcu_bctl[*].pkw_cc04h": {
+      "from": "u_park{i}.want_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_old_store",
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's want and old bits hold a store read off a parked line (MA rev 569 (4c), rev 467 (3)); signed MA 633"
+    },
+    "dcu_bctl[*].pold_cc04h": {
+      "from": "u_park{i}.old_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_old_store",
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's want and old bits hold a store read off a parked line (MA rev 569 (4c), rev 467 (3)); signed MA 633"
+    },
+    "dcu_bctl[*].spin_cc04h": {
+      "from": "u_park{i}.spin_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_wpin_store"
+      ],
+      "control": [
+        "store_nopin"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the store read's pin check, park's keep-copied flops (MA rev 571 (4b), rev 578 (4)); signed MA 633"
+    },
+    "dcu_bctl[*].vdr_cc04h": {
+      "from": "u_bord{i}.dr_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_ev_dpd_nogrant"
+      ],
+      "control": [
+        "victim_hit_parks"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the victim set's dirty bits land at V + 1; no slot is granted while they are in flight (DI-256, MA rev 591/592); signed MA 633"
+    },
+    "dcu_bctl[*].vpin_cc04h": {
+      "from": "u_park{i}.vpin_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_fill_victim"
+      ],
+      "control": [
+        "store_nopin"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's pins, ORed into rsv_q at the F + 2 snapshot (DI-155 (1), DI-157, MA rev 464); signed MA 633"
+    },
+    "dcu_bctl[*].fwb_cc03h": {
+      "from": "u_fill.wb_cc06h",
+      "ahead": 3,
+      "loop": [
+        "u_bctl{i}",
+        "u_fill"
+      ],
+      "assert": [
+        "bctl_fill_same",
+        "bctl_hold_set"
+      ],
+      "control": [
+        "pay_nohold"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's F + 2 payload, captured under fl_q: the lead before the payload (DI-39, MA rev 177; DI-46); signed MA 633"
+    },
+    "dcu_bctl[*].pkr_rid_cc04h": {
+      "from": "u_park{i}.rq_rid_cc09h",
+      "ahead": 5,
+      "loop": [
+        "u_bctl{i}",
+        "u_park{i}"
+      ],
+      "assert": [
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "rarb's go and park's request, from their flops, held to G + 2, where bctl takes the re-read (MA rev 565-579); signed MA 633"
+    },
+    "dcu_bctl[*].pks_cc04h": {
+      "from": "u_rarb.gslot_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_rarb"
+      ],
+      "assert": [
+        "bctl_park_go_free"
+      ],
+      "control": [
+        "park_unheld_go"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "rarb's go and park's request, from their flops, held to G + 2, where bctl takes the re-read (MA rev 565-579); signed MA 633"
+    },
+    "dcu_bctl[*].bha_cc04h": {
+      "from": "u_bord{i}.bha_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bctl_wck_write"
+      ],
+      "control": [
+        "wckignored"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord's {set, way} of the booked write, from its flop at W - 2 (wt[3]), loaded into wck: the pin check bctl sends dcu_park at W - 1 names the write at W (MA rev 571 (4b), DI-248); signed MA 633"
+    },
+    "dcu_bctl[*].wblv_cc04h": {
+      "from": "u_wb.wklv_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_wb"
+      ],
+      "assert": [
+        "bctl_khd_wb"
+      ],
+      "control": [
+        "khd_wb",
+        "khd0"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_wb's live lines, keep-copied flops, compared at k2 and flopped into khd (MA rev 568, DI-245); signed MA 633"
+    },
+    "dcu_bctl[*].wbpa_cc04h": {
+      "from": "u_wb.wkpa_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bctl{i}",
+        "u_wb"
+      ],
+      "assert": [
+        "bctl_khd_wb"
+      ],
+      "control": [
+        "khd_wb",
+        "khd0"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_wb's live lines, keep-copied flops, compared at k2 and flopped into khd (MA rev 568, DI-245); signed MA 633"
+    },
+    "dcu_bstd[*].fe_cc04h": {
+      "from": "u_bord{i}.fe_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bstd{i}",
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bstd_free_read",
+        "bstd_free_used",
+        "bstd_read_used"
+      ],
+      "control": [
+        "freeread"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord flops bctl's grants and frees; bstd answers them a cycle on (DI-188, MA rev 513); signed MA 633"
+    },
+    "dcu_bstd[*].fi_cc04h": {
+      "from": "u_bord{i}.fi_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bstd{i}",
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bstd_free_read",
+        "bstd_free_used",
+        "bstd_read_used"
+      ],
+      "control": [
+        "freeread"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord flops bctl's grants and frees; bstd answers them a cycle on (DI-188, MA rev 513); signed MA 633"
+    },
+    "dcu_bstd[*].ra_cc04h": {
+      "from": "u_bord{i}.ra_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bstd{i}",
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bstd_free_read",
+        "bstd_free_used",
+        "bstd_read_used"
+      ],
+      "control": [
+        "freeread"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord flops bctl's grants and frees; bstd answers them a cycle on (DI-188, MA rev 513); signed MA 633"
+    },
+    "dcu_bstd[*].re_cc04h": {
+      "from": "u_bord{i}.re_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_bstd{i}",
+        "u_bctl{i}",
+        "u_bord{i}"
+      ],
+      "assert": [
+        "bstd_free_read",
+        "bstd_free_used",
+        "bstd_read_used"
+      ],
+      "control": [
+        "freeread"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bord flops bctl's grants and frees; bstd answers them a cycle on (DI-188, MA rev 513); signed MA 633"
+    },
+    "dcu_mshr[*].xid_cc04h": {
+      "from": "u_fill.xid_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_mshr{i}",
+        "u_fill"
+      ],
+      "assert": [
+        "mshr_free_filled"
+      ],
+      "control": [
+        "twolook"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's free, flopped to xv_q; its entry is filled (DI-256 (5)); signed MA 633"
+    },
+    "dcu_mshr[*].xv_cc04h": {
+      "from": "u_fill.xv_cc06h",
+      "ahead": 2,
+      "loop": [
+        "u_mshr{i}",
+        "u_fill"
+      ],
+      "assert": [
+        "mshr_free_filled"
+      ],
+      "control": [
+        "twolook"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the fill's free, flopped to xv_q; its entry is filled (DI-256 (5)); signed MA 633"
+    },
+    "u_fill.rov_cc02h": {
+      "from": [
+        "u_bctl7.rov_cc04h",
+        "u_bctl6.rov_cc04h",
+        "u_bctl5.rov_cc04h",
+        "u_bctl4.rov_cc04h",
+        "u_bctl3.rov_cc04h",
+        "u_bctl2.rov_cc04h",
+        "u_bctl1.rov_cc04h",
+        "u_bctl0.rov_cc04h"
+      ],
+      "ahead": 2,
+      "loop": [
+        "u_fill",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "mpick_one_bank"
+      ],
+      "control": [
+        "retry"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "the retry offer from bctl's flops at R, its grant from flops at R + 1 (DI-35, DI-65); signed MA 633"
+    },
+    "u_fill.rstp_cc02h": {
+      "from": [
+        "u_bctl7.rstp_cc04h",
+        "u_bctl6.rstp_cc04h",
+        "u_bctl5.rstp_cc04h",
+        "u_bctl4.rstp_cc04h",
+        "u_bctl3.rstp_cc04h",
+        "u_bctl2.rstp_cc04h",
+        "u_bctl1.rstp_cc04h",
+        "u_bctl0.rstp_cc04h"
+      ],
+      "ahead": 2,
+      "loop": [
+        "u_fill",
+        "u_bctl{i}"
+      ],
+      "assert": [
+        "mpick_one_bank"
+      ],
+      "control": [
+        "retry"
+      ],
+      "by": "MA",
+      "date": "2026-12-21",
+      "why": "the retry offer's stamp, rov's twin: from bctl's flops at R, its grant from flops at R + 1 (DI-35, DI-65; MA 633); signed MA 686 (on DI-303)"
+    },
+    "u_fix.ce_cc02h": {
+      "from": [
+        "u_bdat7.ce2_cc09h",
+        "u_bdat6.ce2_cc09h",
+        "u_bdat5.ce2_cc09h",
+        "u_bdat4.ce2_cc09h",
+        "u_bdat3.ce2_cc09h",
+        "u_bdat2.ce2_cc09h",
+        "u_bdat1.ce2_cc09h",
+        "u_bdat0.ce2_cc09h"
+      ],
+      "ahead": 7,
+      "loop": [
+        "u_fix",
+        "u_bctl{i}",
+        "u_bdat{i}"
+      ],
+      "assert": [
+        "fix_two",
+        "fix_grant_asked"
+      ],
+      "control": [
+        "three"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bdat's CE lead with its row a cycle on; the 7 is bdat's own frame (DI-18); signed MA 633"
+    },
+    "u_fix.row_cc03h": {
+      "from": [
+        "u_bdat7.ev_row_cc10h",
+        "u_bdat6.ev_row_cc10h",
+        "u_bdat5.ev_row_cc10h",
+        "u_bdat4.ev_row_cc10h",
+        "u_bdat3.ev_row_cc10h",
+        "u_bdat2.ev_row_cc10h",
+        "u_bdat1.ev_row_cc10h",
+        "u_bdat0.ev_row_cc10h"
+      ],
+      "ahead": 7,
+      "loop": [
+        "u_fix",
+        "u_bctl{i}",
+        "u_bdat{i}"
+      ],
+      "assert": [
+        "fix_two",
+        "fix_grant_asked"
+      ],
+      "control": [
+        "three"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "dcu_bdat's CE lead with its row a cycle on; the 7 is bdat's own frame (DI-18); signed MA 633"
+    },
+    "u_rarb.old_cc05h": {
+      "from": [
+        "u_park7.old_cc09h",
+        "u_park6.old_cc09h",
+        "u_park5.old_cc09h",
+        "u_park4.old_cc09h",
+        "u_park3.old_cc09h",
+        "u_park2.old_cc09h",
+        "u_park1.old_cc09h",
+        "u_park0.old_cc09h"
+      ],
+      "ahead": 4,
+      "loop": [
+        "u_rarb",
+        "u_park{i}"
+      ],
+      "assert": [
+        "rarb_fill_hold",
+        "rarb_go_cadence"
+      ],
+      "control": [
+        "hold_one_more"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's want a cycle behind the go; no bank gets a go two cycles running (DI-146, DI-169 (a), MA rev 576-579); signed MA 633"
+    },
+    "u_rarb.want_cc05h": {
+      "from": [
+        "u_park7.want_cc09h",
+        "u_park6.want_cc09h",
+        "u_park5.want_cc09h",
+        "u_park4.want_cc09h",
+        "u_park3.want_cc09h",
+        "u_park2.want_cc09h",
+        "u_park1.want_cc09h",
+        "u_park0.want_cc09h"
+      ],
+      "ahead": 4,
+      "loop": [
+        "u_rarb",
+        "u_park{i}"
+      ],
+      "assert": [
+        "rarb_fill_hold",
+        "rarb_go_cadence"
+      ],
+      "control": [
+        "hold_one_more"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "park's want a cycle behind the go; no bank gets a go two cycles running (DI-146, DI-169 (a), MA rev 576-579); signed MA 633"
+    },
+    "u_pf_st.sfull_cc12h": {
+      "from": "u_pf_seq.sfull_cc16h",
+      "ahead": 4,
+      "loop": [
+        "u_pf_st",
+        "u_pf_seq"
+      ],
+      "assert": [
+        "pf_st_sfull_refused"
+      ],
+      "control": [
+        "sfull_ignored"
+      ],
+      "by": "MA",
+      "date": "2026-12-19",
+      "why": "pf_seq's full flag; a trigger in 12 is refused and not written back (MA rev 544/547); signed MA 633"
+    }
+  }
+}

@@ -13,6 +13,12 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
     -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated -I$PWD/sim/skel -I$PWD/sim/dcu -I$PWD/sim/include $d" \
     "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
 }
+vb() {   # an SV bench (--binary), its top, then the files (PCA's test/pca/cg-build.sh)
+  local top=$1; shift
+  verilator --binary --timing --trace -j 0 --assert -Wno-fatal -Wno-lint -Wno-style \
+    --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+    -I"$PWD/rtl/top/ports" "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$@"
+}
 # dcu_bctl's data SRAMs and their array gate (DI-87 (1)(a)): the macro views.
 DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw.sv $PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv $PWD/rtl/clk/ccv_common_array_cg.sv"
 case "$unit" in
@@ -24,6 +30,8 @@ case "$unit" in
     vl dcu_pf_st "" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_st_fm1)   # the control build: the first trigger at one degree, not two (MA rev 549)
     vl dcu_pf_st "-GFIRST_MUL=1" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_sfi)   # the control build: a trigger not refused when the sequencer is full (CCV-L23 sfull)
+    vl dcu_pf_st "+define+CCV_CTL_ST_SFULL_IGNORED" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_st_rfwd)   # the control build: a refused trigger's end forwarded (MA rev 545)
     vl dcu_pf_st "+define+CCV_CTL_ST_REFUSED_FWD" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_seq)
@@ -44,6 +52,12 @@ case "$unit" in
     vl dcu_mon "+define+CCV_CTL_MON_NO_PRB" "" "$PWD/rtl/dcu/dcu_mon.sv" "$PWD/test/dcu/mon_tb.cpp" ;;
   dcu_cap)
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
+  dcu_cap_dcrd)   # the control build: a dropped lookup's credit withheld (DI-278 (1))
+    vl dcu_cap "+define+CCV_CTL_CAP_DROP_NO_CREDIT" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
+  dcu_cred)
+    vl dcu_cred "" "" "$PWD/rtl/dcu/dcu_cred.sv" "$PWD/test/dcu/cred_tb.cpp" ;;
+  dcu_cred_eo)   # the control build: the valid sees only the entry returns (MA 636 (2))
+    vl dcu_cred "+define+CCV_CTL_CRED_ENT_ONLY" "" "$PWD/rtl/dcu/dcu_cred.sv" "$PWD/test/dcu/cred_tb.cpp" ;;
   dcu_btag)
     vl dcu_btag "" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
@@ -87,6 +101,9 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_bk[1-7])   # the bench at bank k (MA 649: the strap bank_cr00h tied at k; one netlist for every bank)
+    k=${unit#dcu_bctl_bk}
+    vl dcu_bctl "" "-DBCTL_BK=$k" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_vhp)   # the control build: a read on a fill's victim answers in the no-park window (victim-hit-parks)
     vl dcu_bctl "+define+CCV_CTL_BCTL_VICTIM_HIT_PARKS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
@@ -143,6 +160,12 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_WCK_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_pgu)  # the control build: the park's want holds nothing free, a go meets a grant at the bank (park-unheld, MA revs 576-579)
     vl dcu_bctl "+define+CCV_CTL_BCTL_PARK_UNHELD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_snb)  # the control build: a store read never held for bord's book (CCV-L23 bk0/bk1, DI-190 (C))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOBOOK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_mui)  # the control build: the merge read's UE never withholds the booked write (CCV-L23 mue)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_MUE_IGNORED" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_ncp)  # the control build: park's cap never holds a lookup (CCV-L23 pcap)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOCAP" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snh)  # the control build: a store read never held for a late answer before its rarb decision (MA rev 575)
     vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_NOHOLD" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_snp)  # the control build: a store read never held for a pinned line (store-nopin, MA rev 578 (4))
@@ -201,13 +224,19 @@ case "$unit" in
     vl dcu_bctl "+define+CCV_CTL_BCTL_WDSEL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_mshr)
     vl dcu_mshr "" "" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
-  dcu_mshr_bk5)   # bank 5's instance (MA-34): the bank in its ids and lines
-    vl dcu_mshr "-GBK=5" "-DMSHR_BK=5" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
+  dcu_mshr_bk5)   # bank 5's instance (MA-34): its strap at 5, the bank in its ids and lines
+    vl dcu_mshr "" "-DMSHR_BK=5" "$PWD/rtl/common/ccv_common_wayfold.sv" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
   dcu_fill_mpick)   # dcu_fill's cross-bank picks (g_mpick; DI-67, MA rev 229)
     vl dcu_fill "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/dcu/dcu_fill.sv" \
       "$PWD/test/dcu/mpick_tb.cpp" ;;
   dcu_fill)
     vl dcu_fill "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/dcu/dcu_fill.sv" \
       "$PWD/test/dcu/fill_tb.cpp" ;;
+  dcu_clk)   # ccv_common_clk at ccv_dcu's u_cg (the block sums)
+    vb tb_cg_dcu_clk "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_clk.sv" \
+      "$PWD/test/dcu/tb_cg_dcu_clk.sv" ;;
+  dcu_hdr)   # ccv_common_csr_hdr at ccv_dcu's u_csr_hdr (the block sums)
+    vb tb_cg_dcu_hdr "$PWD/rtl/generated/ccv_csr_pkg.sv" "$PWD/rtl/common/ccv_common_csr_hdr.sv" \
+      "$PWD/test/dcu/tb_cg_dcu_hdr.sv" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac
