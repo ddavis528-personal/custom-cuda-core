@@ -28,11 +28,19 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: df900f592, the SWEEP-16 source 352776bde merged (SCOPED
-  PASS). Before it: d92cba2e1 (beats in sim/pca's core); SWEEP-15 source
-  64be2e6ad merged as e73023b48 (its merge commit says SWEEP-14 in error).
-- Nothing waits on PI; next is TI-840 (beats 5 -> 4) when it lands
-  (PI/open-work.md item 1).
+- None. Last push: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
+  (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
+  child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
+  u_eng/u_pcsr); each child flops once more = CCV_RST_LAT 2. Five per-child
+  copies (WA's literal form) failed check-cg's BLOCK budget: 244 of 242.6
+  (2% of 12,132). Now 241: PCA's block 2% has 1.6 flops left; any new
+  ungated flop needs a gated group taken away. The unit check
+  (check-cg --unit) does not test the block budget: only the full run does.
+  Before that: OI-480's pca_stats fix (9a72712cb, pushed at 9660087a7).
+- Waiting on WA: re:AR-598 (PI rev 101, rung) asks WA to confirm the
+  two-copy form (or gate 3+ of pca_eng's ungated flops, or a larger
+  allowance). Then TI-840 (beats 5 -> 4) when it lands (PI/open-work.md
+  item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -124,6 +132,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   on a fetch of TI-mig once it has params and schema. PI may not push to
   gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
   (PI/rules.md): push it there and raise a row for TI to merge it.
+- PI tab rev 101 (re:OI-480 at 100, AR-598/re:AR-598 at 101). Bookmarks
+  AR 609, WA 270, PCA spec tab 101.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
