@@ -61,7 +61,11 @@ module dcu_cap #(
   output logic [WF-1:0]    fold_cc03h,
   output logic             drop_cc03h,
   output logic [WC-1:0]    coh_cc03h,
-  output logic             excl_cc03h
+  output logic             excl_cc03h,
+  // The slot's channel credit back to MIU (DI-278 (1)): one per lookup
+  // taken, a dropped one's too (DI-12's refund is the entry credit on
+  // dcu_miu_cred, not this one).
+  output logic             crd_cc03h       // miu_dcu_req_s<k>_credit
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -121,6 +125,28 @@ module dcu_cap #(
   assign drop_cc03h = drop_q_cc03h;
   assign coh_cc03h  = coh_q_cc03h;
   assign excl_cc03h = excl_q_cc03h;
+
+  // ---- The channel credit, a cycle after the payload lands ----------------
+  // The model's receiver returns a credit the cycle after the pop that takes
+  // the message (sim/skel/channel.h, CreditAt::Pop), and DCU pops each
+  // lookup the cycle it lands: valid on the wire at H+1, the credit at H+3.
+  // The pop is the link's, so a dropped lookup returns one too; what MIU
+  // refunds itself for a drop is the entry credit (DI-12, dcu_block.cpp's
+  // intake), which DCU returns on dcu_miu_cred. One flop, its D the valid's
+  // flop, captured every cycle as the valid is (it is the valid a cycle on,
+  // so nothing of this module's can gate it).
+  logic crd_d_cc02h;
+`ifdef CCV_CTL_CAP_DROP_NO_CREDIT   // the control: a dropped lookup's credit withheld
+  assign crd_d_cc02h = v_q_cc02h && !drop_cc02h;
+`else
+  assign crd_d_cc02h = v_q_cc02h;
+`endif
+  logic crd_q_cc03h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) crd_q_cc03h <= 1'b0;
+    else          crd_q_cc03h <= crd_d_cc02h;
+  end
+  assign crd_cc03h = crd_q_cc03h;
 
 endmodule
 `undef CCV_CLK

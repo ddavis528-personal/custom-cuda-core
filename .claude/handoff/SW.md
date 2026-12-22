@@ -22,8 +22,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. SWEEP-16 is complete: CI on release run 50630181735 green
-  (13:17 to 18:47 UTC), synth-cache-cd8090901….tgz published; row at SW rev 65.
+- None. SWEEP-17 is complete (CI green, cache published).
 
 ## Open work
 
@@ -38,8 +37,13 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA), route 8 on 12-19
   after SWEEP-15 (rang MI, TI, WI; 8 pairs dropped on the ring check; 76
   rows waiting), route 9 on 12-20 after SWEEP-16 (rang MA: TI-935; TI:
-  OI-450, RA 272, RI-122, RI-123; none dropped; 100 rows waiting; state
-  /home/user/sw-route.json; bookmarks as of route 9). Ring-check lines use
+  OI-450, RA 272, RI-122, RI-123; none dropped; 100 rows waiting), route
+  10 on 12-21 after SWEEP-17 (rang DI: IN-143; EI: 11 rows, AR 583 and FA
+  rev 165 set; SI: SA rev 67 set, 4; TI: SA rev 67, 67b; WI: IN-146; 7
+  pairs dropped; 117 rows waiting; state /home/user/sw-route.json;
+  bookmarks as of route 10). Each ring-check line carries agent, id,
+  answered_by, asks and why; notice.py refuses a drop with no "why", so
+  save the subagent's lines verbatim. Ring-check lines use
   "id", not "row".
   RI-123, RI-126, DI-288 and IN-141 answered in SW's Responses at rev 59
   and their askers notified.
@@ -51,10 +55,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-16** (12-20, regular): release cd8090901 from 352776bde,
-  all 18 branches merged, gate PASS first try, CI green (run
-  50630181735), cache published. Row at SW rev 65. Detail in
-  SW/history.md.
+- **Last: SWEEP-17** (12-21, regular): release 826b3f35b from c9a0d266a,
+  15 branches merged, WI dropped on rtl/cg-waivers.json (owner settles),
+  gate PASS first try, CI green (run 50796180152, 12:02 to 16:05
+  UTC), synth cache published; complete. Row at SW rev 66, CI text rev 67. Detail in SW/history.md.
+- SWEEP-16 (12-20, regular): release cd8090901 from 352776bde, all 18
+  merged, CI green (run 50630181735). Row at SW rev 65.
 - SWEEP-15 (12-19, exception at Daniel's request): release
   36aa56a18 from 64be2e6ad with TI's FET predecode fix. Attempt 1 killed
   for TI-932; attempt 2's cg OOM (ooe_decq_pay_fill harness, ~5 GB),

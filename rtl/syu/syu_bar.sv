@@ -47,7 +47,8 @@ module syu_bar #(
   localparam int LM  = ccv_params_pkg::CCV_W_LANE_MASK,      // 32
   localparam int LIW = ccv_params_pkg::CCV_W_LANE_IDX,       // 5
   localparam int CW  = ccv_params_pkg::CCV_W_BAR_INIT_COUNT, // 10: an init's count (aux's low bits)
-  localparam int PW  = 6                                     // a count of 32 lanes
+  localparam int PW  = 6,                                    // a count of 32 lanes
+  localparam int RW  = (NI / 2) * LM                         // 256: a macro's row (pipe's)
 ) (
   input  logic                 syu_core_clk,
   input  logic                 rst_n,
@@ -72,6 +73,7 @@ module syu_bar #(
   input  logic [SW-1:0]        fxslr_cb00h,     //   row's copy
   input  logic [IW-1:0]        fxid_cb00h,
   input  logic [IW-1:0]        fxidr_cb00h,     //   row's copy
+  input  logic [IW-1:0]        fxidc_cb00h,     //   cnt's copy
   input  logic [NI-1:0]        fxio_cb00h,      //   one-hot (front's fxio_o): row's
   input  logic [2:0]           fxkd_cb00h,
   input  logic [LM-1:0]        fxis_cb00h,
@@ -128,7 +130,25 @@ module syu_bar #(
   output logic                 c2first_o_cb01h,
   output logic                 c2final_o_cb01h,
   // To ans: busy, the clock gate's quiesced (cnt's flop; S19).
-  output logic                 busy_o_cb01h
+  output logic                 busy_o_cb01h,
+  // DFT (params/bist.json; TI-958, SA-31 (2)): pipe's two macros'
+  // broadcast BIST group 1, each macro's spare row, scan, and its array
+  // gate's scan override. Ported up unchanged to ccv_syu, whose wrapper ties
+  // them off until BIST insertion. Each is ccv_syu's port of bist.json's
+  // name, with its stage here (CCV-L23: a sequential child's ports say
+  // their stage).
+  input  logic                 bist_g1_en_cb00h,
+  input  logic                 bist_g1_re_cb00h,
+  input  logic [WW-1:0]        bist_g1_raddr_cb00h,
+  input  logic                 bist_g1_we_cb00h,
+  input  logic [WW-1:0]        bist_g1_waddr_cb00h,
+  input  logic [RW-1:0]        bist_g1_wdata_cb00h,
+  input  logic                 rep_bar_rf0_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf0_row_cb00h,
+  input  logic                 rep_bar_rf1_row_en_cb00h,
+  input  logic [WW-1:0]        rep_bar_rf1_row_cb00h,
+  input  logic                 scan_en_cb00h,
+  input  logic                 test_en_cb00h
 );
   // pipe's M register, to row and cnt.
   logic             mv_cb01h, mar_cb01h, mex_cb01h, min_cb01h, mown_cb01h, msnz_cb01h;
@@ -155,6 +175,7 @@ module syu_bar #(
   logic [NW*LM-1:0] live_cb01h;
   logic [NW-1:0]    lnz_cb01h;
   logic             cpo_cb01h, rvo_cb01h, dtc_cb01h;
+  logic             mcwap_cb01h;   // cnt's mcwa, pipe's copy
 
   syu_bar_pipe u_pipe (
     .syu_core_clk, .rst_n,
@@ -162,7 +183,7 @@ module syu_bar #(
     .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h,
     .fxis_cb00h, .fxgu_cb00h, .fxax_cb00h, .fxc_cb00h, .fxhd_cb00h, .fxent_cb00h, .fxoh_cb00h,
     .kin_cb00h, .kinm_cb00h, .kmask_cb00h,
-    .xhold_cb00h(xhs_cb01h), .xhra_cb00h(xhr_cb01h), .mcwa_cb00h(mcwa_o_cb01h), .mdf_cb00h(mdf_cb01h),
+    .xhold_cb00h(xhs_cb01h), .xhra_cb00h(xhr_cb01h), .mcwa_cb00h(mcwap_cb01h), .mdf_cb00h(mdf_cb01h),
     .mclr_cb00h(mclr_cb01h), .mfl_cb00h(mfl_cb01h), .mrem_cb00h(mrem_cb01h), .par_cb00h(par_cb01h), .smk_cb00h(smk_cb01h),
     .rv_cb00h(rv_cb01h), .live_cb00h(live_cb01h), .cpo_cb00h(cpo_cb01h), .rvo_cb00h(rvo_cb01h),
     .mv_o_cb01h(mv_cb01h), .mar_o_cb01h(mar_cb01h), .mex_o_cb01h(mex_cb01h), .min_o_cb01h(min_cb01h),
@@ -171,12 +192,14 @@ module syu_bar #(
     .pv_o_cb01h(pv_cb01h), .pe_o_cb01h(pe_cb01h), .pnl_o_cb01h(pnl_cb01h), .pnh_o_cb01h(pnh_cb01h),
     .mwf_o_cb01h(mw_o_cb01h), .mhit_o_cb01h, .mkw_o_cb01h, .mkp_o_cb01h, .mkn_o_cb01h, .mkm_o_cb01h, .mka_o_cb01h,
     .mheld_o_cb01h, .mpar_o_cb01h, .maxz_o_cb01h, .missue_o_cb01h, .mguard_o_cb01h,
-    .mmet_o_cb01h, .maux_o_cb01h, .mt_o_cb01h, .bhold_o_cb01h, .mla_o_cb01h, .mlsl_o_cb01h);
+    .mmet_o_cb01h, .maux_o_cb01h, .mt_o_cb01h, .bhold_o_cb01h, .mla_o_cb01h, .mlsl_o_cb01h,
+    .bist_g1_en_cb00h, .bist_g1_re_cb00h, .bist_g1_raddr_cb00h, .bist_g1_we_cb00h, .bist_g1_waddr_cb00h, .bist_g1_wdata_cb00h,
+    .rep_bar_rf0_row_en_cb00h, .rep_bar_rf0_row_cb00h, .rep_bar_rf1_row_en_cb00h, .rep_bar_rf1_row_cb00h, .scan_en_cb00h, .test_en_cb00h);
 
   syu_bar_cnt u_cnt (
     .syu_core_clk, .rst_n,
     .kin_cb00h, .kinm_cb00h, .frv_cb00h, .frc_cb00h,
-    .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h, .fxkd_cb00h, .fxis_cb00h, .fxgu_cb00h,
+    .fxv_cb00h(fxa_cb00h), .fxw_cb00h, .fxsl_cb00h, .fxid_cb00h(fxidc_cb00h), .fxkd_cb00h, .fxis_cb00h, .fxgu_cb00h,
     .fxax_cb00h(fxax_cb00h[CW-1:0]), .fxent_cb00h, .fxp_cb00h, .fxoh_cb00h,
     .o1k_cb00h, .o1sl_cb00h, .o1bs_cb00h, .o1ct_cb00h,
     .o2v_cb00h, .o2op_cb00h, .o2sl_cb00h, .o2mk_cb00h, .o2bs_cb00h, .o2ct_cb00h,
@@ -189,7 +212,7 @@ module syu_bar #(
     .mdf_o_cb01h(mdf_cb01h), .mclr_o_cb01h(mclr_cb01h), .mfl_o_cb01h(mfl_cb01h), .mnxf_o_cb01h(mnxf_cb01h), .mi1_o_cb01h(mi1_cb01h),
     .mrem_o_cb01h(mrem_cb01h), .par_o_cb01h(par_cb01h), .sv_o_cb01h(sv_cb01h), .smk_o_cb01h(smk_cb01h),
     .dhv_o_cb01h(dhv_cb01h), .dhsl_o_cb01h(dhsl_cb01h), .dhid_o_cb01h(dhid_cb01h), .dhn0_o_cb01h(dhn0_cb01h),
-    .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .xhr_o_cb01h(xhr_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h,
+    .dtok_o_cb01h(dtok_cb01h), .xhs_o_cb01h(xhs_cb01h), .xhr_o_cb01h(xhr_cb01h), .chk_o_cb01h, .xhold_o_cb01h, .mcwa_o_cb01h, .mcwap_o_cb01h(mcwap_cb01h),
     .c1hit_o_cb01h, .c2hit_o_cb01h, .c2id_o_cb01h, .c2par_o_cb01h, .c2first_o_cb01h, .c2final_o_cb01h,
     .busy_o_cb01h);
 

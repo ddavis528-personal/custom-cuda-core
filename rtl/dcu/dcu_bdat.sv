@@ -55,7 +55,6 @@
 `define CCV_CLK dcu_core_clk
 `define CCV_RST rst_r01h
 module dcu_bdat #(
-  parameter  int BANK = 0,                                           // this bank
   parameter  int WS   = ccv_prov_pkg::CCV_W_DCU_SET,                 // set index, 9
   parameter  int WAYS = ccv_prov_pkg::CCV_DCU_WAYS,                  // 8
   localparam int NB   = $clog2(ccv_params_pkg::CCV_DCU_BANKS),         // bank bits, 3

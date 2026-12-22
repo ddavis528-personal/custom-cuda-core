@@ -133,11 +133,17 @@
       "date": "2026-12-18",
       "why": "SYU tab rev 111, S15 NGD: every syu_ctx input comes straight from a source flop (bar's X/M/C1/C2, front's O1/O2 and kill boundary flops, ans's credit flops, every slice's kept candidate, wake and won-deferred copies), with 3 NGD for the source's keep-copy tree (one copy per 4 slices), so the input side may take up to 22. Measured 17.1 to a flop at the worse of C = 0 and C = 31 (check-ngd)"
     },
-    "can_cb02h": {
+    "cana_cb02h": {
       "arrival": 3.0,
       "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
-      "date": "2026-12-18",
-      "why": "SYU tab rev 111, S15 NGD: every syu_ctx input comes straight from a source flop (bar's X/M/C1/C2, front's O1/O2 and kill boundary flops, ans's credit flops, every slice's kept candidate, wake and won-deferred copies), with 3 NGD for the source's keep-copy tree (one copy per 4 slices), so the input side may take up to 22. Measured 8.5 to a flop at the worse of C = 0 and C = 31 (check-ngd)"
+      "date": "2026-12-21",
+      "why": "ans's oka copy, a keep flop at required 1.6 with the parent net's fanout term (1.4) at 32 loads: can = cana | cancr and cxok = cxa | (cxcr & cxb), formed in the slice beside the win (P15)."
+    },
+    "cancr_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-21",
+      "why": "ans's crq copy, a keep flop at required 1.6 with the parent net's fanout term (1.4) at 32 loads: can = cana | cancr and cxok = cxa | (cxcr & cxb), formed in the slice beside the win (P15)."
     },
     "mpar_cb02h": {
       "arrival": 3.0,
@@ -180,6 +186,90 @@
       "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
       "date": "2026-12-18",
       "why": "SYU tab rev 111, S15 NGD: every syu_ctx input comes straight from a source flop (bar's X/M/C1/C2, front's O1/O2 and kill boundary flops, ans's credit flops, every slice's kept candidate, wake and won-deferred copies), with 3 NGD for the source's keep-copy tree (one copy per 4 slices), so the input side may take up to 22. Measured 12.5 to a flop at the worse of C = 0 and C = 31 (check-ngd)"
+    },
+    "armed_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_ans); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+    },
+    "cfet_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "cooe_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "cp_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "crdy_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "ev_o_cb02h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "killed_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_front); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+    },
+    "mw_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "pend_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_ans); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+    },
+    "tw_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "wdr_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "wdx_o_cb03h": {
+      "required": 1.6,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_ans and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+    },
+    "wp_o_cb03h": {
+      "required": 3.0,
+      "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+      "date": "2026-12-21",
+      "why": "syu_ctx's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_ans); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+    },
+    "kq_cb02h": {
+      "arrival": 3.0,
+      "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+      "date": "2026-12-21",
+      "why": "ans's kq copy, a keep flop at required 1.6 with the parent net's fanout term (1.4) at 32 loads: the kill acting this cycle, one flop for every slice (P15, SYU's 2%)."
     }
   }
 }

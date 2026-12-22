@@ -2,16 +2,28 @@
   "module": "dcu_wb",
   "ports": {
     "dq_cc07h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, part 2: dcu_wb inputs from dcu_bdat, arrival 0; live rev 263)",
-      "date": "2026-12-11",
-      "why": "dcu_bdat's flop behind the macro, straight to its port; here the 8:1 route (its select one kept copy a code word), the fix (ccv_common_secded_fix) and the buffer's flops, about 18 by the tab."
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, part 2: dcu_wb inputs from dcu_bdat, arrival 0; live rev 263))."
     },
     "rc_cc08h": {
       "arrival": 0.0,
       "by": "MA (DCU tab, port NGD budgets, part 2: dcu_wb inputs from dcu_bdat, arrival 0; live rev 263)",
       "date": "2026-12-11",
       "why": "dcu_bdat's recomputed check bits, a kept flop of their own (rco_q_cc08h), straight to its port; here the route, the syndrome and the fix to the buffer's flops."
+    },
+    "wklv_cc06h": {
+      "required": 2.6,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.0."
+    },
+    "wkpa_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "wof_cc05h": {
       "required": 2.5,

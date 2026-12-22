@@ -1,5 +1,5 @@
 {
-  "_comment": "CCV-L23's declared feedback for reference_loop.sv, a compliant fixture: each read with the stages it lies ahead of its reader, which the tags give exactly. req_cy02h reads the grant register one stage ahead (a two-register loop); rdy_cy02h reads lead_cy04h two ahead, through its listed three-register loop. hit_cy02h reads g2_cy03h, g1_cy02h's next pipeline copy, as a declared bypass one stage ahead.",
+  "_comment": "CCV-L23's declared feedback for reference_loop.sv, a compliant fixture: each read with the stages it lies ahead of its reader, which the tags give exactly. req_cy02h reads the grant register one stage ahead (a two-register loop); rdy_cy02h reads lead_cy04h two ahead, through its listed three-register loop. hit_cy02h reads g2_cy03h, g1_cy02h's next pipeline copy, as a declared bypass one stage ahead. reqc_cy02h is req_cy02h's declared copy (EI-43).",
   "reads": {
     "req_cy02h": {
       "from": {
@@ -21,6 +21,12 @@
       "by": "OA",
       "date": "2026-10-23",
       "why": "a three-register loop, as ooe_sched's ready_en (OA's rev 191)"
+    },
+    "reqc_cy02h": {
+      "copy_of": "req_cy02h",
+      "by": "OA",
+      "date": "2026-12-21",
+      "why": "req_cy02h's kept port copy, written beside it write for write (EI-43; the fixture's signer is the form's)"
     }
   },
   "bypass": {

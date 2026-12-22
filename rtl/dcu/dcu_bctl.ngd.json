@@ -1,125 +1,29 @@
 {
   "module": "dcu_bctl",
   "ports": {
-    "rv_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    "aage_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
+      "date": "2026-12-04",
+      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
     },
-    "lsb_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "rid_cc02h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fold_cc02h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "drop_cc02h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "lsi_cc02h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "hit_cc04h": {
-      "arrival": 2.0,
-      "by": "MA (MA rev 269, on DI-77)",
-      "date": "2026-11-29",
-      "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
-    },
-    "way_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fxv_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fxw_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fxa_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fwe_cc00h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fws_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fwy_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "fwf_cc01h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "sa_cc04h": {
-      "required": 9.5,
-      "by": "MA (MA rev 468, on DI-161)",
-      "date": "2026-12-05",
-      "why": "Required 9.5 (9 before): dcu_bctl's side measures 9.2 after the D3 no-park window's set copy (DI-158); granted by MA on the condition that dcu_bdat's side from the address, its driver's receiver, measures 15.5 or less (9.5 + 15.5 = 25)."
-    },
-    "ce_cc04h": {
-      "required": 4.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "Required 4, pairing with dcu_bdat's ce arrival 4 (MA's DI-26 response; DCU tab rev 84)."
-    },
-    "we_cc04h": {
+    "alate_cc04h": {
       "required": 0.0,
       "by": "MA (MA rev 157, DI-26)",
       "date": "2026-11-22",
       "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
     },
-    "fxg_cc04h": {
+    "aoslot_cc04h": {
       "required": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
+      "date": "2026-12-04",
+      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
     },
-    "av_cc04h": {
+    "aown_cc04h": {
       "required": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
+      "date": "2026-12-04",
+      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
     },
     "arid_cc04h": {
       "required": 0.0,
@@ -133,17 +37,119 @@
       "date": "2026-11-22",
       "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
     },
-    "alate_cc04h": {
+    "av_cc04h": {
       "required": 0.0,
       "by": "MA (MA rev 157, DI-26)",
       "date": "2026-11-22",
       "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
     },
-    "mslot_cc04h": {
+    "avl_cc04h": {
       "required": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
+      "date": "2026-12-04",
+      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
+    },
+    "bank_cr00h": {
+      "strap": true,
+      "by": "DI (MA 649; IN-138)",
+      "date": "2026-12-19",
+      "why": "The bank strap: ccv_dcu ties it to this instance's bank index (gen-interim-top.py), so one netlist serves every bank with nothing folded (Daniel, MA 649). A tied constant, no start point (IN-138)."
+    },
+    "bh_cc04h": {
+      "arrival": 1.8,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263))."
+    },
+    "bha_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 571 (4b), on DI-247)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booked write {set, way} at W - 2, from its keep-copied flop bha_q, arrival 0 (MA rev 571 (4b), signed); bctl flops it into wck for dcu_park at W - 1."
+    },
+    "bkw_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bmd_cc04h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263))."
+    },
+    "bw_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booked write, straight from its (* keep *) flop bw_q (W-1) (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "bwa_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bord's booked {set, way}, straight from its (* keep *) flops bwa_q; bctl flops it again (ba, bao) at W-1 (DI-188's booked write; the rule's arrival 0, written by DI)."
+    },
+    "ce_cc04h": {
+      "required": 4.0,
       "by": "MA (MA rev 157, DI-26)",
       "date": "2026-11-22",
-      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+      "why": "Required 4, pairing with dcu_bdat's ce arrival 4 (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "coh_cc03h": {
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
+    },
+    "drop_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "ds_hit_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "ds_miss_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "ds_og_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "ds_rid_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "ds_set_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "ds_way_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "dv_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
     "ent_ret_cc04h": {
       "required": 0.0,
@@ -151,29 +157,179 @@
       "date": "2026-11-22",
       "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
     },
-    "pa_cc03h": {
+    "excl_cc03h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
+    },
+    "fbk_cc03h": {
       "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
       "date": "2026-11-23",
-      "why": "From each slot's dcu_cap flops (the tab's rule: every input from a flop or a channel arrives at 0)."
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fhq_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "fls_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 468, on DI-161)",
+      "date": "2026-12-05",
+      "why": "From dcu_fill's flop: the fill's set at F+2, driven straight from a flop with an out budget of 0, arrival 0 as flv and fls at dcu_park (MA rev 465); signed by MA on DI-161."
+    },
+    "flv_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fold_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
     },
     "fold_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "From each slot's dcu_cap flops (the tab's rule)."
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
     },
-    "coh_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "From each slot's dcu_cap flops (the tab's rule)."
+    "fwb_cc03h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 180, DI-40; renamed DI-41))."
     },
-    "excl_cc03h": {
+    "fwe_cc00h": {
       "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwf_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwfold_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
       "date": "2026-11-23",
-      "why": "From each slot's dcu_cap flops (the tab's rule)."
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fwpf_cc03h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_fill's flops with the payload (fwset_cc03h's rule, MA rev 180): the fill's prefetch bit, taken into ffp_q at F+2 and the slot's spf_q. Written by DI, proposed to MA in DI-232."
+    },
+    "fws_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwset_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fwy_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxa_cc04h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 157, DI-26))."
+    },
+    "fxg_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxv_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxw_cc04h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 157, DI-26))."
+    },
+    "hit_cc04h": {
+      "arrival": 2.0,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
+    },
+    "ilru_cc04h": {
+      "arrival": 6.3,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.7. Before that: arrival 0.0 (DI, MA, DI-232)."
+    },
+    "khd_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "kl_cc04h": {
+      "required": 7.5,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.0."
+    },
+    "kpa_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "lsb_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "lsi_cc02h": {
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 157, DI-26))."
+    },
+    "mc_cc04h": {
+      "required": 19.9,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's registers (mc's cone: am, gb, gn, gq, gr, gx, hd, hp) are held, on every path they start, to this required time, so it covers their measured internal reach on either map (map -r's, 19.8, the worse) plus 0.1 NGD; dcu_btag's mc_cc01h arrival is raised to match and its ir (2.5) still fits within 25. Restores MA rev 530's rationale: NGD-7 holds every register in mc's cone, so a required time over their reach rather than copied registers. Was required 7.6 (DI, measured ro). Before that: required 20.5 (MA (MA rev 530, on DI-198; DCU tab rev 241, on DI-74))."
+    },
+    "mslot_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "mue_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-16",
+      "why": "dcu_bstm's merge-read UE, straight from its flop mue_q (DI-188's booked write; the rule's arrival 0, written by DI)."
     },
     "ov_cc04h": {
       "arrival": 0.0,
@@ -193,31 +349,97 @@
       "date": "2026-11-23",
       "why": "dcu_mshr's outcome, from its flops (the tab's rule)."
     },
-    "rgv_cc04h": {
+    "pa_cc03h": {
+      "arrival": 1.4,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
+    },
+    "pav_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "pcap_cc04h": {
       "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (cap_q), arrival 0, signed by MA on DI-157."
+    },
+    "phla_cc04h": {
+      "arrival": 0.0,
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_pf's flops: the bq head's line, arrival 0; bctl takes it into the relook port's set and line flops (xs, xsi, xl, kpa) at the check's ask. Written by DI, proposed to MA in DI-232."
+    },
+    "phv_cc04h": {
+      "arrival": 8.6,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 2.4. Before that: arrival 0.0 (DI, MA, DI-232)."
+    },
+    "pkg_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_rarb's keep copy goo_q_cc06h, a flop alone on the far side (MA rev 580); arrival 0."
+    },
+    "pkw_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_park's keep copy wo_q_cc09h, a flop alone on the far side (MA rev 580); arrival 0."
+    },
+    "pold_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 569 (4c), on DI-246)",
+      "date": "2026-12-16",
+      "why": "dcu_park's old bit, from its keep-copied flop old_q, arrival 0 (MA rev 569 (4c)); bctl ANDs it into the store waiter's book check (kb)."
+    },
+    "rdata_cc06h": {
+      "required": 20.3,
+      "by": "DI (MA rev 302, DI-87)",
+      "date": "2026-11-30",
+      "why": "The data SRAMs' rdata, straight from the macro (its launch 20.27 NGD, NGD-8, 512x137); dcu_bdat flops it at its arrival 20.3 (dcu_bdat.ngd.json)."
+    },
+    "rexcl_cc04h": {
+      "required": 0.0,
       "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
       "date": "2026-11-23",
-      "why": "dcu_mshr's retry grant, from its flops (DI-35; the tab's rule)."
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rfold_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
     "rgb_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "dcu_mshr's retry grant, from its flops (DI-35; the tab's rule)."
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
     },
-    "dv_cc04h": {
+    "rgv_cc04h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112))."
+    },
+    "rid_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "rop_cc04h": {
       "required": 0.0,
       "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
       "date": "2026-11-23",
       "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
     "rov_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
-    },
-    "rstp_cc04h": {
       "required": 0.0,
       "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
       "date": "2026-11-23",
@@ -235,215 +457,47 @@
       "date": "2026-11-23",
       "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
-    "rop_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
-    },
-    "rexcl_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
-    },
-    "rfold_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
-    },
     "rsti_cc04h": {
       "required": 0.0,
       "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
       "date": "2026-11-23",
       "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
-    "flv_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
-      "date": "2026-11-23",
-      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
-    },
-    "fbk_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
-      "date": "2026-11-23",
-      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
-    },
-    "fwset_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
-      "date": "2026-11-23",
-      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
-    },
-    "fwfold_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
-      "date": "2026-11-23",
-      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
-    },
-    "fwb_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
-      "date": "2026-11-23",
-      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
-    },
-    "wdv_cc04h": {
+    "rstp_cc04h": {
       "required": 0.0,
-      "by": "MA (MA rev 180, DI-40)",
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
       "date": "2026-11-23",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
     },
-    "wdb_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 180, DI-40)",
-      "date": "2026-11-23",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
-    },
-    "mc_cc04h": {
-      "required": 20.5,
-      "by": "MA (MA rev 530, on DI-198; DCU tab rev 241, on DI-74)",
-      "date": "2026-12-12",
-      "why": "The fill's offer to dcu_btag's tag RMW (DI-25, the split take MA ruled on DI-73, rev 240): the write group's gate, wf_en, from flops (8 NGD deep, CG-2; ready 11.1). NGD-7 holds every register in its cone to the output's required time: 21 of them (the bank's access flops, the queue's and the slots') reach flops up to 19.8 away (hp_q_cc04h), so 20, not the default 12, rather than 21 copied registers. dcu_btag flops it at once (its mc_cc01h, arrival 20, 2.5 to mg_q: 22.5 of 25). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5. Raised to 20.5 by MA rev 530 (on DI-198): under Yosys 0.71's mapping tsl_q_cc04h reaches a flop 20.2 away and copies do not converge (each remap puts another register in the cone at 20.2 to 20.5); dcu_btag's side 2.5, so 23 of 25, dcu_btag capped at 4.5."
-    },
-    "rdata_cc06h": {
-      "required": 20.3,
-      "by": "DI (MA rev 302, DI-87)",
-      "date": "2026-11-30",
-      "why": "The data SRAMs' rdata, straight from the macro (its launch 20.27 NGD, NGD-8, 512x137); dcu_bdat flops it at its arrival 20.3 (dcu_bdat.ngd.json)."
-    },
-    "avl_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
-      "date": "2026-12-04",
-      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
-    },
-    "aown_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
-      "date": "2026-12-04",
-      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
-    },
-    "aoslot_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
-      "date": "2026-12-04",
-      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
-    },
-    "aage_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
-      "date": "2026-12-04",
-      "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
-    },
-    "pcap_cc04h": {
+    "rv_cc01h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 464, on DI-157)",
-      "date": "2026-12-05",
-      "why": "Straight from dcu_park's flops (cap_q), arrival 0, signed by MA on DI-157."
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
     },
-    "pold_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 569 (4c), on DI-246)",
-      "date": "2026-12-16",
-      "why": "dcu_park's old bit, from its keep-copied flop old_q, arrival 0 (MA rev 569 (4c)); bctl ANDs it into the store waiter's book check (kb)."
-    },
-    "bha_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 571 (4b), on DI-247)",
-      "date": "2026-12-16",
-      "why": "dcu_bord's booked write {set, way} at W - 2, from its keep-copied flop bha_q, arrival 0 (MA rev 571 (4b), signed); bctl flops it into wck for dcu_park at W - 1."
-    },
-    "vpin_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 464, on DI-157)",
-      "date": "2026-12-05",
-      "why": "Straight from dcu_park's flops (vpin_q), arrival 0, signed by MA on DI-157."
-    },
-    "fls_cc03h": {
-      "arrival": 0.0,
+    "sa_cc04h": {
+      "required": 9.5,
       "by": "MA (MA rev 468, on DI-161)",
       "date": "2026-12-05",
-      "why": "From dcu_fill's flop: the fill's set at F+2, driven straight from a flop with an out budget of 0, arrival 0 as flv and fls at dcu_park (MA rev 465); signed by MA on DI-161."
+      "why": "Required 9.5 (9 before): dcu_bctl's side measures 9.2 after the D3 no-park window's set copy (DI-158); granted by MA on the condition that dcu_bdat's side from the address, its driver's receiver, measures 15.5 or less (9.5 + 15.5 = 25)."
     },
-    "phv_cc04h": {
-      "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "From dcu_pf's flop: the bq head's valid as dcu_pf_bq holds it (its hv, flopped there), arrival 0; bctl flops it again (ph_q) before the ask, and the ask's take needs it still shown (pok). Written by DI, proposed to MA in DI-232 (no measured parent yet)."
+    "sal_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
-    "phla_cc04h": {
-      "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "From dcu_pf's flops: the bq head's line, arrival 0; bctl takes it into the relook port's set and line flops (xs, xsi, xl, kpa) at the check's ask. Written by DI, proposed to MA in DI-232."
+    "sav_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
-    "ilru_cc04h": {
-      "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "The CCV_DCU_INSERT_LRU configuration bit, from dcu_cfg's register flop (static between configurations), arrival 0; it gates the victim's PLRU touch for a prefetch's fill (fu_q). Written by DI, proposed to MA in DI-232."
-    },
-    "fwpf_cc03h": {
-      "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "From dcu_fill's flops with the payload (fwset_cc03h's rule, MA rev 180): the fill's prefetch bit, taken into ffp_q at F+2 and the slot's spf_q. Written by DI, proposed to MA in DI-232."
-    },
-    "bh_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bord's booking lead, straight from its (* keep *) flop bh_q (W-2) (DI-188's booked write; the rule's arrival 0, written by DI)."
-    },
-    "bw_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bord's booked write, straight from its (* keep *) flop bw_q (W-1) (DI-188's booked write; the rule's arrival 0, written by DI)."
-    },
-    "bwa_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bord's booked {set, way}, straight from its (* keep *) flops bwa_q; bctl flops it again (ba, bao) at W-1 (DI-188's booked write; the rule's arrival 0, written by DI)."
-    },
-    "mue_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bstm's merge-read UE, straight from its flop mue_q (DI-188's booked write; the rule's arrival 0, written by DI)."
-    },
-    "bmd_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
-      "date": "2026-12-16",
-      "why": "dcu_bstm's merged words, straight from its flops wq_q (held to the next merge) (DI-188's booked write; the rule's arrival 0, written by DI)."
-    },
-    "wbpa_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 568, on DI-245)",
-      "date": "2026-12-16",
-      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
-    },
-    "wblv_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 568, on DI-245)",
-      "date": "2026-12-16",
-      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
-    },
-    "pkw_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
-      "date": "2026-12-16",
-      "why": "From dcu_park's keep copy wo_q_cc09h, a flop alone on the far side (MA rev 580); arrival 0."
-    },
-    "pkg_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
-      "date": "2026-12-16",
-      "why": "From dcu_rarb's keep copy goo_q_cc06h, a flop alone on the far side (MA rev 580); arrival 0."
+    "sck_set_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
     "spin_cc04h": {
       "arrival": 0.0,
@@ -451,11 +505,101 @@
       "date": "2026-12-17",
       "why": "dcu_park's store-read pin answer (MA rev 578 (4)), straight from its flop spin_q (the tab's row: arrival 0); spin to flops measured 20.5 here."
     },
+    "srid_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "sslot_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "vck_set_cc04h": {
+      "required": 2.8,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "NGD-7: the output's register(s) are held, on every path they start, to this required time, so it covers their measured internal reach (ccv_dcu block check after the internal budgets) plus 0.1 NGD; each reader's arrival is raised by the same amount and its ir still fits within 25. Was required 0.0."
+    },
+    "vpin_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (vpin_q), arrival 0, signed by MA on DI-157."
+    },
+    "way_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "wblv_cc04h": {
+      "arrival": 2.6,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-21",
+      "why": "The driver's required time (NGD-7: its register's internal reach) plus the parent net's fanout term; this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 568, on DI-245))."
+    },
+    "wbpa_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 568, on DI-245)",
+      "date": "2026-12-16",
+      "why": "An input arrives at 0: dcu_wb's buffers' lines and live bits, each from its own keep-copied flop (a copy per four banks); bctl compares them with the check's line at k2 and flops khd (MA rev 568, on DI-245)."
+    },
+    "wck_set_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "wck_way_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "wdb_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "wdv_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "we_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
     "wof_cc04h": {
       "arrival": 2.5,
       "by": "DI, confirmed by MA (MA rev 601, DI-257 (3))",
       "date": "2026-12-17",
       "why": "dcu_wb's offer: its bank flop (oh_q_cc05h, taken at the offer) ANDed with its valid flop (ov_q_cc05h), 2.4 measured at dcu_wb's port; here the grant's cone (ch) to the hit-way and queue flops, 21.8 measured. MA rev 227 gave DI the writing of DCU budget files."
+    },
+    "xl_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "xs_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "xv_cc04h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     }
   }
 }
