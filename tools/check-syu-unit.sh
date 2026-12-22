@@ -19,10 +19,10 @@
 #                                       passes, each broken one must fail
 set -uo pipefail
 cd "$(dirname "$0")/.."
-MIN_TESTS=38
-MIN_CONTROLS=27
-MIN_BINS=53
-MIN_CHECKS=20
+MIN_TESTS=51
+MIN_CONTROLS=36
+MIN_BINS=58
+MIN_CHECKS=22
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 
 # judge LOG RC: 0 when the log holds all three lines at the minimums and the

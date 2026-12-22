@@ -1530,6 +1530,19 @@ because nothing would catch a split the other end cannot meet:
 A change that passes only because the check could not see the other end is
 not covered; neither is a ratchet entry, which still only shrinks.
 
+**Inside a block, its architect grants the budgets** (Daniel, 2026-12-21:
+"Budgets within a block can be granted by the block architecture owner";
+DA tab rev 159, AR 596 (1)). Where the list above sends a budget to an
+architect, it is the block's own architect (SA for SYU, WA for RAU and PCA,
+RA for RCU, LANE and SFU, OA for OOE, MA for MIU and DCU, FA for FET and
+DEC), and that includes a boundary input's in-side budget over the 12
+default: AR 572 sent those to Daniel, and no longer does. What crosses
+between blocks stays a cross-block constraint: an input arriving earlier
+than the 13 the default leaves, and the pair's sum of 25, are AR's to rule
+against Q-42's floorplan, and a floorplan exception is Daniel's. The first
+use is SYU's `kill_warp_mask`: SA grants an arrival of 9 and an in-side
+cone up to 15.0 (SA-34), and AR 596 (2) confirms the outside 9.
+
 Seven rules, checked by `tools/check-ngd.py` on every module at its units'
 parameters (`test/**/cg-units.json`; `test/**/ngd-units.json` for a module
 with no flops):
