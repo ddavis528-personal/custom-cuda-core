@@ -40,6 +40,7 @@ public:
     holdsBack(ch().miu_dcu);
   }
   ~DcuModel() override {
+    if (g_tp_model == this) g_tp_model = nullptr;
     const char *path = std::getenv("CCV_DCU_STATS");
     if (!path || !*path) return;
     FILE *f = std::fopen(path, "w");
@@ -290,6 +291,26 @@ private:
     return r;
   }
 
+  /// CCV_DCU_WARM=<line>[,<line>...] (MA 635): a bench knob, no port. Each
+  /// line starts resident with the kernel's own initial memory image, before
+  /// the first cycle (Core::preload); the RTL bench loads the same lines.
+  void warm() {
+    const char *v = std::getenv("CCV_DCU_WARM");
+    if (!v || !*v) return;
+    for (std::string t(v); !t.empty();) {
+      const size_t c = t.find(',');
+      const uint64_t pa = std::strtoull(t.substr(0, c).c_str(), nullptr, 0) & ~uint64_t(D::kLineBytes - 1);
+      D::Line l{};
+      for (unsigned b = 0; b != D::kLineBytes; ++b) {
+        const auto it = k_.mem.find(pa + b);
+        l[b] = it == k_.mem.end() ? 0 : it->second;
+      }
+      core_.preload(pa, l);
+      hit("dcu_warm_line", 1);
+      t = c == std::string::npos ? "" : t.substr(c + 1);
+    }
+  }
+
   void work() override {
     const Ch &c = ch();
     // Slice 2, part 1: a fill's ccv_mlc_dcu_rsp credit is its fill buffer,
@@ -297,6 +318,7 @@ private:
     // acknowledgement's at once).
     if (!armed_) {
       armed_ = true;
+      warm();
       creditAtRelease(c.mlc_dcu);
     }
     std::vector<D::Req> in;
@@ -353,6 +375,7 @@ private:
     p.prb_can = can(prb_ack_, 0);
     p.mon_clr = uint32_t(fabIn("rau_dcu_clr"));
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
+    tpCycle();
     // dcu_mwake (PF-64, TI-808): one wake a cycle, DCU's flop, no credit.
     fabOut("dcu_mwake_valid", o.mwake >= 0);
     fabOut("dcu_mwake_id", o.mwake >= 0 ? unsigned(o.mwake) : 0u);
@@ -414,7 +437,25 @@ private:
       cred_ent_[b] += o.ent_ret >> b & 1u;
       cred_std_[b] += o.std_ret >> b & 1u;
     }
-    {
+    // dcu_cred (MA 636 (2), DI-278 (2)): the valid is the OR of the bits, so
+    // a child's flops take them a cycle before the valid leads, and the
+    // payload lands from a second stage the cycle after (the channel's lead
+    // then landing). The model takes the same two cycles: what this cycle
+    // gathers is sent two cycles on.
+    if (cred_snd_v_ && can(c.dcu_cred, 0)) {
+      Bits b = msgOf(c.dcu_cred);
+      put(b, c.dcu_cred, "ent_ret", cred_snd_ent_);
+      put(b, c.dcu_cred, "std_ret", cred_snd_std_);
+      send(c.dcu_cred, 0, b, makeUid(IdClass::kNone, 0));
+      cred_snd_v_ = false;
+    }
+    if (!cred_snd_v_ && cred_dly_v_) {
+      cred_snd_v_ = true;
+      cred_snd_ent_ = cred_dly_ent_;
+      cred_snd_std_ = cred_dly_std_;
+      cred_dly_v_ = false;
+    }
+    if (!cred_dly_v_) {
       uint64_t ent = 0, std = 0;
       for (unsigned b = 0; b != ccv::kDcuBanks; ++b) {
         if (cred_ent_[b]) ent |= uint64_t(1) << b;
@@ -424,11 +465,10 @@ private:
       // spent, at the first chance, which MIU must refuse by name (MA-25).
       const bool extra = k_.brk == "dcu-extra-credit" && !extra_sent_;
       if (extra) ent |= 1;
-      if ((ent || std) && can(c.dcu_cred, 0)) {
-        Bits b = msgOf(c.dcu_cred);
-        put(b, c.dcu_cred, "ent_ret", ent);
-        put(b, c.dcu_cred, "std_ret", std);
-        send(c.dcu_cred, 0, b, makeUid(IdClass::kNone, 0));
+      if (ent || std) {
+        cred_dly_v_ = true;
+        cred_dly_ent_ = ent;
+        cred_dly_std_ = std;
         for (unsigned k = 0; k != ccv::kDcuBanks; ++k) {
           if (cred_ent_[k]) --cred_ent_[k];
           if (cred_std_[k]) --cred_std_[k];
@@ -459,6 +499,23 @@ private:
       }
     }
   }
+  // The SV-hosted lockstep's tp-idle check (MA 637; test/dcu/svh.py): the
+  // test-port classes (D::TpClass) whose shadow events fire this cycle, from
+  // what lands, what leaves, the core's counters and its queues. The RTL has
+  // those ports tied 0, so any bit means the run left the L1-hit path.
+  // The tp-idle check (MA 637): the core's classes this cycle, and a UE
+  // this block still owes (dcu_core.cpp, Core::tpEvents; MA 638's unit case).
+  void tpCycle() {
+    tp_mask_ = core_.tpMask() | (ue_owed_ ? unsigned(D::kTpErr) : 0u);
+    g_tp_model = this;
+  }
+  unsigned tp_mask_ = 0;
+
+public:
+  static DcuModel *g_tp_model;
+  unsigned tpMask() const { return tp_mask_; }
+
+private:
   bool ue_owed_ = false;
   bool armed_ = false;
   // The probe channels, which stub.h's Ch does not name yet.
@@ -466,13 +523,21 @@ private:
   const unsigned prb_ack_ = chanId("ccv_dcu_mlc_probe_ack");
   bool extra_sent_ = false;
   std::array<unsigned, ccv::kDcuBanks> cred_ent_{}, cred_std_{};
+  // dcu_cred's two stages: the returns gathered last cycle (dly), and
+  // those gathered the cycle before, sent this one (snd).
+  bool cred_dly_v_ = false, cred_snd_v_ = false;
+  uint64_t cred_dly_ent_ = 0, cred_dly_std_ = 0;
+  uint64_t cred_snd_ent_ = 0, cred_snd_std_ = 0;
   bool credOwed() const {
     for (unsigned b = 0; b != ccv::kDcuBanks; ++b)
-      if (cred_ent_[b] || cred_std_[b]) return true;
+      if (cred_ent_[b] || cred_std_[b] || cred_dly_v_ || cred_snd_v_)
+        return true;
     return false;
   }
   bool busy() const override { return core_.busy() || ue_owed_ || credOwed(); }
 };
+
+DcuModel *DcuModel::g_tp_model = nullptr;
 
 } // namespace
 
@@ -481,3 +546,11 @@ std::unique_ptr<Block> makeDcuModel(int inst, Kernel &k) { return std::make_uniq
 
 } // namespace skel
 } // namespace ccv
+
+/// The SV-hosted DCU lockstep's tp-idle check (MA 637, test/dcu/svh.py): the
+/// D::TpClass bits of the model's last cycle, read by the wrapper each cycle.
+/// 0 before the model's first cycle, and in a host with no DCU model.
+extern "C" int ccv_dcu_svh_tp() {
+  const auto *m = ccv::skel::DcuModel::g_tp_model;
+  return m ? int(m->tpMask()) : 0;
+}

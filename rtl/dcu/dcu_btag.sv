@@ -88,7 +88,6 @@
 `define CCV_CLK dcu_core_clk
 `define CCV_RST rst_r01h
 module dcu_btag #(
-  parameter  int BANK  = 0,                                          // this bank
   parameter  int SLOTS = 4,                                          // ccv_miu_dcu_req slots
   parameter  int NB    = $clog2(ccv_params_pkg::CCV_DCU_BANKS),        // bank bits, 3
   parameter  int WS    = ccv_prov_pkg::CCV_W_DCU_SET,                // set index, 9
@@ -106,6 +105,7 @@ module dcu_btag #(
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
+  input  logic [NB-1:0]          bank_cr00h,    // the strap: this bank, tied in the parent (MA 645, IN-138)
   // H+1: the channel's leads, each slot's valid and its set's bank bits.
   input  logic [SLOTS-1:0]       rv_cc01h,
   input  logic [SLOTS*NB-1:0]    lsb_cc01h,
@@ -162,11 +162,14 @@ module dcu_btag #(
   logic rst_r01h;
   assign rst_r01h = !rst_cr01h_n;
 
+  // The bank strap (MA 645 (c), IN-138): a tied constant, declared in this
+  // module's .ngd.json, read straight from the port.
+
   // ---- H+1: the lowest slot whose lead names this bank --------------------
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
   always_comb begin
     for (int s = 0; s < SLOTS; s++)
-      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == NB'(BANK);
+      nm_cc01h[s] = rv_cc01h[s] && lsb_cc01h[s*NB +: NB] == bank_cr00h;
     for (int s = 0; s < SLOTS; s++) begin
       pk_cc01h[s] = nm_cc01h[s];
       for (int j = 0; j < s; j++) pk_cc01h[s] = pk_cc01h[s] && !nm_cc01h[j];
@@ -526,7 +529,7 @@ module dcu_btag #(
   end
   assign vtv_cc04h = vtv_q_cc04h;
   assign vtl_cc04h = vtl_q_cc04h;
-  assign vtp_cc04h = {vtx_q_cc04h ^ vtg_q_cc04h, vts_q_cc04h, NB'(BANK)};
+  assign vtp_cc04h = {vtx_q_cc04h ^ vtg_q_cc04h, vts_q_cc04h, bank_cr00h};
 
   logic l2_en_cc04h;
   assign l2_en_cc04h = l1v_q_cc04h || l2v_q_cc04h;
