@@ -967,7 +967,7 @@ module rau_admit #(
   logic          dpr_d_ca02h;
   assign dpr_d_ca02h = !dead_ca01h & |((dlv_ca02h & dpw_ca02h & ~dpk_ca02h) | (~dlv_ca02h & dpw_ca02h & {NS{dlv_ca00h}}));
   logic          drg_ca02h;
-  assign drg_ca02h = rzd_q_ca02h;
+  assign drg_ca02h = rzd_q_ca02h & dpr_q_ca02h;   // the gate from flops (admit_drain_gated: drc only under dpr_q)
   logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
   // the flops' side first (drp), the late inputs (crd, dl) last (NGD-3)
   logic [NS-1:0] drp_ca02h;
