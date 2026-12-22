@@ -3420,7 +3420,7 @@ def block_reset(name, top, files, blackbox, units):
     short of the top's inputs (an interim top's test-port reset the wrapper
     leaves unconnected, ccv_ooe's today), for RST-2 global's line (Q-37)."""
     st = structure("blk_" + name, top, files, blackbox)
-    cut = []
+    cut, cutp = [], []
     keyed = cg_keyed(units)
     resets = child_resets(units)
     out = []
@@ -3460,6 +3460,7 @@ def block_reset(name, top, files, blackbox, units):
                 bits = m["cells"][cn]["connections"].get(rp or "", [])
                 if l is None or len(bits) != 1 or bits[0] not in inbit:
                     if l is not None and rp:
+                        cutp.append((src_name(t), rp, "%s's %s" % (kp, rp)))
                         cut.append("%s's %s, which carries its reset, is %s" % (
                             kp, rp, "unconnected" if not bits
                             else "tied to %s" % "".join(str(b) for b in bits)
@@ -3478,12 +3479,36 @@ def block_reset(name, top, files, blackbox, units):
     if l is None:
         RESET_WHY[name] = ("no reset path from the top's rst_n: " + "; ".join(cut[:3])
                            if cut else "no unit's reset endpoints reach the top")
+        tp = [(w, tp_listed(files, m, rp)) for m, rp, w in cutp]
+        if tp and all(f for _, f in tp):
+            RESET_TP[name] = "; ".join(sorted({"%s, listed in %s" % x for x in tp}))
+        else:
+            RESET_TP.pop(name, None)
     else:
         RESET_WHY.pop(name, None)
+        RESET_TP.pop(name, None)
     return out, l
 
 
 RESET_WHY = {}
+# AR 601: a block whose every cut reset is a test port its interim top's
+# <module>.tp.txt lists: RST-2 global reports it "unmeasured: test-port
+# reset", neither pass nor fail. Keyed to the .tp.txt entry, so it ends in
+# the push that removes the port. block name -> the ports and their lists.
+RESET_TP = {}
+
+
+def tp_listed(files, mod, port):
+    """The .tp.txt (relative to ROOT) beside one of `files`, named for
+    module `mod`, that lists `port` on a line of its own (blank lines and
+    # comments skipped, as ccv_links.interim_top reads it), or None."""
+    for d in sorted({os.path.dirname(f) for f in files}):
+        tp = os.path.join(d, "%s.tp.txt" % mod)
+        if os.path.isfile(os.path.join(ROOT, tp)):
+            with open(os.path.join(ROOT, tp)) as fh:
+                if port in {l.strip() for l in fh if not l.lstrip().startswith("#")}:
+                    return tp
+    return None
 
 
 def rst_lat():
@@ -3496,7 +3521,7 @@ def rst_lat():
         return None
 
 
-def reset_global(units, blocks, want=None, tree=None, why=None):
+def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
     TI-961, AR 598 (2), superseding AR 597 (a)), each one's own reset
@@ -3507,9 +3532,13 @@ def reset_global(units, blocks, want=None, tree=None, why=None):
     until block z exists, so every receiver's is 0 today (AR 598 (2)).
     A block whose latency is not measured is listed in either mode, with
     `why` (block_reset's RESET_WHY), so it is seen before CCV_RST_LAT fails
-    it. Returns (lines, failures)."""
+    it. A block in `tp` (block_reset's RESET_TP: every cut reset is a test
+    port its interim top's .tp.txt lists) reads "unmeasured: test-port
+    reset", neither pass nor fail, in either mode (AR 601). Returns (lines,
+    failures)."""
     tree = tree or {}
     why = RESET_WHY if why is None else why
+    tp = RESET_TP if tp is None else tp
     lat = {}
     for name, l in sorted(blocks.items()):
         lat["block " + name] = l
@@ -3519,7 +3548,11 @@ def reset_global(units, blocks, want=None, tree=None, why=None):
     def say(k, v):
         if v is not None:
             return "reset arrives at cycle %s" % v
-        w = why.get(k.split(" ", 1)[1]) if k.startswith("block ") else None
+        b = k.split(" ", 1)[1] if k.startswith("block ") else None
+        if b in tp:
+            return ("unmeasured: test-port reset (%s), neither pass nor fail until the port "
+                    "leaves the list (AR 601)" % tp[b])
+        w = why.get(b) if b else None
         return "reset depth not measured" + (" (%s)" % w if w else "")
     lines = ["RST-2 global: %-40s %s" % (k, say(k, v)) for k, v in sorted(lat.items())]
     vals = {v for v in lat.values() if v is not None}
@@ -3531,6 +3564,8 @@ def reset_global(units, blocks, want=None, tree=None, why=None):
         return lines, []
     fails = []
     for k, v in sorted(lat.items()):
+        if v is None and k.startswith("block ") and k.split(" ", 1)[1] in tp:
+            continue
         if v is None:
             fails.append("RST-2 global: %s: its %s, so it cannot be held to CCV_RST_LAT %d "
                          "(AR 598, Q-37)" % (k, say(k, v).replace("reset depth", "reset depth is"),
@@ -4799,6 +4834,19 @@ def reset_global_selftest(expect):
     expect(any("block dd" in x and "reset depth not measured" in x and "u_blk's tp_rst" in x
                for x in lines),
            "RST-2 global's report-only read hid the unmeasured block: %s" % lines)
+    tpw = {"dd": "u_blk's tp_rst, listed in rtl/x/ccv_x.tp.txt"}
+    lines, fails = reset_global([_R()], {"aa": 2, "dd": None}, 2, why=why, tp=tpw)
+    expect(not fails and any("block dd" in x and "unmeasured: test-port reset" in x
+                             and "ccv_x.tp.txt" in x for x in lines),
+           "RST-2 global held an interim top with a listed test-port reset (AR 601): %s %s"
+           % (fails, lines))
+    lines, fails = reset_global([_R()], {"aa": 2, "dd": None}, None, why=why, tp=tpw)
+    expect(not fails and any("block dd" in x and "unmeasured: test-port reset" in x
+                             for x in lines),
+           "RST-2 global's report-only read lost the test-port reset line: %s" % lines)
+    _, fails = reset_global([_R()], {"aa": 2, "dd": 1}, 2, why=why, tp=tpw)
+    expect(len(fails) == 1 and "block dd" in fails[0],
+           "RST-2 global let a measured block off on a stale test-port entry: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 2)
     expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 1)
@@ -5878,8 +5926,19 @@ def selftest():
     expect(tlat is None and "u_blk.u_kid's rst" not in tw and "u_blk's tp_rst" in tw
            and "unconnected" in tw,
            "RST-2 global: an interim top's unconnected test-port reset read %s (%r)" % (tlat, tw))
+    # AR 601: cg_fx_rst2i.tp.txt lists tp_rst, so fx_rst2t is exempt; cg_fx_rst2j's
+    # lists another port (its own only in a comment), so fx_rst2u is held, and
+    # fx_rst2v, with one listed and one unlisted cut, is held too.
+    tt = RESET_TP.get("fx_rst2t", "")
+    expect("u_blk's tp_rst" in tt and "test/cg/fixtures/cg_fx_rst2i.tp.txt" in tt,
+           "RST-2 global: a test port the interim top's .tp.txt lists was not exempt: %r" % tt)
+    for v in "uv":
+        _, ulat = block_reset("fx_rst2" + v, "cg_fx_rst2" + v, [gfile, tfile], [], [good])
+        expect(ulat is None and "fx_rst2" + v not in RESET_TP and "fx_rst2" + v in RESET_WHY,
+               "RST-2 global: fx_rst2%s, an unlisted test-port reset, was exempt: %s %r"
+               % (v, ulat, RESET_TP.get("fx_rst2" + v)))
     _, clat = block_reset("fx_rst2c", "cg_fx_rst2c", [gfile, tfile], [], [good])
-    expect(clat == 1 and "fx_rst2c" not in RESET_WHY,
+    expect(clat == 1 and "fx_rst2c" not in RESET_WHY and "fx_rst2c" not in RESET_TP,
            "RST-2 global: a test-port reset the wrapper connects to rst read %s (%r)"
            % (clat, RESET_WHY.get("fx_rst2c")))
     amod = {"cg_fx_rst2a": ("f", "", 1)}
