@@ -1,0 +1,40 @@
+{
+  "_comment": "Timing units for DCU design modules with no flops, which check-cg's units (test/dcu/cg-units.json) do not cover, for tools/check-ngd.py: one module at one parameterisation each. dcu_top is the interim block top ccv_dcu (DI-270; OA 522 form), its children black boxes: wires only, so it times the parent's own glue, none.",
+  "units": [
+    {
+      "name": "dcu_top",
+      "module": "ccv_dcu",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/dcu/ccv_dcu.sv"
+      ],
+      "blackbox": {
+        "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+        "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+        "dcu_bctl": "rtl/dcu/dcu_bctl.sv",
+        "dcu_bdat": "rtl/dcu/dcu_bdat.sv",
+        "dcu_bord": "rtl/dcu/dcu_bord.sv",
+        "dcu_bstd": "rtl/dcu/dcu_bstd.sv",
+        "dcu_bstm": "rtl/dcu/dcu_bstm.sv",
+        "dcu_btag": "rtl/dcu/dcu_btag.sv",
+        "dcu_cap": "rtl/dcu/dcu_cap.sv",
+   "dcu_cred": "rtl/dcu/dcu_cred.sv",
+        "dcu_fill": "rtl/dcu/dcu_fill.sv",
+        "dcu_fix": "rtl/dcu/dcu_fix.sv",
+        "dcu_mon": "rtl/dcu/dcu_mon.sv",
+        "dcu_mshr": "rtl/dcu/dcu_mshr.sv",
+        "dcu_park": "rtl/dcu/dcu_park.sv",
+        "dcu_pf_bq": "rtl/dcu/dcu_pf_bq.sv",
+        "dcu_pf_seq": "rtl/dcu/dcu_pf_seq.sv",
+        "dcu_pf_st": "rtl/dcu/dcu_pf_st.sv",
+        "dcu_pf_tin": "rtl/dcu/dcu_pf_tin.sv",
+        "dcu_pfcfg": "rtl/dcu/dcu_pfcfg.sv",
+        "dcu_prb": "rtl/dcu/dcu_prb.sv",
+        "dcu_rarb": "rtl/dcu/dcu_rarb.sv",
+        "dcu_rslot": "rtl/dcu/dcu_rslot.sv",
+        "dcu_wake": "rtl/dcu/dcu_wake.sv",
+        "dcu_wb": "rtl/dcu/dcu_wb.sv"
+      }
+    }
+  ]
+}
