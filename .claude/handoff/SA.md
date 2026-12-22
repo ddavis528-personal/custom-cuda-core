@@ -312,7 +312,14 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   syu_top_cru_rsv (credits - queued - reserved >= 0) as the assert, (c) report
   the FIFO sizing (9 slots vs S16 'depth is the cru credit') for SA to decide a
   shrink. No bound change now. TI told to re-merge b142d8254 + IN c1e7db5e2.
-  Next from SA: TI's re-gate and landing; SI's (a)-(c); WI's keep flop.
+- SI rev 70: SA's lower invariant is not one (a reservation covers a 0 and a
+  count, so it hits -1); the upper form syu_top_cru_rsv, cfree + cfcr <= CD,
+  holds and catches ANS_NOFRSV -> the cfree entry's assert after the swap.
+  FIFO: 9 slots = 2 x credits + 1, 46 flops each, ~378 of ans's 564. SA (SA
+  rev 94; S19 rev 176): SI proves the smallest K (count <= K) on syu_ans under
+  the formal flow; if K < 8, S16 takes K+1 slots (9->5 saves ~184 flops).
+  Next from SA: TI's re-gate and landing; SI's why rewrite, cru_rsv, the K
+  proof; then S16's FIFO sizing; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -323,7 +330,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 93, SI 69, DA 155, WA 209. 
+  FA 51, SA 94, SI 70, DA 155, WA 209. 
 - Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
