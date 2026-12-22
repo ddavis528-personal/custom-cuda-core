@@ -85,9 +85,11 @@ children.
 - **Kill.** pca_eng captures `kill_valid` (1 flop, ungated) and the mask
   and epoch a cycle later, under its captured valid.
 - **Reset.** CCV_RST_LAT is 2 (AR-598; PCA tab, Reset depth): ccv_pca
-  flops `rst_n` once, on core_clk, in one plain (* keep *) copy per child
-  (`cg_`, `hdr_`, `err_`, `eng_`, `csr_rst_r01h_n`), each a wire to its
-  child. Each child flops it in exactly one more stage, as RCU's rcu_mig
+  flops `rst_n` once, on core_clk, in two plain (* keep *) copies, one per
+  child clock: `core_rst_r01h_n` for u_cg, u_hdr and u_err (core_clk) and
+  `pca_rst_r01h_n` for u_eng and u_pcsr (pca_core_clk), each a wire to its
+  children. One copy per child took the block over its 2% of ungated flops
+  (check-cg's block budget: 244 of 242.6); two leave it at 241. Each child flops it in exactly one more stage, as RCU's rcu_mig
   does, so every endpoint takes reset two cycles after the top's `rst_n`,
   and PCA's credit counters and RCU's ends come out of reset in the same
   cycle once RCU's second stage lands too (RA 185 (9); RST-2 across the two

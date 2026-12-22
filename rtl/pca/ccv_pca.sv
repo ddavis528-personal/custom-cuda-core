@@ -60,10 +60,13 @@
 // pipe (qrd: v1..v4), so the gate never closes on a lead held high.
 //
 // RESET (AR-598, CCV_RST_LAT = 2; PCA tab, Reset depth; RST-1, RST-2): rst_n
-// is flopped once here, on core_clk, in one plain (* keep *) copy per child
-// (cg_, hdr_, err_, eng_, csr_rst_r01h_n), each a wire to its child's rst_n;
-// each child flops it once more, so every endpoint of the block takes reset
-// two cycles after the top's rst_n.
+// is flopped once here, on core_clk, in two plain (* keep *) copies, one per
+// child clock: core_rst_r01h_n for the core_clk children (u_cg, u_hdr, u_err)
+// and pca_rst_r01h_n for the pca_core_clk ones (u_eng, u_pcsr), each a wire to
+// its children's rst_n. Each child flops it once more, so every endpoint of
+// the block takes reset two cycles after the top's rst_n. Two copies, not one
+// per child: the five ungated copies took the block over its 2% (check-cg's
+// block budget, 244 of 242.6); two leave it at 241.
 //
 // OPEN (PI-30): PCA as an RTL top (the links' no_flop, the SV-hosted flow,
 // the gate's scope; TI-827).
@@ -90,13 +93,10 @@ module ccv_pca (
   localparam int CG_HW = ccv_prov_pkg::CCV_CG_HYST_W;
 
   // ---- The reset's first stage (AR-598): a kept copy per child -------------
-  (* keep *) logic cg_rst_r01h_n, hdr_rst_r01h_n, err_rst_r01h_n, eng_rst_r01h_n, csr_rst_r01h_n;
+  (* keep *) logic core_rst_r01h_n, pca_rst_r01h_n;
   always_ff @(posedge core_clk) begin
-    cg_rst_r01h_n  <= rst_n;
-    hdr_rst_r01h_n <= rst_n;
-    err_rst_r01h_n <= rst_n;
-    eng_rst_r01h_n <= rst_n;
-    csr_rst_r01h_n <= rst_n;
+    core_rst_r01h_n <= rst_n;
+    pca_rst_r01h_n  <= rst_n;
   end
 
   // ---- The clock gate ------------------------------------------------------
@@ -117,7 +117,7 @@ module ccv_pca (
 `endif
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (
     .clk         (core_clk),
-    .rst_n       (cg_rst_r01h_n),
+    .rst_n       (core_rst_r01h_n),
     .quiesced    (qsc_cp06h),
     .stalled     (1'b0),
     .hyst_quiesce(hyst_q_cp03h),
@@ -151,7 +151,7 @@ module ccv_pca (
   logic [CDW+1:0] err_rsp_cp02h;
   ccv_common_csr_hdr #(.BLK_TYPE(ccv_csr_pkg::CSR_TYPE_PCA), .INST(0), .CG_LIVE(1'b1), .OWN(1'b1)) u_hdr (
     .clk         (core_clk),
-    .rst_n       (hdr_rst_r01h_n),
+    .rst_n       (core_rst_r01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),
@@ -185,7 +185,7 @@ module ccv_pca (
   /* verilator lint_off PINCONNECTEMPTY */
   ccv_common_err #(.N(NI), .ROW_W(AW), .SYN_W(R), .BASE(4)) u_err (
     .clk       (core_clk),
-    .rst_n     (err_rst_r01h_n),
+    .rst_n     (core_rst_r01h_n),
     .ev_lead   (ev_lead_cp03h),
     .ev_v      (ecv_cp03h),
     .ev_ue     (ev_ue_cp03h),
@@ -211,7 +211,7 @@ module ccv_pca (
   /* verilator lint_off PINCONNECTEMPTY */
   pca_eng u_eng (
     .pca_core_clk        (pca_core_clk),
-    .rst_n               (eng_rst_r01h_n),
+    .rst_n               (pca_rst_r01h_n),
     .rv_cp00h            (rcu_pca_mig_valid),
     .rp_cp01h            (rcu_pca_mig_payload),
     .rcr_cp03h           (rcu_pca_mig_credit),
@@ -265,7 +265,7 @@ module ccv_pca (
   // u_err's as given). Its quiesced flop is the block's.
   pca_csr #(.N(NI)) u_pcsr (
     .pca_core_clk(pca_core_clk),
-    .rst_n       (csr_rst_r01h_n),
+    .rst_n       (pca_rst_r01h_n),
     .oq_cp03h    (own_req_cp02h),
     .ers_cp03h   (err_rsp_cp02h),
     .od_cp05h    (own_done_cp05h),
