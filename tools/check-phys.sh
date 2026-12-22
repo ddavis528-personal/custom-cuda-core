@@ -144,7 +144,7 @@ mut enable-now 's/        if (pay_en\[j\]) pay_q <= /        if (v[k*S+j]) pay_q
 mut lead-late  's/            if (lead_en) lead_q <= /            if (pay_en[j]) lead_q <= /'
 mut lead-gated 's/            lead_q <= p\[(k\*S+j)\*W +: W\] \& LEAD_MASK;/            if (v[k*S+j]) lead_q <= p[(k*S+j)*W +: W] \& LEAD_MASK;/'
 mut bnd-gated  's/          bnd_lead_q <= p\[(k\*S+j)\*W +: W\] \& LEAD_MASK;/          if (v[k*S+j]) bnd_lead_q <= p[(k*S+j)*W +: W] \& LEAD_MASK;/'
-mut raw-reset  's/      if (!rst_n_q) begin/      if (!rst_n) begin/'
+mut raw-reset  's/      if (!rst_n_r) begin/      if (!rst_n) begin/'
 mut credit-short 's/    assign cr\[k\*S +: S\]    = credit_q;/    assign cr[k*S +: S]    = cr[(k+1)*S +: S];/'
 mut free-run   's/        if (pay_en\[j\]) pay_q <= /        pay_q <= /'
 if command -v iverilog >/dev/null 2>&1; then
