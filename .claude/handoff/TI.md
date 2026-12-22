@@ -49,22 +49,27 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-967 at rev 954. Next TI-968.
-  TI-966 (re:RI-133: wrapper repeaters get CCV_RST_LAT's stage; RI holds
-  RI-rst), TI-967 (drain level landed bc8a956ba; WI-129 may drop ties).
-- Drain level LANDED bc8a956ba (RESUMED SCOPED PASS 40/40). Tip bc8a956ba.
-- ti-syu3 (worktree /home/user/ti-fan, gate-scratch/TI-syutop3): swap
-  b94fe229e + IN's rzr9cy (b09fa8ea7: heavy-units syu, wake taps,
-  kill_warp_mask budgeted input) + bc8a956ba. Local checks running, then
-  gate, then answer SI-34/SA-31 and IN-161 (ring SI SA IN).
-- CCV_RST_LAT = 2 next (AR 598, AR 600, TI-966, IN-163/164): the stage goes
-  in ccv_common_rpt itself at both BOUNDARY settings (no per-wrapper stage).
-  The param push must carry every block's second stage at once: TI's rpt,
-  RI's RCU (gate-scratch/RI-rst), PI's PCA, DI's DCU; OOE's depth is
-  unmeasured (children reset from tp_ooe_rst_r00h) until OI wires rst_n or
-  AR exempts; RAU joins when ccv_rau exists. Hosts hold C++ blocks in reset
-  LAT less tree stages; pins from reset release. Name the branch to IN
-  before pushing so it runs check-cg with the param on it.
+- Register: TI tab's last row TI-972 at rev 959. Next TI-973.
+  TI-968 (WI-134: kill-cmpl DCU-stub pin 1460, gate-scratch/TI-kc1460
+  b3c59e987, rides WI's gate), TI-969 (MI-253: consent, MI moves gather's
+  row to IDS=8 in its flip), TI-970 (SYU swap red on CCV-L23 cfcr loop),
+  TI-971 (DI-307: three DCU-model keys, gate-scratch/TI-dcupf 2312be1bf on
+  b3c59e987, DI gates them), TI-972 (CCV_RST_LAT TI half built).
+- Tip bc8a956ba (drain level landed).
+- ti-syu3 (worktree /home/user/ti-fan, gate-scratch/TI-syutop3 e4138cfe8):
+  gate FAILED only on lint: CCV-L23 u_front.cfcr_cb00h (44 lines; SA signed,
+  SI pushes the feedback entry on TI-syutop3) and 12 BIST-port lines (lint
+  reads only <top>_ports.svh; IN's fix, proposed, SI-35). Merge both, regate.
+  check-top-pure has R2's BIST exception (b039f06a8) + controls.
+- ti-rst (worktree /home/user/ti-rst, gate-scratch/TI-rst2 fc4c671c2):
+  CCV_RST_LAT = 2, rpt RST_STAGES pipe, gen-top passes it, hosts hold to
+  KernelEnd::kRelease, predswap pin 72 -> 74, check-phys raw-reset mutant.
+  Local checks clean (kernel 529/531 before the pin move; full rerun at the
+  gate). NOT pushed alone: IN's RST-2 global enforces once params holds it.
+  Waits for RI's RCU stage (RI-rst), PI's PCA, DI's DCU, OOE's reset (OI or
+  AR exemption, IN-164), and IN's check-cg run on TI-rst2. One push.
+- ti-dcupf (worktree /home/user/ti-dcupf): DI-307 edits, DI verifies/gates.
+- ti-drain worktree idle (build cleared by a reclaim).
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
