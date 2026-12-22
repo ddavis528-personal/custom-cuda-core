@@ -2611,6 +2611,19 @@ def conn_key(e):
                                     "port_stage", "deficit", "kind"))
 
 
+PORT_HEADERS = ("_ports.svh", "_bist_ports.svh")   # a block top's, in include order
+
+
+def port_header(name):
+    """A generated port header's path: rtl/top/ports/, or for check-1d's
+    controls the directory CCV_LINT_PORTS_DIR names, which is read first."""
+    for d in [os.environ.get("CCV_LINT_PORTS_DIR", ""),
+              os.path.join(ROOT, "rtl", "top", "ports")]:
+        if d and os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
 def module_headers(src):
     """{module: (ports {name: direction}, body)} for comment-stripped text."""
     out = {}
@@ -2623,13 +2636,17 @@ def module_headers(src):
         if not k:
             continue
         plist, j = balanced(src, j + k.end() - 1)
-        # A block top's port list is generated and included (`include
-        # "<top>_ports.svh", rtl/generated/): read it in place.
-        # (strip_comments blanks the string, so it is found by its name).
+        # A block top's port list is generated and included: `include
+        # "<top>_ports.svh", then "<top>_bist_ports.svh" where the top has
+        # BIST ports (tools/gen-top.py writes and orders both; ccv_syu is the
+        # first real top with the second, SI-35 (2)). Each is read in place,
+        # in that order, so a BIST port is the top's own boundary port.
+        # (strip_comments blanks the string, so each is found by its name.)
         if "`include" in plist:
-            q = os.path.join(ROOT, "rtl", "top", "ports", m.group(1) + "_ports.svh")
-            if os.path.exists(q):
-                plist = plist.replace("`include", strip_comments(open(q).read()), 1)
+            for suf in PORT_HEADERS:
+                q = port_header(m.group(1) + suf)
+                if q and "`include" in plist:
+                    plist = plist.replace("`include", strip_comments(open(q).read()), 1)
         e = src.find("endmodule", j)
         ports, d = {}, None
         for tok in re.finditer(r"\b(input|output|inout)\b|\[[^\]]*\]|([a-z]\w*)\s*(?=,|$)",
