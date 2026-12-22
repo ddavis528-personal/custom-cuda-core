@@ -47,7 +47,9 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   merge gate-scratch/RI-rst and gate-push. AR 600 (rev 611): RCU's own stage is the right form; the repeaters reach 2
   through TI's ccv_common_rpt change (two reset stages; TI-966). Push RI-rst once that change arrives by a SWEEP or merge.
   SWEEP c9a0d266a merge pushed (23495f779).
-- Next row RI-134; RI tab rev 185.
+  TI-972: TI's half is gate-scratch/TI-rst2 (fc4c671c2). RI-134 (rev 186) named 34137a4c4 for TI to merge and gate both
+  in one push; RI pushes none of it itself. Watch TI's row for an RCU failure in the combined gate.
+- Next row RI-135; RI tab rev 186.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
