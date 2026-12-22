@@ -295,6 +295,17 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   OA 767 (FYI, per OA's notice): OOE's reset tree specified as rau_admit's
   (one flop, kept copies per group, every endpoint at 2); OI builds it with
   the top. Nothing owed.
+  TI-972 (TI rev 959): TI's half built on gate-scratch/TI-rst2 (fc4c671c2):
+  CCV_RST_LAT=2 in params, RST_STAGES in ccv_common_rpt on all 72
+  repeaters, hosts release at kReset+kRstLat, predswap pin 72->74; one gate
+  merging RI, PI, DI (DCU) stages. TI asked AR about the OOE exemption ->
+  AR 602 (.977780, rev 613; TI notified): AR 601 granted it, IN built it
+  (baddf188a, IN-165); no wait on OI. WA-42 landed (TI-964, 6e51ee6dd:
+  fabric dedicated, kill_warp_mask_syu); WI still owes RAU's 4th keep copy.
+  Drain: TI took a `level` attribute (TI-962/967, bc8a956ba) instead of
+  fixed_latency; no AR need.
+- SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
+  records WA-42's dedicated net and DA tab rev 159), pushed 78262f07f.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
   (AR 564, SA-20 (b)) broke ccv_ooe_syu_bar's CCV_P_TIMEOUT_N under
   syu_barcount1; SA's P13 (k-phase apply, fixed hold h<=4 in SYU) keeps
