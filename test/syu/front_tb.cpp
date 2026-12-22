@@ -121,6 +121,7 @@ struct Bench {
     m->mcwa_cb00h = 0;
     m->mw_cb00h = 0;
     m->cfree_cb00h = 4;
+    m->cfcr_cb00h = 0;
     m->killed_cb00h = 0;
   }
   void reset() {
@@ -233,7 +234,13 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
     d.m->xhold_cb00h = R.xhold;
     d.m->mcwa_cb00h = R.mcw_v;
     d.m->mw_cb00h = R.mcw_w;
-    d.m->cfree_cb00h = uint8_t(R.cru_free0 + (frsv ? 1 : 0)) & 63u;
+    {   // ans's cfree a credit behind and that credit (P15): either split, by
+        // turns, and always the landed credit where it decides the room (one
+        // credit free), so FRONT_NOCFCR's dropped credit shows
+      const bool cr = (n & 1u) || (R.cru_free0 + (frsv ? 1 : 0) == 1);
+      d.m->cfree_cb00h = uint8_t(R.cru_free0 + (frsv ? 1 : 0) - (cr ? 1 : 0)) & 63u;
+      d.m->cfcr_cb00h = cr;
+    }
     d.m->killed_cb00h = R.killed0;
     // The credits leave as logic (FLOPPED 1) the cycle after the takes and
     // voids that release them (syu_block.cpp's release, SI-17).
@@ -257,6 +264,7 @@ void replay(Bench &b, const std::vector<FrontRec> &recs, const std::string &name
       b.eq<unsigned>(cyc, "fx slot (row's copy)", b.m->fxslr_o_cb01h, R.x_slot);
       b.eq<unsigned>(cyc, "fx id", b.m->fxid_o_cb01h, R.x_id);
       b.eq<unsigned>(cyc, "fx id (row's copy)", b.m->fxidr_o_cb01h, R.x_id);
+      b.eq<unsigned>(cyc, "fx id (cnt's copy)", b.m->fxidc_o_cb01h, R.x_id);
       b.eq<unsigned>(cyc, "fx id one-hot (row's)", b.m->fxio_o_cb01h, 1u << R.x_id);
       b.eq<unsigned>(cyc, "fx kind", b.m->fxkd_o_cb01h, R.x_kind);
       b.eq<uint32_t>(cyc, "fx issue", b.m->fxis_o_cb01h, R.x_issue);

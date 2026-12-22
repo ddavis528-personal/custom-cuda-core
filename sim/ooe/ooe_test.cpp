@@ -3829,11 +3829,19 @@ void testA3CreditFree() {
 // OA 753: two == true demotes warps 0 and 1 in the same cycle, each with
 // stores held behind a missing load, so two bulk discards queue at once and
 // discard_wait must hold across the chain (each new head restarts its wait).
-unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two = false) {
+// OA 760 (b): cond 1 runs it under discard_reserve_cond (the reserve kept
+// only while a pipe holds a memop behind its own warp's uncommitted store);
+// cond 2 is its control, inject_reserve_cond_off, the condition never held
+// (with control true), which must hang as no-reserve does; cond 3 is OA 761
+// (1)'s, inject_reserve_cond_narrow (own-warp-blocked only), which must too.
+unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two = false, unsigned cond = 0) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.sectioned = sectioned;
-  c.discard_reserve = control ? 0 : 1;
+  c.discard_reserve = control && cond == 0 ? 0 : 1;
+  c.discard_reserve_cond = cond != 0;
+  c.inject_reserve_cond_off = cond == 2;
+  c.inject_reserve_cond_narrow = cond == 3;
   Env e(c, 7);
   e.keep_log = true;
   e.miss_extra = 400;
@@ -3875,7 +3883,7 @@ unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two =
   for (const std::string &x : e.errors) waited += x.find("discard_wait") != std::string::npos;
   *errs = waited;
   if (!control) {
-    g_test = std::string("discard reserve (") + (sectioned ? "sectioned" : "unsectioned") + (two ? ", two" : "") + ")";
+    g_test = std::string("discard reserve (") + (sectioned ? "sectioned" : "unsectioned") + (two ? ", two" : "") + (cond ? ", cond" : "") + ")";
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
     EXPECT(took != ~0u, "the demotion's discard%s never left", two ? "s" : "");
     EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
@@ -3902,6 +3910,26 @@ void testDiscardReserve() {
     unsigned terrs = 0;
     const unsigned ttook = discardReserve(sectioned, false, &terrs, true);
     std::printf("  discard reserve %s, two at once: both left %u cycles after the demotions\n", mode.c_str(), ttook);
+    // OA 760 (b): the conditional reserve, one and two at once, and its
+    // control (the condition dropped) must hang as no-reserve does.
+    unsigned qerrs = 0;
+    const unsigned qtook = discardReserve(sectioned, false, &qerrs, false, 1);
+    const unsigned qttook = discardReserve(sectioned, false, &qerrs, true, 1);
+    std::printf("  discard reserve %s, conditional: left %u cycles after, two at once %u\n", mode.c_str(), qtook, qttook);
+    unsigned oerrs = 0;
+    const unsigned otook = discardReserve(sectioned, true, &oerrs, false, 2);
+    const bool ocaught = otook == ~0u && oerrs != 0;
+    std::printf("  %-24s %s\n", ("control reserve-cond-off-" + mode).c_str(), ocaught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: reserve-cond-off-" + mode + ")";
+    EXPECT(ocaught, "with the condition dropped the discard should wait for good (left after %d, %u discard_wait)",
+           int(otook), oerrs);
+    unsigned nerrs = 0;
+    const unsigned ntook = discardReserve(sectioned, true, &nerrs, false, 3);
+    const bool ncaught = ntook == ~0u && nerrs != 0;
+    std::printf("  %-24s %s\n", ("control reserve-cond-narrow-" + mode).c_str(), ncaught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: reserve-cond-narrow-" + mode + ")";
+    EXPECT(ncaught, "with OA 760's narrower condition the discard should wait for good (left after %d, %u discard_wait)",
+           int(ntook), nerrs);
   }
 }
 
