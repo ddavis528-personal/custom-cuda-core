@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-20. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-21. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -18,16 +18,29 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight (2026-12-21)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): 5cd82da25. Landed since
+- Tip of ccr-183cc441-doowtf (and infra-6msg93): dd2435f7c. Landed since
   a455a74b8: 2b1b2b918 MONITOR flip on OI 6edee53c4 + pin b79c766 (TI-952);
   9c8c43a46 fanout_copies + DI-297 links ends + copy-drift control (TI-953);
   fcfa1f61f WA-41 require CCV_CG_HYST_QUIESCE > 3 + SI-27 barCompleted via
   ctx_last_; 5cd82da25 syu-kphase-serial break (SI-30) + ccv_ooe_syu_bar
   held / CCV_P_TIMEOUT_BP (SA-32). TI-954 answers all of these (rung SI SA WA).
-- Waiting: SA-31 SYU RTL top swap (links.json: ooe_syu_bar + rau_syu_alloc
-  leave DPI no_flop; bist.json rows for syu_bar's two rf_1r1w; SV-hosted
-  ccv_syu RTL), all in the ccv_syu.sv swap commit, once SI says the bench
-  passes and names the macros (asked in TI-954).
+- Landed dd2435f7c (pins default 2090, dcu=model 1160; OI 7958572d4, MI
+  9e54e9490, SWEEP c9a0d266a); TI-959 re:OI-478/MI-247/OI-480 (rev 946).
+  OI-480 (PCA b2b restore_bank_turn) did not reproduce there; OI reruns.
+- In hand: ti-kwm (worktree /home/user/ti-kwm, gate-scratch/TI-kwm):
+  WA-42 schema fabric `dedicated` (SYU's own kill_warp_mask net; gen-top
+  port kill_warp_mask_syu; check-top-wiring --mutate-dedicated control),
+  Q-42 floorplan line (SA re:AR-596), WI-122 bins. Test, gate, then answer
+  WA-42, SA re:AR-596, WI-122; ring WA WI SA.
+- Open: WA re:WI-124 RAU CG residue ~22: cr_src count_q/thr_q/pay_o (12)
+  + clk/csr_hdr floors (14); measure per flop with check-cg; CG-5 likely
+  forbids most (input captures, reset flop): answer with what's feasible.
+- Parked: SA-31 swap on gate-scratch/TI-syutop2 (e85d7eb5a, worktree
+  ti-fan branch ti-syu2); gate failed in block syu (cg heavy unit for IN;
+  ngd budgets, non-flopped inputs, syu_ctx unit for SI/SA). TI-958 (rev 945)
+  asked SI SA IN; BIST names proposed there, rows land with SI's port-up.
+  SA-33 (B) withdrawn: no credit budgets for SYU (reverted 265103f01).
+  Re-merge SI's ccr-7261ed1e-8hpg29 onto TI-syutop2 when SI rings; re-gate.
 - SYU directed kernels (not in test/kernels): kernel.cfg dirs in the
   scratchpad, SOURCE=release/kernels/<k>/kernel.s with THREADS/WARPS from
   the pin's launch.txt; CCV_ORACLE_DIR=<o> tools/gen-oracle.sh <dirs>; then
@@ -35,7 +48,9 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - MI-243 answered (TI-951): MIU-DCU lead_cross pending until MIU's RTL top.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
-- Register: TI tab's last row TI-954 at rev 941. Next TI-955.
+- DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
+- Register: TI tab's last row TI-959 at rev 946. Next TI-960.
+  TI-956 MI-246 consent; TI-957 OI-476 conditions.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

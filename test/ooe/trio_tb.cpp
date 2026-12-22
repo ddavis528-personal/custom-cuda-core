@@ -102,6 +102,9 @@ void trioConfig(Config &c) {
   // no-c9h: the model without C9h (OA rev 372), its completions and hint
   // acting as they land, against RTL built for C9h.
   if (const char *s = std::getenv("TRIO_CONTROL"); s && std::string(s) == "no-c9h") c.cmpl_split = c.rx_lag = 0;
+  // no-reserve: the model without OA 752's discard reserve, against RTL
+  // whose memops leave a slot's last credit to a bulk discard.
+  if (const char *s = std::getenv("TRIO_CONTROL"); s && std::string(s) == "no-reserve") c.discard_reserve = 0;
 }
 /// The ret hold's run (OA's rev 293): testRetHold's settings over the trio's.
 void trioRetConfig(Config &c) {

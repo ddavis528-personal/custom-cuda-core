@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_wait_max", &discard_wait_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -3821,6 +3821,7 @@ void Core::control() {
                                        [&](const Memop &d) { return d.warp == s.warp; }),
                         discards_.end());
         count("kill.discard_dropped", before - discards_.size());
+        if (before != discards_.size()) ++disc_sent_;   // OA 752: a new head, if any, starts its wait
       }
       killed_ |= 1u << (s.warp % kWarpIds);
       killed_at_[s.warp % kWarpIds] = now_;
@@ -4605,6 +4606,7 @@ void Core::memopCreditsLeft() {
   const bool first = mprev_[0] == ~0u;
   for (unsigned p = 0; p != 4; ++p) {
     mleft_[p] = mcred_[p];
+    mdepth_[p] = std::max(mdepth_[p], mcred_[p]);   // the slot's depth: its most credits
     // What came back since last cycle: the credits now less last cycle's
     // A (its departures already out of it).
     if (!first && mcred_[p] > mprev_[p]) wlog_.sel_cret |= 1u << p;
@@ -4620,13 +4622,23 @@ void Core::memopCreditsLeft() {
 /// memopCredits()); A is mleft_, before this cycle's grants.
 void Core::memopCreditsNext() {
   if (!mcred_set_) return;
-  unsigned nx = 0;
+  unsigned nx = 0, dx = 0;
   for (unsigned p = 0; p != 4; ++p) {
     const unsigned a = mleft_[p];
-    nx |= unsigned(a >= 2 || (a == 1 && !((mcok_ >> p) & 1u))) << p;
+    // A grant on p this cycle, a memop's (any cycle its flag was up) or a
+    // discard's (one taken), is not out of A yet. An ordinary memop leaves
+    // discard_reserve credits (OA 752); a discard may take the last.
+    const bool g = ((mcok_ | disc_grant_) >> p) & 1u;
+    // A slot of one credit keeps none back (depth-1 benches; the
+    // product's CCV_MEMOP_CREDITS is 10).
+    const unsigned r = std::min(cfg_.discard_reserve, mdepth_[p] ? mdepth_[p] - 1 : 0u);
+    nx |= unsigned(a >= 2 + r || (a == 1 + r && !g)) << p;
+    dx |= unsigned(a >= 2 || (a == 1 && !g)) << p;
     mprev_[p] = a;
   }
   mcok_ = nx;
+  mdok_ = dx;
+  disc_grant_ = 0;
 }
 
 /// The pipes of a footprint (bit p for P<p>) whose slots may take a memop
@@ -4635,6 +4647,14 @@ unsigned Core::memopCredited(unsigned pipes) const {
   pipes &= 0xFu;
   if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
   return pipes & mcok_;
+}
+
+/// OA 752: the pipes a bulk discard may take this cycle, the reserved
+/// credit included.
+unsigned Core::discardCredited(unsigned pipes) const {
+  pipes &= 0xFu;
+  if (cfg_.inject_no_memop_credit || !mcred_set_) return pipes;
+  return pipes & mdok_;
 }
 
 void Core::selectSectioned() {
@@ -4665,11 +4685,19 @@ void Core::selectSectioned() {
   std::vector<bool> memop_block(slot_.size(), false);
   // A bulk discard takes P0 for the cycle, and no memop of its warp goes
   // with it (V-23); it waits while P0 holds no MIU credit (MA-5).
-  if (!discards_.empty() && !memopCredited(1u)) count("select.discard_no_credit");
-  if (!discards_.empty() && memopCredited(1u)) {
+  if (!discards_.empty() && !discardCredited(1u)) count("select.discard_no_credit");
+  if (!discards_.empty() && discardCredited(1u)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
     d.port = 0;
+    disc_grant_ |= 1u;
+    // A coverage bin (OA 752, TI-957): the discard took the credit an
+    // ordinary memop must leave.
+    if (mcred_set_ && !(mcok_ & 1u)) {
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
     busy |= 1u << kP0;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
@@ -4933,6 +4961,16 @@ void Core::selectSectioned() {
 void Core::select() {
   unsigned reads = 0;   // this cycle's PRF operand reads (the non-sectioned select's)
   memopCreditsLeft();   // MA-5
+  // OA 752: a queued bulk discard leaves within discard_wait_max cycles of
+  // reaching the queue's head (the reserved credit; control no-reserve).
+  if (discards_.empty()) disc_head_at_ = 0;
+  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) disc_head_at_ = now_;
+  disc_sent_seen_ = disc_sent_;
+  if (disc_head_at_ && now_ - disc_head_at_ > cfg_.discard_wait_max && !disc_wait_err_) {
+    disc_wait_err_ = true;
+    err("OA 752: warp %u's bulk discard waited %llu cycles for a memop credit (discard_wait)", discards_.front().warp,
+        (unsigned long long)(now_ - disc_head_at_));
+  }
   // An atomic's read issuable but for the head (AR-21's head wait).
   for (Slot &s : slot_)
     for (unsigned k = 0; k != s.count; ++k) {
@@ -4948,9 +4986,15 @@ void Core::select() {
   std::vector<bool> memop_block(slot_.size(), false);
   // Bulk discards first: each takes a memop slot, and no memop of the same
   // warp goes in the same cycle (V-23).
-  while (!discards_.empty() && mports != cfg_.memop_width && memopCredited(1u << mports)) {
+  while (!discards_.empty() && mports != cfg_.memop_width && discardCredited(1u << mports)) {
     Memop d = discards_.front();
     discards_.pop_front();
+    ++disc_sent_;
+    if (mcred_set_ && !((mcok_ >> mports) & 1u)) {   // OA 752's bin, as above
+      count("select.discard_reserved");
+      ev("discard_reserved", d.warp);
+    }
+    disc_grant_ |= 1u << mports;
     d.port = mports++;
     const int si = slotOf(d.warp);
     if (si >= 0) memop_block[si] = true;
