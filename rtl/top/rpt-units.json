@@ -23,7 +23,7 @@
         "rcu RPT_MIU_RCU_DATA"
       ],
       "bench": {
-        "build": "verilator --binary --timing --trace --trace-max-width 4460 -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_rpt -GSTAGES=0 -GBOUNDARY=1 -GDST_END=1 -GCOR=1 -GS=4 -GW=1115 \"-GLEAD=1115'h7fffffff800000007ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/phys/ccv_common_rpt.sv test/cg/tb_cg_rpt.sv",
+        "build": "verilator --binary --timing --trace --trace-max-width 4460 -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_rpt -GSTAGES=0 -GRST_STAGES=2 -GBOUNDARY=1 -GDST_END=1 -GCOR=1 -GS=4 -GW=1115 \"-GLEAD=1115'h7fffffff800000007ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/phys/ccv_common_rpt.sv test/cg/tb_cg_rpt.sv",
         "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
         "scope": "tb_cg_rpt.dut"
       }
