@@ -666,7 +666,7 @@ miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
-dcu=model,miu=model stream l1_hit=407
+dcu=model,miu=model stream l1_hit=402
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0

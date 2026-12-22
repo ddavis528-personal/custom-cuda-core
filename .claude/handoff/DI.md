@@ -42,7 +42,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): DI-307 (rev 356, TI notified): TI's script changes for the DCU model (heldrw at:760 -> 695;
+NOW (newest): DI-308 (rev 357; TI, IN notified): DCU's reset stage for CCV_RST_LAT 2 (TI-972, AR 598):
+   bef8fcb81 on gate-scratch/DI-rst (worktree $S/rst, branch di-rst, on 37ed77e27): six kept rst_n
+   copies in ccv_dcu (gen-interim-top.py), top nets stage-tagged (CCV-L29), lint 0. TI merges it into the
+   one RST_LAT gate; IN runs check-cg RST-2 on it + TI-rst2. Main: merged TI-971's 2312be1bf (DI-307's 3
+   fixed) as 1acaac5c2; stream re-pinned 407 -> 402 (MIU cap 1 default again, f9b3dc8ba/MA 681; cap 2
+   gives 407). Kernel ($S/ck-dcu3.txt): only gather (2 at cap 1, 1 at cap 2; pin 3) and movi (279) fail:
+   DI-306, waits on MI.
+PREVIOUS (9): DI-307 (rev 356, TI notified): TI's script changes for the DCU model (heldrw at:760 -> 695;
    stream host kill 2930 -> 2200; kill-cmpl controls with CCV_DCU_PF=0 at 1930). 4a16b1768: the model
    takes CCV_DCU_CE_SECOND_UE (transient: CE, UE, corrected; line kept) + unit test ce-second-ue, and
    DI's pair re-pins (ce_second_answer 93, lnorm1 398, held-wait 685, pca-kill 1428, stream l1_hit 407).
