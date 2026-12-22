@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 63 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-32. SA tab rev 79 read, TI tab 941.
+- SI tab node 9785b528-4b5f, rev 66 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-34. SA tab rev 88 read, TI tab 945.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -31,26 +31,26 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 593, OA 735, IS 250, TI 941, SA 81, IN 133, OI 641, CP 191,
+- Bookmarks: AR 607, OA 735, IS 250, TI 945, SA 88, IN 133, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 63, SYU 160, Conventions 24.
+  FA 147, SI 66, SYU 171, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-0. Pushed: P13, S19 without the top, the top staged in test/syu/top/
-   (syu_rtl benches it), and e8d13f485: tw/mw stage 2 gated on stage 1
-   (no ungated masks) plus test/syu/top/swap.patch (ccv_syu's cg unit + 3
-   waivers) for TI's swap commit to git apply. SI/s19.md, last section.
-1. Waiting on TI's swap only: SI-31 done (IN-151, 383953b79 merged),
-   SI-32 signed (SA rev 81; swap.patch says by SA), TI rung "next" at
-   rev 63. After the swap: check-sv-hosted with the RTL top.
-2. M0 with P13+P14 done (scratchpad/m1): S1 79/79 under stub, model, P14
-   off, P13 off; stub->model +0.641%; P14 and P13 +0.000%; cm32 1859788
-   and cm128 2334018 cycles, stub = model, 0 CHECKs.
-3. Scratch (never merged or pushed): worktrees p2 (si-p6), p3 (si-top),
-   p4 (s19-top-wip + main + the swap simulated, uncommitted: top in
-   rtl/syu, unit, waivers), cgbase under /tmp/claude-0/s/112701974709/scratchpad.
+0. PUSHED b8af43500 (P15 + TI-958's SYU fixes; SCOPED PASS; SI/s19.md, last two
+   sections). TI rung "next" on SI-34 (re-gate TI-syutop2, BIST names,
+   refreshed swap.patch, run-svh.sh for check-sv-hosted). After TI's swap
+   lands: merge it, rerun test/syu/run-svh.sh in main.
+1. Rung at SI rev 66: IN (re:SI-33: WAKE_TAPS syu, the kill_warp_mask
+   list, heavy-units ccv_syu; "next"), SA and AR (re:P15). Wait for their
+   answers; nothing else of SYU's blocks the swap.
+2. Measured with TI's swap in scratch p6: SYU 2% 429 / 431.4 allowed;
+   check-ngd SYU findings only IN's four; run-svh 79 runs PASS, controls
+   caught (only with the swap: before it the shim is the boundary register).
+3. M0 with P13+P14 done (scratchpad/m1); P15 keeps the model unchanged.
+4. Scratch (never merged or pushed): p6 = TI's e85d7eb5a + SI's files
+   (other blocks' units *.off); p2, p3, p4, cgbase.
 
 ## Index
 - SI/model.md: the model's cycle semantics, choices, gaps (read before
