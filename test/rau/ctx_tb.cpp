@@ -997,6 +997,7 @@ struct Bench {
     t += 5;
     ctx->timeInc(5);
   }
+  unsigned crd1 = 0, crl1 = 0;   // crd and crl as the last check read them
   void chk(const char *what, uint64_t got, uint64_t want) {
     ++checked;
     if (got != want && ++fails <= 20)
@@ -1136,6 +1137,9 @@ struct Bench {
     }
     chk("sret", d.sret_ca02h, sret);
     chk("crd", d.crd_ca02h, crd);
+    // crl, crd's lead (rau_admit's drain gate): every rise of crd was led
+    chk("crd rise without crl", crd & ~crd1 & ~crl1, 0);
+    crd1 = crd, crl1 = d.crl_ca02h;
     chk("fsel", d.fsel_ca02h, fsel1);   // option D: a cycle later, with fet_launch
     if (M.fwv) chk("fw", d.fw_ca02h, M.fw);
     for (unsigned w = 0; w < kNW; ++w) {

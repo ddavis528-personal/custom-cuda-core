@@ -35,7 +35,9 @@
 #     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
 #     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
 #     copies written a cycle late; WI-53 R3) and the mutant CCV_MUT_WK_GROUP
-#     (adm_wk's warp_in_cta without the groups of 8 below), which must fail too.
+#     (adm_wk's warp_in_cta without the groups of 8 below), which must fail too,
+#     and the mutant CCV_MUT_DRAIN_NOLEAD (the drain's gate without crd's lead,
+#     crl; WA rev 276 (2)), which assertion admit_drain_gated must catch.
 #   rau_ctx: test/rau/ctx_tb.cpp, the contexts, tier 1 and its ranks, the
 #     ready order, demotion and the fallback, migration and the places, the
 #     admission's sends, the slots' retire state and the counters against a
@@ -161,6 +163,7 @@ mutant rau_admit CCV_MUT_COPY1
 mutant rau_admit CCV_MUT_COPY2                               # rau_tb: cfree drops an admission at adm_v + 3: its third mask cycle
 mutant rau_admit CCV_MUT_DRAIN_ADM_ONE                       # rau_tb: crd falls at adm_v + 3: a slot drained the cycle after its admission
 mutant_first rau_admit CCV_MUT_WK_GROUP "adm warp_in_cta"   # #5: adm_wk without the groups below
+mutant_assert rau_admit CCV_MUT_DRAIN_NOLEAD admit_drain_gated   # WA rev 276 (2): the drain's gate without crd's lead (crl)
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu dropkeep; do control rau_ctx $c; done   # dropkeep: WA re:WI-114 (4b), a dropped send's credit a cycle late
 mutant rau_ctx CCV_MUT_CWIC_INDEX

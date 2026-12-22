@@ -242,6 +242,7 @@ module rau_ctx #(
   output logic                 apend_ca02h,
   output logic [NS-1:0]        sret_ca02h,
   output logic [NS-1:0]        crd_ca02h,
+  output logic [NS-1:0]        crl_ca02h,      // crd's lead: crd may rise at this cycle's end
   // to rau_intake
   output logic [NG-1:0]        fsel_ca02h,
   // to rau_kill
@@ -3222,6 +3223,15 @@ module rau_ctx #(
   logic [NS-1:0] crd_v_ca02h;
   always_comb
     for (int s = 0; s < NS; s++) crd_v_ca02h[s] = srt_v_dv_ca02h[s] & !ssf_v_dv_ca02h[s] & (sag_v_dv_ca02h[s] == 2'(DRR));
+  // crl, crd's lead (rau_admit's drain gate, WA rev 276 (2)): crd_v rises at
+  // the next edge only where ssf_v_dv falls (the syu free, sfr) or sag_v_dv
+  // reaches DRR (it copies sag_q); srt_v_dv rises only with ssf or a young age.
+  // sfr from sfv's and sfs's output copies (sfv_copy, sfs_copy; NGD-7).
+  logic [NS-1:0] crl_v_ca02h;
+  always_comb
+    for (int s = 0; s < NS; s++)
+      crl_v_ca02h[s] = (sfvo_q_ca02h & (essfo_q_ca02h == WSL'(s))) |
+                       ((sag_q_ca02h[s] == 2'(DRR)) & (sag_v_dv_ca02h[s] != 2'(DRR)));
   assign cfree_ca02h = isf_dv_ca02h;
   assign clive_ca02h = clive_q_ca02h;
   assign sfv_ca02h   = sfvo_q_ca02h;
@@ -3278,6 +3288,7 @@ module rau_ctx #(
   assign apend_ca02h = apq_q_ca02h;
   assign sret_ca02h  = srt_v_dv_ca02h;
   assign crd_ca02h   = crd_v_ca02h;
+  assign crl_ca02h   = crl_v_ca02h;
   assign fsel_ca02h  = fselo_q_ca02h;
   assign fw_ca02h    = fwo_q_ca02h;
   always_comb begin

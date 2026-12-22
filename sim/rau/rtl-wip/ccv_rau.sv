@@ -187,7 +187,7 @@ module ccv_rau (
   logic               cqb_ca02h;
   logic               sfv_ca02h, rf_ca02h, apend_ca02h;
   logic [WSL-1:0]     sfs_ca02h;
-  logic [NS-1:0]      sret_ca02h, crd_ca02h;
+  logic [NS-1:0]      sret_ca02h, crd_ca02h, crl_ca02h;
   logic [NG-1:0]      fsel_ca02h;
   logic [NW*WSL-1:0]  cslot_ca02h;
   logic [NW*5-1:0]    cwic_ca02h;
@@ -377,6 +377,7 @@ module ccv_rau (
     .apend_ca01h    (apend_ca02h),
     .sret_ca01h     (sret_ca02h),
     .crd_ca01h      (crd_ca02h),
+    .crl_ca01h      (crl_ca02h),
     .zdv_ca00h      (spm_rau_zero_done_valid),
     .dlv_ca00h      (miu_rau_drain_valid),
     .dl_ca01h       (miu_rau_drain_payload.drained_slots),
@@ -541,6 +542,7 @@ module ccv_rau (
     .apend_ca02h    (apend_ca02h),
     .sret_ca02h     (sret_ca02h),
     .crd_ca02h      (crd_ca02h),
+    .crl_ca02h      (crl_ca02h),
     .fsel_ca02h     (fsel_ca02h),
     .clive_ca02h    (clive_ca02h),
     // channel ends
