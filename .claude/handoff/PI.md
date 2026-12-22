@@ -19,8 +19,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - Own: sim/pca, test/pca, rtl/pca, `<module>.ngd.json`, PI tab, this
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
-- Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb, pca-rx2, pca-di, pca-rd, pca-kill); never restore rtl/top/g; never
+- Never commit from scratch worktrees (pca-try, pca-m0, pca-dq, pca-comb,
+  pca-rd, pca-base; list in PI/open-work.md); never restore rtl/top/g; never
   TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
@@ -28,9 +28,11 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: d92cba2e1 (beats in sim/pca's core), SCOPED PASS.
-  SWEEP-15 source 64be2e6ad merged as e73023b48 (no PCA file touched;
-  its merge commit says SWEEP-14 in error).
+- None. Last push: df900f592, the SWEEP-16 source 352776bde merged (SCOPED
+  PASS). Before it: d92cba2e1 (beats in sim/pca's core); SWEEP-15 source
+  64be2e6ad merged as e73023b48 (its merge commit says SWEEP-14 in error).
+- Nothing waits on PI; next is TI-840 (beats 5 -> 4) when it lands
+  (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -75,7 +77,6 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    retired scratch worktrees. Disk lesson: never run heavy checks in a
    scratch worktree while a gate runs (the first merge gate went red,
    "No space left on device").
-   pca-top's uncommitted copy is superseded.
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
@@ -84,8 +85,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    re:RI-116, re:IN-71, re:IN-75 and PI-29/PI-30 closed at PI rev 88.
 4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
    uncommitted edits: leave them (auto mode refused overwriting pca-rd);
-   pca-base is the clean baseline; pca-top holds the block top. Never
-   commit from them. tools/check-ngd-bb.py in pca-top/pca-base is a scratch
+   pca-base is the clean baseline (the rest retired: PI/open-work.md item
+   2). Never commit from them. tools/check-ngd-bb.py in pca-base is a scratch
    copy of check-ngd with PI-29's blackbox patch: never commit it.
    Lessons: an output comes from a kept flop (NGD-7); the block check needs
    a unit at every instance's parameters; check-cg's harness needs every
