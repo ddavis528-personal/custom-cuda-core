@@ -37,10 +37,15 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   ungated flop needs a gated group taken away. The unit check
   (check-cg --unit) does not test the block budget: only the full run does.
   Before that: OI-480's pca_stats fix (9a72712cb, pushed at 9660087a7).
-- Waiting on WA: re:AR-598 (PI rev 101, rung) asks WA to confirm the
-  two-copy form (or gate 3+ of pca_eng's ungated flops, or a larger
-  allowance). Then TI-840 (beats 5 -> 4) when it lands (PI/open-work.md
-  item 1).
+- WA confirmed the two-copy form (WA rev 275; PCA tab rev 102: one copy
+  per child CLOCK, margin spent only by gating pca_eng, never a waiver).
+  WA's three checks answered at PI rev 102 (rung): reset NGD 0.0, fanout
+  3/2; block RST-2 (check-cg block_reset) catches an imbalanced 3rd stage
+  (mutant A) but not a balanced one (mutant B: global line report-only,
+  Q-37; exact CCV_RST_LAT is IN's check). Driver $S/ar598/rst2ctl.py runs
+  block_reset on the pca block alone (needs rtl/generated: run gen-params,
+  gen-interfaces, gen-ops, gen-csr, gen-top first in a fresh worktree).
+  Next: TI-840 (beats 5 -> 4) when it lands (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -132,8 +137,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   on a fetch of TI-mig once it has params and schema. PI may not push to
   gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
   (PI/rules.md): push it there and raise a row for TI to merge it.
-- PI tab rev 101 (re:OI-480 at 100, AR-598/re:AR-598 at 101). Bookmarks
-  AR 609, WA 270, PCA spec tab 101.
+- PI tab rev 102 (re:OI-480 at 100, AR-598 at 101, re:AR-598 checks at
+  102). Bookmarks AR 609, WA 275, PCA spec tab 102.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
