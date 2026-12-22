@@ -1,17 +1,29 @@
 {
   "module": "dcu_rarb",
   "ports": {
-    "avl_cc05h": {
+    "aage_cc05h": {
       "arrival": 0.0,
       "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "av_cc05h": {
+    "alate_cc05h": {
       "arrival": 0.0,
       "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
+    },
+    "aoslot_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
+    },
+    "aown_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
     },
     "arid_cc05h": {
       "arrival": 0.0,
@@ -25,23 +37,29 @@
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "alate_cc05h": {
+    "atk_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "av_cc05h": {
       "arrival": 0.0,
       "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "aage_cc05h": {
+    "avl_cc05h": {
       "arrival": 0.0,
       "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "bnl_cc05h": {
+    "bkw_cc05h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
-      "date": "2026-12-04",
-      "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_bctl's bkw_q_cc04h, a (* keep *) flop with no other load (MA rev 580); arrival 0."
     },
     "blist_cc05h": {
       "arrival": 0.0,
@@ -49,11 +67,11 @@
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "fpend_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
-      "date": "2026-12-04",
-      "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
+    "bnl_cc05h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets))."
     },
     "crt_cc05h": {
       "arrival": 0.0,
@@ -61,53 +79,23 @@
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "rv_cc05h": {
+    "fcnt_cc05h": {
       "arrival": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
-      "date": "2026-12-04",
-      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
+      "by": "MA (MA rev 486, DI-175)",
+      "date": "2026-12-06",
+      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
     },
-    "want_cc05h": {
+    "fhq_cc05h": {
       "arrival": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
-      "date": "2026-12-04",
-      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
+      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
+      "date": "2026-12-16",
+      "why": "From dcu_bctl's keep copy fhqo_q_cc04h, a flop alone on the far side (MA rev 580); arrival 0."
     },
-    "old_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
-      "date": "2026-12-04",
-      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
-    },
-    "sv_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "srid_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "ssel_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "sfi_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "lost_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    "fpend_cc05h": {
+      "arrival": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the latest required time of the DCU children driving this input, plus the parent net's fanout term (ceil(log4(loads/4)) INV); this unit's measured ir fits within 25 after it. Was arrival 0.0 (MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets))."
     },
     "go_cc06h": {
       "required": 0.0,
@@ -121,49 +109,7 @@
       "date": "2026-12-04",
       "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
     },
-    "atk_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "lvl_cc06h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
-      "date": "2026-12-04",
-      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
-    },
-    "aown_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
-      "date": "2026-12-04",
-      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
-    },
-    "aoslot_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
-      "date": "2026-12-04",
-      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
-    },
-    "sl_cc06h": {
-      "required": 0.0,
-      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
-      "date": "2026-12-04",
-      "why": "Straight from its flop, which dcu_rslot captures in its own (CG-5)."
-    },
-    "fcnt_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 486, DI-175)",
-      "date": "2026-12-06",
-      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
-    },
     "kl_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
-      "date": "2026-12-12",
-      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
-    },
-    "kv_cc05h": {
       "arrival": 0.0,
       "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
       "date": "2026-12-12",
@@ -181,17 +127,71 @@
       "date": "2026-12-12",
       "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
     },
-    "bkw_cc05h": {
+    "kv_cc05h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
-      "date": "2026-12-16",
-      "why": "From dcu_bctl's bkw_q_cc04h, a (* keep *) flop with no other load (MA rev 580); arrival 0."
+      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
+      "date": "2026-12-12",
+      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
     },
-    "fhq_cc05h": {
+    "lost_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "lvl_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "old_cc05h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 580, DCU tab: DI-253 (3), the go hookup's four flop-to-flop ports)",
-      "date": "2026-12-16",
-      "why": "From dcu_bctl's keep copy fhqo_q_cc04h, a flop alone on the far side (MA rev 580); arrival 0."
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
+      "date": "2026-12-04",
+      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
+    },
+    "rv_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
+      "date": "2026-12-04",
+      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
+    },
+    "sfi_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "sl_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "Straight from its flop, which dcu_rslot captures in its own (CG-5)."
+    },
+    "srid_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "ssel_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "sv_cc06h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "want_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
+      "date": "2026-12-04",
+      "why": "The req valids as they land on the abutted link (DI-26's precedent), and dcu_park's want and old bits and dcu_bctl's free bit from their flops: data into the go flop, never an enable (CG-5); about 9 NGD to the go flop (the tab's row, arrival 0)."
     }
   }
 }
