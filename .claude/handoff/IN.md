@@ -48,11 +48,9 @@ state and TI's handover list: search it, don't read it whole).
   ungated core_clk; guide's CCV-L22 + lint takes chained stages) gate-push
   job /root/ccv-logs/job-gate-push-20261223-064056-1450.log in in-formal.
   IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
-- GATING: e3d7b4d94 (SW-19: PCA formal log to build/pca-formal.log, missing
-  log fails), job-gate-push-20261223-154956-569 in in-formal. On pass: IN row
-  Re SW-19 naming the commit, ring SW (its rerun shows the proof). The BMC_T
-  half is PI's. SW-18: syu 496/431 under the all-flops 2% (TI+SI's ccv_syu
-  top); SW asked SI/SA; reported to Daniel (32 are syu_ctx rst_cb01h_n).
+- DONE SW-19 (IN half): c000244e1 pushed (PCA formal log at
+  build/pca-formal.log); IN-175 (rev 155, last row node m8yvbw8rqgz.161706), SW rung.
+  SW-18: syu 496/431 under the all-flops 2%; SI/SA's (reported to Daniel).
 - DONE: block 2% counts every flop (Daniel 2026-12-23): ea29d50d6 pushed;
   IN-173 (rev 153), MA and DI rung. rcu 2735/4959.7, dcu 2929/3010 (81
   headroom), pca 241/242.6. Reset-stage ruling pushed in 7c2e70227.
