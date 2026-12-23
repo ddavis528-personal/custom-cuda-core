@@ -112,6 +112,7 @@ struct Bench {
   uint64_t t = 0, cycles = 0, checked = 0, fails = 0;
   std::string where;
   unsigned ep_last = 0;   // the last kill's epoch at the port, across traces
+  bool ep_any = false;    // a kill has been driven since the bench began
   explicit Bench(const char *vcd) {
     ctx->commandArgs(g_argc, g_argv);
     m.reset(new Vsyu_top_tb(ctx.get()));
@@ -279,6 +280,9 @@ Trace loadPair(const std::string &syft) {
 
 unsigned g_stopped = 0;
 const bool g_ctl_late = false;
+// CCV_TB_CONTROL=epoch-norot: no epoch rotation, so a trace's first kill
+// repeats the last trace's epoch and the seam check must catch it (SI-37).
+bool g_epoch_norot = false;
 
 // One trace in one clock mode. sleep: CG_CTRL = both thresholds 1, override
 // 0 (the gate closes whenever it can); else the override open.
@@ -340,6 +344,7 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
   unsigned ep_off = 0;
   for (size_t i = 0; i != tr.n; ++i)
     if (tr.f[i].kill) { ep_off = (b.ep_last + 1u - tr.f[i].kill_epoch) & 3u; break; }
+  if (g_epoch_norot) ep_off = 0;
   std::vector<uint8_t> wk[4], vl[4];   // the outbound wakes and valids, a cycle each
   int64_t qsc_rose = -1000;
   bool qsc_last = false;
@@ -361,7 +366,10 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
     if (R && R->kill) {
       b.m->kill_warp_mask = R->kill_mask;
       b.m->kill_epoch = (R->kill_epoch + ep_off) & 3u;
-      b.ep_last = b.m->kill_epoch;
+      // The contract, across the traces' seams as within one (SA, re:SI-37).
+      if (b.ep_any && b.m->kill_epoch == b.ep_last)
+        b.fail(t, "a kill at epoch %u, the last kill's epoch", b.m->kill_epoch);
+      b.ep_last = b.m->kill_epoch, b.ep_any = true;
     }
     if (T2 && T2->tw_v) b.m->cru_twake_valid = 1, b.m->cru_twake_id = T2->tw_id;
     if (T2 && T2->mw_v) b.m->dcu_mwake_valid = 1, b.m->dcu_mwake_id = T2->mw_id;
@@ -502,6 +510,7 @@ std::vector<std::string> listTraces(const std::string &dir) {
 int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
+  if (const char *c = std::getenv("CCV_TB_CONTROL")) g_epoch_norot = !std::strcmp(c, "epoch-norot");
   const char *vcd = nullptr, *scen = nullptr;
   int a = 1;
   if (a + 1 < argc && !std::strcmp(argv[a], "--vcd")) vcd = argv[a + 1], a += 2;

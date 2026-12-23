@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 75 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-36. SA tab rev 90 read, TI tab 952.
+- SI tab node 9785b528-4b5f, rev 76 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-37. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -31,13 +31,25 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 96, IN 151, OI 641, CP 191,
-  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
+- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 99, IN 154, SW 71, OI 641, CP 191,
+  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99,
   FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
+0000. SI-37 (SW-18: SYU's 2% 65 over under Daniel's count, IN 8095ebff6,
+   68 with TI's reset stage; holds TI's branch and mine). SA agreed (SA tab
+   rev 99, replacing SA-35). (1) DONE eecc26bf4: top bench rotates each
+   trace's kill epochs; kd_ep/kd_km DCGE 100%, waiver removed (-34). SA's
+   conditions: seam check + control epoch-norot (main tree, uncommitted
+   until (2) is checked). (2) tw/mw into syu_ctx's gated group, led by
+   ccv_syu's twake_dec/mwake_dec (the decode tw_hit/mw_hit load), mutant
+   NOWLEAD (assert syu_ctx_wake_led), model test wake-alone (keeps ans's
+   qsc_wake_bit and TOP_QSC_NOWAKEBIT caught). Drafted in scratchpad/w37.
+   To SA: ngd numbers, slice DCGE idle/medium/high >= 75%, P+5 holds,
+   TOP_WAKE1STAGE caught. Then gate-push, ring SA/SW/TI. Patch 0002 for TI
+   must be regenerated on the new cg-waivers.json (kd_ep entry gone).
 000. TI-976: SYU's block reset stage goes in TI's one CCV_RST_LAT push as
    three git-am patches, .claude/handoff/SI/rst-stage/ (0001 stage, 0002
    its three unmarked CG-1 waivers + comment, 0003 top bench's 2 reset
