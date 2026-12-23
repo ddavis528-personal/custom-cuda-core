@@ -42,7 +42,7 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): idle on DI-311 (closed DI-306, rev 360): MI's cap-2 flip 85ddd45d5 merged as b59bb7404,
+NOW (newest): IN-173 (IN rev 153): block 2% counts every flop outside the rules incl. waivers; dcu 2929/3010, 81 headroom. DI-312 acked (MA, IN noticed): cite flop count + block total in every row adding flops; ccv_dcu reset stage (6) pending. Earlier: idle on DI-311 (closed DI-306, rev 360): MI's cap-2 flip 85ddd45d5 merged as b59bb7404,
    pushed f6449728f (SCOPED PASS 30/40; DI-main moved). Pins: gather@IDS=8 hit_under_miss 17 (needs
    check-kernel's RAU env, line 329; 10 without it), stream l1_hit 411; movi 283, kill-cmpl 1930 hold.
    MI and TI notified. Waiting: IN's merge rerun and TI taking 4a12170d7 (DI-310).
