@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 70 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-35. SA tab rev 90 read, TI tab 952.
+- SI tab node 9785b528-4b5f, rev 75 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-36. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -31,23 +31,26 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 961, SA 94, IN 147, OI 641, CP 191,
+- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 96, IN 151, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
   FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-000. TI-976 (TI rev 963): the swap LANDED (bd1a4b5d4, merged here at
-   80e389add). SYU's block reset stage for CCV_RST_LAT 2 is faadcbd6a
-   (ca/cb/co_rst_r01h_n on core_clk, as RCU's 34137a4c4). Checking it in
-   scratchpad/rst2 (TI's gate-scratch/TI-rst2 76056d014 + the diff): the
-   cg section (verify --cached --only cg) and run-rtl.sh (CCV_BUILD=build-rtl,
-   log scratchpad/rst-rtl.log). On both passing: name faadcbd6a to TI in the
-   SI tab, gate-push, ring TI. Also raise to IN: lint CCV-L22 passes a reset
-   stage on core_clk only because always_blocks' body runs on into the next
-   block's wake_ names (RCU's and PCA's too); ask for an explicit exemption
-   of *_rst_r01h_n stages. Then 00 below.
+000. TI-976: SYU's block reset stage goes in TI's one CCV_RST_LAT push as
+   three git-am patches, .claude/handoff/SI/rst-stage/ (0001 stage, 0002
+   its three unmarked CG-1 waivers + comment, 0003 top bench's 2 reset
+   ticks); they apply to gate-scratch/TI-rst2 76056d014, lint 0. My own
+   gate of the stage went red: RST-2 ccv_syu_w (the wrapper's repeaters at
+   cycle 1 until TI's stages) and CG-1 (the stage took the allowance of 7;
+   SA rev 89: waive, never charge). So faadcbd6a/c458584bb are withdrawn,
+   kept only on local branches si-rst-stage, si-rst-patch. SI tab rev 74-75.
+   After TI's push lands: merge it, run test/syu/run-svh.sh.
+   IN-171: L22 fixed (cef6227cf, merged at c8f5221cb).
+   SA rev 96: (c) CLOSED (FIFO stays 9, QD 8). (a) and (b) committed
+   4545b2b9f (syu_top_cru_rsv; entries' why). Harness for the K proof:
+   scratchpad/fvans (fv_ans.sv, prove.sh), not in the repo.
 00. AFTER TI's swap lands (TI-974: TI-syutop3 9a1f37c3a holds b142d8254
    and IN's c1e7db5e2, lint 0; it gates after TI's CCV_RST_LAT gate), ahead
    of other SYU work (SA rev 93, answered at SI rev 70): merge the swap,
