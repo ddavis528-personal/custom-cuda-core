@@ -1041,12 +1041,13 @@ def own_stmt(body):
     return body[:_stmt_end(body, i)]
 
 
-RESET_STAGE_RE = re.compile(r"\b\w+_rst_r\d\dh_n\s*<=\s*rst_n\s*;")
+RESET_STAGE_RE = re.compile(r"\b\w+_rst_r\d\dh_n\s*<=\s*(?:rst_n|\w+_rst_r\d\dh_n)\s*;")
 
 
 def reset_stage(own):
-    """True when an always block's own statement only copies rst_n into
-    <x>_rst_r<NN>h_n registers, a block's reset stage (AR 598, SI-36)."""
+    """True when an always block's own statement only copies rst_n, or an
+    earlier stage, into <x>_rst_r<NN>h_n registers: a block's reset stages,
+    which may run on the ungated core_clk (Daniel, 2026-12-23; AR 598)."""
     m = re.match(r"\s*@\s*\(", own)
     if not m:
         return False
@@ -1840,9 +1841,10 @@ def check_file(path, rel):
             # The block's own statement only, not the text after it up to
             # the next construct (always_blocks' body), where a gate's wake_
             # names would let any block pass by position (SI-36). A reset
-            # stage passes by name: every statement copies rst_n into an
-            # <x>_rst_r<NN>h_n register, which AR 598 puts on core_clk so it
-            # runs whatever the gate does.
+            # stage passes by name: every statement copies rst_n, or an
+            # earlier stage, into an <x>_rst_r<NN>h_n register. Reset flop
+            # stages may run on the ungated core_clk (Daniel, 2026-12-23;
+            # AR 598: they run whatever the gate does).
             if base == "core_clk" and cls_at(pos).kind == "block":
                 own = own_stmt(body)
                 body_names = set(re.findall(r"[a-z]\w*", own))

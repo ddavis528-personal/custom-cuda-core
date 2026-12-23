@@ -863,7 +863,12 @@ excuses, and refuses a stale or an unlisted entry.
 
 ### CCV-L22 — a block runs on its own gated clock
 
-No `always_ff @(posedge core_clk)` inside a block, except the wake detector.
+No `always_ff @(posedge core_clk)` inside a block, except the wake detector
+and the block's reset flop stages (Daniel, 2026-12-23; AR 598). A reset
+stage must run whatever the gate does, so it may sit on the ungated clock.
+The lint knows one by name: an always block each of whose statements copies
+`rst_n`, or an earlier stage, into an `<x>_rst_r<NN>h_n` register, and
+nothing else.
 A block receives one clock, `core_clk`, ungated, and gates it as its first
 act, inside itself (see *The top level* below). Clocking logic on the
 ungated net **silently defeats that gate**: the design still works, produces

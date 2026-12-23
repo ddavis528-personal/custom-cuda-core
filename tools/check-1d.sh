@@ -275,7 +275,8 @@ fi
 
 # CCV-L22 reads an always block on core_clk as its own statement, not the
 # text after it, and passes a block's reset stage by name (SI-36; AR 598 puts
-# the stage on core_clk). Built in $TMP. Controls: a data flop beside the
+# the stage on core_clk; Daniel, 2026-12-23: reset flop stages may run on the
+# ungated core_clk, a later stage fed by an earlier one included). Built in $TMP. Controls: a data flop beside the
 # reset copies fails, and a data block followed by wake_ names fails, which
 # passed by position before.
 RS="$TMP/rs"; mkdir -p "$RS"
@@ -291,6 +292,7 @@ module ccv_reference (
 );
   (* keep *) logic ref_rst_r01h_n;
   (* keep *) logic co_rst_r01h_n;
+  (* keep *) logic co_rst_r02h_n;
   logic d_cy01h;
   always_ff @(posedge core_clk) begin
 $1
@@ -301,14 +303,15 @@ $2
     .stalled(1'b0), .hyst_quiesce(6'd8), .hyst_stall(6'd16), .wake(1'b0),
     .cg_override(1'b1), .te(1'b0), .gclk(reference_core_clk), .gated());
   always_ff @(posedge reference_core_clk) begin
-    if (!co_rst_r01h_n) q_cy01h <= 1'b0;
+    if (!co_rst_r02h_n) q_cy01h <= 1'b0;
     else                q_cy01h <= a_cy00h;
   end
 endmodule
 EOF
 }
 RS_STAGE='    ref_rst_r01h_n <= rst_n;
-    co_rst_r01h_n  <= rst_n;'
+    co_rst_r01h_n  <= rst_n;
+    co_rst_r02h_n  <= co_rst_r01h_n;'
 rs_top "$RS_STAGE" "" >"$RS/ccv_reference.sv"
 python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs.log" 2>&1
 rsok=$? ; rsf=$(grep -m1 'CCV-L' "$TMP/rs.log")
