@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 67 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-34. SA tab rev 90 read, TI tab 952.
+- SI tab node 9785b528-4b5f, rev 68 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-35. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -31,13 +31,21 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 952, SA 90, IN 140, OI 641, CP 191,
+- Bookmarks: AR 610, OA 735, IS 250, TI 957, SA 90, IN 140, OI 641, CP 191,
   RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99, SW 60,
-  FA 147, SI 67, SYU 172, Conventions 24.
+  FA 147, SI 68, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
+00. SI-35: SA signed the cfcr entry (SA rev 91), with an over-count
+   control. FRONT_CFCR2X is never reached; FRONT_CFCRHOLD is caught on the
+   new ends-cru-drip trace, by front's bench and the top's (compare).
+   syu_top_cru_room never fires on any control: ans's FIFO peaks at 2,
+   ANS_NOFRSV at 4, against the bound of 8. Reported to SA. Committed on
+   the branch with test/syu/top/ccv_syu.feedback.json; TI re-merges it into
+   TI-syutop3. The 12 BIST lines are IN's: inline <top>_bist_ports.svh
+   (scratchpad/s19/lint-bist.diff).
 0. PUSHED b8af43500. SA (rev 89) and AR 599 accept P15; nothing more asked.
    TI rebuilt the swap on it: b94fe229e, gate-scratch/TI-syutop3 (checked:
    SYU's files move unchanged). Its gate waits on IN's in-waketap push

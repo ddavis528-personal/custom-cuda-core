@@ -50,10 +50,10 @@
   localparam CR_RAU_MIU_CTA_AVAIL = "REG";
   // ccv_syu_rau_ready, receiving end (syu -> rau)
   localparam bit CR_SYU_RAU_READY_FLOPPED = 1'b0;
-  localparam int CR_SYU_RAU_READY_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_SYU_RAU_READY_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 1;
   // ccv_rau_syu_alloc, sending end (rau -> syu)
   localparam bit CR_RAU_SYU_ALLOC_FLOPPED = 1'b0;
-  localparam int CR_RAU_SYU_ALLOC_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_RAU_SYU_ALLOC_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 2;
   localparam CR_RAU_SYU_ALLOC_AVAIL = "REG";
   // ccv_cru_rau_cfg, receiving end (cru -> rau)
   localparam bit CR_CRU_RAU_CFG_FLOPPED = 1'b0;
