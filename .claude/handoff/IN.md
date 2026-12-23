@@ -42,7 +42,7 @@ state and TI's handover list: search it, don't read it whole).
   to origin after a push.
 - IN FLIGHT: SI-36 (CCV-L22 reads a core_clk block as its own statement and
   passes a reset stage by name; 140d237b2, check-1d control, 3 mutants
-  caught) gate-push job /root/ccv-logs/job-gate-push-20261223-021157-2567.log
+  caught) gate-push job /root/ccv-logs/job-gate-push-20261223-030922-535.log (CCV_RESUME=1 after a restart)
   in in-formal. On pass: IN row Re SI-36 (guide's L22 line names only the
   wake detector; AR 598's stage is AR's text), ring SI. Pushed before it:
   f0aabf5a7 (RST-2 halves, IN-170).
