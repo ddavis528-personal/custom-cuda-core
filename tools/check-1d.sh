@@ -273,6 +273,64 @@ else
   say "a block top's BIST header ports are its own; 2 controls fail (SI-35 (2))" "PASS"
 fi
 
+# CCV-L22 reads an always block on core_clk as its own statement, not the
+# text after it, and passes a block's reset stage by name (SI-36; AR 598 puts
+# the stage on core_clk). Built in $TMP. Controls: a data flop beside the
+# reset copies fails, and a data block followed by wake_ names fails, which
+# passed by position before.
+RS="$TMP/rs"; mkdir -p "$RS"
+rs_top() {   # $1: the core_clk block's statements; $2: text right after it
+  cat <<EOF
+// A block top with a reset stage on core_clk (check-1d, SI-36).
+// Spec: docs/rtl-coding-style.md, CCV-L22
+module ccv_reference (
+  input  logic core_clk,
+  input  logic rst_n,
+  input  logic a_cy00h,
+  output logic q_cy01h
+);
+  (* keep *) logic ref_rst_r01h_n;
+  (* keep *) logic co_rst_r01h_n;
+  logic d_cy01h;
+  always_ff @(posedge core_clk) begin
+$1
+  end
+$2
+  logic reference_core_clk;
+  ccv_common_clk u_cg (.clk(core_clk), .rst_n(ref_rst_r01h_n), .quiesced(1'b0),
+    .stalled(1'b0), .hyst_quiesce(6'd8), .hyst_stall(6'd16), .wake(1'b0),
+    .cg_override(1'b1), .te(1'b0), .gclk(reference_core_clk), .gated());
+  always_ff @(posedge reference_core_clk) begin
+    if (!co_rst_r01h_n) q_cy01h <= 1'b0;
+    else                q_cy01h <= a_cy00h;
+  end
+endmodule
+EOF
+}
+RS_STAGE='    ref_rst_r01h_n <= rst_n;
+    co_rst_r01h_n  <= rst_n;'
+rs_top "$RS_STAGE" "" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs.log" 2>&1
+rsok=$? ; rsf=$(grep -m1 'CCV-L' "$TMP/rs.log")
+rs_top "$RS_STAGE
+    d_cy01h <= a_cy00h;" "" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs1.log" 2>&1
+rs_top "    ref_rst_r01h_n <= rst_n;
+    co_rst_r01h_n  <= a_cy00h;" "  logic wake_detect_x_cy01h;" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs2.log" 2>&1
+RS_L22="CCV-L22: block 'reference' clocks logic on 'core_clk'"
+if [ "$rsok" != 0 ]; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" "$rsf"
+elif ! grep -qF "$RS_L22" "$TMP/rs1.log"; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" \
+      "control: a data flop beside the reset copies passed"
+elif ! grep -qF "$RS_L22" "$TMP/rs2.log"; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" \
+      "control: a data block passed on the wake_ names after it"
+else
+  say "CCV-L22 passes a reset stage by name, reads a block as its own statement; 2 controls fail (SI-36)" "PASS"
+fi
+
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
 # an assign is checked like an always_comb, and a D-side net read anywhere but

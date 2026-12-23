@@ -1029,6 +1029,36 @@ def always_blocks(src):
 
 
 
+def own_stmt(body):
+    """An always body cut to its own statement: past the event control, one
+    statement (a begin-end block, an if, a case or a simple one; SI-36)."""
+    m = re.match(r"\s*@\s*\(", body)
+    if not m:
+        m = re.match(r"\s*@\s*\*?", body)
+        i = m.end() if m else 0
+    else:
+        _, i = balanced(body, m.end() - 1)
+    return body[:_stmt_end(body, i)]
+
+
+RESET_STAGE_RE = re.compile(r"\b\w+_rst_r\d\dh_n\s*<=\s*rst_n\s*;")
+
+
+def reset_stage(own):
+    """True when an always block's own statement only copies rst_n into
+    <x>_rst_r<NN>h_n registers, a block's reset stage (AR 598, SI-36)."""
+    m = re.match(r"\s*@\s*\(", own)
+    if not m:
+        return False
+    _, i = balanced(own, m.end() - 1)
+    rest = own[i:]   # the source is comment-stripped already (strip_comments)
+    if not RESET_STAGE_RE.search(rest):
+        return False
+    rest = RESET_STAGE_RE.sub(" ", rest)
+    rest = re.sub(r"\bbegin\b(\s*:\s*\w+)?|\bend\b(\s*:\s*\w+)?", " ", rest)
+    return not rest.strip()
+
+
 def _stmt_end(t, i):
     """Index just past the statement starting at or after i in an always body:
     a begin-end block, an if with its else, a case to its endcase, or a
@@ -1807,9 +1837,18 @@ def check_file(path, rel):
             # sleeps, may run on the ungated net. Clocking anything else on it
             # silently defeats the gate: the design works, produces identical
             # results, and never saves the power. Nothing in simulation shows it.
+            # The block's own statement only, not the text after it up to
+            # the next construct (always_blocks' body), where a gate's wake_
+            # names would let any block pass by position (SI-36). A reset
+            # stage passes by name: every statement copies rst_n into an
+            # <x>_rst_r<NN>h_n register, which AR 598 puts on core_clk so it
+            # runs whatever the gate does.
             if base == "core_clk" and cls_at(pos).kind == "block":
-                body_names = set(re.findall(r"[a-z]\w*", body))
-                if not any("wake" in n or "detect" in n for n in body_names):
+                own = own_stmt(body)
+                body_names = set(re.findall(r"[a-z]\w*", own))
+                if reset_stage(own):
+                    pass
+                elif not any("wake" in n or "detect" in n for n in body_names):
                     add("CCV-L22", ln,
                         "block %r clocks logic on %r, which is the UNGATED "
                         "clock. Only the wake detector may use it; everything "
