@@ -47,7 +47,10 @@
 // the RTL reads the written leaders only: those lanes stay sent, and return
 // with L's re-ask) and nofree (miu_late never frees record 0: the
 // liveness check's own control) and ldkeep (the free leaves each lane's
-// leader as it was, so a later L may not lead itself at its pick) and presel
+// leader as it was, so a later L may not lead itself at its pick) and nopage
+// (a pick's second line kept off the first's page: cap 2's one TLB lookup,
+// MA 627) and nobypass (the model without the S1 bypass, MA 694: nx loads
+// a cycle later than the RTL's) and presel
 // (rge blind to the preselections, MA rev 338) and dnfe (an entry's done
 // blind to a failure in hand, MA-54: the entry would free with lanes to ask). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
@@ -153,19 +156,23 @@ struct In {
 struct Snd {
   unsigned we = 0, wa = 0;        // A1's spend of this entry, by slot; a load that left last cycle
   bool al = false, pm = false, frq = false, feq = false, tr = false;
-  bool rqv = false, vnv = false, na = false;   // the stages: rq, vn, nx
-  unsigned nx = 0, hn = 0;        // nx: a lane and its line's hash
-  uint64_t vn = 0;                // vn: a line and its lane
-  unsigned vnl = 0;
-  uint64_t rq = 0;                // rq: a line and its lane
-  unsigned rl = 0;
-  uint32_t eq = 0, eqn = 0;       // the lanes on rq's line, on vn's
+  bool tr2 = false;               // tr held a cycle more: S1b reads what S1a found
+  bool rqv = false, vnv = false, na = false;   // the stages: rq, vn, nx (way 0)
+  bool r1v = false, v1v = false, n1v = false;  //   and way 1 beside it (cap 2, MA 627)
+  unsigned nx = 0, hn = 0, nx1 = 0, hn1 = 0;   // nx: lanes and their lines' hashes
+  uint64_t vn = 0, vn1 = 0;       // vn: lines and their lanes
+  unsigned vnl = 0, vnl1 = 0;
+  uint64_t rq = 0, rq1 = 0;       // rq: lines and their lanes
+  unsigned rl = 0, rl1 = 0;
+  uint32_t eq = 0, eqn = 0, eq1 = 0, eqn1 = 0;   // the lanes on rq's lines, on vn's
+  unsigned fv = 0;                // S1a's found set: hash v has a lane
+  unsigned fl[16] = {};           //   its lowest
   uint32_t act = 0, snt = 0, un = 0;
   uint64_t vl[kNL] = {};
   unsigned rec = 0;
   bool mv = false, mo = false;    // the mark out: a cycle ahead, then standing
-  unsigned mt = 0;
-  uint32_t ml = 0;
+  unsigned mt = 0, mt1 = 0;
+  uint32_t ml = 0, ml1 = 0;
   bool rf = false, rm = false;
   bool dz = false;                // live, every active lane sent (MA-54's done, with !feq, !frq)
 };
@@ -212,6 +219,7 @@ struct Bench {
   Model m;
   mutable uint64_t cov_mfl = 0;    // a failure of a tag whose mark is in flight
   mutable uint64_t ldchk_bad = 0;  // picks whose L did not lead itself
+  mutable uint64_t byps = 0;      // S1 bypasses taken (MA 694)
   mutable uint64_t hdef = 0;      // S1 searches the hash shut a lane out of (not compared)
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
@@ -290,44 +298,79 @@ struct Bench {
         ad = in.am[k];
         for (unsigned l = 0; l < kNL; ++l) n.vl[l] = in.vl[k][l];
       }
-    // The mark: rq's line's unsent lanes; a failure's lanes from miu_rec.
+    // The marks: rq's lines' unsent lanes; a failure's lanes from miu_rec.
     uint32_t mk = o.pm ? o.un & o.eq : 0;
-    if (ctl == "share-skip") mk &= 1u << o.rl;
+    uint32_t mk1 = o.pm && o.r1v ? o.un & o.eq1 : 0;
+    if (ctl == "share-skip") { mk &= 1u << o.rl; mk1 &= 1u << o.rl1; }
     uint32_t fk = o.feq ? om.fl[e] : 0;
     if (ctl == "nofail") fk = 0;
-    // S1: the lowest unsent lane off rq's and vn's lines and nx's (by 4 bits
-    // of it).
+    // S1a: per hash value (4 bits of the line) the lowest unsent lane off
+    // rq's and vn's lines and nx's hashes, flopped.
     uint32_t cd = o.un;
     if (o.rqv) cd &= ~o.eq;
+    if (o.r1v) cd &= ~o.eq1;
     if (o.vnv) cd &= ~o.eqn;
-    if (o.na) {
+    if (o.v1v) cd &= ~o.eqn1;
+    {
       uint32_t h = 0, x = 0;
       for (unsigned l = 0; l < kNL; ++l) {
-        if ((o.vl[l] & 15) == o.hn) h |= 1u << l;
-        if (o.vl[l] == o.vl[o.nx]) x |= 1u << l;
+        const unsigned hl = unsigned(o.vl[l] & 15);
+        if ((o.na && hl == o.hn) || (o.n1v && hl == o.hn1)) h |= 1u << l;
+        if ((o.na && o.vl[l] == o.vl[o.nx]) || (o.n1v && o.vl[l] == o.vl[o.nx1])) x |= 1u << l;
       }
-      if (ctl == "nxline") h = 1u << o.nx;
+      if (ctl == "nxline") h = (o.na ? 1u << o.nx : 0) | (o.n1v ? 1u << o.nx1 : 0);
       if (cd & h & ~x) ++hdef;
       cd &= ~h;
     }
-    const unsigned s1 = cd ? (ctl == "lowest" ? 31 - __builtin_clz(cd) : __builtin_ctz(cd)) : 0;
+    unsigned fvd = 0, fld[16] = {};
+    for (unsigned v = 0; v < 16; ++v) {
+      uint32_t m = 0;
+      for (unsigned l = 0; l < kNL; ++l)
+        if ((cd >> l & 1) && (o.vl[l] & 15) == v) m |= 1u << l;
+      if (m) { fvd |= 1u << v; fld[v] = ctl == "lowest" ? 31 - __builtin_clz(m) : __builtin_ctz(m); }
+    }
+    // S1b: the two lowest hash values found, off nx's current hashes.
+    int s1h = -1, s1h1 = -1;
+    for (unsigned v = 0; v < 16; ++v) {
+      if (!(o.fv >> v & 1) || (o.na && o.hn == v) || (o.n1v && o.hn1 == v)) continue;
+      if (s1h < 0) s1h = int(v);
+      else if (s1h1 < 0) s1h1 = int(v);
+    }
     const bool mr = o.vnv && (o.pm || !o.rqv);
     const bool mn = o.na && (!o.vnv || mr);
-    const bool mx = mn || (!o.na && o.al && o.un && o.tr);
-    const uint64_t nl = o.vl[o.nx];
+    const bool mx = mn || (!o.na && o.al && o.un && o.tr2);
+    const uint64_t nl = o.vl[o.nx], nl1 = o.vl[o.nx1];
+    const bool pg = (nl1 >> 9) == (nl >> 9) || ctl == "nopage";
     n.rqv = !o.frq && (mr || (o.rqv && !o.pm));
     n.vnv = !o.frq && (mn || (o.vnv && !mr));
-    n.na = !o.frq && (mx ? cd != 0 : o.na && !mn);
+    // The S1 bypass (MA 694): the cycle after a leaving load's write, a found
+    // set of one hash value loads nx at once with the lowest unsent lane.
+    const bool by = o.wa && !mx && fvd && !(fvd & (fvd - 1)) && ctl != "nobypass";
+    n.na = !o.frq && (mx ? s1h >= 0 : (o.na && !mn) || by);
+    n.r1v = !o.frq && (mr ? o.v1v : o.r1v && !o.pm);
+    n.v1v = !o.frq && (mn ? o.n1v && pg : o.v1v && !mr);
+    n.n1v = !o.frq && (mx ? s1h1 >= 0 : o.n1v && !mn);
     n.tr = mn || o.feq || wr;   // events that may free a lane for S1
-    if (mx && cd) { n.nx = s1; n.hn = unsigned(o.vl[s1] & 15); }
-    if (mn) {
-      n.vn = nl; n.vnl = o.nx;
-      uint32_t q = 0;
-      for (unsigned l = 0; l < kNL; ++l)
-        if (o.vl[l] == nl) q |= 1u << l;
-      n.eqn = q;
+    n.tr2 = o.tr;
+    if (o.al || wr) {
+      n.fv = (wr || o.frq) ? 0 : fvd;
+      for (unsigned v = 0; v < 16; ++v) n.fl[v] = fld[v];
     }
-    if (mr) { n.rq = o.vn; n.rl = o.vnl; n.eq = o.eqn; }
+    if (mx) {
+      n.nx = s1h >= 0 ? o.fl[s1h] : 0; n.hn = s1h >= 0 ? unsigned(s1h) : 0;
+      n.nx1 = s1h1 >= 0 ? o.fl[s1h1] : 0; n.hn1 = s1h1 >= 0 ? unsigned(s1h1) : 0;
+    }
+    if (by) { n.nx = unsigned(__builtin_ctz(o.un)); n.hn = unsigned(__builtin_ctz(fvd)); ++byps; }
+    if (mn) {
+      n.vn = nl; n.vnl = o.nx; n.vn1 = nl1; n.vnl1 = o.nx1;
+      uint32_t q = 0, q1 = 0;
+      for (unsigned l = 0; l < kNL; ++l) {
+        if (o.vl[l] == nl) q |= 1u << l;
+        if (o.vl[l] == nl1) q1 |= 1u << l;
+      }
+      n.eqn = q; n.eqn1 = q1;
+    }
+    if (mr) { n.rq = o.vn; n.rl = o.vnl; n.eq = o.eqn; n.rq1 = o.vn1; n.rl1 = o.vnl1; n.eq1 = o.eqn1; }
     const bool pn = in.pk && o.al && in.pe == e;
     n.pm = pn;
     n.mv = pn;
@@ -338,7 +381,7 @@ struct Bench {
       if (o.we >> k & 1) n.rec = om.tg[k] >= 0 ? unsigned(om.tg[k]) : 0;
     n.feq = om.fe >> e & 1;
     // The lanes.
-    const uint32_t sd = o.frq ? 0 : (o.snt | mk) & ~fk;
+    const uint32_t sd = o.frq ? 0 : (o.snt | mk | mk1) & ~fk;
     n.snt = wr ? 0 : sd;
     if (wr) { n.act = ad; n.un = ad; }
     else if (o.pm || o.feq || o.frq) n.un = o.act & ~sd;
@@ -346,8 +389,8 @@ struct Bench {
     if (wr || o.pm || o.feq || o.frq) n.dz = !o.frq && (o.al || lv) && n.un == 0;
     // The mark out, a cycle after pm, cleared the cycle after.
     n.mo = o.pm;
-    if (o.pm) { n.mt = o.rec << kLW | o.rl; n.ml = mk; }
-    else if (o.mo) { n.mt = 0; n.ml = 0; }
+    if (o.pm) { n.mt = o.rec << kLW | o.rl; n.ml = mk; n.mt1 = o.r1v ? o.rec << kLW | o.rl1 : 0; n.ml1 = mk1; }
+    else if (o.mo) { n.mt = 0; n.ml = 0; n.mt1 = 0; n.ml1 = 0; }
     // rf, rm: rq, vn two cycles on (a pick next cycle is read then).
     const bool m1 = n.vnv && (pn || !n.rqv);
     const bool v1 = n.na && (!n.vnv || m1);
@@ -416,11 +459,16 @@ struct Bench {
     // (its written leader is L), so a mark of L alone writes nothing and
     // miu_snd raises mv only for a mark with lanes beyond L.
     for (unsigned e = 0; e < kNE; ++e)
-      if (o.s[e].pm && o.ld[o.s[e].rec][o.s[e].rl] != o.s[e].rl) ++ldchk_bad;
+      if (o.s[e].pm && (o.ld[o.s[e].rec][o.s[e].rl] != o.s[e].rl ||
+                        (o.s[e].r1v && o.ld[o.s[e].rec][o.s[e].rl1] != o.s[e].rl1))) ++ldchk_bad;
     // The mark standing at the records: its tag and lanes, ORed over entries.
-    unsigned mll = 0;
-    uint32_t mm = 0;
-    for (unsigned e = 0; e < kNE; ++e) { mll |= o.s[e].mt & (kNL - 1); mm |= o.s[e].ml; }
+    unsigned mll0 = 0, mll1 = 0;
+    uint32_t mm0 = 0, mm1 = 0;
+    for (unsigned e = 0; e < kNE; ++e) {
+      mll0 |= o.s[e].mt & (kNL - 1); mm0 |= o.s[e].ml;
+      mll1 |= o.s[e].mt1 & (kNL - 1); mm1 |= o.s[e].ml1;
+    }
+    const uint32_t mm = mm0 | mm1;
     // The records.
     uint32_t bkmv[kNR] = {}, fkr[kNR] = {};
     for (unsigned r = 0; r < kNR; ++r) {
@@ -429,6 +477,7 @@ struct Bench {
         // A failure reads the written leaders only; markcount (the control)
         // counts the mark standing this cycle as written.
         const bool inf = o.mq[r] && (mm >> l & 1);
+        const unsigned mll = (mm0 >> l & 1) ? mll0 : mll1;   // the lane's mark's L
         const unsigned ldl = inf && ctl == "markcount" ? mll : o.ld[r][l];
         bool f = false, b = false;
         for (unsigned j = 0; j < kNF; ++j)
@@ -457,7 +506,8 @@ struct Bench {
         for (unsigned l = 0; l < kNL; ++l) n.ld[r][l] = l;
       else if (o.mq[r])
         for (unsigned l = 0; l < kNL; ++l)
-          if (mm >> l & 1) n.ld[r][l] = mll;
+          if (mm0 >> l & 1) n.ld[r][l] = mll0;
+          else if (mm1 >> l & 1) n.ld[r][l] = mll1;
       n.bk[r] = o.frq[r] ? 0 : o.bk[r] | bkm;
       bool mv = false;
       for (unsigned e = 0; e < kNE; ++e) mv = mv || (o.s[e].mv && o.ent[r] == e);
@@ -539,6 +589,16 @@ struct Bench {
         cmp("vn", e, getb(dut->vn_cm02h, e * kAW, kAW), q.vn);
         cmp("tn", e, getb(dut->tn_cm02h, e * kTW, kTW), q.rec << kLW | q.vnl);
       }
+      cmp("p1", e, rd(dut->p1_cm02h, e, 1), q.r1v);
+      cmp("pn1", e, rd(dut->pn1_cm02h, e, 1), q.v1v);
+      if (q.r1v) {
+        cmp("va1", e, getb(dut->va1_cm02h, e * kAW, kAW), q.rq1);
+        cmp("rt1", e, getb(dut->rt1_cm02h, e * kTW, kTW), q.rec << kLW | q.rl1);
+      }
+      if (q.v1v) {
+        cmp("vn1", e, getb(dut->vn1_cm02h, e * kAW, kAW), q.vn1);
+        cmp("tn1", e, getb(dut->tn1_cm02h, e * kTW, kTW), q.rec << kLW | q.vnl1);
+      }
     }
     for (unsigned j = 0; j < kNQ; ++j)
       if (m.qmv[j]) cmp("qm", j, qmo(dut, j), m.qm[j]);
@@ -612,7 +672,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   uint64_t fqhi[kNE] = {};                      // an early-freed entry stands free in miu_mq's list to this cycle
   unsigned age[kNR] = {};                       // cycles allocated, unfreed
   int last_pk = -1;                             // last cycle's pick (the pass's pk_q)
-  unsigned run_len = 0, cov_b2b = 0, cov_b3 = 0;
+  unsigned run_len = 0, cov_b2b = 0, cov_b3 = 0, cov_pair = 0;
   struct Cv { int n = 0; bool failed = false; uint64_t lastfail = 0; };
   std::map<std::pair<unsigned, uint64_t>, Cv> stand;   // (record, line): passes standing
   unsigned leave_k[kNS] = {};
@@ -626,7 +686,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       // At 80 records miu_snd's input activity saturates by a 10% spend rate
       // (medium 0.087 against high 0.084 toggles a bit a cycle), so medium
       // spends less there: check-cg orders the scenarios by input activity.
-      pload = kNR > 8 ? PLOAD_MED80 : 10; pleave = 40; ppick = 60; pstep = 50;
+      pload = kNR > 8 ? PLOAD_MED80 : 8; pleave = 40; ppick = 60; pstep = 50;
     }
     else if (scenario == "high") { pload = 60; pleave = 60; ppick = 95; pstep = 80; }
     else {
@@ -669,7 +729,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (!in.am[k]) in.am[k] = 1;
       const unsigned nlines = g.pct(40) ? 1 : g.pct(70) ? 1 + g.below(4) : 1 + g.below(kNL);
       uint64_t pool[kNL];
-      for (unsigned j = 0; j < nlines; ++j) pool[j] = g.r() & kAM;
+      // Lines on one page or two (VA[47:16], the line's bits above 9), so a
+      // pick's pair (cap 2, MA 627) often shares its page and sometimes not.
+      const uint64_t pg0 = g.r() & (kAM >> 9), pg1 = g.pct(30) ? g.r() & (kAM >> 9) : pg0;
+      for (unsigned j = 0; j < nlines; ++j) pool[j] = ((g.pct(80) ? pg0 : pg1) << 9) | (g.r() & 511);
       for (unsigned l = 0; l < kNL; ++l) in.vl[k][l] = pool[g.below(nlines)];
       for (unsigned l = 0; l < kNL; ++l) in.lo[k][l] = g.below(1u << kLB);
       in.ae[k] = prev.re[k];
@@ -833,6 +896,26 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       p.qat = b.cyc + 2;
       passes.push_back(p);
       ++rec_passes[rt >> kLW];
+      // The pair's second line (cap 2, MA 627): on the first's page, another
+      // line, its own lane's, of the same record.
+      if (rd(bb ? b.dut->pn1_cm02h : b.dut->p1_cm02h, e, 1)) {
+        const uint64_t v1 = getb(bb ? b.dut->vn1_cm02h : b.dut->va1_cm02h, e * kAW, kAW);
+        const unsigned t1 = unsigned(getb(bb ? b.dut->tn1_cm02h : b.dut->rt1_cm02h, e * kTW, kTW));
+        const unsigned L1 = t1 & (kNL - 1);
+        Cv &c1 = stand[{t1 >> kLW, v1}];
+        const bool ok1 = (t1 >> kLW) == r && v1 != va && (v1 >> 9) == (va >> 9) && b.m.s[e].vl[L1] == v1 && c1.n == 0;
+        if (!ok1 && ++b.fails <= 20)
+          std::fprintf(stderr, "rec: cycle %llu: entry %u's pair read line %011llx tag %02x: not its tag's lane's, "
+                       "off the first's page, or a second pass of the line\n", (unsigned long long)b.cyc, e,
+                       (unsigned long long)v1, t1);
+        ++c1.n;
+        Pass p1 = p;
+        p1.tag = t1;
+        p1.line = v1;
+        passes.push_back(p1);
+        ++rec_passes[r];
+        ++cov_pair;
+      }
     }
     // A query's lanes: two cycles after its tag, then it may go back.
     for (unsigned j = 0, q = 0; j < passes.size(); ++j) {
@@ -910,11 +993,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // (miu_rec_r8), where it is required.
   const bool full_reach = kNR <= kNE;
   if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 || cov_early < 100 ||
-              cov_b2b < 100 || !cov_b3 || (ctl.empty() && (!cov_hdef || !b.cov_mfl)))) {
+              cov_b2b < 100 || !cov_b3 || cov_pair < 100 || (ctl.empty() && (!cov_hdef || !b.cov_mfl || !b.byps)))) {
     std::fprintf(stderr, "rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u "
-                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu early frees %u\n",
+                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu early frees %u "
+                 "pairs %u S1 bypasses %llu\n",
                  cov_full, cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3,
-                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl, cov_early);
+                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl, cov_early, cov_pair,
+                 (unsigned long long)b.byps);
     ++b.fails;
   }
   std::printf("rec%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -923,9 +1008,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty()) {
     std::printf("rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u of one %u "
-                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu\n", cov_full, cov_two,
-                cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3, (unsigned long long)cov_hdef,
-                (unsigned long long)b.cov_mfl);
+                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu pairs %u S1 bypasses %llu\n", cov_full,
+                cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3, (unsigned long long)cov_hdef,
+                (unsigned long long)b.cov_mfl, cov_pair, (unsigned long long)b.byps);
     std::printf("rec: passes a record took (1..32, more):");
     for (unsigned i = 1; i <= kNL + 1; ++i) std::printf(" %u", hist[i]);
     std::printf("\n");
@@ -947,7 +1032,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

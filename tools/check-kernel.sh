@@ -634,8 +634,9 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
-miu=model movi-in-lane total=266
+miu=model gather@CCV_MIU_DCU_IDS=8 hit_under_miss=2
+miu=model movi-in-lane total=262
+miu=model kill-cmpl at=2730
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
@@ -665,8 +666,8 @@ dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
 dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
-dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
-dcu=model,miu=model stream l1_hit=402
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=8 hit_under_miss=17
+dcu=model,miu=model stream l1_hit=411
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
@@ -727,7 +728,7 @@ impl_pins() {   # kernel key, its expectations: those under this run's models
 # 354 -> 258 when ccv_lane_rcu_res's end at RCU went zero-cycle (RA's rev
 # 95: CCV_LAT_LANE 7, CCV_LAT_SFU 12): the movi's result lands a cycle
 # sooner again, so the count is the one before the bases (RI-16's list).
-# Under the MIU model its own timing gives 266 (MI-131): an IMPL_PINS row.
+# Under the MIU model its own timing gives 262 (MI-131; 266 before the cap-2 flip): an IMPL_PINS row.
 MOVI_TOTAL=$(impl_pins movi-in-lane total=258); MOVI_TOTAL=${MOVI_TOTAL#total=}
 run movi-in-lane
 L="$B/kernel_movi-in-lane.log"
@@ -1112,7 +1113,7 @@ while read -r k want; do
   [ -z "$k" ] && continue
   want=$(impl_pins "$k" "$want")
   # k@VAR=N: the run under that environment, for a bin only a narrower
-  # resource reaches (gather@CCV_MIU_DCU_IDS=16: MIU waits for a DCU id,
+  # resource reaches (gather@CCV_MIU_DCU_IDS=8: MIU waits for a DCU id (at 16 until the cap-2 flip's round robin spread the passes over the slots, MI-253),
   # which MA-6's 64 ids leave unreached by any kernel).
   # Two variables join with + (transp4@A=1+B=1).
   env=""; case "$k" in *@*) env=${k#*@}; env=${env//+/ }; k=${k%%@*} ;; esac
@@ -1140,7 +1141,7 @@ while read -r k want; do
 done <<'KERNELS'
 unal   line_split=3 lines_peak=2 partial_line=2 full_line=0 l1_inelig=2 l1_nohit=2
 gather lines_peak=32 line_split=2 partial_line=32 full_line=0 dcu_id_wait=0 l1_inelig=1 l1_nohit=1
-gather@CCV_MIU_DCU_IDS=16 lines_peak=32 dcu_id_wait>0 hit_under_miss=2
+gather@CCV_MIU_DCU_IDS=8 lines_peak=32 dcu_id_wait>0 hit_under_miss=2
 loop   redirect=99 ckpt_free=1 reg_reuse>0
 brs    redirect=1 ckpt_peak=4 ckpt_full>0 ckpt_free=5
 mload  copy=2 zero_read=1

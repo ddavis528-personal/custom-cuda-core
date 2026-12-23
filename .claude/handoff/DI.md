@@ -42,7 +42,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): DI-310 (rev 359, row m8yvbw8rqgz.555664; IN, TI notified) answers IN-168 (3): 4a12170d7 on
+NOW (newest): MI-256 (MI tab c1311541-4219 rev 275) rang DI-306: merged MI's cap-2 flip 85ddd45d5
+   (check-kernel.sh conflict: our newer dcu=model rows kept over MI's stale ones). DCU-model check-kernel
+   ($S/ck-dcu4.txt) failed only gather@8 17 (MI's pin 10) and stream 411 (402); re-pinned both (gather
+   needs check-kernel's RAU env: line 329). movi-in-lane 283 and kill-cmpl 1930 hold. Gate-push, then a
+   DI row closing DI-306 (Needs MI, TI FYI).
+PREVIOUS (11): DI-310 (rev 359, row m8yvbw8rqgz.555664; IN, TI notified) answers IN-168 (3): 4a12170d7 on
    gate-scratch/DI-rst (di-rst in $S/rst, on bef8fcb81): unit ccv_dcu in test/dcu/cg-units.json (PCA's
    ccv_pca form; 33 blackboxes from $S/dcu_hier.py), cg-build.sh case ccv_dcu, bench test/dcu/tb_cg_dcu.sv.
    check-cg --unit ccv_dcu passes (6 flops, 7 allowed; $S/cgdcu/cg.txt). NGD needs no top unit. Waits on
