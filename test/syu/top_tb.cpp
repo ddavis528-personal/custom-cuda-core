@@ -111,6 +111,7 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> tfp;
   uint64_t t = 0, cycles = 0, checked = 0, fails = 0;
   std::string where;
+  unsigned ep_last = 0;   // the last kill's epoch at the port, across traces
   explicit Bench(const char *vcd) {
     ctx->commandArgs(g_argc, g_argv);
     m.reset(new Vsyu_top_tb(ctx.get()));
@@ -329,6 +330,16 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
   Owed vowed[4], powed[4][2];
   unsigned epoch = 0;
   bool ack = false;
+  // kill_epoch's contract: each kill's epoch differs from the last one's
+  // (RAU's count), and RAU is not reset between kernels. The traces are
+  // the model's tests, each from its own reset, so most of them start at
+  // epoch 1. The bench rotates each trace's epochs by one offset, so the
+  // trace's first kill follows the last trace's, and checks kill_ack_epoch
+  // through the same offset. Only the epoch's value changes, never when a
+  // kill lands (SI-37; CG-3's scenarios are checked traffic).
+  unsigned ep_off = 0;
+  for (size_t i = 0; i != tr.n; ++i)
+    if (tr.f[i].kill) { ep_off = (b.ep_last + 1u - tr.f[i].kill_epoch) & 3u; break; }
   std::vector<uint8_t> wk[4], vl[4];   // the outbound wakes and valids, a cycle each
   int64_t qsc_rose = -1000;
   bool qsc_last = false;
@@ -349,7 +360,8 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
     b.m->kill_valid = R1 && R1->kill;
     if (R && R->kill) {
       b.m->kill_warp_mask = R->kill_mask;
-      b.m->kill_epoch = R->kill_epoch;
+      b.m->kill_epoch = (R->kill_epoch + ep_off) & 3u;
+      b.ep_last = b.m->kill_epoch;
     }
     if (T2 && T2->tw_v) b.m->cru_twake_valid = 1, b.m->cru_twake_id = T2->tw_id;
     if (T2 && T2->mw_v) b.m->dcu_mwake_valid = 1, b.m->dcu_mwake_id = T2->mw_id;
@@ -396,7 +408,7 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
       prel_b = R ? R->bar_rel : 0;
       prel_o = R ? R->op_rel : 0;
     }
-    if (T && T->kill) epoch = T->kill_epoch;
+    if (T && T->kill) epoch = (T->kill_epoch + ep_off) & 3u;
     for (unsigned ch = 0; ch != 4; ++ch) {
       const bool v = ch == 0 ? b.m->syu_ooe_rel_valid : ch == 1 ? b.m->syu_fet_rel_valid
                      : ch == 2 ? b.m->syu_rau_ready_valid : b.m->syu_cru_wait_valid;

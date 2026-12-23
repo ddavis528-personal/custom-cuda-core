@@ -1451,22 +1451,6 @@
    "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
    "date": "2026-12-21",
    "lead": true
-  },
-  {
-   "module": "ccv_syu",
-   "rule": "CG-3",
-   "target": "kd_ep_cb01h",
-   "floor_pct": {
-    "medium": 26,
-    "high": 26
-   },
-   "measured_pct": {
-    "medium": 28,
-    "high": 28
-   },
-   "why": "The kill's boundary flops, mask and epoch (34 flops; P4, CCV-L22: gated receivers, held until the next kill), on core_clk under kd_en = the kill valid's own capture flop, so a kill that lands while SYU sleeps is held. Every kill opens the gate once; the bench's kills repeat their mask and epoch, so they change on 28% of 40 enabled cycles (medium) and of 80 (high), idle none. No narrower enable exists: a compare against the held mask needs kill_warp_mask, an input (CG-5). Ungated they would be 34 flops written every cycle. Floors 2 under.",
-   "by": "SI",
-   "date": "2026-12-21"
   }
 ]
 }
