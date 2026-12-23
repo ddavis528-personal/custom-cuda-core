@@ -488,6 +488,11 @@ module ccv_syu (
   // cancels allow (SI-29 (2), SA's (a)). Controls: FRONT_NOFRSV and
   // ANS_NOFRSV, each caught by the cru-room test (ends-cru-room).
   `CCV_ASSERT(syu_top_cru_room, chk_cqn_cb03h <= 4'(2 * ccv_params_pkg::CCV_CREDIT_DEPTH))
+  // cfree's own bound (SA tab rev 94): cfree plus the credit ans landed last
+  // cycle never exceeds the credits, which an uncounted reservation breaks.
+  // No lower bound: a cancel's 0 and a count can be pushed against one
+  // reservation, so cfree reaches -1 by design. Control: ANS_NOFRSV.
+  `CCV_ASSERT(syu_top_cru_rsv, $signed(a_cfree_cb03h + $signed(FW'(a_cfcr_cb03h))) <= $signed(FW'(ccv_params_pkg::CCV_CREDIT_DEPTH)))
 `undef CCV_CLK
 `undef CCV_RST
 `endif
