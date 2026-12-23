@@ -43,7 +43,7 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 197, next WI-132. Bookmarks: WA 277, IN 137, TI 955.
+  merged; OI-477 model check in). WI tab rev 197, next WI-136. Bookmarks: WA 277, IN 137, TI 955.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
@@ -51,7 +51,7 @@ approved). Wake only on notices or Daniel.
     FAILED only "RCU block == model". The rcu_ls controls kill-k-stop and kpick-drop are NOT
     CAUGHT because the model timing 449f75771 moved the kill window. Proposed re-pin in
     test/rcu/run-lockstep.sh: 1482 becomes 1484, 1554 becomes 1556, plus an at:1320 kill-k-stop
-    run. RA's file: wait for RA to land it, or for leave to land it here. Then gate-push again
+    run. RA's file: wait for RA to land it, or for RA to say WI may land it here. Then gate-push again
     (cg and ngd passed this time). On pass: tell WA that WA-42 closes, and tell TI the pin is gated. Disk was short: cleared old $S/b114,b117,wkb,
     bctx and trees' build/; ccache capped 8G.
   - w2 97c8fd12f: merged 449f75771 + TI's b3c59e987 (pin 1460, TI-968). Gate this after the
