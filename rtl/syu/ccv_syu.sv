@@ -126,7 +126,8 @@ module ccv_syu (
   // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Three
   // kept copies, each a group of children: contexts 0-15, contexts 16-31, and
   // the rest. On core_clk, the ungated clock, so the stage runs whatever the
-  // block's gate does. Not gated: the module's allowance (as RCU's, 34137a4c4).
+  // block's gate does. Not gated, and waived: SA's rule, never charged (SA tab
+  // rev 89; rtl/cg-waivers.json). As RCU's stage, 34137a4c4.
   (* keep *) logic ca_rst_r01h_n;   // syu_ctx 0-15
   (* keep *) logic cb_rst_r01h_n;   // syu_ctx 16-31
   (* keep *) logic co_rst_r01h_n;   // gate, csr header, front, bar, ans, checks
