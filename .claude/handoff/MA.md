@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 769, IS 217, CP 169, OI 646, RA 249, RI 183, MA 698, FA 86, SA 32,
-DA 156, MI 271, WA 269, DI 354, TI 954, AR 608, SW 40, IN 55. MA 556
+Conventions 24, OA 769, IS 217, CP 169, OI 646, RA 249, RI 183, MA 702, FA 86, SA 32,
+DA 156, MI 276, WA 269, DI 361, TI 954, AR 608, SW 70, IN 153. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -42,6 +42,7 @@ None beyond the push of this commit.
 
 Full detail of every item, word for word: `MA/open-work.md`.
 
+- **MI-257 / MA 700-702 (DA ruled 2026-12-23):** cap 2 taken as landed (85ddd45d5) at S1 +0.43% (binding +0.41%); holds lifted (SW rung). Fix is PF-70 (perf-register, high priority, after block construction). MA still owes: the MIU spec tab to the cap-2 defaults (REC_CAP 2, PASS_REGS 7, S1_BYPASS 3, PASS_BIND 3) and the drain's level attribute. MA 701 closed IN-173 (DCU block-2% headroom 81 flops; DI-312: DI-310's 6-flop reset stage pending, MA's waiver rows draw on it).
 - MI-226 (MI 250): cm32 gap is 91% the record path (records 4.20M,
   RECORDS=0 2.62M, stub 2.47M; DCU stub lat 20). MA reads the limit as
   RA-28 one GPR write/section/cycle (chw 0 = all 4 sections, so 1 record
