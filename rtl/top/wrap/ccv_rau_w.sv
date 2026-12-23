@@ -161,6 +161,7 @@ module ccv_rau_w #(
     .rst_n(rst_n),
     .kill_valid(kill_valid),
     .kill_warp_mask(kill_warp_mask),
+    .kill_warp_mask_syu(kill_warp_mask_syu),
     .kill_epoch(kill_epoch),
     .kill_acks(kill_acks),
     .kill_ack_epochs(kill_ack_epochs),

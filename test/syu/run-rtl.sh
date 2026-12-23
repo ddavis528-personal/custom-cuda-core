@@ -54,7 +54,7 @@ if CCV_TB_CONTROL=hold "$out/ans/tb" "${atraces[@]}" >"$out/ans-hold.log" 2>&1; 
 else
   echo "syu-rtl: bench control hold caught: $(grep -m1 'kill_ack' "$out/ans-hold.log" || tail -1 "$out/ans-hold.log")"
 fi
-for m in TOP_QSC_NOWAKEBIT ANS_NOFRSV ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
+for m in TOP_QSC_NOWAKEBIT ANS_NOFRSV ANS_NOCRQ ANS_NOCXB ANS_SELSWAP ANS_FETSLICE ANS_CX0LATE ANS_KILLKEEP ANS_KILLPOP ANS_ACKSTAYS ANS_NOLAG; do
   test/syu/cg-build.sh syu_ans "$out/ans-$m" "CCV_MUT_$m" >"$out/ans-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ans-$m-build.log"; exit 1; }
   if "$out/ans-$m/tb" "${atraces[@]}" >"$out/ans-$m.log" 2>&1; then
@@ -68,7 +68,7 @@ done
 test/syu/cg-build.sh syu_front "$out/front" >"$out/front-build.log" 2>&1 || { tail -20 "$out/front-build.log"; exit 1; }
 ftraces=("$out"/front/trace/*.syft)
 "$out/front/tb" "${ftraces[@]}" | tail -1
-for m in FRONT_BUSYLATE FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW; do
+for m in FRONT_BUSYLATE FRONT_OPFIRST FRONT_NOAGE FRONT_PGRP FRONT_NOLA FRONT_NOFRSV FRONT_KILLKEEP FRONT_LATE FRONT_NODROP FRONT_FXARAW FRONT_NOCFCR; do
   test/syu/cg-build.sh syu_front "$out/front-$m" "CCV_MUT_$m" >"$out/front-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/front-$m-build.log"; exit 1; }
   if "$out/front-$m/tb" "${ftraces[@]}" >"$out/front-$m.log" 2>&1; then
@@ -141,14 +141,16 @@ done
 # header, over the model's top traces (syu-test --trace-top), each in both
 # clock modes; the declared loops' stale reads (syu_top_killed_lag, with
 # syu_ctx's NOKILLED as its control; syu_top_cru_room, with front's and
-# ans's frsv dropped, FRONT_NOFRSV and ANS_NOFRSV, caught by ends-cru-room)
-# and the top's own mutants (TOP_WAKE1STAGE: P14's lead check). Run once
-# rtl/syu/ccv_syu.sv is in the tree: it arrives in TI's swap commit, with
-# links.json's boundary flops (SA-31, TI-954; AR rev 287 (1)).
-if [ -f rtl/syu/ccv_syu.sv ]; then
+# ans's frsv dropped, FRONT_NOFRSV and ANS_NOFRSV, caught by ends-cru-room;
+# FRONT_NOCFCR, front's cru test without ans's landed credit, P15)
+# and the top's own mutants (TOP_WAKE1STAGE: P14's lead check). The top is
+# staged in test/syu/top/ until TI's swap commit moves it to rtl/syu/, with
+# links.json's boundary flops (SA-31, TI-954; AR rev 287 (1)); cg-build
+# takes whichever is there.
+if [ -f rtl/syu/ccv_syu.sv ] || [ -f test/syu/top/ccv_syu.sv ]; then
 test/syu/cg-build.sh ccv_syu "$out/top" >"$out/top-build.log" 2>&1 || { tail -20 "$out/top-build.log"; exit 1; }
 "$out/top/tb" "$out/top/trace" | tail -1
-for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED FRONT_NOFRSV ANS_NOFRSV; do
+for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED FRONT_NOFRSV ANS_NOFRSV FRONT_NOCFCR; do
   test/syu/cg-build.sh ccv_syu "$out/top-$m" "CCV_MUT_$m" >"$out/top-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/top-$m-build.log"; exit 1; }
   if "$out/top-$m/tb" "$out/top-$m/trace" >"$out/top-$m.log" 2>&1; then
@@ -158,6 +160,6 @@ for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_Q
   fi
 done
 else
-  echo "syu-rtl: ccv_syu not yet in the tree (TI's swap, SA-31): its bench skipped"
+  echo "syu-rtl: no ccv_syu: its bench skipped"
 fi
 [ $fail = 0 ] && echo 'syu-rtl: all passed'

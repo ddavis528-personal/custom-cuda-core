@@ -205,6 +205,7 @@ void checkStart(Bench &b, const BarRec &R, const BarRec *P) {
   if (R.m_v) b.eq<unsigned>(cyc, "M clears", m->mclr_o_cb01h, R.m_clr);
   if (R.m_v) b.eq<unsigned>(cyc, "M flips its parity", m->mfl_o_cb01h, R.m_clr && !R.m_nfl);
   if (R.m_v) b.eq<unsigned>(cyc, "M count-rule arrive phase (mcwa)", m->mcwa_o_cb01h, R.m_cw);
+  if (R.m_v) b.eq<unsigned>(cyc, "M count-rule arrive phase (mcwa, pipe's copy)", m->mcwap_o_cb01h, R.m_cw);
   b.eq<unsigned>(cyc, "M final phase next", m->mnxf_o_cb01h, R.m_nxf);
   if (R.m_v) b.eq<unsigned>(cyc, "M init's first cycle (mi1)", m->mi1_o_cb01h, R.m_i1);
   // A count-rule phase's remainder (pipe's rank select); the parities as

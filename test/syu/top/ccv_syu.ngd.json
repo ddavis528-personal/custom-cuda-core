@@ -1,0 +1,11 @@
+{
+  "module": "ccv_syu",
+  "ports": {
+    "kill_warp_mask": {
+      "arrival": 9.0,
+      "by": "SA (SA-34, AR 596; Daniel's ruling that block architects grant in-block budgets, DA tab rev 159)",
+      "date": "2026-12-21",
+      "why": "P15 (SYU tab rev 171): RAU's kill broadcast, outside links.json, read by the landing-cycle look-ahead before its first flop: in-side up to 15.0 NGD (syu_bar_cnt 15.0, syu_front 13.3, syu_bar_pipe 10.5), 24.0 in all. The 9 outside SYU cover RAU's kill output and the broadcast wire, on AR 596's conditions: RAU drives SYU's copy from its own (* keep *) flop at required 0, with only SYU's pins on the net (WA); Q-42's floorplan constraint, SYU within 9 NGD of that flop with no repeater (TI); else SA's fallback row to TI (the kill a cycle later, CCV_SYU_KILL_ACK_BOUND 8 to 9). P4's timing, kill_ack and the bound are unchanged."
+    }
+  }
+}

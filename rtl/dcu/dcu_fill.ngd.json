@@ -1,119 +1,53 @@
 {
   "module": "dcu_fill",
   "ports": {
-    "wb_cc06h": {
+    "bchk_cc05h": {
       "required": 0.0,
-      "by": "MA (MA rev 180, DI-40)",
-      "date": "2026-11-23",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
-    "wown_cc06h": {
+    "bdata_cc05h": {
       "required": 0.0,
-      "by": "MA (MA rev 180, DI-40)",
-      "date": "2026-11-23",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     },
-    "rov_cc02h": {
+    "blist_cc05h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bmiss_cc05h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "bnl_cc06h": {
+      "required": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "fcnt_cc05h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+      "by": "MA (MA rev 486, DI-175)",
+      "date": "2026-12-06",
+      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
     },
-    "rstp_cc02h": {
+    "fpend_cc04h": {
+      "required": 0.7,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "hpf_cc05h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a flop (every driver is a flop: arrival 0); MA's budget for this input is 22 NGD inside dcu_fill (its picks, g_mpick), the driving side 0."
-    },
-    "rgv_cc03h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rgb_cc03h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rpa_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rrid_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rop_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rexcl_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rfold_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rsti_cc03h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
-    },
-    "rpa_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rrid_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rop_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rexcl_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rfold_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "rsti_cc04h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "hv_cc05h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "From a flop (every driver is a flop: arrival 0); MA's budget for this input is 15 NGD inside dcu_fill (its picks, g_mpick), the driving side 0."
+      "by": "DI, MA, DI-232",
+      "date": "2026-12-15",
+      "why": "From dcu_mshr's hpf_q flop (* keep *), the head's prefetch bit (MA-70: demand heads first); a flop arrives at 0 (the DCU tab's rev 104 rule), as hv and hstp."
     },
     "hstp_cc05h": {
       "arrival": 0.0,
@@ -121,11 +55,53 @@
       "date": "2026-11-27",
       "why": "From a flop (every driver is a flop: arrival 0); MA's budget for this input is 25 NGD inside dcu_fill (its picks, g_mpick), the driving side 0."
     },
-    "sbk_cc05h": {
+    "hv_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a flop (every driver is a flop: arrival 0); MA's budget for this input is 15 NGD inside dcu_fill (its picks, g_mpick), the driving side 0."
+    },
+    "mcid_cc06h": {
       "required": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "mcoh_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "mcr_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "mpa_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "mrid_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "mv_cc05h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "pcoh_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
     },
     "pid_cc05h": {
       "arrival": 0.0,
@@ -139,59 +115,131 @@
       "date": "2026-11-27",
       "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
     },
-    "pcoh_cc05h": {
+    "rexcl_cc03h": {
       "arrival": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
     },
-    "mcr_cc04h": {
+    "rexcl_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "rfold_cc03h": {
       "arrival": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
     },
-    "mv_cc05h": {
+    "rfold_cc04h": {
       "required": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
-    "mrid_cc06h": {
+    "rgb_cc03h": {
       "required": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
-    "mpa_cc06h": {
+    "rgv_cc03h": {
       "required": 0.0,
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
     },
-    "mcoh_cc06h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "mcid_cc06h": {
-      "required": 0.0,
-      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
-      "date": "2026-11-27",
-      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
-    },
-    "fcnt_cc05h": {
+    "rop_cc03h": {
       "arrival": 0.0,
-      "by": "MA (MA rev 486, DI-175)",
-      "date": "2026-12-06",
-      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
     },
-    "hpf_cc05h": {
+    "rop_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "rov_cc02h": {
       "arrival": 0.0,
-      "by": "DI, MA, DI-232",
-      "date": "2026-12-15",
-      "why": "From dcu_mshr's hpf_q flop (* keep *), the head's prefetch bit (MA-70: demand heads first); a flop arrives at 0 (the DCU tab's rev 104 rule), as hv and hstp."
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "rpa_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "rpa_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "rrid_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "rrid_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "rsti_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a neighbour's flops or a channel (the DCU tab's rev 104 rule: every input from a flop or a channel arrives at 0 unless listed)."
+    },
+    "rsti_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "rstp_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "From a flop (every driver is a flop: arrival 0); MA's budget for this input is 22 NGD inside dcu_fill (its picks, g_mpick), the driving side 0."
+    },
+    "sbk_cc05h": {
+      "required": 0.0,
+      "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
+      "date": "2026-11-27",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "wb_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "wown_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "xid_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
+    },
+    "xv_cc06h": {
+      "required": 0.0,
+      "by": "DI (per Daniel: DI sets budgets between DCU's own child ports)",
+      "date": "2026-12-20",
+      "why": "Measured at the ccv_dcu block check: the output launches at its unit's measured ro, rounded up to 0.1 NGD; every reader's arrival in this block is this plus the parent net's fanout term, and each reader's ir fits within 25 after it."
     }
   }
 }
