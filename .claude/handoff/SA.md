@@ -323,8 +323,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   block reset stage for CCV_RST_LAT = 2 (AR 598 (a); as RI's 34137a4c4), which
   holds TI's all-block RST_LAT push; S19 specifies it (rev 177). SA told SI
   the order: reset stage, then the why rewrite, cru_rsv, the K proof.
-  Next from SA: SI's reset stage; SI's K proof -> S16's FIFO sizing; WI's
-  keep flop.
+- SI rev 73: no K < 8 holds under ans's port contract (K=7 fails at frame
+  11); K=8 clean in BMC to 40, induction/PDR open. SA (SA rev 96; S16 and
+  S19, SYU tab rev 178-179): the FIFO stays 9 slots, QD 8; no system-level
+  proof asked. Area lever for later: narrow ans's input contract with
+  assumptions front proves as guarantees.
+  Next from SA: SI's reset stage; then SI's (a) why rewrite and (b)
+  syu_top_cru_rsv; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -335,7 +340,7 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 95, SI 70, DA 155, WA 209. 
+  FA 51, SA 96, SI 73, DA 155, WA 209. 
 - Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
