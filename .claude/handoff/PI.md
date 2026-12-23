@@ -28,7 +28,11 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
+- SW-19 done: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55
+  (SCOPED PASS; pca_formal 3,161 s). TI-977: pca_stats.py kill window
+  [t_first, t_home - 1] (the model takes a kill at k+1), in the next push;
+  answer re:SW-19 and re:TI-977 after it, ring SW and TI.
+- Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
   u_eng/u_pcsr); each child flops once more = CCV_RST_LAT 2. Five per-child
@@ -45,6 +49,12 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   Q-37; exact CCV_RST_LAT is IN's check). Driver $S/ar598/rst2ctl.py runs
   block_reset on the pca block alone (needs rtl/generated: run gen-params,
   gen-interfaces, gen-ops, gen-csr, gen-top first in a fresh worktree).
+  TI-972 (TI rev 959): TI's half of CCV_RST_LAT=2 on gate-scratch/TI-rst2
+  for one combined push; PI answered at PI rev 103 (rung): merge 98d9da5a9
+  (0f7ce2053 + 4d5b9b403). If TI rings that pca's block budget is over
+  242.6, gate pca_eng flops (never a waiver).
+  Retired worktrees' diffs and tarballs saved on gate-scratch/PI-pca,
+  archive/pi-wt-retired/ (44e9803dc); Daniel: such saves need no asking.
   Next: TI-840 (beats 5 -> 4) when it lands (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
@@ -107,8 +117,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    ports are held straight, not budgeted. Before every push:
    `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv` and
    `$S/cgbudget.py <unit>` for an `F open False` line.
-5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
-   refused PI's rm): the user deletes them.
+5. Stray logs /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (11 kB;
+   Claude Code's rm safety check refuses them): left in place. Never ask
+   Daniel to clean up PI's disks or files (Daniel, 2026-12-23).
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
@@ -137,8 +148,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   on a fetch of TI-mig once it has params and schema. PI may not push to
   gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
   (PI/rules.md): push it there and raise a row for TI to merge it.
-- PI tab rev 102 (re:OI-480 at 100, AR-598 at 101, re:AR-598 checks at
-  102). Bookmarks AR 609, WA 275, PCA spec tab 102.
+- PI tab rev 103 (re:OI-480 at 100, AR-598 at 101, re:AR-598 checks at
+  102, re:TI-972 at 103). Merged SWEEP source 3bed903cf (pushed 3a3f0c74f). Bookmarks AR 609, WA 275, PCA spec tab 102.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 
