@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <unordered_set>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -102,22 +103,30 @@ struct Config {
   /// keeps behind the discard's own store could return (cm128's hang at
   /// 2fbae874e, OI-471). 0 is the control no-reserve, which must hang.
   unsigned discard_reserve = 1;
-  /// discard_reserve_cond 1 (OA 760 (b), priced; OI-479): the reserve is
+  /// discard_reserve_cond 1 (OA 760 (b); OI-479; the default since OA 762, +0.002% S1): the reserve is
   /// kept, on pipe 0 (a discard's) only, while some warp holds an
   /// uncommitted store in its ROB, the only case in which every credit can
   /// wait on a discard (MA 679), or while a discard is queued; otherwise an
   /// ordinary memop may take any pipe's last credit. 2 (a price arm): pipe 0
   /// keeps it always, the other pipes never. inject_reserve_cond_off (the control): the
   /// condition never holds, so no reserve is kept and the unit case hangs.
-  unsigned discard_reserve_cond = 0;
+  unsigned discard_reserve_cond = 1;   // OA 762: the default
   bool inject_reserve_cond_off = false;
   /// inject_reserve_cond_narrow (OA 761 (1), a control): OA 760's narrower
   /// condition, a memop at MIU behind an uncommitted store of its own warp
   /// (own-warp-blocked only), for discard_reserve_cond; it must hang.
   bool inject_reserve_cond_narrow = false;
   /// OA 752's assertion: a queued bulk discard leaves within this many
-  /// cycles of reaching the head of the discard queue.
+  /// cycles of reaching the head of the discard queue. OA 765 (1): this
+  /// bound is a discard whose squash had stores at MIU.
   unsigned discard_wait_max = 64;
+  /// OA 765 (2), OA 766: a store-less discard (a demotion's discard_all)
+  /// waits on one P0 credit's return, which the memop credit contract
+  /// bounds: CCV_P_TIMEOUT_MEMOP, derived, not copied, so it follows the
+  /// param. Every late discard is counted (discard.wait_late_free,
+  /// discard.wait_late_store) and the store-less maximum kept in
+  /// discard.wait_free_max (OA 766's drift report).
+  unsigned discard_wait_free_max = ccv::prov::kTimeoutMemop;
   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
@@ -2320,6 +2329,11 @@ public:
     /// MA-5: the memop slots select found credited, and the credits that
     /// came back this cycle (ooe_sched's return input, a cycle ahead).
     unsigned sel_cok = 0xF, sel_cret = 0;
+    /// OA 762: the pipes that keep OA 752's discard reserve this cycle
+    /// (ooe_sched's rsv input, a cycle ahead): pipe 0 while the condition
+    /// holds under discard_reserve_cond, every pipe without it. The
+    /// condition alone, whatever discard_reserve is (no-reserve's control).
+    unsigned sel_rsv = 0xF;
     bool sel_live = false;
     /// RA-17's: a migration is in flight this cycle (under idle_r_k).
     bool sel_mig = false;
@@ -3219,7 +3233,8 @@ private:
   unsigned mdok_ = 0xF;                ///< OA 752: the slots a bulk discard may take (the reserved credit too)
   uint64_t disc_head_at_ = 0;          ///< OA 752: the cycle the discard queue's head got there; 0 none
   uint64_t disc_sent_ = 0, disc_sent_seen_ = 0;   ///< OA 752: discards sent, and as last checked
-  bool disc_wait_err_ = false;
+  bool disc_wait_late_ = false;        ///< OA 765: the head's wait is already counted late
+  std::unordered_set<uint64_t> disc_store_tids_;   ///< OA 765 (1): queued discards whose squash had stores at MIU
   unsigned resv_hold_ = 0;              ///< OA 760 (b): pipes holding a memop behind an own-warp store
   unsigned disc_grant_ = 0;             ///< OA 752: the pipes a bulk discard took this cycle
   unsigned memop_pick_ = ~0u;          ///< MA-5: the slot doIssue sends the granted memop on
