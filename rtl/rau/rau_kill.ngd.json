@@ -79,12 +79,6 @@
       "date": "2026-12-05",
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
-    "kmask_a_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
-    },
     "kmask_c_ca02h": {
       "required": 0.0,
       "by": "WA revs 99-101 (WA-33)",

@@ -907,6 +907,61 @@ def clk_domain(name):
     return m.group(2) if m else None
 
 
+def copy_refusal(body, decl, fb_ok, reader, d):
+    """Why reader is not its declared original register again (EI-43), or
+    None. See the copy_of entry's check in CCV-L23."""
+    orig = d.get("copy_of")
+    if "from" in d or "loop" in d:
+        return "a copy takes its original's reads: give no \"from\" or \"loop\""
+    od = decl.get(orig) if isinstance(orig, str) else None
+    if not od or "copy_of" in od:
+        return "%r has no declared feedback reads of its own in this file" % (orig,)
+    reads = od.get("from")
+    if not isinstance(reads, dict) or not reads or \
+            not set(reads) <= fb_ok.get(orig, set()):
+        return "the original's declared reads do not all hold"
+    so, sr = stage_of(orig), stage_of(reader)
+    if so is None or sr is None or so[2] != sr[2]:
+        return "it is not at its original's stage"
+    def writes(name):
+        out, other = [], False
+        for kind, clk, b, ln, pos in always_blocks(body):
+            for p, lhs, op, rhs in assignments(b):
+                if lhs != name:
+                    continue
+                if kind != "ff" or op != "<=":
+                    other = True
+                    continue
+                m = ASSIGN_RE.match(b, p)
+                out.append((pos, b, p, m.end(), " ".join(b[m.end(1):m.start(2)].split()),
+                            clk, " ".join(rhs.split())))
+        for m in re.finditer(r"\bassign\s+[^;]+;", body):
+            if any(lhs == name for _, lhs, _, _ in assignments(m.group(0)[len("assign"):])):
+                other = True
+        if any(name in ns for ns, _ in concat_assignments(body)):
+            other = True
+        return out, other
+    wr, xr = writes(reader)
+    wo, xo = writes(orig)
+    if xr or not wr:
+        return "it must be written in always_ff alone, with <="
+    if len(wr) != len(wo):
+        return "it is written %d time(s), its original %d" % (len(wr), len(wo))
+    for (pr, br, ar, er, ir, cr, rr), (po, bo, ao, eo, io, co, ro) in zip(wr, wo):
+        if pr != po or cr != co:
+            return "a write is not in its original's always_ff"
+        if ir != io or rr != ro:
+            return "a write is not its original's (index %r, next value %r; the " \
+                "original's %r, %r)" % (ir, rr, io, ro)
+        lo, hi = (eo, ar) if ao < ar else (er, ao)
+        between = re.sub(r"\[[^\]]*\]", "", br[lo:hi])
+        if re.search(r"\b(if|else|case[zx]?|begin|end\w*|for|default|unique|priority)\b|:",
+                     between):
+            return "a write is not beside its original's: a branch lies between, so " \
+                "the enable may differ"
+    return None
+
+
 def always_blocks(src):
     """(kind, clock_or_None, body, line, pos) for each always block.
 
@@ -985,7 +1040,7 @@ def cond_regions(body):
     return out
 
 
-ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\])?\s*"
+ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\]\s*)*"
                        r"(<<<=|>>>=|<<=|>>=|<=|[|&^+\-*/%]?=)(?!=)\s*([^;]+);")
 
 
@@ -2196,7 +2251,8 @@ def check_file(path, rel):
                             # less its offset: the reader's own (OI's rev 189,
                             # OA's rev 212), so its other inputs stay checked.
                             byp_ok.setdefault(reader, {})[rd] = ahead
-            for reader, d in sorted((k, v) for k, v in decl.items() if "." not in k):
+            for reader, d in sorted((k, v) for k, v in decl.items()
+                                    if "." not in k and "copy_of" not in v):
                 reads = d.get("from", [])
                 if not signed(d.get("by"), signers):
                     add("CCV-L23", ln0,
@@ -2255,6 +2311,29 @@ def check_file(path, rel):
                             % (fp, reader, rd, rd, reader))
                     else:
                         fb_ok.setdefault(reader, set()).add(rd)
+            # A kept copy of a loop register (EI-43): the depth rule copies a
+            # register that drives an output, and the copy reads what its
+            # original reads, but closes no loop of its own here. Declared
+            # {"copy_of": <original>}, it takes the original's verified reads
+            # when the lint finds it is that register again: the original's
+            # declared reads all hold, both carry one stage, and each of the
+            # copy's writes is the original's, beside it (same index, same
+            # next value, no branch between, so the same enable), and nothing
+            # else drives it.
+            for reader, d in sorted((k, v) for k, v in decl.items()
+                                    if "." not in k and "copy_of" in v):
+                if not signed(d.get("by"), signers):
+                    add("CCV-L23", ln0,
+                        "%s: %s's declared copy is not an architect's (by %r; it needs "
+                        "%s): each is reviewed before it is listed"
+                        % (fp, reader, d.get("by"), ", ".join(signers)))
+                    continue
+                why = copy_refusal(body, decl, fb_ok, reader, d)
+                if why:
+                    add("CCV-L23", ln0, "%s: %s's declared copy of %s is refused: %s"
+                        % (fp, reader, d.get("copy_of"), why))
+                else:
+                    fb_ok.setdefault(reader, set()).update(fb_ok.get(d["copy_of"], ()))
 
         def rhs_stages(expr, lhs, own=None):
             out = []
@@ -2273,7 +2352,9 @@ def check_file(path, rel):
             reads = [m.start() for m in re.finditer(r"\b%s\b" % re.escape(net), src)
                      # an assignment's target is no read, a compound one
                      # ("x |= y") included (MI-225)
-                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?"
+                     # ("x |= y") included (MI-225), and a target with
+                     # any number of indices, "x[i][j] =" (EI-43, DI-303)
+                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)*"
                                      r"(?:<<<|>>>|<<|>>|[|&^+\-*/%])?=(?!=)",
                                      src[m.end():])]
             reads = [r for r in reads if not re.search(r"\blogic\b[^;]*$", src[max(0, r - 200):r])]

@@ -250,7 +250,8 @@ private:
     else if (s == "retire") emit(now_, tid, EV_RETIRE, UNIT_OOE, w, uint32_t(a), 0xffffffffu);
     // Coverage bins (docs/coverage.md), counted where the path is taken.
     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
-             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared")
+             s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared" ||
+             s == "discard_reserved")
       k_.hit(n);
   }
 

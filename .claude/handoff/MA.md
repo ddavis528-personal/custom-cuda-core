@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 681, FA 86, SA 32,
-DA 156, MI 265, WA 180, DI 349, TI 940, AR 603, SW 40, IN 55. MA 556
+Conventions 24, OA 757, IS 217, CP 169, OI 646, RA 249, RI 183, MA 696, FA 86, SA 32,
+DA 156, MI 271, WA 269, DI 354, TI 949, AR 608, SW 40, IN 55. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -173,6 +173,14 @@ Full detail of every item, word for word: `MA/open-work.md`.
   that commit; IN only if DI's gate fails the default sum. DI-299 agrees
   (MA 672 closed).
   TI-953: fanout_copies + 4 no_flop ends landed (9c8c43a46); MA 676
+  MI-252: ruled (a) for the 7 miu_pass regs (reg r on slot r mod 4, outputs 4->7, 2:1 on the take); model carries the binding or shows cycle-identical; miu_lead/miu_a2 selects in budget, no stage. MA 696, rang MI.
+  MI-251: S1b gate met (24.8 NGD, +4 flops, +135 cells); mode 3 (one hash) accepted. Flip waits on: cm32/cm128 at mode 3 within 0.5% of mode 2, the 7 miu_pass regs within 25 NGD and no new stage (else back to MA), the gate. MA 695, rang MI. At the flip: update miu-impl and the MIU spec tab.
+  MI-250 / DA ruling: cap 2 + S1 bypass mode 2 taken, gated on NGD (S1b within 25, no new stage); MI builds in mi-c2 and reports measured cells/flops/NGD; then MA updates miu-impl and MIU spec tab at the flip. MA 693-694, rang MI.
+  TI-962/AR-597/WA re:AR-597: drain is a level channel, valid on a change only, no credit, no stall (WA chose). MA 689 (no objection to (b)), MA 690 (pointer), MA 691 (consent for MIU's end; MI names reset value to TI; rang WA).
+  TI-961 (2): consented, ccv_miu_rau_drain credit-free (fixed_latency), MIU drives it every cycle; MI's model same push. MA 688, rang TI, MI.
+  DI-303: u_fill.rstp_cc02h CCV-L23 entry signed (rov's twin, hst_q flop); MA 686, rang DI.
+  MI-248: S1 unchanged on the new baseline (+0.48%, contend +11.5%); package to DA (MA 684). DA (chat): cap 2 held, try an S1 bypass first: a one-line pick skips cap 2's second S1 stage (MA 685, rang MI). Wait: MI's S1/cm32/cm128 + RTL cost; then back to DA.
+  MI-247: default cap 1+room+one-line landed (9e54e9490), cm128 room = no room. pick_one alone costs cm128 13% vs old model (RTL's own). Cap-2 package: cm32 -14.8%, cm128 -20.4% (9280713 vs 11659977) at 7 regs; cost ~+386k cells/+16.1k flops plus ~+460 flops for 7 regs (likely a stage), trim (i) -82 flops. MA 683 asked MI for S1 on the new baseline; then take all to DA. Rang MI.
   MI-246: the 14% was the model's bug (two lines a pick; RTL asks one). MA 681: default back to cap 1 + room + one line a pick (if cm128 within 0.5%); backed TI's consent to pin old pass timing on 3 DCU-stress runs; miu-impl.md updated. Rang MI, TI. Cap 2 still to DA (S1 +0.48%): wait for MI's 7-reg cost, trims, S1 rebaseline.
   MI-245: room rule costs cap 1 +14.1% cm128 in the RTL as built (miu_pass room_cm02h), unpriced by the model; cap 2 S1 +0.48% fails DA's condition. MA 680: MI makes room the model default and prices cap 1 at 5/6 regs and hold 3; cap 2 held, back to DA with the 7-reg cost + trims (told Daniel in chat). Rang MI.
   OA 757: no MIU guarantee (credit = queue entry, MA-5; loads wait behind own-warp stores, TI-27 (d)); OOE's discard reserve stays; MA 679, rang OA.

@@ -52,6 +52,7 @@ struct In {
 struct Model {
   bool am = false;
   bool ap = false, ahit = false, r0 = false, ak = false;
+  uint32_t cq = 0;   // the clear's entry flop: the port a cycle late
   unsigned aset = 0, away = 0, awarp = 0;
   bool v[kNE] = {}, t[kNE] = {}, tprb[kNE] = {};
   unsigned eset[kNE] = {}, eway[kNE] = {};
@@ -66,9 +67,12 @@ struct Model {
   }
   void step(const In &x) {
     ev_kill = ev_clr_pick = ev_r0 = ev_r1 = ev_miss = ev_rearm = ev_prb_wake = false;
+    const uint32_t clr = cq;
+    bool cq_en = cq || am || ap;
+    for (unsigned i = 0; i < kNE; ++i) cq_en |= v[i];
     bool r0n = false;
     for (unsigned k = 0; k < kNW; ++k) r0n |= match(x, k, x.aset, x.away);
-    const bool akn = (x.clr >> x.awarp) & 1;
+    const bool akn = (clr >> x.awarp) & 1;
     bool r1 = false;
     for (unsigned k = 0; k < kNW; ++k) r1 |= match(x, k, aset, away);
     const bool at = !ahit || r0 || r1;
@@ -82,12 +86,12 @@ struct Model {
     int pk = -1;
     for (unsigned i = 0; i < kNE && pk < 0; ++i)
       if (t[i] && v[i] && !(ap && awarp == i)) pk = int(i);
-    const bool fire = pk >= 0 && !((x.clr >> pk) & 1);
+    const bool fire = pk >= 0 && !((clr >> pk) & 1);
     ev_clr_pick = pk >= 0 && !fire;
     ev_prb_wake = fire && tprb[pk];
     bool vn[kNE], tn[kNE], tpn[kNE];
     for (unsigned i = 0; i < kNE; ++i) {
-      if (((x.clr >> i) & 1) || int(i) == pk) {
+      if (((clr >> i) & 1) || int(i) == pk) {
         vn[i] = tn[i] = tpn[i] = false;
       } else if (ap && awarp == i) {
         ev_kill |= ak;
@@ -125,6 +129,7 @@ struct Model {
       awarp = x.awarp;
     }
     am = x.al;
+    if (cq_en) cq = x.clr;
   }
 };
 
