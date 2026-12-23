@@ -40,7 +40,13 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
-- Origin tip 57a293b58: tools/gate-times.py (report / regated; Daniel's
+- IN FLIGHT: SI-36 (CCV-L22 reads a core_clk block as its own statement and
+  passes a reset stage by name; 140d237b2, check-1d control, 3 mutants
+  caught) gate-push job /root/ccv-logs/job-gate-push-20261223-021157-2567.log
+  in in-formal. On pass: IN row Re SI-36 (guide's L22 line names only the
+  wake detector; AR 598's stage is AR's text), ring SI. Pushed before it:
+  f0aabf5a7 (RST-2 halves, IN-170).
+- Origin tip 57a293b58 (older): tools/gate-times.py (report / regated; Daniel's
   runtime tracking, phase 1 on IN's own logs: cg 25%, ngd 17%, ooe_rtl 16%
   of section time; 37 of 66 gates ALL-scoped, gate-scope.py 14%, verify.sh
   7%; re-gated 17% of scoped section time, all in 6 peer-merge gates).
