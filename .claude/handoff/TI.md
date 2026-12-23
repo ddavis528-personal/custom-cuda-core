@@ -49,18 +49,27 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-963 at rev 950. Next TI-964.
-  TI-960 (WI-123/124 CG residue), TI-961/962 (drain: level attr, CCV_RST_LAT),
-  TI-963 (WI-130 (b): hosts add no stage; RAU model's kill_valid a cycle
-  late vs RTL; (a) reference is WA's).
-- ti-drain (worktree /home/user/ti-drain, gate-scratch/TI-drain), on ti-kwm:
-  4543019b2 schema `level` attr for ccv_miu_rau_drain (Sender/Receiver,
-  chk LEVEL, gen-top tie, check-top-wiring --mutate-level, --break
-  level-credit). UNTESTED: build + check-skel/kernel/top/sv-hosted after the
-  WA-42 gate; then gate (after ti-kwm lands) and write a row naming the
-  commit (WI-129 drops rau_admit's ties). Then CCV_RST_LAT=2 (AR 598 (a)):
-  rtl/phys second reset stage, hosts hold C++ blocks LAT less tree stages,
-  pins from reset release; PI, RI add their stage; IN's RST-2 check after.
+- Register: TI tab's last row TI-972 at rev 959. Next TI-973.
+  TI-968 (WI-134: kill-cmpl DCU-stub pin 1460, gate-scratch/TI-kc1460
+  b3c59e987, rides WI's gate), TI-969 (MI-253: consent, MI moves gather's
+  row to IDS=8 in its flip), TI-970 (SYU swap red on CCV-L23 cfcr loop),
+  TI-971 (DI-307: three DCU-model keys, gate-scratch/TI-dcupf 2312be1bf on
+  b3c59e987, DI gates them), TI-972 (CCV_RST_LAT TI half built).
+- Tip bc8a956ba (drain level landed).
+- ti-syu3 (worktree /home/user/ti-fan, gate-scratch/TI-syutop3 e4138cfe8):
+  gate FAILED only on lint: CCV-L23 u_front.cfcr_cb00h (44 lines; SA signed,
+  SI pushes the feedback entry on TI-syutop3) and 12 BIST-port lines (lint
+  reads only <top>_ports.svh; IN's fix, proposed, SI-35). Merge both, regate.
+  check-top-pure has R2's BIST exception (b039f06a8) + controls.
+- ti-rst (worktree /home/user/ti-rst, gate-scratch/TI-rst2 fc4c671c2):
+  CCV_RST_LAT = 2, rpt RST_STAGES pipe, gen-top passes it, hosts hold to
+  KernelEnd::kRelease, predswap pin 72 -> 74, check-phys raw-reset mutant.
+  Local checks clean (kernel 529/531 before the pin move; full rerun at the
+  gate). NOT pushed alone: IN's RST-2 global enforces once params holds it.
+  Waits for RI's RCU stage (RI-rst), PI's PCA, DI's DCU, OOE's reset (OI or
+  AR exemption, IN-164), and IN's check-cg run on TI-rst2. One push.
+- ti-dcupf (worktree /home/user/ti-dcupf): DI-307 edits, DI verifies/gates.
+- ti-drain worktree idle (build cleared by a reclaim).
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

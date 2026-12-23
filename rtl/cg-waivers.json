@@ -1429,6 +1429,44 @@
    "why": "Slot 1's row (sb, sg, sl, snr, srb, sre, srm; 46 flops): written at each admission into slot 1 from the staged admission; it often takes a CTA of the same shape. Measured 68% (medium, 22 enabled cycles; 84% at 5fc1248e6, before the kmay aborts and the rank registered at j = 3 moved admission timing); high passes. WA's re:WI-118 (WA rev 253) grants floor medium 66, high must pass (WI-118, DA 218); the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-21"
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_ooe_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to OOE (syu_ooe_rel_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_rau's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_rau_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to RAU (syu_rau_ready_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_ooe's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-3",
+   "target": "kd_ep_cb01h",
+   "floor_pct": {
+    "medium": 26,
+    "high": 26
+   },
+   "measured_pct": {
+    "medium": 28,
+    "high": 28
+   },
+   "why": "The kill's boundary flops, mask and epoch (34 flops; P4, CCV-L22: gated receivers, held until the next kill), on core_clk under kd_en = the kill valid's own capture flop, so a kill that lands while SYU sleeps is held. Every kill opens the gate once; the bench's kills repeat their mask and epoch, so they change on 28% of 40 enabled cycles (medium) and of 80 (high), idle none. No narrower enable exists: a compare against the held mask needs kill_warp_mask, an input (CG-5). Ungated they would be 34 flops written every cycle. Floors 2 under.",
+   "by": "SI",
+   "date": "2026-12-21"
   }
- ]
+]
 }
