@@ -43,7 +43,11 @@ state and TI's handover list: search it, don't read it whole).
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2
-  halves, IN-170). Nothing running.
+  halves, IN-170).
+- IN FLIGHT: 55a85a011 (Daniel 2026-12-23: reset flop stages may run on the
+  ungated core_clk; guide's CCV-L22 + lint takes chained stages) gate-push
+  job /root/ccv-logs/job-gate-push-20261223-064056-1450.log in in-formal.
+  IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
 - Origin tip 57a293b58 (older): tools/gate-times.py (report / regated; Daniel's
   runtime tracking, phase 1 on IN's own logs: cg 25%, ngd 17%, ooe_rtl 16%
   of section time; 37 of 66 gates ALL-scoped, gate-scope.py 14%, verify.sh
