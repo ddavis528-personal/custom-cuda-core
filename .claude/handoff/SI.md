@@ -38,6 +38,16 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
+000. TI-976 (TI rev 963): the swap LANDED (bd1a4b5d4, merged here at
+   80e389add). SYU's block reset stage for CCV_RST_LAT 2 is faadcbd6a
+   (ca/cb/co_rst_r01h_n on core_clk, as RCU's 34137a4c4). Checking it in
+   scratchpad/rst2 (TI's gate-scratch/TI-rst2 76056d014 + the diff): the
+   cg section (verify --cached --only cg) and run-rtl.sh (CCV_BUILD=build-rtl,
+   log scratchpad/rst-rtl.log). On both passing: name faadcbd6a to TI in the
+   SI tab, gate-push, ring TI. Also raise to IN: lint CCV-L22 passes a reset
+   stage on core_clk only because always_blocks' body runs on into the next
+   block's wake_ names (RCU's and PCA's too); ask for an explicit exemption
+   of *_rst_r01h_n stages. Then 00 below.
 00. AFTER TI's swap lands (TI-974: TI-syutop3 9a1f37c3a holds b142d8254
    and IN's c1e7db5e2, lint 0; it gates after TI's CCV_RST_LAT gate), ahead
    of other SYU work (SA rev 93, answered at SI rev 70): merge the swap,
