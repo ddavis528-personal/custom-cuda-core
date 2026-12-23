@@ -36,7 +36,7 @@ if CCV_TB_CONTROL=stale-slot "$out/ctx/tb" "${traces[@]}" >"$out/ctx-stale-slot.
 else
   echo "syu-rtl: bench control stale-slot caught: $(grep -m1 "front's slot" "$out/ctx-stale-slot.log" || tail -1 "$out/ctx-stale-slot.log")"
 fi
-for m in NOPARITY NOP5 FFINVERT KILLOP2 NOKILLED; do
+for m in NOPARITY NOP5 FFINVERT KILLOP2 NOKILLED NOWLEAD; do
   test/syu/cg-build.sh syu_ctx "$out/ctx-$m" "CCV_MUT_$m" >"$out/ctx-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/ctx-$m-build.log"; exit 1; }
   if "$out/ctx-$m/tb" "${traces[@]}" >"$out/ctx-$m.log" 2>&1; then
@@ -160,7 +160,7 @@ if CCV_TB_CONTROL=epoch-norot "$out/top/tb" "$out/top/trace" >"$out/top-epoch-no
 else
   echo "syu-rtl: bench control epoch-norot caught: $(grep -m1 "the last kill's epoch" "$out/top-epoch-norot.log" || tail -1 "$out/top-epoch-norot.log")"
 fi
-for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED FRONT_NOFRSV ANS_NOFRSV FRONT_NOCFCR FRONT_CFCRHOLD; do
+for m in TOP_RAWTWAKE TOP_WAKE1STAGE TOP_RAWKILL TOP_NOWAKEO TOP_WAKESHORT TOP_QSC_NOWAKEBIT NOKILLED NOWLEAD FRONT_NOFRSV ANS_NOFRSV FRONT_NOCFCR FRONT_CFCRHOLD; do
   test/syu/cg-build.sh ccv_syu "$out/top-$m" "CCV_MUT_$m" >"$out/top-$m-build.log" 2>&1 ||
     { echo "syu-rtl: mutant $m does not build"; tail -20 "$out/top-$m-build.log"; exit 1; }
   if "$out/top-$m/tb" "$out/top-$m/trace" >"$out/top-$m.log" 2>&1; then

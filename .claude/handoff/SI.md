@@ -40,16 +40,20 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 ## Open work, most urgent first
 0000. SI-37 (SW-18: SYU's 2% 65 over under Daniel's count, IN 8095ebff6,
    68 with TI's reset stage; holds TI's branch and mine). SA agreed (SA tab
-   rev 99, replacing SA-35). (1) DONE eecc26bf4: top bench rotates each
-   trace's kill epochs; kd_ep/kd_km DCGE 100%, waiver removed (-34). SA's
-   conditions: seam check + control epoch-norot (main tree, uncommitted
-   until (2) is checked). (2) tw/mw into syu_ctx's gated group, led by
-   ccv_syu's twake_dec/mwake_dec (the decode tw_hit/mw_hit load), mutant
-   NOWLEAD (assert syu_ctx_wake_led), model test wake-alone (keeps ans's
-   qsc_wake_bit and TOP_QSC_NOWAKEBIT caught). Drafted in scratchpad/w37.
-   To SA: ngd numbers, slice DCGE idle/medium/high >= 75%, P+5 holds,
-   TOP_WAKE1STAGE caught. Then gate-push, ring SA/SW/TI. Patch 0002 for TI
-   must be regenerated on the new cg-waivers.json (kd_ep entry gone).
+   rev 99, replacing SA-35). (1) DONE eecc26bf4 + a41047b4c: top bench
+   rotates each trace's kill epochs, kd_ep/kd_km DCGE 100%, waiver removed
+   (-34); seam check + control epoch-norot caught. (2) DONE (committed after
+   a41047b4c): tw_q/mw_q in syu_ctx's gate, ev led by ccv_syu's
+   twake_dec/mwake_dec (the decode tw_hit/mw_hit load); -2 a slice, -64.
+   Model: P5's clocked set takes the wake's stage 1 (p5Leads), or the top
+   bench sees fet_rel 2 cycles off. Figures for SA: slice gate 319 flops,
+   DCGE c0 99/99, c31 100/100 (idle: never enabled, as before); ctx
+   flop-flop 19.8 -> 21.1 (c0), in-flop 20.5 -> 21.8, twl/mwl 2.9, tw_cb03h
+   17.1 -> 17.3; ccv_syu 4.7 unchanged, 117 flops; S1 79/79 172778 -> 172778
+   (+0.000%); NOWLEAD, TOP_WAKE1STAGE, TOP_QSC_NOWAKEBIT, epoch-norot caught.
+   Total -98 against 68 needed. Next: gate-push, report to SA (re:SA rev 99),
+   ring SA/SW/TI. Patch 0002 for TI must be regenerated on the new
+   cg-waivers.json (kd_ep entry gone).
 000. TI-976: SYU's block reset stage goes in TI's one CCV_RST_LAT push as
    three git-am patches, .claude/handoff/SI/rst-stage/ (0001 stage, 0002
    its three unmarked CG-1 waivers + comment, 0003 top bench's 2 reset

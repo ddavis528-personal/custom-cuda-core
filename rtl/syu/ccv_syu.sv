@@ -45,8 +45,8 @@
 //   of a valid. sv covers the cycles between a sideband valid and qsc's
 //   fall (stage 1, stage 2, the slice's wake bit, ans's qsc: a twake's
 //   release, the shortest path).
-// These flops, and the slices' wake bits, are outside the gate: SYU's 2%
-// holds them (S19).
+// These flops are outside the gate: SYU's 2% holds them (S19). The slices'
+// wake bits sit in each slice's group, led by the hits' decode (SI-37).
 //
 // Reset: the raw rst_n to every child, each flops it once (RST-1); the
 // detector's flops need none (written every cycle, or enabled by one that
@@ -205,18 +205,24 @@ module ccv_syu (
   // 32 gated on stage 1's valid or a hit to clear: both SYU's own flops
   // (CG-5), and a disabled cycle holds the zeros the decode would load.
   logic tw_en_cb01h, mw_en_cb01h;
+  // The decode the hit flops load, which also leads each slice's ev a cycle
+  // ahead of its hit (SI-37: the wake bits sit in the slice's gate).
+  logic [NW-1:0] twake_dec_cb01h, mwake_dec_cb01h;
+  always_comb
+    for (int c = 0; c < NW; c++) begin
+      twake_dec_cb01h[c] = M_WAKE1STAGE ? cru_twake_valid && cru_twake_id == WW'(c) :
+                                     s1_tv_cb01h && s1_tid_cb01h == WW'(c);
+      mwake_dec_cb01h[c] = M_WAKE1STAGE ? dcu_mwake_valid && dcu_mwake_id == WW'(c) :
+                                     s1_mv_cb01h && s1_mid_cb01h == WW'(c);
+    end
   assign tw_en_cb01h = (M_WAKE1STAGE ? cru_twake_valid : s1_tv_cb01h) || (|tw_hit_cb02h);
   assign mw_en_cb01h = (M_WAKE1STAGE ? dcu_mwake_valid : s1_mv_cb01h) || (|mw_hit_cb02h);
   always_ff @(posedge core_clk) begin
     if (tw_en_cb01h) begin
-      for (int c = 0; c < NW; c++)
-        tw_hit_cb02h[c] <= M_WAKE1STAGE ? cru_twake_valid && cru_twake_id == WW'(c) :
-                                          s1_tv_cb01h && s1_tid_cb01h == WW'(c);
+      tw_hit_cb02h <= twake_dec_cb01h;
     end
     if (mw_en_cb01h) begin
-      for (int c = 0; c < NW; c++)
-        mw_hit_cb02h[c] <= M_WAKE1STAGE ? dcu_mwake_valid && dcu_mwake_id == WW'(c) :
-                                          s1_mv_cb01h && s1_mid_cb01h == WW'(c);
+      mw_hit_cb02h <= mwake_dec_cb01h;
     end
   end
   assign sv_cb01h     = s1_tv_cb01h || s1_mv_cb01h || kd_v_cb01h;
@@ -405,6 +411,7 @@ module ccv_syu (
       .cana_cb02h (a_cana_cb03h), .cancr_cb02h(a_cancr_cb03h),
       .cxa_cb02h  (a_cxa_cb03h), .cxb_cb02h(a_cxb_cb03h), .cxcr_cb02h(a_cxcr_cb03h),
       .twhit_cb02h(twhit_cb02h[c]), .mwhit_cb02h(mw_hit_cb02h[c]),
+      .twl_cb01h  (twake_dec_cb01h[c]), .mwl_cb01h(mwake_dec_cb01h[c]),
       .cfet_cb03h (c_cfet_cb03h), .cooe_cb03h(c_cooe_cb03h), .crdy_cb03h(c_crdy_cb03h),
       .ccx_cb03h  (c_ccx_cb03h), .wdr_cb03h(c_wdr_cb03h), .wdx_cb03h(c_wdx_cb03h),
       .ev_cb02h   (c_ev_cb02h), .tw_cb03h(c_tw_cb03h), .mw_cb03h(c_mw_cb03h),
