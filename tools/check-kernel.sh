@@ -3437,11 +3437,15 @@ done
 # few kills leave enough completions at once. Scanned with OA 752's discard
 # reserve and MI's cap 1 with miu_pass's room (MA 681, 9e54e9490), 1000-3600
 # by 10, both controls tripping and the run finishing (OI-478, TI-958): the
-# DCU stub at 2080-2100 among others (2090, the middle; 1960 no longer
-# trips), the DCU model at 1160 only (2000 caught nowhere, already before the
-# reserve). These runs always take the MIU model, so the MIU's own
-# implementation does not choose the cycle. A timing move needs the scan again.
-kca=$(impl_pins kill-cmpl at=2090); kca=${kca#at=}
+# DCU stub at 2080-2100 among others (1960 no longer trips), the DCU model
+# at 1160 only (2000 caught nowhere, already before the reserve). Under RAU
+# model table A' (WA rev 277, WI-134) the DCU stub trips at 1240-1300, 1370,
+# 1430-1490, 1510, 1520, 2110 and 2170, not at 2090; under the table before
+# it, at 1460 but not 1450 or 1470: so 1460, which both hold (TI-968), and
+# rescan when either table moves. These runs always take the MIU model, so
+# the MIU's own implementation does not choose the cycle. A timing move needs
+# the scan again.
+kca=$(impl_pins kill-cmpl at=1460); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
