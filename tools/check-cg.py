@@ -3536,6 +3536,20 @@ def rst_lat():
         return None
 
 
+# The selftest's fixtures are no RTL tops of the design: while it runs, the
+# global balance is report-only unless a control names its depth, whatever
+# params' CCV_RST_LAT says (TI-975: at 2, seven passing fixtures failed).
+FIXTURE_LAT = False
+
+
+def policy_lat(want_lat=None):
+    """The depth policy() holds RST-2 global to: want_lat when given, else
+    params' CCV_RST_LAT, or None (report-only) in the selftest (TI-975)."""
+    if want_lat is not None:
+        return want_lat
+    return None if FIXTURE_LAT else rst_lat()
+
+
 def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
@@ -3558,7 +3572,12 @@ def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     for name, l in sorted(blocks.items()):
         lat["block " + name] = l
     for u in units:
-        if u.module == RPT and getattr(u, "rst_own", None):
+        # A repeater the design instantiates (rtl/top/rpt-units.json, from
+        # gen-top) is held to the depth; a bench's own repeater unit (test/cg's
+        # rpt, at the module's default RST_STAGES) is no instance of the
+        # design's, and its own RST-1 and RST-2 are still checked (TI-972).
+        if (u.module == RPT and getattr(u, "rst_own", None)
+                and getattr(u, "src", None) == RPT_UNITS_REL):
             lat["repeater %s" % u.name] = max(u.rst_own)
     def say(k, v):
         if v is not None:
@@ -4099,7 +4118,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in reset_parts:
         _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    glines, gfails = reset_global(units, blats, rst_lat() if want_lat is None else want_lat)
+    glines, gfails = reset_global(units, blats, policy_lat(want_lat))
     lines += glines
     fails += gfails
     for f in findings:
@@ -4201,6 +4220,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
 
 
 RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
+RPT_UNITS_REL = os.path.relpath(RPT_UNITS, ROOT)
 
 
 def load_units(files=None):
@@ -4829,7 +4849,10 @@ def reset_global_selftest(expect):
     (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
     2 with one tree stage fails over."""
     class _R:
-        module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
+        module, name, rst_own, src = RPT, "rpt_x", {2: {"r_q"}}, RPT_UNITS_REL
+
+    class _B:
+        module, name, rst_own, src = RPT, "rpt_bench", {1: {"r_q"}}, "test/cg/cg-units.json"
 
     blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
     why = {"dd": "no reset path from the top's rst_n: u_blk's tp_rst, which carries its "
@@ -4864,9 +4887,33 @@ def reset_global_selftest(expect):
            "RST-2 global let a measured block off on a stale test-port entry: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 2)
     expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    # TI-972: a bench's repeater unit at the default RST_STAGES is no
+    # instance of the design's and is not held; the design's at 1 still is.
+    lines, fails = reset_global([_R(), _B()], {"aa": 2}, 2)
+    expect(not fails and not any("rpt_bench" in x for x in lines),
+           "RST-2 global held a bench's own repeater unit to CCV_RST_LAT: %s %s" % (fails, lines))
+    _R1 = type("_R1", (_R,), {"rst_own": {1: {"r_q"}}})
+    _, fails = reset_global([_R1(), _B()], {"aa": 2}, 2)
+    expect(len(fails) == 1 and "repeater rpt_x" in fails[0] and "needs +1" in fails[0],
+           "RST-2 global let a design repeater at 1 off beside a bench's: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 1)
     expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
            "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    # TI-975: the selftest's own policy() calls are report-only whatever
+    # params hold; a control that names the depth still gets it, and the
+    # real run (FIXTURE_LAT off) still reads params.
+    global rst_lat, FIXTURE_LAT
+    real, was = rst_lat, FIXTURE_LAT
+    try:
+        rst_lat = lambda: 2
+        FIXTURE_LAT = True
+        expect(policy_lat() is None and policy_lat(2) == 2,
+               "the selftest held its fixtures to params' CCV_RST_LAT: %s %s"
+               % (policy_lat(), policy_lat(2)))
+        FIXTURE_LAT = False
+        expect(policy_lat() == 2, "the real run left params' CCV_RST_LAT out: %s" % policy_lat())
+    finally:
+        rst_lat, FIXTURE_LAT = real, was
     _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
     expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
     _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
@@ -5204,6 +5251,15 @@ def compact_selftest(expect, units, mods):
 
 
 def selftest():
+    global FIXTURE_LAT
+    FIXTURE_LAT = True
+    try:
+        return _selftest()
+    finally:
+        FIXTURE_LAT = False
+
+
+def _selftest():
     bad = []
     os.makedirs(os.path.join(BUILD, "fixture"), exist_ok=True)
     bench = os.path.join(BUILD, "fixture", "bench")
