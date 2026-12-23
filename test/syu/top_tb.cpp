@@ -289,6 +289,9 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
   b.m->rst_n = 0;
   for (int i = 0; i != 4; ++i) b.tick();
   b.m->rst_n = 1;
+  // Reset leaves every endpoint at cycle 2: the block's stage, then each
+  // child's own flop (AR 598, CCV_RST_LAT 2).
+  b.tick();
   b.tick();
   // CG_CTRL, then idle until SYU sleeps, then STATUS asleep.
   const uint32_t cg = sleep ? (1u << 16 | 1u << 8) : (1u | 8u << 8 | 16u << 16);
@@ -527,6 +530,7 @@ int main(int argc, char **argv) {
     b.m->rst_n = 0;
     for (int i = 0; i != 4; ++i) b.tick();
     b.m->rst_n = 1;
+    b.tick();
     b.tick();
     const uint64_t wr = b.csr(1, 1u << 16 | 1u << 8, true);
     if (wr == ~0ull || (wr >> 32 & 1u)) b.fail(-1, "CG_CTRL's write: no answer or err (%llx)", (unsigned long long)wr);
