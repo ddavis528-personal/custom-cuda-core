@@ -48,12 +48,9 @@ state and TI's handover list: search it, don't read it whole).
   ungated core_clk; guide's CCV-L22 + lint takes chained stages) gate-push
   job /root/ccv-logs/job-gate-push-20261223-064056-1450.log in in-formal.
   IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
-- NEXT: 8095ebff6 (Daniel 2026-12-23: block 2% counts EVERY flop outside the
-  rules, all waivers + ratchet; module waivers provisional). Gate-push it
-  after the job above; its cg section is the measurement. Last pass had rcu
-  2729/4959.7, dcu 2533/3010, pca 241/242.6 before unmarked waivers and
-  ratchet joined. Over => nothing pushes; take the block lines to Daniel.
-  Then IN row (DA ruling) and ring the architects whose blocks it moves.
+- DONE: block 2% counts every flop (Daniel 2026-12-23): ea29d50d6 pushed;
+  IN-173 (rev 153), MA and DI rung. rcu 2735/4959.7, dcu 2929/3010 (81
+  headroom), pca 241/242.6. Reset-stage ruling pushed in 7c2e70227.
 - Origin tip 57a293b58 (older): tools/gate-times.py (report / regated; Daniel's
   runtime tracking, phase 1 on IN's own logs: cg 25%, ngd 17%, ooe_rtl 16%
   of section time; 37 of 66 gates ALL-scoped, gate-scope.py 14%, verify.sh
