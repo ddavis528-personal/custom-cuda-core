@@ -122,7 +122,10 @@ waiver, a budget or a ratchet.
   flopped before any use (RST-1) and reaches every endpoint in the same
   cycle (RST-2). Each module may leave the larger of 2% or fewer than 8
   flops outside the rules, and each block 2%. A waiver
-  (`rtl/cg-waivers.json`) is the last resort. `tools/check-cg.py` measures
+  (`rtl/cg-waivers.json`) is the last resort. A block architect's module
+  waiver is provisional and takes no flop out of the block's 2%, which
+  counts every flop outside the rules; a block over it goes to Daniel
+  (2026-12-23). `tools/check-cg.py` measures
   it; `rtl/cg-ratchet.json` only shrinks.
 - **Logic depth** (Daniel, 2026-10-17): 25 NGD between flops, with 12 NGD
   a side per port by default. A port over that needs budgets, in
