@@ -43,13 +43,22 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 199, next WI-138. Bookmarks: WA 278, IN 137, TI 955, RA 257, RI 187.
+  merged; OI-477 model check in). WI tab rev 199, next WI-138. Bookmarks: WA 279, IN 137, TI 955, RA 257, RI 187.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
   - PUSHED 213b4419e (gate on c9ae173f0 passed). It carries WA-42, the drain work and its fix, model
     A' + B2d, TI's pin, the lockstep re-pin and SWEEP 3bed903cf. WI-136 (rev 198) tells WA that
     WA-42 closes; WA, TI and RI are notified.
+  - WA rev 279 re:WI-137 RULED: no a2 budget (25 on the netlist as built). Take (a): cut the
+    t1h trunk, then land a2 with wsfr/wsf. BEFORE the RTL, a row answering: (i) does the cut add
+    a cycle to any sy/ao decision or change an RAU-tab stage row; (ii) flops added, in which >=8
+    enable groups (allowance 1.1 left, bit 0 takes 1); (iii) worst flop-flop, cut and cut+a2,
+    under map AND map -r; (iv) eaov_q path at base and at 25.2, net by net; (v) cost of the
+    1-cycle activate wait on S1, cm32, cm128. If cut+a2 > 24.5, a2 waits (b).
+    crl variant A accepted: rau_ctx.ngd.json output budget for crl = 3.3 + <=1, state its
+    fanout; keep crd_led + CCV_MUT_CRL_NOFREE. Counter-4 split and scp/scs waiver accepted.
+    WA bookmark 279.
   - WI-137 (rev 199, WA notified): a2 measures 25.2 on 213b4419e (base 24.9; a2 alone 25.5).
     The fix that gets it to 25.2: the activate is blocked by wsfr (a free wanted). Saved in
     scratch at tA2-a2v2w-keep.diff (with keep on sylt/wsfr, no effect). eaov_q goes from 24.2
