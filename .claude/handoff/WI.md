@@ -43,15 +43,16 @@ approved). Wake only on notices or Daniel.
   fsel floors high 64 medium 68; can it gate only on restore picks?
 - NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
   gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
-  merged; OI-477 model check in). WI tab rev 197, next WI-136. Bookmarks: WA 277, IN 137, TI 955, RA 257, RI 187.
+  merged; OI-477 model check in). WI tab rev 198, next WI-137. Bookmarks: WA 277, IN 137, TI 955, RA 257, RI 187.
   - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
     bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
     the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
-  - GATE-PUSH RUNNING: wk at c9ae173f0, log /root/ccv-logs/job-gate-push-20261223-091720-30431.log.
-    It carries 9479fb361 plus c9ae173f0, the run-lockstep re-pin: 1484, 1556, and kill-k-stop at
-    1320. RI cleared WI to carry it (RI-135, RI tab rev 187). A full run-lockstep.sh at c9ae173f0
-    passed, with every control caught. The previous gate (f0ee47910) failed only on rcu_ls.
-    On pass: tell WA that WA-42 closes, tell TI the pin is gated, and tell RI the re-pin is in. Disk was short: cleared old $S/b114,b117,wkb,
+  - PUSHED 213b4419e (gate on c9ae173f0 passed). It carries WA-42, the drain work and its fix, model
+    A' + B2d, TI's pin, the lockstep re-pin and SWEEP 3bed903cf. WI-136 (rev 198) tells WA that
+    WA-42 closes; WA, TI and RI are notified.
+  - NEXT: the RTL commit in t11, on 213b4419e (WA rev 277 (ii)-(iii)): a2v2 ($S/t11-proto-a2v2.diff),
+    counter 4 on a run bit from its own flop (else module waivers citing re:WI-133), crl from a
+    rau_ctx flop, and led-by-crl as an assertion with its mutant. Then cm128 on the model at 9 GB. Disk was short: cleared old $S/b114,b117,wkb,
     bctx and trees' build/; ccache capped 8G.
   - w2 97c8fd12f: merged 449f75771 + TI's b3c59e987 (pin 1460, TI-968). Gate this after the
     running gate (ee38b2a7f) finishes.
