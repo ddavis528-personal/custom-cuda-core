@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 620, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 188, FI 69, EI 83, OI 613, IN 134. Others as
+AR 620, OA 778, TI 922, IS 240, CP 187, WA 230, SA 8, FA 190, FI 69, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -216,6 +216,13 @@ source a1c70b703 (merged 83e12b252).
   on coremark. No reg jumps in corpus. Next-fetch BTB at P + TAGE-L hidden
   by warp interleave. OA asked: predicted target travels with uop (FA pref).
   NEXT: F18 draft once FI has F17 (7) counters; predictor rungs as knobs.
+- OA 776-778 (FA revs 189-190): SETTLED. Predicted ret/reg-jump target
+  goes on ccv_fet_ooe_ptgt (TI applies): rate 4, slot-bound per tier-1,
+  {valid, checkpoint_id, target (width from window param)}, sent from U's
+  flops; OOE table (tier1, ckpt) checks at done vs aux. Divergent: today's
+  redirect (taken_mask = lanes matching aux, stay=1), squash counted as a
+  mispredict. RAS underflow: keep stop, bin it. Target known at P/A.
+  Every predicted ret/jump takes a checkpoint. Goes into F18.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
