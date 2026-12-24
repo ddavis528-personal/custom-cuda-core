@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 151) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 152) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 624, OA 778, TI 922, IS 240, CP 187, WA 230, SA 8, FA 194, FI 69, EI 83, OI 613, IN 134. Others as
+AR 624, OA 778, TI 970, IS 240, CP 187, WA 230, SA 8, FA 195, FI 71, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- FI rev 71: F17 (7) bins pushed (fc53eb8a3); clean kernels 94.7% at BTFN. FA rev 195 / FET rev 152: rets count (ind_resolved, mispredict_ind; every ret a mispredict until F18). Asked FI for coremark32/128priv warm at N=2, BTFN baseline. TI-983 (aef249189, rides TI's next push): CoreMark warm form, gen-oracle writes warm_pc. Next for FA: write F18 (RAS push/pop/repair is what FI's ptgt send waits on).
 - AR 608 (DA rev 164; FA rev 194; FET F17 (8), rev 151): floor binds performance workloads only (coremark32/128 + additions), scored on the warm region: per warp, after its first correct-path exec of the boundary PC (CoreMark L355c, oracle pc 0x455c at today's pin; N>=2 via poke 0x20030). Measured warm N=2 (`.claude/handoff/FA/warm.py --pc 0x455c <oracle dirs>`; make N-iteration oracles with CCV_ORACLE_DIR and a scratch kernel.cfg): coremark32 large 97.71, tage+local 96.96; coremark128 97.99. Asked FI (_warm twins of every bin), TI (kernel.cfg WARM_PC + iteration poke), CP (emit the warm address in launch.txt). F18 sizes on warm, between tage+local and large.
 - AR 606/607 (DA revs 162-163; FA rev 192-193): lane split = mispredict. Per-kernel PF-72 rungs (`.claude/handoff/FA/predsim4.py build/oracle/*`): no rung reaches 97% on any divergent kernel, cold or warm (single-shot splits; lane-peel loops and halving trees change mask each instance). FA advised: no PF-72 for v1; size it on a real divergent workload (CP-117's tracer); exemption/window is Daniel's. AR 607: capacity stalls (ckpt_full, RAS under/overflow, BTB miss incl. cold) are tuned under S1; target stalls (D bubble with entry present, ret stop, reg-target wait) are defects, zero. F18 must bin them apart. Awaiting AR/Daniel.
 - AR 605 (DA rev 161, AR rev 621): the 97% binds each kernel. FA rev 191 gave the per-kernel table by rung (`.claude/handoff/FA/predsim3.py build/oracle/*`; regenerate oracles first, incl. coremark32priv/128priv). Only coremark32 misses on real code: 96.7 cold, 97.7 warm. Everything else under 97% is divergent, by design or too short, for AR's exemption list; FA exempts nothing. Redo the table from FI's counters when they land. F18 sizes against coremark32 and any workload CP adds (AR 605 (2)).

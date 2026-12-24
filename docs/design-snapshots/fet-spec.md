@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=151 exported=2026-12-24 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 151 on 2026-12-24 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=152 exported=2026-12-24 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 152 on 2026-12-24 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -826,6 +826,7 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
   - **branch\_resolved:** guarded branches counted where OOE resolves them, at a ckpt\_free or a redirect for a branch’s checkpoint, not at D. So the wrong path drops out and the denominator is exact. A jump’s checkpoint is counted apart, as **jump\_resolved**, since it always resolves taken.
   - **mispredict\_fwd** and **mispredict\_bwd:** each branch redirect, split by the sign of the branch’s offset. The model keeps the sign beside each checkpoint; the RTL carries no such bit.
   - **mispredict\_div:** a branch redirect whose taken\_mask is neither empty nor the whole group mask the checkpoint saved.
+  - **ind\_resolved** and **mispredict\_ind** (rev 152; FI rev 71, AR 604 (1)): ind\_resolved counts a ret’s or register jump’s checkpoint resolved, by the same rule as branch\_resolved. mispredict\_ind counts one of those resolutions whose target FET did not predict, or predicted wrong. Until F18’s return stack and indirect table exist, FET predicts no target, so every ret counts here, as AR 604 (1) has it (“a ret counts as one until it is predicted”); redirect\_ret stays its own bin. Predict-correct = 1 − (mispredict\_fwd + mispredict\_bwd + mispredict\_div + mispredict\_ind) / (branch\_resolved + ind\_resolved). jump\_resolved stays outside the measure: BRA, C\_BRA and CALL cannot mispredict.
   - **ckpt\_full\_jump:** the ckpt\_full cycles in which at least one live checkpoint is a jump’s. It bounds what a jump without a checkpoint could win back.
   - Each has a microtest with a negative control: swapping the branch kind or the offset’s sign must move its bin.
 - *Signals.*
