@@ -124,6 +124,7 @@ module rau_admit #(
   input  logic                 apend_ca01h,    // an admission's sends pend
   input  logic [NS-1:0]        sret_ca01h,     // the slot's last warp is gone (retiring)
   input  logic [NS-1:0]        crd_ca01h,      // the slot's drain bit is readable
+  input  logic [NS-1:0]        crl_ca01h,      // crd's lead: crd may rise at this cycle's end (the drain's gate)
   // ccv_spm_rau_zero_done and ccv_miu_rau_drain
   input  logic                 zdv_ca00h,
   input  logic                 dlv_ca00h,
@@ -134,8 +135,6 @@ module rau_admit #(
   output logic                 zwk_ca02h,      // its wake: A | rau_intake's I (WA re:WI-108)
   output logic                 zd_cr_ca01h,    // ccv_spm_rau_zero_done's credit, at landing (WI-106 (i))
   output logic                 zd_sl_ca01h,    // its stall: constant 0
-  output logic                 dl_cr_ca01h,    // ccv_miu_rau_drain's credit and stall: constant 0
-  output logic                 dl_sl_ca01h,
   // the sibling levels (WA re:WI-108)
   output logic                 alv_ca02h,      // A, a (* keep *) copy holding the level: a zero queued, sending or pending
   input  logic                 ilv_ca01h,      // rau_intake's I | a grid staging
@@ -230,7 +229,7 @@ module rau_admit #(
   (* keep *) logic [NG-1:0] exh_q_ca02h;
   (* keep *) logic [NG-1:0] exho_q_ca02h, nolo_q_ca02h;   // the outputs' copies
   logic           dfq_q_ca02h;                   // a drain freed a slot at the last edge: spf takes it
-  logic           dr1_q_ca02h;                   // a drain's condition held in the cycle before
+  logic           dpr_q_ca02h;                   // a drain may hold in this cycle: the drain's gate (C3)
 
   // The head's registers (G4, G5): written at every edge the order may change.
   (* keep *) logic [NG-1:0] hs_q_ca02h;          // the head, one-hot (0: the order is empty)
@@ -747,7 +746,11 @@ module rau_admit #(
     else                            hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca01h;
   end
   logic ord_en_ca02h;
-  assign ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
+  // a kill's removal only where it removes a grid of the order, an exhaust
+  // only where no admission's sends pend from the cycle before (apend; hbn
+  // and the order are unchanged otherwise)
+  assign ord_en_ca02h = aldc_ca01h | (kpc_q_ca02h & (|(kphc_q_ca02h & in_q_ca02h))) |
+                        (kfc_q_ca02h & (|in_q_ca02h)) | (jl_ca02h & hl1_q_ca02h & allok_ca02h & !admv_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       in_q_ca02h  <= '0;
@@ -943,15 +946,28 @@ module rau_admit #(
   // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not a slot
   // admitted in this cycle or the 2 before (rau_ctx drops the level at
   // adm_v + 3).
-  // C3 (WA re:WI-55): the drain is applied a cycle after its condition first
-  // holds (dr1), while it still holds: the state's gate is of own flops; the
-  // wait's bound (CCV_MIU_KILL_QUIESCE + 2 hops' read) has ~4,100 of slack.
+  // C3 (WA re:WI-55; rev 276 (2)): the drain is applied in the cycle its
+  // condition first holds. Its late inputs (crd, dl, dead) are in D only: the
+  // gate is dpr, a flop set at the edge before wherever the condition may
+  // hold (a BUSY slot whose crd is up or rises, crl, whose drain level is
+  // up or lands, no machine check; assertion admit_drain_gated).
   logic [NS-1:0] drc_ca02h;
   assign drc_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
                             (sbusy_ca02h & crd_ca01h & ~admx_ca02h & dlv_ca02h) : NS'(0);
-  // dr1 joins the flops' side, not the late inputs' (NGD-3: crd)
+  // dpw: may be readable at the next edge (the slots still masked then, abs
+  // and admo_h[1], left out); dpk: drains now if its level is up. The level
+  // (dl, late) enters last, once (NGD-3).
+  logic [NS-1:0] dpw_ca02h, dpk_ca02h;
+`ifdef CCV_MUT_DRAIN_NOLEAD   // run-rtl.sh's mutant: the gate without crd's lead
+  assign dpw_ca02h = sbusy_ca02h & ~abs_q_ca02h & ~admo_h_q_ca02h[1] & crd_ca01h;
+`else
+  assign dpw_ca02h = sbusy_ca02h & ~abs_q_ca02h & ~admo_h_q_ca02h[1] & (crd_ca01h | crl_ca01h);
+`endif
+  assign dpk_ca02h = rzd_q_ca02h ? (sbusy_ca02h & ~admx_ca02h & crd_ca01h) : NS'(0);
+  logic          dpr_d_ca02h;
+  assign dpr_d_ca02h = !dead_ca01h & |((dlv_ca02h & dpw_ca02h & ~dpk_ca02h) | (~dlv_ca02h & dpw_ca02h & {NS{dlv_ca00h}}));
   logic          drg_ca02h;
-  assign drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
+  assign drg_ca02h = rzd_q_ca02h & dpr_q_ca02h;   // the gate from flops (admit_drain_gated: drc only under dpr_q)
   logic [NS-1:0] drn0_ca02h, drn_ca02h;   // drn0: the drain were dead low
   // the flops' side first (drp), the late inputs (crd, dl) last (NGD-3)
   logic [NS-1:0] drp_ca02h;
@@ -1086,7 +1102,7 @@ module rau_admit #(
   // (a slot's zero follows the reset zero's done: zdc before rzd is the reset's,
   // which changes no slot)
   logic st_en_ca02h;
-  assign st_en_ca02h = (jl_ca02h & allok_ca02h) | dr1_q_ca02h | dfq_q_ca02h | (|zpd_q_ca02h) | (zdc_ca01h & rzd_q_ca02h);
+  assign st_en_ca02h = (jl_ca02h & allok_ca02h) | (rzd_q_ca02h & dpr_q_ca02h) | dfq_q_ca02h | (|zpd_q_ca02h) | (zdc_ca01h & rzd_q_ca02h);
   logic [1:0] st_d_ca02h [NS];
   always_comb begin
     for (int s = 0; s < NS; s++) begin
@@ -1225,16 +1241,18 @@ module rau_admit #(
         sgm_ca02h[e][u] = abs_q_ca02h[u] ? (isg_q_ca02h == WGE'(e)) : (sg_q_ca02h[u] == WGE'(e));
   end
   // exh changes only at an accept or an exhaust (one CTA left at j = 9).
-  // nol (C3): a drain is applied only at dr1, so its gate is of this
-  // module's events; its reader is rau_intake's done and killed decision,
+  // nol (C3): a drain is applied only under dpr, so its gate is of this
+  // module's flops; its reader is rau_intake's done and killed decision,
   // a cycle later (WI-48).
   logic exh_en_ca02h;
-  assign exh_en_ca02h = (aldc_ca01h & (|exh_q_ca02h)) | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
+  // an accept clears its entry's exh, and only a free entry is accepted, which
+  // has no live CTA (nolo): exh's of entries still live wait for their free
+  assign exh_en_ca02h = (aldc_ca01h & (|(exh_q_ca02h & nolo_q_ca02h))) | (jl_ca02h & hl1_q_ca02h & allok_ca02h & !admv_q_ca02h);
   logic nol_en_ca02h;
-  assign nol_en_ca02h = (aldc_ca01h & !(&nolo_q_ca02h)) | (jl_ca02h & allok_ca02h & (|(nolo_q_ca02h & hs_q_ca02h))) | dr1_q_ca02h;
+  assign nol_en_ca02h = (aldc_ca01h & !(&nolo_q_ca02h)) | (jl_ca02h & allok_ca02h & (|(nolo_q_ca02h & hs_q_ca02h))) | (rzd_q_ca02h & dpr_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) dr1_q_ca02h <= 1'b0;
-    else          dr1_q_ca02h <= |drc_ca02h;
+    if (rst_r02h) dpr_q_ca02h <= 1'b0;
+    else          dpr_q_ca02h <= dpr_d_ca02h;
   end
   logic [NG-1:0] exhd_ca02h, nold_ca02h;
   always_comb begin
@@ -1437,6 +1455,8 @@ module rau_admit #(
   `CCV_ASSERT(admit_ld_before_v, !(acc_v_ca01h && !aldc_ca01h))
   `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
   `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && !zt_q_ca02h[0]))
+  // a drain's condition holds only where its gate is open (C3: crl leads crd)
+  `CCV_ASSERT(admit_drain_gated, !((|drc_ca02h) && !dpr_q_ca02h))
   `CCV_ASSERT(admit_zero_fifo_full, !(zgq_q_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
   // ---- channel ends and the sibling level (WA re:WI-108; WI-106 (i), (6)) ----
   // A, own flops: the reset zero pending, a zero sending or awaiting its
@@ -1477,8 +1497,6 @@ module rau_admit #(
   end
   assign zd_cr_ca01h = ckzd_q_ca01h;
   assign zd_sl_ca01h = 1'b0;
-  assign dl_cr_ca01h = 1'b0;
-  assign dl_sl_ca01h = 1'b0;
 
 endmodule
 `undef CCV_CLK

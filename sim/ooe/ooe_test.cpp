@@ -382,6 +382,12 @@ struct Env {
   /// uncommitted (st_ld_wait), so while any store sent is neither committed
   /// nor discarded, no credit comes back (st_hold).
   bool st_hold = false;
+  /// OA 765 (3)'s control: this many ordinary memops sent on pipe 0 never
+  /// return their credit (a leaked P0 credit).
+  unsigned leak_p0 = 0;
+  /// The same on every pipe (ordinary memops; the trio's leak-p0 run
+  /// leaks all of P1-P3's, so P0's last credit is the only one).
+  std::array<unsigned, 4> leak_port{};
   std::set<std::pair<unsigned, unsigned>> st_open;   ///< (warp, rob_tag) of stores at MIU, open
   unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
 
@@ -1558,6 +1564,8 @@ struct Env {
           atom[m.tid].cred_port = int(m.port);
           continue;
         }
+        if (leak_p0 && m.port == 0 && m.mem_op != 0xF) { --leak_p0; continue; }   // OA 765 (3)
+        if (m.mem_op != 0xF && leak_port[m.port & 3u]) { --leak_port[m.port & 3u]; continue; }
         (m.mem_op == 0xF ? mcred_back_disc : mcred_back).emplace(t + mcred_ret, m.port);
       }
     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
@@ -3893,7 +3901,70 @@ unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two =
   return took;
 }
 
+/// OA 765 (2)-(3), OA 766: a store-less discard (a demotion's of a warp
+/// with only loads) is held to discard_wait_free_max, not discard_wait_max.
+/// Every warp runs loads; warp 0 is demoted. With leak true, every P0 credit
+/// is leaked (MIU never returns it), so the discard can never leave, and
+/// discard_wait_free must fire past the bound (a small one set here, as OA
+/// 766 accepted). Without the leak it leaves and nothing fires. Returns the
+/// discard_wait_free errors; *took the cycles it took (~0u never), *wmax the
+/// run's discard.wait_free_max.
+unsigned discardFree(bool sectioned, bool leak, unsigned *took, uint64_t *wmax) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.sectioned = sectioned;
+  c.discard_wait_free_max = 300;
+  Env e(c, 9);
+  e.keep_log = true;
+  e.miss_extra = 100;
+  e.mcred_depth = 2;
+  e.leak_p0 = leak ? 2 : 0;
+  std::vector<Op> lp;
+  for (unsigned k = 0; k != 12; ++k) { Op l; l.k = kLoad; l.dst = 1 + k % 8; l.nsrc = 1; lp.push_back(l); }
+  Op ex; ex.k = kExit; lp.push_back(ex);
+  for (unsigned w = 0; w != 4; ++w) e.launch(w, w, lp);
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  const size_t from = e.log.size();
+  e.core.demote(0);
+  g_quiet = leak;
+  *took = ~0u;
+  for (unsigned k = 0; k != 1500 && *took == ~0u; ++k) {
+    e.step();
+    for (const Memop &m : e.log.back().memops)
+      if (m.mem_op == 0xF && m.warp == 0) *took = unsigned(e.log.size() - 1 - from);
+  }
+  g_quiet = false;
+  unsigned fired = 0, other = 0;
+  for (const std::string &x : e.errors)
+    (x.find("discard_wait_free") != std::string::npos ? fired : other) += 1;
+  *wmax = e.core.counters["discard.wait_free_max"];
+  if (!leak) {
+    g_test = std::string("discard store-less bound (") + (sectioned ? "sectioned" : "unsectioned") + ")";
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    EXPECT(*took != ~0u, "the demotion's store-less discard never left");
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+  }
+  return fired;
+}
+
 void testDiscardReserve() {
+  // OA 765 (2)-(3): the store-less bound and its leaked-credit control.
+  for (const bool sectioned : {true, false}) {
+    const std::string mode = sectioned ? "sectioned" : "unsectioned";
+    unsigned took = 0, ctook = 0;
+    uint64_t wm = 0, cwm = 0;
+    const unsigned f = discardFree(sectioned, false, &took, &wm);
+    std::printf("  discard store-less %s: left %u cycles after the demotion (wait_free_max %llu)\n", mode.c_str(), took,
+                (unsigned long long)wm);
+    g_test = "discard store-less bound (" + mode + ")";
+    EXPECT(f == 0, "%u discard_wait_free without a leak", f);
+    const unsigned cf = discardFree(sectioned, true, &ctook, &cwm);
+    const bool caught = ctook == ~0u && cf != 0;
+    std::printf("  %-24s %s\n", ("control leak-p0-free-" + mode).c_str(), caught ? "caught" : "MISSED");
+    g_test = "discard store-less bound (control: leak-p0-free-" + mode + ")";
+    EXPECT(caught, "with P0's credits leaked the store-less discard should fire discard_wait_free (left after %d, %u fired)",
+           int(ctook), cf);
+  }
   for (const bool sectioned : {true, false}) {
     unsigned errs = 0;
     const unsigned took = discardReserve(sectioned, false, &errs);
@@ -9193,6 +9264,45 @@ void ooeTestPredictAll(bool on) { g_random_predict_all = on; }
 int ooeTestCwHooked(void (*hook)(const Core &)) {
   g_cycle_hook = hook;
   testCwRenameGap(true);
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
+/// OA 762's P0 reserve at the boundary, hooked (the trio's rsv run): four
+/// warps of loads only, so no warp holds an uncommitted store and
+/// discard_reserve_cond 1 keeps no reserve but while a discard is queued;
+/// all but one of P0's credits leak (Env leak_p0), so P0 runs on its last
+/// credit, which an ordinary memop may take only without the reserve (no demotion: a demoted
+/// warp is never restored here, and the reserve's discard side is
+/// testDiscardReserve's). rsv-ungated (trio_tb's control) holds the RTL's reserve up there, and its
+/// grants must diverge from the model's. Returns the failure count.
+int ooeTestLeakP0Hooked(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &)) {
+  g_cycle_hook = hook;
+  g_config_hook = cfg;
+  for (unsigned seed = 1; seed <= seeds; ++seed) {
+    Config c = baseConfig();
+    c.sectioned = true;   // the trio's (sameConfig)
+    Env e(c, 100 + seed);
+    e.miss_extra = 20 + (seed * 37) % 160;
+    e.leak_p0 = unsigned(ccv::prov::kMemopCredits) - 1;   // P0 left one credit: the reserve never grants it
+    // P1-P3 leak all theirs, so the loads end on P0's last credit (with
+    // other pipes credited, select takes them and P0's rule never decides).
+    e.leak_port = {0, unsigned(ccv::prov::kMemopCredits), unsigned(ccv::prov::kMemopCredits),
+                   unsigned(ccv::prov::kMemopCredits)};
+    std::vector<Op> lp;
+    for (unsigned k = 0; k != 48; ++k) {
+      Op l; l.k = kLoad; l.dst = 1 + k % 6; l.nsrc = 1; lp.push_back(l);
+      if (k % 3 == 2) { Op a; a.k = kLane; a.dst = 8; a.src[0] = 1 + k % 6; a.nsrc = 1; lp.push_back(a); }
+    }
+    Op ex; ex.k = kExit; lp.push_back(ex);
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, lp);
+    g_test = "leak-p0 boundary (seed " + std::to_string(seed) + ")";
+    unsigned k = 0;
+    for (; k != 20000 && !e.done(); ++k) e.step();
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    EXPECT(e.done(), "not done after %u cycles", k);
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+  }
+  g_config_hook = nullptr;
   g_cycle_hook = nullptr;
   return g_fail;
 }

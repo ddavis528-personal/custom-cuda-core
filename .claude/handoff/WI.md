@@ -41,6 +41,135 @@ approved). Wake only on notices or Daniel.
   copies into RST-1 chain; gate stc/sendc on valids or hold in allowance;
   waive only the rest. (3b) slr row 0 floor 64; why did row 0 drop? (3c)
   fsel floors high 64 medium 68; can it gate only on restore picks?
+- NOW (2026-12-21 state): origin ccr-5f99894c-6m6fgl = f631738ce (SCOPED PASS; feb164930's
+  gate fixes: nolo waiver removed, u_fm pay_d 0, ue folded into the abort OR; SWEEP c9a0d266a
+  merged; OI-477 model check in). WI tab rev 197, next WI-136. Bookmarks: WA 277, IN 137, TI 955, RA 257.
+  - WA-42 BUILT in w2 (unverified): merged TI 6e51ee6dd (kill_warp_mask_syu, WI-122 kernel.h
+    bins), rau_kill NMC 3 + kmask_s_ca02h required 0, parent wired, kill_tb check. TODO after
+    the t10/t11 agents: run-rtl.sh + check-cg/ngd rau_kill in w2, then gate-push w2.
+  - BLOCKED on RA (WI-135, rev 197, RA notified): gate on f0ee47910 (wk 9479fb361 + gate-times)
+    FAILED only "RCU block == model". The rcu_ls controls kill-k-stop and kpick-drop are NOT
+    CAUGHT because the model timing 449f75771 moved the kill window. Proposed re-pin in
+    test/rcu/run-lockstep.sh: 1482 becomes 1484, 1554 becomes 1556, plus an at:1320 kill-k-stop
+    run. The file is RI's (RA-278, RA rev 257: no architectural objection; RA passed it to RI). Wait for RI to land it, or for RI to clear WI to land it here. Then gate-push again
+    (cg and ngd passed this time). On pass: tell WA that WA-42 closes, and tell TI the pin is gated. Disk was short: cleared old $S/b114,b117,wkb,
+    bctx and trees' build/; ccache capped 8G.
+  - w2 97c8fd12f: merged 449f75771 + TI's b3c59e987 (pin 1460, TI-968). Gate this after the
+    running gate (ee38b2a7f) finishes.
+  - MODEL COMMIT 449f75771 in t10 (A' + B2d default, 13 checks retuned, new b2d-pairing test,
+    clr check): S1 15,629, cm32 1,858,318, run-tests + --controls pass. NOT pushable: check-kernel
+    host pin kill-cmpl at=2090 misses -> WI-134 (rev 196) to TI to move it (scan $S/t10dbg/kc.txt).
+    cm128 not measured (bad_alloc at 6 GB; rerun at 9 GB). Merge TI's pin commit, then gate.
+  - WA rev 277 re:WI-133 RULED: A' accepted (S1 +54). a2 stands (12 late-op flops stay); try
+    counter 4 gated on a run bit from its own flop within NGD, else counter 4 + scp/scs granted as
+    module waivers citing re:WI-133 + rates (block residue, DA 218). crl acked: from a flop in
+    rau_ctx; make ctx_tb's led-by-crl an assertion + mutant. aov/fet_launch/r3/row write keep
+    cycles. Model -> B2d, retune 13 (agent in t10 now). WA-42 closes when 9e13678ad passes its gate:
+    say so in next row. NEXT after gate: RTL commit a2v2 ($S/t11-proto-a2v2.diff) + counter-4 run
+    bit + crl assertion/mutant (+ waivers if needed), in t11.
+  - WI-133 POSTED (rev 195, WA notified): asks (i) accept A' S1 +54 w/ per-cycle reasons, (ii) a2v2's
+    2 CG floors, (iii) ack crl, (iv) aov kill-drop (optional). Model v3 $S/t10-model-v3.diff (A'
+    default, clr check in rau_block.cpp; TODO move pairing B2 -> B2d to match RTL a2; 13 rau-test
+    checks in 7 tests to retune after WA accepts).
+  - DONE in w2 (unverified by gate): WA-42 run-rtl all PASS (93); merged TI bc8a956ba (TI-967);
+    dl_cr/dl_sl dropped, parent ties the drain credit/stall. Cherry-picked t11 51ed4a260 as 9e13678ad (drain
+    capture gone, dpr_q enable, new crl lead ctx->admit, assertion admit_drain_gated, mutant
+    CCV_MUT_DRAIN_NOLEAD). NEXT: gate-push w2 once the t10 model agent finishes (memory).
+  - t11 results for WI-133: a2v2 cut syvo_q D = eskn[2]|eskn[0]|sylt: -r 25.0, default 28.9 (base
+    default already 27.4), CG 2 waiver floors (cnt4 40%, scp/scs med 71%); +12 = late-op payload
+    hold. aov: 28.0/24.8, CG short 0.2 flop; stage only for the kill drop (WA to rule); fet_launch
+    keeps (intake payload). r3 = zpd_q/rdy_q pending flop: NGD-3/5 34.7, keeps. d2: adm_m 29.5,
+    39 CG-3, fails. ifm_same@195: REAL hazard (ordm rows load end of admc cycle, bypass reads 0).
+    Diffs $S/t11-proto-{a2v2,aov,r3,d2,d2-bypass}.diff.
+  - WA rev 276 re:WI-132: (1) a2 ruled only at 25 both settings + CG clean; where's the cut, what
+    are +12 flops. (2) admit drain capture GOES, fix st_en/nol_en, push CG clean. (3) proto aov send
+    stage + third retire stage alone. (4) explain ifm_same@195, try rows on admc_q + had in D.
+    (5) add clear-follows-ooe_alloc check. Agents: RTL t11 (commit for (2), $S/t11-proto-{a2v2,aov,
+    r3,d2}.diff), model t10 ($S/t10-model-v3.diff). Then WI-133.
+  - WI-132 POSTED (rev 194, WA notified): answers rev 273. Asks WA: (1) a2 pairing (syu waits),
+    needs one more cut; (2) rau_admit retire stage goes (proto $S/t11-proto-r-dr1.diff, fix 2 CG-5
+    st_en/nol_en); (3) per-cycle reasons for S1 +54. Model v2 $S/t10-model-v2.diff (13 rau-test
+    fails to retune). TODO: model check that dcu_clr never precedes the free's ooe_alloc.
+  - WA rev 273 re:WI-131 (not yet accepted): (a) syu ops 2/3 keep pair cycle (tab inv (f),
+    WI-6 (6)); price pair-moves vs syu-waits; op 0 may lead. (b) join 2 stands, WI-62 recorded
+    wrong. (c) bypass ADOPTED, price it. (d) is aev_q<=admc_q row write needed? (e) per
+    free/retire stage NGD, which can go; S1 < 0.2% or a reason per cycle. Agents: model pricing
+    in t10 ($S/t10-model-v2.diff), RTL protos in t11 ($S/t11-proto-*.diff). Then WI-132.
+  - WI-131 (rev 193; WA): answers (1)-(4) + asks syu_alloc op order; cm128 TB4 2,336,827->834
+    (+7). Waits on WA's launch/free ruling, then: model kill fix (TI-963), model/bench to the
+    ruled table, gate-push w2 (e398ed9c0 + handoffs).
+  - cr_src flop fix CHERRY-PICKED in w2 (e398ed9c0, from t11 bddd6ee91; unpushed): syvo_q/mcvo_q
+    kept valid copies, payload from pdq_u_sy/mc; ctx flops 5518->5195, take 109->100 of 103.9,
+    ff 24.9; run-rtl PASS, 85 mutants caught (P_ON_WAIT_OFF text moved). ASK WA: every syu_alloc
+    op moved (op 0/2/3 now a cycle ahead of their paired ooe sends). Q2 bypass ($S/t11-bypass.diff):
+    -1 launch cycle, bypass 22.4/20.5 NGD, endpoint +0.9 max; model/bench not realigned.
+  - re:WI-130 Q1/Q3/Q4 DONE (t10 agent): admc +1 is WI-62's own (WI-62 priced join 1 = one early;
+    join 2 was +1/kernel); row write +1 (880252f19, no approving row found); 2nd pick +1 (WA rev
+    147); event flop +1 (WA rev 137/140/144). Free/retire stages: tab silent except dcu_clr with
+    the free. Model on RTL table ($S/t10-model-rtl-timing.diff): S1 +74 (+0.47%, TB4 15,575->
+    15,649), cm32 +7; cm128 rerun (b2akngtbe, $S/t10-cm128.sh, logs *-l4b.log). rau-test 15
+    pinned-timing checks would need updating. Q2 (bypass NGD) + cr_src fix: agent in t11.
+  - TI-963 (TI rev 950): hosts add no stage; the extra kill cycle is RAU's model (startPending's
+    startKill runs after decideKill; rau_core.cpp ~422/520/2188). WI fixes the MODEL to the RTL
+    (kill_valid at take+1) after the t10 agent's model work returns (same files).
+  - WA rev 271 re:WI-130: RAU TAB is the reference (where silent, the model). miu_cta/syu_alloc
+    the cycle after the search (ADMIT_LAT 10): drop the cr_src flop (agent in t11: Task A fix,
+    Task B pick-bypass NGD). Before ruling launch/free WA asks (1) which of the 4 launch stages
+    came after WI-62 and which row approved each, (2) bypass NGD, (3) spec stage for free
+    +2/+3, (4) S1/cm32/cm128 with model on RTL table (agent in t10). (C) kill: RTL right,
+    model aligns unless TI (b) says otherwise. Answer as WI-131.
+  - WI-130 (rev 192; WA, TI): svh diagnostic (t9; $S/t9-diag/*.diff, uncommitted drain-credit
+    patch in t9 rau_admit): admission +1 (u_mc/u_sy cr_src flop after mcv_q/esyv_q) and +4
+    (ooe_alloc/fet_launch), free +2/+3, kill_valid RTL 1 early vs model. Asked WA (a) timing
+    reference (WI proposes RTL's; then align model, re-price S1), TI (b) kill_valid convention.
+    WI's own: build the parent per config (EVICT/CONCURRENT/MIG_MAX) in svh.py; contend untraced.
+  - WA rev 269 (AR 597 (2)): drain valid-on-change, no credit; WI-129 (rev 191, TI): RTL/model
+    already capture on valid; drop dl_cr/dl_sl + parent wiring when TI names the commit.
+  - TI-962: correction - TI builds a level attribute for miu_rau_drain (no credit, no stall
+    at either end). When it lands: rau_admit drops dl_cr/dl_sl ports, parent unwires them.
+  - TI-961 (TI rev 948): reset unbalanced, Q-37 unbuilt, TI proposes CCV_RST_LAT (IN/AR);
+    drain to be credit-free as fixed_latency on MA consent. Until both land, svh runs need
+    --rst0 + drain mask (diagnostic only; never a pass).
+  - WA rev 268 (re:WI-128): drain a credit-free level (TI schema form, else 1 credit flop in
+    rau_admit); reset: WA prefers the SV top release every block at the deepest RTL depth. Wait TI.
+  - TI-960 (TI rev 947): cr_src/clk can't be cut (CG-5, RST-1); csr_hdr ~5 maybe (one gate);
+    ~17 residue. WA rev 267: block waiver for the residue on 14bbad6f0 after the 11 + TI's hdr
+    gate, TI's per-flop reasons, WA signs; floors to Daniel. NB IN-155: no block-overage
+    mechanism exists (a Daniel rule change) - the residue waiver needs DA's ruling first.
+  - WA rev 266 (re:WI-127): split kept, no measurement; WA signs all 11 (DA 218, WA-33). WRITE
+    the 11 reset-stage waivers as soon as IN's (2) form lands (no wait on TI); residue is TI's.
+  - WI-127 (rev 189; WA): rsts/rsto mergeable (3 flops) but no block gain under IN-155 (2);
+    split kept unless WA asks to measure. WA rev 264: IN builds (2); WA signs ranks 1-11 only;
+    WI re-reads residue on 14bbad6f0, then writes the 1-11 waivers (after TI).
+  - WI-128 (rev 190; TI, WA): SV-hosted RAU parent run (t9 c9a2513a1: test/rau/{ccv_rau_svh.sv,
+    svh.py,run-svh.sh}, --rst0 diagnostic) builds, 3 controls fail correctly, all 88 runs diverge:
+    (1) reset depth 2 vs C++ 0 (TI, Q-37); (2) miu_rau_drain credit: RTL 0, schema/MIU model
+    credit it (TI level form preferred, else WA: +1 credit flop); (3) admit/free 1-4 cycles
+    late vs model: WI's, a subagent traces it in t9 (rst0 + diag drain-credit patch).
+  - #5: ccv_rau.ngd.json drafted in rtl-wip (adb850dc4); SV-hosted run port by a subagent in
+    worktree t9 (test/rau/{ccv_rau_svh.sv,svh.py,run-svh.sh}); review, cherry-pick to w2.
+  - WI-126 (rev 188; WA, IN): re IN-155. CG-3 double charge fixed in IN's 14bbad6f0 (not yet
+    gated): re-measure rau_admit + block when IN names the pushed commit. IN's form: a signed
+    waiver takes its finding before the module allowance; only WI-125 ranks 1-11 (reset
+    stages) lower the block, 12-22 withdrawn (RI-15). 298-11=287 of 276.8 (arithmetic): TI's
+    gating still needed. Waits on WA's signature, IN's build of (2), TI.
+  - WI-125 (rev 187; WA, IN): fallback block-waiver list (22 one-flop CG-1: 11 reset stages,
+    rau_kill stc/sendc, 9 input-valid leads), held for WA's signature after TI. IN asked for a
+    block-overage waiver kind ("block": true charges, does not excuse).
+  - WI-124 (rev 186; WA, TI): WA re:WI-123 ruled (6) intended; fsq/msq drop prototyped: NGD-5
+    (fsel/msel 5.3 straight to the 7 payload outputs), so 16 stay; residue ~22 waits on TI
+    (cr_src gate or clk/hdr), then a block waiver with a reason per flop.
+  - WI-121 (rev 183): pushed; ue correction; block CG 284/276.8 (298 with lead+credit).
+  - WI-122 (rev 184; OI, TI, WA): OI-477 (5): at default discard_reserve inject_kill_discard
+    leaves RAU no ready (bins all 0), caught only at reserve 0 (FREE check). Waits on OI/WA;
+    TI asked to add ready_in_kill, ready_in_kill_owed, ready_after_kill_ack to kernel.h.
+  - WI-123 (rev 185; WA, IN, TI): re:WI-121 breakdown. Open findings before waivers: kill 48,
+    intake 88 (= its take, no waivers), admit 263, ctx 626; only intake + 14 lead/credit move
+    284. Allowances sum 287.5 > 276.8 via common 7-flop floors: WA to rule. IN: CG-3 charged per
+    scenario (nolo 8 flops counted 16). Candidate: drop rau_intake fsq/msq (16), unmeasured.
+    Method: scratch copy of check-cg printing module_budget items (DBGITEM/DBGTAKE), deleted.
+  - WA-42 (task 46): 4th rau_kill mask copy for SYU after TI's port; nothing until then.
+  - IN-146: nothing needed (e36b92d90 already in).
 - GATE RUNNING: gate-push of 4481d785d (gated as feb164930; job /root/ccv-logs/job-gate-push-20261221-064430-26392.log) carries re:WI-117 + WA re:WI-118's slot row 1 waiver. On pass: report RAU block CG with module waivers disregarded (WA re:WI-118, DA 218): pass makes waivers permanent, fail needs a block waiver. ue stays arrival 11 until ccv_rau lands (then 25 - parent driver depth, reported).
 - WA re:OI-477 (WA rev 254): model check committed w2 1e2bff93e (after the gated commit): kill_owed_ snapshot, bins ready_in_kill_owed / ready_in_kill, fail only with strays off, break kill-ready-unchecked, unit test ready-in-kill (pass). Parked-without-MIU-ready counted as owed too (tell WA). After the gate: run check-kernel's predkill OK618 lines (tools/check-kernel.sh ~3531-3541) at the default reserve, report whether the inject's warp owed; push; row to WA+OI, notify OI, TI (TI-957 line back to default).
 - WI-120 (rev 182, WA notified) answered re:WI-119 (1)-(4); model now 74229b717 (after-ack hole closed, kill-owed-sticky control). (5) after the gate. WI tab rev 182, next WI-121. - BLOCKED on WA's answer to WI-118 (WI tab rev 180, WA notified): re:WI-117 all done and committed in w2 89feb9f49 (unpushed; origin 5fc1248e6); run-rtl exit 0, 86 caught. Only open cg finding: rau_admit slot row 1 (g_slf[1].slr_en_ca02h, 68% of 22 medium), waiver floor 66 asked. On grant: wadd.py the waiver, rerun cg rau_admit, commit, gate-push from wk. Also asked: ue arrival 11 ruling. (Older PROGRESS text follows.)
