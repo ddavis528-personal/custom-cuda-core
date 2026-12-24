@@ -332,7 +332,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   no non-ret register jumps. F18 plan: BTB+fast dir at P, TAGE-L override
   in interleave gaps. LEVERS put to Daniel (owed by AR): (a) measure window
   (2+ iterations/warm, ~+1 pt), (b) if-conversion by CP of the tokenizer
-  hammocks. ASKED DANIEL, unanswered: (a) does no-stall cover
+  hammocks. OA 778: AR 604 (4) settled, OA+FA agree a FET-to-OOE
+  predicted-target channel (rate 4, keyed by checkpoint), checked at done,
+  mispredict_tgt bin; TI applies. Nothing owed. ASKED DANIEL, unanswered: (a) does no-stall cover
   ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97%?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
