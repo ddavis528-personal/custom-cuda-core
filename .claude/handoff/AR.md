@@ -340,8 +340,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (CPU-MT middle). AR 605 (.982969, rev 621; FA, CP notified): FA per-
   kernel table with causes (divergent/by-design/few-resolutions/data-dep);
   CP: what porting each takes (cinebench closed -> BVH tracer stand-in).
-  AR owes Daniel: exemptions, CP's answer. ASKED DANIEL, unanswered: (a) does no-stall cover
-  ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97% (now binding per kernel)? (c) levers
+  AR owes Daniel: exemptions, CP's answer.
+- DANIEL 12-24 (DA .162266, rev 162): lane split = mispredict while
+  predicting converged; per-lane prediction (PF-72) if significant. AR 606
+  (.985036, rev 622; FA notified): divergent kernels' mispredict_div share
+  and per-rung rates; divergent kernels not exemption candidates.
+  ASKED DANIEL, unanswered: (a) does no-stall cover
+  ckpt_full (PF-17; FA defers)? (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which

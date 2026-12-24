@@ -2,7 +2,7 @@
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 605 .982969 (tab rev 621); the next row inserts after it.
+  - Latest row: AR 606 .985036 (tab rev 622); the next row inserts after it.
   - DA tab latest row .158192 (rev 158, Daniel approves ratchet NGD waiver for DEC pop-loop residual, re FA-38/AR 587).
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -32,8 +32,8 @@
   | SW | 8e904ad0-1626 |
   | IN | a6dde2ca-33a6 |
 
-- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 621, TI 959, OA 704,
-  OI 615, IS 250, RA 242, RI 143, CP 170, MA 661, SI 66, DA 161, Conventions 24,
+- **Bookmarks** (revs read through, full sweep 12-15: nothing for AR; SW route 12-15 answered by AR 518): AR 622, TI 959, OA 704,
+  OI 615, IS 250, RA 242, RI 143, CP 170, MA 661, SI 66, DA 162, Conventions 24,
   MI 259, DI 346, WA 257, WI 190, PI 87, SW 31, IN 138, SA 87, FA 179, EI 78 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30; WA is session_01QPk2jwgezMjVsZNHdwoLwG)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
