@@ -18,8 +18,8 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 77 (rows table m8yvbw8rqgz.697, responses
-  m8yvbw8rqgz.759). Last minted SI-37. SA tab rev 90 read, TI tab 952.
+- SI tab node 9785b528-4b5f, rev 78 (rows table m8yvbw8rqgz.697, responses
+  m8yvbw8rqgz.759). Last minted SI-38. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
   P14 accepted (SYU tab rev 156). cfree loop SIGNED (SA rev 77; in p4's
@@ -38,6 +38,13 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
+00000. SI-38 (PI, IN; SI rev 78, rung PI next, IN, SA, SW): unpushed here,
+   91d986e7f (SWEEP 874a769e3 merged; cg-waivers conflict: kept wake_ooe/
+   wake_rau, dropped rau_admit sb_q as the sweep did) + 479a05a56 (handoff,
+   the two rst-stage patches for TI). Gate c89fe2241 red on pca_formal only:
+   eng_kill_all's base BMC times out (BMC_T 900 < 1165 s), PI's file. Retry
+   the gate-push once PI's fix lands (merge it), then ring TI for the
+   patches (TI-976).
 0000. SI-37 DONE, pushed 462372adc (SCOPED PASS); reported at SI rev 77
    (re:SI-37: figures, the model's P5 wake lead, S1 +0.000%), rung SA, SW,
    TI. Expected 401 of 431.4 under IN 8095ebff6 with the reset stage: run
