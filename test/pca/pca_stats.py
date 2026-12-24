@@ -286,8 +286,11 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         t_home = first_home(rs["last_seq"])
         rs["credited"] = t_home
         # A kill taken the cycle row 0 is on the wire cuts the restore too:
-        # the row was decided a cycle ahead, before the kill (SW-14).
-        if t_home is None or killed_between(rs["warp"], rs["t_first"], t_home):
+        # the row was decided a cycle ahead, before the kill (SW-14). The
+        # cycles are the port's kill_valid; the model takes a kill at k+1
+        # (its entry flops), so one at t_home comes after the last credit
+        # is counted and does not cut the restore (TI-977).
+        if t_home is None or killed_between(rs["warp"], rs["t_first"], t_home - 1):
             continue
         # A restore cut short by a ue is credited too; one cut by a kill is not.
         st["valid_to_credit"].append(t_home - rs["t_first"])

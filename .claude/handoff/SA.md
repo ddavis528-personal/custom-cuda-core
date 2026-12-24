@@ -333,8 +333,30 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   (ANS_NOFRSV trips it); the three entries' why names compare + backstop.
   SYU's reset stage (3 flops, CG-1 waivers per SA rev 89's rule) rides TI's
   CCV_RST_LAT push. S19 marked done (SYU tab rev 182).
-  Open for SA: nothing in flight; WI's keep flop on kill_warp_mask_syu (RAU);
-  answer notices as they come.
+- SW-18 (SW rev 71): SWEEP-19 red, block syu 496 vs 431 (65 over) under
+  IN's 8095ebff6 (Daniel, 2026-12-23: a block's 2% counts waived flops).
+  Biggest groups: syu_bar_cnt C1 43 (waived CG-3 61%), ccv_syu kd_ep/kd_km 34
+  (waived CG-3 28%), syu_ctx rst 32 (RST-1: one capture flop per module). TI's
+  and SI's branches held from the sweep. SA-35 (SA rev 97, P1, Needs SI):
+  target at least 81 back (margin 16); SI gives the ranked charged list, then
+  costs (1) hoist ctx per-slice ungated flops (x32 each), (2) kd hold readers,
+  (3) C1 enable split, (4) syu_ctx4 last. No new waivers. If cycles or NGD
+  past 25, SA takes it to Daniel with numbers. re:SW-18 (SA rev 98).
+- SI-37 (SI rev 76) answered SA-35 with a measured list (ctx 192 = 6
+  one-flop findings x 32: rst, ev, tw, mw, wdr, wdx; need 68 with TI's reset
+  stage). SA agreed both (re:SI-37, SA rev 100): (1) a bench epoch offset
+  per trace so kd_ep/kd_km's group changes every kill, as the contract says
+  (34; the bench asserts the epoch contract, kill checks still catch);
+  (2) tw/mw join the slice's gated group, led by ev from P14's stage-1 hit
+  (64; same decode as tw_hit, ngd numbers, DCGE >= 75% x3, wake at P+5, a
+  no-ev control). Margin 30. Record in S15/S19 when it lands.
+- SI-37 landed (462372adc, SI rev 77): all conditions met; kd waiver
+  removed; tw/mw gated (slice DCGE 99-100%, ctx 21.1/21.8, S1 +0.000%).
+  Model change: P5's clocked set takes the wake's stage 1. SA accepted
+  (SA rev 102); P5 and S19 record it (SYU tab rev 184). SA-35 closes when
+  SW's redo counts <= 431 with IN's tool (arithmetic 401). SI-38 (PCA formal
+  BMC budget) is PI's/IN's, not SA's.
+  Next from SA: SW's redo count -> close SA-35; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -345,8 +367,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 96, SI 75, DA 155, WA 209. 
-- Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
+  FA 51, SA 102, SI 78, DA 155, WA 209. 
+- Newest SWEEP source merged: 874a769e3 (2026-12-24, at abfd0745e).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
