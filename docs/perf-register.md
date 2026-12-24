@@ -124,7 +124,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
-| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97%, and no fetch stall for want of a branch target (AR 604) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97% on each kernel (DA rev 161), and no fetch stall for want of a branch target (AR 604) |
 | PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): built if PF-71's 97% floor needs it (DA rev 160, AR 604) |
 
 ## Entries
@@ -2880,6 +2880,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   target is not known in time. FA specifies and sizes it on FI's model; the
   S1 bar chooses only between designs that meet the floor. PF-72 is built
   if divergent mispredicts keep the rate under 97%.
+- **The floor binds each kernel (Daniel, DA rev 161; AR 605).** "The 97
+  percent should be a floor that each kernel should meet - most of our
+  kernels are too easy for prediction and would unnaturally skew the ratio
+  if we averaged." This replaces the aggregate above. Exemptions (kernels
+  built to mispredict, kernels with too few resolutions) are Daniel's to
+  grant. FA's early figures (FA .179508): coremark32 cold, one iteration,
+  95.1% (TAGE), 96.2% (+local), 96.7% (large), and 97.7% warm. FA's
+  levers, a warmer measurement window and if-conversion by CP, are with
+  Daniel. New workloads proposed by Daniel and not yet decided: a
+  branch-heavy single-thread compiler run and a Cinebench-like
+  multithreaded middle case. CP is asked what porting each would take.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

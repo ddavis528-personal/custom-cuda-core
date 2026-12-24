@@ -334,8 +334,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (2+ iterations/warm, ~+1 pt), (b) if-conversion by CP of the tokenizer
   hammocks. OA 778: AR 604 (4) settled, OA+FA agree a FET-to-OOE
   predicted-target channel (rate 4, keyed by checkpoint), checked at done,
-  mispredict_tgt bin; TI applies. Nothing owed. ASKED DANIEL, unanswered: (a) does no-stall cover
-  ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97%?
+  mispredict_tgt bin; TI applies. Nothing owed.
+- DANIEL 12-24 (DA .161470, DA rev 161): 97% is a PER-KERNEL floor;
+  "may need" new workloads: compiler run (branch-heavy 1T), cinebench
+  (CPU-MT middle). AR 605 (.982969, rev 621; FA, CP notified): FA per-
+  kernel table with causes (divergent/by-design/few-resolutions/data-dep);
+  CP: what porting each takes (cinebench closed -> BVH tracer stand-in).
+  AR owes Daniel: exemptions, CP's answer. ASKED DANIEL, unanswered: (a) does no-stall cover
+  ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97% (now binding per kernel)? (c) levers
+  window / if-conversion? (d) exemptions?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
   records WA-42's dedicated net and DA tab rev 159), pushed 78262f07f.
