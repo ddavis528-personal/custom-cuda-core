@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=147 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 147 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=150 exported=2026-12-24 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 150 on 2026-12-24 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -241,7 +241,7 @@ A stopped bit set by a younger ret is lost with the wrong path, which is right b
 
 ### F5. Prediction, v1
 
-- jump (unguarded BRA, C\_BRA, CALL; TI-836): predicted taken at D. Target = PC + bytes(ilen) + 2 x offset in the lane-PC width; a carry out is F-FETCH at the target (F7). An unguarded jump cannot mispredict. A jump with an immediate target (BRA, C\_BRA, CALL) takes no checkpoint, and DEC sends it with sched\_attr.branch = 0, so OOE never resolves it (AR 543 (4); OA 688: OOE takes a jump as always taken, pc + 2 x imm, from its own ccv\_op\_attr decode, and CALL’s link is independent of it; TI makes the ops.json attribute, FA-15). A register target or a ret takes one. Nothing after a jump issues in its cycle, and the target reaches A the next cycle: a one-cycle bubble.
+- jump (unguarded BRA, C\_BRA, CALL; TI-836): predicted taken at D. Target = PC + bytes(ilen) + 2 x offset in the lane-PC width; a carry out is F-FETCH at the target (F7). An unguarded jump cannot mispredict. Superseded by F15 (5) (OA 702) and F17 (7): every jump takes a checkpoint, with pred\_taken 1, and DEC sends it with sched\_attr.branch = 1, so OOE resolves it taken and frees the checkpoint. The older rule, that a jump with an immediate target (BRA, C\_BRA, CALL) took none, was AR 543 (4) (OA 688: OOE takes a jump as always taken, pc + 2 x imm, from its own ccv\_op\_attr decode, and CALL’s link is independent of it; TI makes the ops.json attribute, FA-15). A jump without a checkpoint comes back only through a PF row (F17 (7)). Nothing after a jump issues in its cycle, and the target reaches A the next cycle: a one-cycle bubble.
 - branch (guarded direct): predicted not-taken, uniform (A-42). The group goes on at the fall-through, on the wrong path if the prediction is wrong.
 - ret: pred\_taken 0, and the group’s lanes are marked *stopped*. They leave the pick until the redirect for that ret lands, so FET fetches nothing behind a ret; other groups go on.
 - exit: the group’s lanes leave the live mask (existing).
@@ -819,6 +819,28 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
    - **When the default flips.** Under BTFN, rokill fails once. OOE returns a credit for a slot after its warp’s kill notice, which is FI-18 (b)’s class (OI’s open fix), reached on BTFN’s timing. So FI keeps the knob until OI’s fix lands and rokill is clean under BTFN. Then TI adds CCV\_FET\_PRED\_BTFN = 1 (0 is uniform not-taken, kept for comparison runs only), and the model and RTL read it.
 5) **The cold path, under CCV\_FET\_PERFECT.** S1 is 15649, 425 cycles (-2.64%) below the model and 79 (+0.51%) over the stub. This confirms (1): the stub’s lead over the model is the cold path, and no more is owed here.
 6) **Switch through the I-cache: d+7, confirmed** (FI-24). The trigger is evaluated at d; P runs at d+1 and A at d+2. On a line-buffer hit D comes at d+3 (F14). A miss that hits in the I-cache adds F16’s +4, so D comes at d+7. The figure goes in the lat table as a stated latency.
+
+**7) Prediction counters, and the jump’s checkpoint (AR 603; FA rev 187; rev 150).**
+
+- *Counters, in the model only (FI).* Under CCV\_FET\_BINS, per kernel:
+  - **branch\_resolved:** guarded branches counted where OOE resolves them, at a ckpt\_free or a redirect for a branch’s checkpoint, not at D. So the wrong path drops out and the denominator is exact. A jump’s checkpoint is counted apart, as **jump\_resolved**, since it always resolves taken.
+  - **mispredict\_fwd** and **mispredict\_bwd:** each branch redirect, split by the sign of the branch’s offset. The model keeps the sign beside each checkpoint; the RTL carries no such bit.
+  - **mispredict\_div:** a branch redirect whose taken\_mask is neither empty nor the whole group mask the checkpoint saved.
+  - **ckpt\_full\_jump:** the ckpt\_full cycles in which at least one live checkpoint is a jump’s. It bounds what a jump without a checkpoint could win back.
+  - Each has a microtest with a negative control: swapping the branch kind or the offset’s sign must move its bin.
+- *Signals.*
+  - The dynamic-prediction row’s signal is mispredict\_fwd over branch\_resolved, once a clean kernel’s mispredicts are mostly forward (F17 (4)).
+  - The predicted-mask row’s (which carries PF-24) is mispredict\_div.
+  - PF-17’s is ckpt\_full with BTFN on.
+  - Their PF numbers are as AR’s row settles them; MA’s PF-70 came first.
+- *The jump’s checkpoint stands* (F15 (5), OA 702): OOE resolves a jump as a branch, so the checkpoint is the contract, and F5’s no-checkpoint sentence is superseded. A jump without one comes back only through a PF row, opened if ckpt\_full\_jump is a material share of ckpt\_full on clean kernels. It is a three-block change: OOE needs an always-taken jump path (OA), DEC needs sched\_attr.branch = 0 for it (EI), and FET drops the checkpoint.
+- *loop under BTFN* holds all four checkpoints for 304 cycles (AR 603), about 15% of its 1,959. This is expected:
+  - BTFN predicts loop’s branch right, so fetch runs ahead.
+  - Each iteration’s checkpoint then waits about 28 cycles for OOE’s resolution (F17 (4)).
+  - So four checkpoints cover about four iterations.
+  - It is PF-17’s signal, real now where AR-24 found none behind PF-15’s hold.
+  - PF-17 stays deferred for v1, because more checkpoints cost OOE’s RAT checkpoints (152 bits each) as well as FET’s 911-bit ones, and widen checkpoint\_id.
+  - FA brings the ckpt\_full and ckpt\_full\_jump figures over the kernels to AR for PF-17. A count change needs OOE’s figures too.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
