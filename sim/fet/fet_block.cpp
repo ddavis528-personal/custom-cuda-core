@@ -99,27 +99,24 @@ private:
   uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
   std::map<unsigned, Cursor> cur_;
   /// F17 (8)'s warm region (counters only): the boundary PC, from
-  /// CCV_FET_WARM_PC until the oracle carries kernel.cfg's WARM_PC (TI;
+  /// CCV_FET_WARM_PC until the oracle carries kernel.cfg's WARM_PC (TI-985;
   /// FI rev 72); 0, no boundary and every resolution warm. bound_ caches
-  /// each oracle's first record at the PC (npos: never reached, all cold);
-  /// ck_warm_ is each tier-1 checkpoint's branch, marked when it is sent.
-  std::map<unsigned, size_t> bound_;
+  /// each oracle's first record's seq at the PC (none: never reached, all
+  /// cold); ck_warm_ is each tier-1 checkpoint's branch, marked when it is
+  /// sent; warp_warm_ a warp that has sent a right-path uop in its region.
+  /// A uop's record seq is ccv-sim's, the lowest lane's under TI-881's
+  /// per-lane identity, so the test holds with either host.
+  static constexpr uint64_t kNoBound = ~uint64_t(0);
+  std::map<unsigned, uint64_t> bound_;
   std::vector<uint8_t> ck_warm_;
-  size_t boundOf(unsigned orc) {
+  std::map<unsigned, bool> warp_warm_;
+  uint64_t boundOf(unsigned orc) {
     auto it = bound_.find(orc);
     if (it != bound_.end()) return it->second;
-    const auto &recs = k_.orcs[orc].recs;
-    size_t b = std::string::npos;
-    for (size_t i = 0; i != recs.size() && b == std::string::npos; ++i)
-      if (recs[i].pc == warm_pc_) b = i;
+    uint64_t b = kNoBound;
+    for (const Record &r : k_.orcs[orc].recs)
+      if (r.pc == warm_pc_) { b = r.seq; break; }
     return bound_[orc] = b;
-  }
-  /// The record at index idx of warp's oracle is in its warm region.
-  bool warmAt(unsigned orc, size_t idx) {
-    if (!warm_pc_) return true;
-    if (orc >= k_.orcs.size()) return false;
-    const size_t b = boundOf(orc);
-    return b != std::string::npos && idx >= b;
   }
   /// A demotion's check side, by warp: its oldest beat's uop and the lanes
   /// its beats named (trace-only, for the identity and the kernel's checks).
@@ -289,10 +286,8 @@ private:
         return k < ck_warm_.size() ? ck_warm_[k] != 0 : true;
       };
       g.warp_warm = [this](unsigned warp) {
-        auto it = cur_.find(warp);
-        if (it == cur_.end() || it->second.orc >= k_.orcs.size()) return false;
-        const size_t b = boundOf(it->second.orc);
-        return b != std::string::npos && it->second.next > b;
+        auto it = warp_warm_.find(warp);
+        return it != warp_warm_.end() && it->second;
       };
     }
     return g;
@@ -350,14 +345,24 @@ private:
       k_.fail("fet model: at the end of the run %zu ITLB walks and %zu fills are still out", itlbs_.size(), fills_.size());
   }
 
-  /// F17 (8): a branch, jump or ret takes a checkpoint at D; it is warm when
-  /// the record it is (the cursor's next; on the wrong path, the warp's
-  /// place) is at or past its warp's boundary record.
-  void markWarm(const F::InstrOut &i, size_t idx) {
-    if (i.kind != F::Kind::Branch && i.kind != F::Kind::Jump && i.kind != F::Kind::Ret) return;
-    const size_t k = size_t(i.tier1) * ccv::prov::kBrCkpts + i.ckpt;
-    if (k >= ck_warm_.size()) ck_warm_.resize(k + 1, 1);
-    ck_warm_[k] = warmAt(cur_[i.warp].orc, idx);
+  /// F17 (8): a uop is warm when its record (tid's) is at or past its
+  /// warp's boundary record; a wrong-path uop is as warm as its warp's
+  /// place. A branch, jump or ret keeps that on its checkpoint.
+  uint64_t markWarm(const F::InstrOut &i, uint64_t tid) {
+    if (!warm_pc_) return tid;
+    bool &ww = warp_warm_[i.warp];
+    if (uidClass(tid) == IdClass::kInstr) {
+      const Cursor &w = cur_[i.warp];
+      const Record *r = k_.bySeq(uidSeq(tid));
+      const uint64_t b = w.orc < k_.orcs.size() ? boundOf(w.orc) : kNoBound;
+      if (r && b != kNoBound && r->seq >= b) ww = true;
+    }
+    if (i.kind == F::Kind::Branch || i.kind == F::Kind::Jump || i.kind == F::Kind::Ret) {
+      const size_t k = size_t(i.tier1) * ccv::prov::kBrCkpts + i.ckpt;
+      if (k >= ck_warm_.size()) ck_warm_.resize(k + 1, 1);
+      ck_warm_[k] = ww;
+    }
+    return tid;
   }
 
   /// The record FET's instruction must be, and its uid. Fails, naming the
@@ -373,7 +378,6 @@ private:
     // the fault does, until the fault's kill (FI-10, F15 (17)).
     if (w.wrong && w.redir_epoch >= 0 && i.epoch == unsigned(w.redir_epoch)) w.wrong = false;
     if (!w.wrong && w.next == recs.size() && !recs.empty() && recs.back().kind == "fault") w.wrong = true;
-    markWarm(i, w.next);
     if (w.wrong) {
       k_.hit(i.fault ? "fet_wrong_fault" : "wrong_path_fetched");
       return makeUid(IdClass::kWrong, uint32_t(warpSeq(w.orc, wrong_seq_++)));
@@ -425,6 +429,7 @@ private:
       l.code_bounds = get(m, c.rau_fet, "code_bounds");
       l.live = uint32_t(get(m, c.rau_fet, "live_mask"));
       // Check side: the cursor starts at the oracle the host bound.
+      warp_warm_[l.warp] = false;   // F17 (8): a launch starts before its boundary
       Cursor &w = cur_[l.warp];
       w.orc = k_.orcIdx(l.warp);
       w.next = 0;
@@ -552,7 +557,7 @@ private:
       put(f, c.fet_dec, "fetch_fault", i.fault);
       put(f, c.fet_dec, "final_exit", i.final_exit);
       put(f, c.fet_dec, "all_waiting", i.all_waiting);
-      send(c.fet_dec, i.chan, f, identify(i));
+      send(c.fet_dec, i.chan, f, markWarm(i, identify(i)));
       if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
     }
     if (out.itlb) {
