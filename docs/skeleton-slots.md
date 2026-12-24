@@ -14,14 +14,14 @@ multi-instance endpoint (LANE has 32).
 |---|---|---|---|
 | 52 | 1 | 1 | 52 |
 | 2 | 1 | 32 | 64 |
-| 12 | 4 | 1 | 48 |
+| 13 | 4 | 1 | 52 |
 | 1 | 6 | 1 | 6 |
 | 1 | 7 | 1 | 7 |
 | 1 | 8 | 1 | 8 |
 | 1 | 9 | 1 | 9 |
-| **70** | | | **194** |
+| **71** | | | **198** |
 
-70 channel types; **132 channel instances** (68 types at one instance, plus 2 at 32 each); **194 slots**, one `ccv_common_chk_credit` each.
+71 channel types; **133 channel instances** (69 types at one instance, plus 2 at 32 each); **198 slots**, one `ccv_common_chk_credit` each.
 
 The terms that matter most are the ones multiplied by 32: a rate wrong by one on either lane channel moves the total by 32 and every run stays clean.
 
@@ -45,59 +45,60 @@ Slot attributes apply to rate > 1 only; lockstep to channels replicated across a
 | 11 | `ccv_ooe_miu_retire` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | instr |
 | 12 | `ccv_ooe_fet_redirect` | 1 × 1 | 1 | — | — | — | — | **true** — A-58: latency-matched with ccv_ooe_fet_ckpt_free; if FET could stall a redirect, a free sent after it could be applied before it and release a checkpoint the redirect is restoring. | instr |
 | 13 | `ccv_ooe_fet_ckpt_free` | 1 × 1 | 1 | — | — | — | — | **true** — A-56: one bitmap frees any number of checkpoints, so FET can always take it the cycle it lands; a stalled free would hold a checkpoint FET could reuse. | none |
-| 14 | `ccv_miu_spm_req` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
-| 15 | `ccv_spm_miu_rsp` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
-| 16 | `ccv_miu_dcu_req` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
-| 17 | `ccv_dcu_miu_rsp` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
-| 18 | `ccv_dcu_mlc_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 19 | `ccv_mlc_dcu_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 20 | `ccv_mlc_dcu_probe` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 21 | `ccv_dcu_mlc_probe_ack` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 22 | `ccv_fet_mlc_ifill` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 23 | `ccv_mlc_fet_ifill_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 24 | `ccv_miu_fet_itlb` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 25 | `ccv_fet_miu_itlb_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 26 | `ccv_mlc_exb_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 27 | `ccv_exb_mlc_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
-| 28 | `ccv_exb_ext_out` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
-| 29 | `ccv_rau_fet_launch` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 30 | `ccv_rau_ooe_alloc` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 31 | `ccv_ooe_rau_status` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 32 | `ccv_rau_ooe_demote` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 33 | `ccv_ooe_rau_drained` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 34 | `ccv_rau_rcu_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 35 | `ccv_ooe_rcu_map` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 36 | `ccv_rcu_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 37 | `ccv_pca_rcu_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 38 | `ccv_fet_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
-| 39 | `ccv_pca_fet_mig` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
-| 40 | `ccv_rau_fet_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 41 | `ccv_pca_rau_mig_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 42 | `ccv_rau_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 43 | `ccv_miu_rau_ready` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 44 | `ccv_rau_miu_cta` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 45 | `ccv_ooe_syu_bar` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
-| 46 | `ccv_syu_ooe_rel` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 47 | `ccv_syu_fet_rel` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 48 | `ccv_syu_rau_ready` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 49 | `ccv_syu_cru_wait` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 50 | `ccv_rau_syu_alloc` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 51 | `ccv_ooe_cru_fault` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
-| 52 | `ccv_dcu_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 53 | `ccv_cru_dcu_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 54 | `ccv_dcu_cru_cfg_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 55 | `ccv_pca_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 56 | `ccv_cru_rau_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 57 | `ccv_cru_rau_grid` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 58 | `ccv_rau_cru_grid_evt` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 59 | `ccv_rau_spm_zero` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 60 | `ccv_spm_rau_zero_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 61 | `ccv_miu_rau_drain` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 62 | `ccv_cru_fet_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 63 | `ccv_fet_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 64 | `ccv_cru_miu_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 65 | `ccv_miu_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 66 | `ccv_ext_exb_in` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
-| 67 | `ccv_dcu_miu_fill_ntc` | 4 × 1 | 4 | *partial* | *free* | **none** — each notice names its refill by req_id, and its slot is its refill's | — | **true** — the promise counts cycles from the notice's landing, which means something only if MIU takes every notice the cycle it lands | txn |
-| 68 | `ccv_dcu_miu_cred` | 1 × 1 | 1 | — | — | — | — | **true** — MA-25: a return is a count MIU adds the cycle it lands; a stalled return would hold a credit back from a request already waiting for it, and nothing queues behind it to take its place | none |
-| 69 | `ccv_miu_ooe_cmpl_hint` | 4 × 1 | 4 | *partial* | *free* | **none** — each hint names its completion by rob_tag, and its slot is its completion's | — | **true** — the promise counts cycles from the hint's landing, which means something only if OOE takes every hint the cycle it lands | instr, wrong |
+| 14 | `ccv_fet_ooe_ptgt` | 4 × 1 | 4 | *partial* | **bound, groups of 1** — slot k is tier-1 stream k's (OA 778: rate 4, one slot a stream, rate 1 declined), so each stream's table takes its own write port | **slot_group** — a stream's predictions are one stream, in fetch order | — | **true** — the ordering argument above, and FA's wrong-path safety argument (FA rev 189 (3)), rest on a fixed arrival: OOE's write port never refuses | instr, wrong |
+| 15 | `ccv_miu_spm_req` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
+| 16 | `ccv_spm_miu_rsp` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
+| 17 | `ccv_miu_dcu_req` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
+| 18 | `ccv_dcu_miu_rsp` | 4 × 1 | 4 | *partial* | *free* | *none* | — | *false* | txn |
+| 19 | `ccv_dcu_mlc_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 20 | `ccv_mlc_dcu_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 21 | `ccv_mlc_dcu_probe` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 22 | `ccv_dcu_mlc_probe_ack` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 23 | `ccv_fet_mlc_ifill` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 24 | `ccv_mlc_fet_ifill_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 25 | `ccv_miu_fet_itlb` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 26 | `ccv_fet_miu_itlb_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 27 | `ccv_mlc_exb_req` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 28 | `ccv_exb_mlc_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
+| 29 | `ccv_exb_ext_out` | 1 × 1 | 1 | — | — | — | — | *false* | txn |
+| 30 | `ccv_rau_fet_launch` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 31 | `ccv_rau_ooe_alloc` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 32 | `ccv_ooe_rau_status` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 33 | `ccv_rau_ooe_demote` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 34 | `ccv_ooe_rau_drained` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 35 | `ccv_rau_rcu_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 36 | `ccv_ooe_rcu_map` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 37 | `ccv_rcu_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 38 | `ccv_pca_rcu_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 39 | `ccv_fet_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
+| 40 | `ccv_pca_fet_mig` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
+| 41 | `ccv_rau_fet_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 42 | `ccv_pca_rau_mig_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 43 | `ccv_rau_pca_mig` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 44 | `ccv_miu_rau_ready` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 45 | `ccv_rau_miu_cta` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 46 | `ccv_ooe_syu_bar` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
+| 47 | `ccv_syu_ooe_rel` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 48 | `ccv_syu_fet_rel` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 49 | `ccv_syu_rau_ready` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 50 | `ccv_syu_cru_wait` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 51 | `ccv_rau_syu_alloc` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 52 | `ccv_ooe_cru_fault` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
+| 53 | `ccv_dcu_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 54 | `ccv_cru_dcu_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 55 | `ccv_dcu_cru_cfg_rsp` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 56 | `ccv_pca_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 57 | `ccv_cru_rau_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 58 | `ccv_cru_rau_grid` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 59 | `ccv_rau_cru_grid_evt` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 60 | `ccv_rau_spm_zero` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 61 | `ccv_spm_rau_zero_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 62 | `ccv_miu_rau_drain` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 63 | `ccv_cru_fet_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 64 | `ccv_fet_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 65 | `ccv_cru_miu_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 66 | `ccv_miu_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 67 | `ccv_ext_exb_in` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
+| 68 | `ccv_dcu_miu_fill_ntc` | 4 × 1 | 4 | *partial* | *free* | **none** — each notice names its refill by req_id, and its slot is its refill's | — | **true** — the promise counts cycles from the notice's landing, which means something only if MIU takes every notice the cycle it lands | txn |
+| 69 | `ccv_dcu_miu_cred` | 1 × 1 | 1 | — | — | — | — | **true** — MA-25: a return is a count MIU adds the cycle it lands; a stalled return would hold a credit back from a request already waiting for it, and nothing queues behind it to take its place | none |
+| 70 | `ccv_miu_ooe_cmpl_hint` | 4 × 1 | 4 | *partial* | *free* | **none** — each hint names its completion by rob_tag, and its slot is its completion's | — | **true** — the promise counts cycles from the hint's landing, which means something only if OOE takes every hint the cycle it lands | instr, wrong |

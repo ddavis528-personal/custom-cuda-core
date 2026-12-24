@@ -41,6 +41,9 @@
   localparam bit CR_OOE_FET_CKPT_FREE_FLOPPED = 1'b0;
   localparam int CR_OOE_FET_CKPT_FREE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   localparam CR_OOE_FET_CKPT_FREE_AVAIL = "REG_LATE";
+  // ccv_fet_ooe_ptgt, receiving end (fet -> ooe)
+  localparam bit CR_FET_OOE_PTGT_FLOPPED = 1'b0;
+  localparam int CR_FET_OOE_PTGT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   // ccv_rau_ooe_alloc, receiving end (rau -> ooe)
   localparam bit CR_RAU_OOE_ALLOC_FLOPPED = 1'b0;
   localparam int CR_RAU_OOE_ALLOC_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

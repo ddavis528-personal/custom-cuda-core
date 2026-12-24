@@ -1939,6 +1939,15 @@
       "doc": "How many cycles FET's own release of a tier-1 slot an exit freed may trail and still land before RAU's next launch into it (WA-21 (16), AR 480): the exited report's crossing to RAU plus RAU's crossing to FET on ccv_rau_fet_launch, less the later of OOE's ccv_ooe_fet_ckpt_free and its decode-queue credit (ccv_ooe_fet_decq_credit), each with its repeater stages, all taken as sent in the cycle the exit retires. RAU's own turnaround, at least a cycle, only adds to it. The require fails the params if a repeater stage breaks it; AR then rules, as for CCV_LAT_SYU_SLOT_SLACK."
     },
     {
+      "name": "CCV_LAT_PTGT_SLACK",
+      "value": 1,
+      "status": "arch",
+      "source": "AR 604 (4); OA 778 (3), the ordering stated as a latency bound (the formula TI's)",
+      "derive": "CCV_LAT_HOP + link_n('fet_dec_instr') + bnd_rx('fet_dec_instr') + CCV_LAT_HOP + link_n('dec_ooe_uop') + bnd_rx('dec_ooe_uop') - (CCV_LAT_HOP + link_n('fet_ooe_ptgt') + bnd_rx('fet_ooe_ptgt')) - 1",
+      "require": "CCV_LAT_PTGT_SLACK >= 0",
+      "doc": "How many cycles ccv_fet_ooe_ptgt's crossing may lengthen and still write OOE's target table before the ret or register jump it predicts renames (OA 778 (3)): the instruction's crossings on ccv_fet_dec_instr and ccv_dec_ooe_uop, less the prediction's crossing, each with its repeater stages and boundary flop, less 1 so the write lands strictly first. Both leave FET's U flops in the same cycle. DEC's own time, the decode queue and rename only add to the instruction's path, so the bound holds on the crossings alone. The require fails the params if a repeater stage breaks it; OA and FA then rule."
+    },
+    {
       "name": "CCV_MIU_DISCARD_BOUND",
       "value": 45,
       "status": "provisional",

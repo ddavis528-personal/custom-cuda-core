@@ -24,6 +24,7 @@ module ccv_ooe_w #(
   parameter int RPT_OOE_MIU_RETIRE = 0,
   parameter int RPT_OOE_FET_REDIRECT = 0,
   parameter int RPT_OOE_FET_CKPT_FREE = 0,
+  parameter int RPT_FET_OOE_PTGT = 0,
   parameter int RPT_RAU_OOE_ALLOC = 0,
   parameter int RPT_OOE_RAU_STATUS = 0,
   parameter int RPT_RAU_OOE_DEMOTE = 0,
@@ -207,6 +208,23 @@ module ccv_ooe_w #(
   logic b_ooe_fet_ckpt_free_credit;
   logic b_ooe_fet_ckpt_free_stall;
   logic b_ooe_fet_ckpt_free_wake;
+  logic b_fet_ooe_ptgt_s0_valid;
+  ccv_fet_ooe_ptgt_t b_fet_ooe_ptgt_s0_payload;
+  logic b_fet_ooe_ptgt_s0_credit;
+  logic b_fet_ooe_ptgt_s0_stall;
+  logic b_fet_ooe_ptgt_s1_valid;
+  ccv_fet_ooe_ptgt_t b_fet_ooe_ptgt_s1_payload;
+  logic b_fet_ooe_ptgt_s1_credit;
+  logic b_fet_ooe_ptgt_s1_stall;
+  logic b_fet_ooe_ptgt_s2_valid;
+  ccv_fet_ooe_ptgt_t b_fet_ooe_ptgt_s2_payload;
+  logic b_fet_ooe_ptgt_s2_credit;
+  logic b_fet_ooe_ptgt_s2_stall;
+  logic b_fet_ooe_ptgt_s3_valid;
+  ccv_fet_ooe_ptgt_t b_fet_ooe_ptgt_s3_payload;
+  logic b_fet_ooe_ptgt_s3_credit;
+  logic b_fet_ooe_ptgt_s3_stall;
+  logic b_fet_ooe_ptgt_wake;
   logic b_rau_ooe_alloc_valid;
   ccv_rau_ooe_alloc_t b_rau_ooe_alloc_payload;
   logic b_rau_ooe_alloc_credit;
@@ -305,6 +323,10 @@ module ccv_ooe_w #(
   logic [63:0] b_ooe_miu_retire_s3_tid;
   logic [63:0] b_ooe_fet_redirect_tid;
   logic [63:0] b_ooe_fet_ckpt_free_tid;
+  logic [63:0] b_fet_ooe_ptgt_s0_tid;
+  logic [63:0] b_fet_ooe_ptgt_s1_tid;
+  logic [63:0] b_fet_ooe_ptgt_s2_tid;
+  logic [63:0] b_fet_ooe_ptgt_s3_tid;
   logic [63:0] b_rau_ooe_alloc_tid;
   logic [63:0] b_ooe_rau_status_tid;
   logic [63:0] b_rau_ooe_demote_tid;
@@ -500,6 +522,23 @@ module ccv_ooe_w #(
     .ooe_fet_ckpt_free_credit(b_ooe_fet_ckpt_free_credit),
     .ooe_fet_ckpt_free_stall(b_ooe_fet_ckpt_free_stall),
     .ooe_fet_ckpt_free_wake(b_ooe_fet_ckpt_free_wake),
+    .fet_ooe_ptgt_s0_valid(b_fet_ooe_ptgt_s0_valid),
+    .fet_ooe_ptgt_s0_payload(b_fet_ooe_ptgt_s0_payload),
+    .fet_ooe_ptgt_s0_credit(b_fet_ooe_ptgt_s0_credit),
+    .fet_ooe_ptgt_s0_stall(b_fet_ooe_ptgt_s0_stall),
+    .fet_ooe_ptgt_s1_valid(b_fet_ooe_ptgt_s1_valid),
+    .fet_ooe_ptgt_s1_payload(b_fet_ooe_ptgt_s1_payload),
+    .fet_ooe_ptgt_s1_credit(b_fet_ooe_ptgt_s1_credit),
+    .fet_ooe_ptgt_s1_stall(b_fet_ooe_ptgt_s1_stall),
+    .fet_ooe_ptgt_s2_valid(b_fet_ooe_ptgt_s2_valid),
+    .fet_ooe_ptgt_s2_payload(b_fet_ooe_ptgt_s2_payload),
+    .fet_ooe_ptgt_s2_credit(b_fet_ooe_ptgt_s2_credit),
+    .fet_ooe_ptgt_s2_stall(b_fet_ooe_ptgt_s2_stall),
+    .fet_ooe_ptgt_s3_valid(b_fet_ooe_ptgt_s3_valid),
+    .fet_ooe_ptgt_s3_payload(b_fet_ooe_ptgt_s3_payload),
+    .fet_ooe_ptgt_s3_credit(b_fet_ooe_ptgt_s3_credit),
+    .fet_ooe_ptgt_s3_stall(b_fet_ooe_ptgt_s3_stall),
+    .fet_ooe_ptgt_wake(b_fet_ooe_ptgt_wake),
     .rau_ooe_alloc_valid(b_rau_ooe_alloc_valid),
     .rau_ooe_alloc_payload(b_rau_ooe_alloc_payload),
     .rau_ooe_alloc_credit(b_rau_ooe_alloc_credit),
@@ -601,6 +640,10 @@ module ccv_ooe_w #(
     , .ooe_miu_retire_s3_tid(b_ooe_miu_retire_s3_tid)
     , .ooe_fet_redirect_tid(b_ooe_fet_redirect_tid)
     , .ooe_fet_ckpt_free_tid(b_ooe_fet_ckpt_free_tid)
+    , .fet_ooe_ptgt_s0_tid(b_fet_ooe_ptgt_s0_tid)
+    , .fet_ooe_ptgt_s1_tid(b_fet_ooe_ptgt_s1_tid)
+    , .fet_ooe_ptgt_s2_tid(b_fet_ooe_ptgt_s2_tid)
+    , .fet_ooe_ptgt_s3_tid(b_fet_ooe_ptgt_s3_tid)
     , .rau_ooe_alloc_tid(b_rau_ooe_alloc_tid)
     , .ooe_rau_status_tid(b_ooe_rau_status_tid)
     , .rau_ooe_demote_tid(b_rau_ooe_demote_tid)
@@ -812,6 +855,28 @@ module ccv_ooe_w #(
     assign {b_ooe_fet_ckpt_free_stall} = {ooe_fet_ckpt_free_stall};
 `ifdef CCV_TRACE
     assign {ooe_fet_ckpt_free_tid} = {b_ooe_fet_ckpt_free_tid};
+`endif
+  end
+  // ccv_fet_ooe_ptgt, destination end, no-flop (params/links.json no_flop)
+  if (RPT_FET_OOE_PTGT > 0) begin : g_rpt_fet_ooe_ptgt
+    ccv_common_rpt #(.STAGES(RPT_FET_OOE_PTGT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(41)) u_rpt_fet_ooe_ptgt (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({fet_ooe_ptgt_s3_valid, fet_ooe_ptgt_s2_valid, fet_ooe_ptgt_s1_valid, fet_ooe_ptgt_s0_valid}), .src_payload({fet_ooe_ptgt_s3_payload, fet_ooe_ptgt_s2_payload, fet_ooe_ptgt_s1_payload, fet_ooe_ptgt_s0_payload}),
+      .src_wake(fet_ooe_ptgt_wake), .src_credit({fet_ooe_ptgt_s3_credit, fet_ooe_ptgt_s2_credit, fet_ooe_ptgt_s1_credit, fet_ooe_ptgt_s0_credit}), .src_stall({fet_ooe_ptgt_s3_stall, fet_ooe_ptgt_s2_stall, fet_ooe_ptgt_s1_stall, fet_ooe_ptgt_s0_stall}),
+      .dst_valid({b_fet_ooe_ptgt_s3_valid, b_fet_ooe_ptgt_s2_valid, b_fet_ooe_ptgt_s1_valid, b_fet_ooe_ptgt_s0_valid}), .dst_payload({b_fet_ooe_ptgt_s3_payload, b_fet_ooe_ptgt_s2_payload, b_fet_ooe_ptgt_s1_payload, b_fet_ooe_ptgt_s0_payload}),
+      .dst_wake(b_fet_ooe_ptgt_wake), .dst_credit({b_fet_ooe_ptgt_s3_credit, b_fet_ooe_ptgt_s2_credit, b_fet_ooe_ptgt_s1_credit, b_fet_ooe_ptgt_s0_credit}), .dst_stall({b_fet_ooe_ptgt_s3_stall, b_fet_ooe_ptgt_s2_stall, b_fet_ooe_ptgt_s1_stall, b_fet_ooe_ptgt_s0_stall})
+`ifdef CCV_TRACE
+      , .src_tid({fet_ooe_ptgt_s3_tid, fet_ooe_ptgt_s2_tid, fet_ooe_ptgt_s1_tid, fet_ooe_ptgt_s0_tid}), .dst_tid({b_fet_ooe_ptgt_s3_tid, b_fet_ooe_ptgt_s2_tid, b_fet_ooe_ptgt_s1_tid, b_fet_ooe_ptgt_s0_tid})
+`endif
+    );
+  end else begin : g_wire_fet_ooe_ptgt
+    assign {b_fet_ooe_ptgt_s3_valid, b_fet_ooe_ptgt_s2_valid, b_fet_ooe_ptgt_s1_valid, b_fet_ooe_ptgt_s0_valid} = {fet_ooe_ptgt_s3_valid, fet_ooe_ptgt_s2_valid, fet_ooe_ptgt_s1_valid, fet_ooe_ptgt_s0_valid};
+    assign {b_fet_ooe_ptgt_s3_payload, b_fet_ooe_ptgt_s2_payload, b_fet_ooe_ptgt_s1_payload, b_fet_ooe_ptgt_s0_payload} = {fet_ooe_ptgt_s3_payload, fet_ooe_ptgt_s2_payload, fet_ooe_ptgt_s1_payload, fet_ooe_ptgt_s0_payload};
+    assign b_fet_ooe_ptgt_wake = fet_ooe_ptgt_wake;
+    assign {fet_ooe_ptgt_s3_credit, fet_ooe_ptgt_s2_credit, fet_ooe_ptgt_s1_credit, fet_ooe_ptgt_s0_credit} = {b_fet_ooe_ptgt_s3_credit, b_fet_ooe_ptgt_s2_credit, b_fet_ooe_ptgt_s1_credit, b_fet_ooe_ptgt_s0_credit};
+    assign {fet_ooe_ptgt_s3_stall, fet_ooe_ptgt_s2_stall, fet_ooe_ptgt_s1_stall, fet_ooe_ptgt_s0_stall} = {b_fet_ooe_ptgt_s3_stall, b_fet_ooe_ptgt_s2_stall, b_fet_ooe_ptgt_s1_stall, b_fet_ooe_ptgt_s0_stall};
+`ifdef CCV_TRACE
+    assign {b_fet_ooe_ptgt_s3_tid, b_fet_ooe_ptgt_s2_tid, b_fet_ooe_ptgt_s1_tid, b_fet_ooe_ptgt_s0_tid} = {fet_ooe_ptgt_s3_tid, fet_ooe_ptgt_s2_tid, fet_ooe_ptgt_s1_tid, fet_ooe_ptgt_s0_tid};
 `endif
   end
   // ccv_rau_ooe_alloc, destination end, no-flop (params/links.json no_flop)
