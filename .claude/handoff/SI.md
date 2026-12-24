@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 78 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 79 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-38. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
@@ -31,20 +31,17 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 99, IN 154, SW 71, OI 641, CP 191,
-  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99,
+- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 102, IN 154, SW 76, OI 641, CP 191,
+  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 106,
   FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-00000. SI-38 (PI, IN; SI rev 78, rung PI next, IN, SA, SW): unpushed here,
-   91d986e7f (SWEEP 874a769e3 merged; cg-waivers conflict: kept wake_ooe/
-   wake_rau, dropped rau_admit sb_q as the sweep did) + 479a05a56 (handoff,
-   the two rst-stage patches for TI). Gate c89fe2241 red on pca_formal only:
-   eng_kill_all's base BMC times out (BMC_T 900 < 1165 s), PI's file. Retry
-   the gate-push once PI's fix lands (merge it), then ring TI for the
-   patches (TI-976).
+00000. SI-38 CLOSED (SI rev 79): 9b960d1b3 pushed (SCOPED PASS 40/40) with
+   SWEEP-19's source, PI's 00f6d4c08 and TI's two rst-stage patches; rung
+   SW, TI, PI. SA rev 102 accepted SI-37; SA-35 closes on SW's count with
+   IN's tool (<= 401). Waiting: SWEEP-20 (SW), TI's CCV_RST_LAT push (TI-976).
 0000. SI-37 DONE, pushed 462372adc (SCOPED PASS); reported at SI rev 77
    (re:SI-37: figures, the model's P5 wake lead, S1 +0.000%), rung SA, SW,
    TI. Expected 401 of 431.4 under IN 8095ebff6 with the reset stage: run
