@@ -85,6 +85,8 @@ private:
   std::map<std::string, uint64_t> bins_;   ///< the model's bins, for CCV_FET_BINS
   /// CCV_FET_PERFECT: the code image by VA (filled by cfg(), before core_).
   std::map<uint64_t, uint8_t> img_;
+  /// Set by cfg(), which core_'s initializer runs: declared before it.
+  uint64_t warm_pc_ = 0;
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -96,6 +98,29 @@ private:
   struct Cursor { unsigned orc = ~0u; size_t next = 0; bool wrong = false; int redir_epoch = -1; };
   uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
   std::map<unsigned, Cursor> cur_;
+  /// F17 (8)'s warm region (counters only): the boundary PC, from
+  /// CCV_FET_WARM_PC until the oracle carries kernel.cfg's WARM_PC (TI;
+  /// FI rev 72); 0, no boundary and every resolution warm. bound_ caches
+  /// each oracle's first record at the PC (npos: never reached, all cold);
+  /// ck_warm_ is each tier-1 checkpoint's branch, marked when it is sent.
+  std::map<unsigned, size_t> bound_;
+  std::vector<uint8_t> ck_warm_;
+  size_t boundOf(unsigned orc) {
+    auto it = bound_.find(orc);
+    if (it != bound_.end()) return it->second;
+    const auto &recs = k_.orcs[orc].recs;
+    size_t b = std::string::npos;
+    for (size_t i = 0; i != recs.size() && b == std::string::npos; ++i)
+      if (recs[i].pc == warm_pc_) b = i;
+    return bound_[orc] = b;
+  }
+  /// The record at index idx of warp's oracle is in its warm region.
+  bool warmAt(unsigned orc, size_t idx) {
+    if (!warm_pc_) return true;
+    if (orc >= k_.orcs.size()) return false;
+    const size_t b = boundOf(orc);
+    return b != std::string::npos && idx >= b;
+  }
   /// A demotion's check side, by warp: its oldest beat's uop and the lanes
   /// its beats named (trace-only, for the identity and the kernel's checks).
   std::map<unsigned, uint64_t> boundary_;
@@ -255,6 +280,21 @@ private:
       g.pred_btfn = pred == "btfn";
     }
     if (g.pred_btfn) k.hit("fet_pred_btfn");
+    // F17 (8)'s warm region for the counters (a check: the oracle answers).
+    warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);
+    if (warm_pc_) {
+      k.hit("fet_warm_pc");
+      g.ck_warm = [this](unsigned s, unsigned c) {
+        const size_t k = size_t(s) * ccv::prov::kBrCkpts + c;
+        return k < ck_warm_.size() ? ck_warm_[k] != 0 : true;
+      };
+      g.warp_warm = [this](unsigned warp) {
+        auto it = cur_.find(warp);
+        if (it == cur_.end() || it->second.orc >= k_.orcs.size()) return false;
+        const size_t b = boundOf(it->second.orc);
+        return b != std::string::npos && it->second.next > b;
+      };
+    }
     return g;
   }
 
@@ -310,6 +350,16 @@ private:
       k_.fail("fet model: at the end of the run %zu ITLB walks and %zu fills are still out", itlbs_.size(), fills_.size());
   }
 
+  /// F17 (8): a branch, jump or ret takes a checkpoint at D; it is warm when
+  /// the record it is (the cursor's next; on the wrong path, the warp's
+  /// place) is at or past its warp's boundary record.
+  void markWarm(const F::InstrOut &i, size_t idx) {
+    if (i.kind != F::Kind::Branch && i.kind != F::Kind::Jump && i.kind != F::Kind::Ret) return;
+    const size_t k = size_t(i.tier1) * ccv::prov::kBrCkpts + i.ckpt;
+    if (k >= ck_warm_.size()) ck_warm_.resize(k + 1, 1);
+    ck_warm_[k] = warmAt(cur_[i.warp].orc, idx);
+  }
+
   /// The record FET's instruction must be, and its uid. Fails, naming the
   /// difference, when FET fetched something ccv-sim never issued there.
   uint64_t identify(const F::InstrOut &i) {
@@ -323,6 +373,7 @@ private:
     // the fault does, until the fault's kill (FI-10, F15 (17)).
     if (w.wrong && w.redir_epoch >= 0 && i.epoch == unsigned(w.redir_epoch)) w.wrong = false;
     if (!w.wrong && w.next == recs.size() && !recs.empty() && recs.back().kind == "fault") w.wrong = true;
+    markWarm(i, w.next);
     if (w.wrong) {
       k_.hit(i.fault ? "fet_wrong_fault" : "wrong_path_fetched");
       return makeUid(IdClass::kWrong, uint32_t(warpSeq(w.orc, wrong_seq_++)));

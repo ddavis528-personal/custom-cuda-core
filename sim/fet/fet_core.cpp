@@ -403,7 +403,7 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       continue;
     }
     bin("br_resolve_cycles", now - x.ck[c].taken_at);
-    resolvedBin(x.ck[c]);
+    resolvedBin(x.ck[c], ckWarm(b / cfg_.ckpts, c));
     freeCkpt(x, c);
     bin("ckpt_free");
   }
@@ -548,10 +548,11 @@ void Core::applyRedirect(unsigned s) {
   // F17 (7): a branch redirect is a mispredict, split by the offset's sign
   // (the model's bit beside the checkpoint) and counted divergent when its
   // taken_mask is neither empty nor the whole group the checkpoint saved.
-  resolvedBin(c);
+  const bool warm = ckWarm(s, r.ckpt);
+  resolvedBin(c, warm);
   if (c.kind == Kind::Branch) {
-    bin(c.bwd != brk("bin-sign-swap") ? "mispredict_bwd" : "mispredict_fwd");
-    if ((r.taken != 0 && r.taken != c.group) || brk("div-any")) bin("mispredict_div");
+    binW(c.bwd != brk("bin-sign-swap") ? "mispredict_bwd" : "mispredict_fwd", warm);
+    if ((r.taken != 0 && r.taken != c.group) || brk("div-any")) binW("mispredict_div", warm);
   }
   // A redirect to c frees c and every checkpoint younger (F14 (7)), written
   // at the end of t+1, which this cycle's D cannot see: it issues nothing.
@@ -689,10 +690,24 @@ void Core::discardStream(Slot &x) {
 
 // ---- D: length, predecode and the issue gate --------------------------------
 
-void Core::resolvedBin(const Ckpt &c) {
+void Core::resolvedBin(const Ckpt &c, bool warm) {
   const bool swap = brk("bin-kind-swap");
-  if (c.kind == (swap ? Kind::Jump : Kind::Branch)) bin("branch_resolved");
-  else if (c.kind == (swap ? Kind::Branch : Kind::Jump)) bin("jump_resolved");
+  if (c.kind == (swap ? Kind::Jump : Kind::Branch)) binW("branch_resolved", warm);
+  else if (c.kind == (swap ? Kind::Branch : Kind::Jump)) binW("jump_resolved", warm);
+  // F17 (7), FET rev 152 (AR 604 (1)): a ret's checkpoint (the ISA has no
+  // other register jump) is ind_resolved, and mispredict_ind when FET did
+  // not predict its target or predicted it wrong. Until F18's return stack
+  // FET predicts none, so every ret counts (tgt_pred stays false).
+  // brk ind-as-jump: a ret counted as a jump; ind-pred-hit: as predicted.
+  else if (c.kind == Kind::Ret) {
+    binW(brk("ind-as-jump") ? "jump_resolved" : "ind_resolved", warm);
+    if (!(c.tgt_pred || brk("ind-pred-hit"))) binW("mispredict_ind", warm);
+  }
+}
+
+bool Core::ckWarm(unsigned s, unsigned c) const {
+  const bool w = !cfg_.ck_warm || cfg_.ck_warm(s, c);
+  return brk("warm-flip") ? !w : w;
 }
 
 int Core::allocCkpt(Slot &x) {
@@ -893,11 +908,12 @@ void Core::decode(unsigned s, Out &) {
     int c = -1;
     if (takes && (c = allocCkpt(x)) < 0) {
       why = Stall::CkptFull;
-      bin("ckpt_full");
+      const bool warm = !cfg_.warp_warm || cfg_.warp_warm(x.warp);
+      binW("ckpt_full", warm);
       // F17 (7): a ckpt_full cycle with a jump's checkpoint among the live.
       const Kind jk = brk("bin-kind-swap") ? Kind::Branch : Kind::Jump;
       for (unsigned k = 0; k != cfg_.ckpts; ++k)
-        if (x.ck[k].live && x.ck[k].kind == jk) { bin("ckpt_full_jump"); break; }
+        if (x.ck[k].live && x.ck[k].kind == jk) { binW("ckpt_full_jump", warm); break; }
       latHold(x);
       break;
     }

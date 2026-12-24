@@ -836,6 +836,9 @@ void tPredBins(Ctx &c) {
   for (int arm = 0; arm != 2 && c.ok; ++arm) {
     Cfg cfg = c.cfg();
     cfg.pred_btfn = false;   // every guarded branch fetched not taken
+    // F17 (8): in arm 0 the backward branch's checkpoint 0 is outside the
+    // warm region; arm 1 has no boundary, so every twin equals its bin.
+    if (arm == 0) cfg.ck_warm = [](unsigned, unsigned ck) { return ck != 0; };
     Harness h(cfg);
     Asm a(0xb0000);
     a.alu(1);
@@ -878,11 +881,20 @@ void tPredBins(Ctx &c) {
     c.expect(b("mispredict_bwd") == (arm == 0) && b("mispredict_fwd") == (arm == 1),
              "arm %d: mispredict_bwd %llu, mispredict_fwd %llu", arm, b("mispredict_bwd"), b("mispredict_fwd"));
     c.expect(b("mispredict_div") == (arm == 0), "arm %d: mispredict_div %llu", arm, b("mispredict_div"));
+    // The _warm twins (F17 (8)).
+    c.expect(b("jump_resolved_warm") == 1 && b("branch_resolved_warm") == (arm == 0 ? 1u : 2u),
+             "arm %d: jump_resolved_warm %llu (1), branch_resolved_warm %llu (%u)", arm, b("jump_resolved_warm"),
+             b("branch_resolved_warm"), arm == 0 ? 1u : 2u);
+    c.expect(b("mispredict_bwd_warm") == 0 && b("mispredict_div_warm") == 0 && b("mispredict_fwd_warm") == (arm == 1),
+             "arm %d: mispredict_fwd_warm %llu, mispredict_bwd_warm %llu, mispredict_div_warm %llu", arm,
+             b("mispredict_fwd_warm"), b("mispredict_bwd_warm"), b("mispredict_div_warm"));
   }
   // ckpt_full_jump: four checkpoints live and a fifth branch held, with and
   // without a jump among the four.
   for (int jump = 0; jump != 2 && c.ok; ++jump) {
-    Harness h(c.cfg());
+    Cfg cfg = c.cfg();
+    if (jump) cfg.warp_warm = [](unsigned) { return false; };   // the warp never reaches its boundary
+    Harness h(cfg);
     h.free_jumps = -1;
     Asm a(0xb8000);
     if (jump) a.bra(a.pc() + 4);
@@ -894,6 +906,8 @@ void tPredBins(Ctx &c) {
     h.run(300);
     const unsigned long long full = h.bins["ckpt_full"], fj = h.bins["ckpt_full_jump"];
     c.expect(full > 0 && fj == (jump ? full : 0), "jump %d: ckpt_full %llu, ckpt_full_jump %llu", jump, full, fj);
+    const unsigned long long fw = h.bins["ckpt_full_warm"], fjw = h.bins["ckpt_full_jump_warm"];
+    c.expect(fw == (jump ? 0 : full) && fjw == 0, "jump %d: ckpt_full_warm %llu, ckpt_full_jump_warm %llu", jump, fw, fjw);
     c.expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails[0].c_str());
   }
 }
@@ -1390,6 +1404,8 @@ void tRetStop(Ctx &c) {
   h.load(a);
   const uint64_t t = splitAt(c, h, a, br, B);
   if (!t) return;
+  // The warm-up run before the split resolved its own ret: count from here.
+  const uint64_t ind0 = h.bins["ind_resolved"], mis0 = h.bins["mispredict_ind"], jmp0 = h.bins["jump_resolved"];
   const Sent *sr = h.runUntil(rt, t + 2);
   c.expect(sr && sr->i.kind == Kind::Ret && sr->i.group == 0x1u, "lane 0's ret was not fetched");
   if (!c.ok) return;
@@ -1408,6 +1424,12 @@ void tRetStop(Ctx &c) {
   const Sent *sc = h.firstAt(C, tr + 2);
   c.expect(sc && sc->i.group == 0x1u, "lane 0 did not resume at the return address");
   c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+  // F17 (7), FET rev 152: the ret's resolution is ind_resolved and, with no
+  // predicted target, mispredict_ind; neither jump nor branch counts it.
+  const unsigned long long di = h.bins["ind_resolved"] - ind0, dm = h.bins["mispredict_ind"] - mis0,
+                           dj = h.bins["jump_resolved"] - jmp0;
+  c.expect(di == 1 && dm == 1 && dj == 0, "ind_resolved +%llu (1), mispredict_ind +%llu (1), jump_resolved +%llu (0)",
+           di, dm, dj);
 }
 
 /// A diverged barrier wait parks its group (F8), unmarked; a SYU release
@@ -2216,7 +2238,7 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "bin-sign-swap", "bin-kind-swap", "div-any", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "bin-sign-swap", "bin-kind-swap", "div-any", "warm-flip", "ind-as-jump", "ind-pred-hit", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "early-off",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",

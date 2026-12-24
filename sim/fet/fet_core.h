@@ -111,6 +111,14 @@ struct Cfg {
   /// VA, as CCV_MLC_WARM loads it) at an uncontended hit's timeline, c0 at
   /// once and the chunk at c4; false (outside the image) takes the built path.
   std::function<bool(uint64_t va_line, std::vector<uint8_t> &line)> perfect_line;
+  /// F17 (8)'s warm region, for the counters only (the block answers from
+  /// the oracle, a check, never a decision): whether the branch holding
+  /// tier-1 slot s's checkpoint c is in its warp's warm region; empty, every
+  /// resolution is warm (a kernel with no WARM_PC).
+  std::function<bool(unsigned s, unsigned c)> ck_warm;
+  /// Whether a warp is past its boundary in program order, for the cycle
+  /// bins' twins (ckpt_full, ckpt_full_jump; FI's reading, FI rev 72).
+  std::function<bool(unsigned warp)> warp_warm;
   /// CCV_FET_PRED_BTFN (F17 (4), FA-37): a backward guarded branch predicted
   /// taken; off, every guarded branch not taken (F5, A-42). The block sets
   /// it from the param (CCV_FET_PRED overrides); the unit tests choose it.
@@ -281,6 +289,7 @@ private:
     /// Model-local, for F17 (7)'s counters only: the branch's offset is
     /// negative. The RTL carries no such bit.
     bool bwd = false;
+    bool tgt_pred = false;   ///< F17 (7) model-only: a predicted ret target (none before F18)
   };
   struct QByte { uint8_t b; uint64_t vis; };
   /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
@@ -442,6 +451,11 @@ private:
 
   void fail(const char *fmt, ...) const;
   void bin(const char *n, uint64_t v = 1) const { if (on_bin) on_bin(n, v); }
+  /// A bin and, when warm, its F17 (8) _warm twin.
+  void binW(const char *n, bool warm) const {
+    bin(n);
+    if (warm) bin((std::string(n) + "_warm").c_str());
+  }
   bool brk(const char *n) const { return cfg_.brk == n; }
   unsigned setOf(uint64_t pa_line) const;
   uint64_t lineOf(uint64_t va) const { return va / cfg_.line * cfg_.line; }
@@ -497,7 +511,8 @@ private:
   int allocCkpt(Slot &x);
   /// F17 (7)'s counters at a checkpoint's resolution (a free, or a redirect
   /// to it): branch_resolved or jump_resolved by the checkpoint's kind.
-  void resolvedBin(const Ckpt &c);
+  void resolvedBin(const Ckpt &c, bool warm);
+  bool ckWarm(unsigned s, unsigned c) const;
   void freeCkpt(Slot &x, unsigned c);
   Stall missStall(const Slot &x) const;
   void latArm(Slot &x, LatK k, uint64_t t0);
