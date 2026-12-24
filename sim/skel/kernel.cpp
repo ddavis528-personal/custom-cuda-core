@@ -194,6 +194,25 @@ uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
   // A predicate transfer's accesses are its words, at lane 0's address
   // whether lane 0 is in the group or not (O-62, TI-36): the record's own.
   if (p.predXfer()) x.mem = p.mem;
+  // xlane-ordered-corrupt, the control (FA rev 196): the first read a
+  // barrier orders after another lane's write expects another value, so
+  // what the lane loads differs where FET's order cannot explain it.
+  if (brk == "xlane-ordered-corrupt" && !xlane_corrupted)
+    for (MemAcc &a : x.mem) {
+      if (a.write || u.ridx[a.lane] < 0 || xlane_corrupted) continue;
+      for (uint32_t i = 0; i != recs.size() && !xlane_corrupted; ++i)
+        for (const MemAcc &w : recs[i].mem)
+          if (w.write && w.lane != a.lane && w.shared == a.shared && w.addr < a.addr + 4 &&
+              a.addr < w.addr + w.bytes && xlaneOrder(orc, w.lane, i, a.lane, uint32_t(u.ridx[a.lane])) == 1) {
+            a.val ^= 1u;
+            xlane_corrupted = true;
+            std::fprintf(stderr, "XLANE seq %llu lane %u reads %llx, which lane %u wrote at seq %llu before a barrier "
+                         "(FET's order %s ccv-sim's)\n",
+                         (unsigned long long)p.seq, a.lane, (unsigned long long)a.addr, w.lane,
+                         (unsigned long long)recs[i].seq, c.departed ? "has left" : "still follows");
+            break;
+          }
+    }
   auto lanes = [&](std::vector<RegVal> &vals, bool defs) {
     for (RegVal &v : vals)
       for (unsigned l = 0; l != kLanes; ++l) {
@@ -246,15 +265,73 @@ bool Kernel::groupDependentAt(unsigned orc, uint64_t pc, const char *what) {
   return false;
 }
 
+int Kernel::xlaneOrder(unsigned orc, unsigned j, uint32_t wi, unsigned l, uint32_t ri) {
+  // Barriers order lanes of a warp by phase (FA rev 196, TI-881 (d)). A
+  // record names its barrier in imms[0], so phases are counted per barrier
+  // id. bar.sync is two records, C_BAR_ARRIVE then C_BAR_WAIT; a wait with
+  // no arrival of its own pending (BAR_WAIT_PHASE, or a lone wait) arrives
+  // too. Lane x's k-th arrival on id is its part in phase k, and its k-th
+  // wait completes phase k, which no lane leaves before every lane arrived.
+  LaneCursor &c = laneCursor(orc);
+  const auto &recs = orcs[orc].recs;
+  // Lane x's arrivals and completed waits on each id before record `at`.
+  auto count = [&](unsigned x, uint32_t at) {
+    std::map<int64_t, std::pair<uint32_t, uint32_t>> n;   // id -> (arrivals, waits)
+    for (uint32_t i : c.recs[x]) {
+      if (i >= at) break;
+      const Record &r = recs[i];
+      const bool arrive = r.op == "C_BAR_ARRIVE";
+      const bool wait = r.op == "C_BAR_WAIT" || r.op == "BAR_WAIT_PHASE";
+      if (!arrive && !wait) continue;
+      auto &p = n[r.imms.empty() ? 0 : r.imms[0]];
+      if (arrive || p.first <= p.second) ++p.first;
+      if (wait) ++p.second;
+    }
+    return n;
+  };
+  const uint32_t end = uint32_t(recs.size());
+  const auto wj = count(j, wi), rl = count(l, ri), tj = count(j, end), tl = count(l, end);
+  auto get = [](const std::map<int64_t, std::pair<uint32_t, uint32_t>> &m, int64_t id) {
+    auto it = m.find(id);
+    return it == m.end() ? std::make_pair(0u, 0u) : it->second;
+  };
+  std::set<int64_t> ids;
+  for (const auto &x : wj) ids.insert(x.first);
+  for (const auto &x : rl) ids.insert(x.first);
+  for (int64_t id : ids) {
+    // W before R: lane j's next arrival after W is phase aw + 1, and lane l
+    // has completed that phase's wait before R.
+    const uint32_t aw = get(wj, id).first, wr = get(rl, id).second;
+    if (wr >= aw + 1 && get(tj, id).first >= aw + 1) return 1;
+    // R before W: lane l's next arrival after R is phase ar + 1, and lane j
+    // has completed it before W.
+    const uint32_t ar = get(rl, id).first, ww = get(wj, id).second;
+    if (ww >= ar + 1 && get(tl, id).first >= ar + 1) return -1;
+  }
+  return 0;
+}
+
 bool Kernel::crossLaneRead(uint64_t tid, unsigned lane, uint64_t addr) {
   if (brk == "fet-group-blind") return false;
   const LaneUop *u = uidClass(tid) == IdClass::kInstr ? laneUop(uidSeq(tid)) : nullptr;
-  if (!u || !laneCursor(u->orc).departed) return false;
-  bool other = false;
-  for (const Record &r : orcs[u->orc].recs)
-    for (const MemAcc &a : r.mem)
-      other = other || (a.write && a.lane != lane && a.addr < addr + 4 && addr < a.addr + a.bytes);
-  if (!other) return false;
+  if (!u || u->ridx[lane] < 0 || !laneCursor(u->orc).departed) return false;
+  // The read's own access, for its space.
+  bool shared = false;
+  for (const MemAcc &a : u->rec.mem)
+    if (a.lane == lane && !a.write && a.addr == addr) shared = a.shared;
+  // Another lane's write to it that no barrier orders against the read
+  // (FA rev 196): FET's order decides the value. A barrier-ordered one does
+  // not, and a difference there is a failure.
+  bool unordered = false;
+  const auto &recs = orcs[u->orc].recs;
+  for (uint32_t i = 0; i != recs.size() && !unordered; ++i)
+    for (const MemAcc &a : recs[i].mem)
+      if (a.write && a.lane != lane && a.shared == shared && a.addr < addr + 4 && addr < a.addr + a.bytes &&
+          xlaneOrder(u->orc, a.lane, i, lane, uint32_t(u->ridx[lane])) == 0) {
+        unordered = true;
+        break;
+      }
+  if (!unordered) return false;
   if (!group_stop) {
     group_stop = true;
     char buf[256];

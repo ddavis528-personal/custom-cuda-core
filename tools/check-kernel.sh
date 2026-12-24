@@ -148,7 +148,9 @@
 #     each lane held to its own records; a       the host refuses the uop;
 #     grouping-dependent result that differs     fet-group-blind (spinwait, FET
 #     stops the run (fet_group_dependent),       model): the stop unseen, the
-#     neither a pass nor a failure               cross-lane read fails
+#     neither a pass nor a failure; a            cross-lane read fails;
+#     barrier-ordered cross-lane read's          xlane-ordered-corrupt (lnorm1,
+#     difference fails (FA rev 196)              FET model): a FAIL, no STOP
 #   OOE ends a warp at the exit FET marks     early-mark (div): the warp ends
 #     final (TI-27)                              with lanes live, and the rest
 #                                                of its uops find no slot
@@ -1868,6 +1870,18 @@ if [ -n "$(gstop "$B/kernel_spinwait_fetmodel.log")" ]; then
   fi
 else
   say "--break fet-group-blind" "n/a (spinwait did not stop under FET's model)"
+fi
+# A barrier orders a cross-lane read (FA rev 196): a difference there is a
+# FAIL, never a STOP. xlane-ordered-corrupt (lnorm1, whose tree reduction
+# reads across bar.sync with FET's order departed from ccv-sim's): the first
+# such read's value made to differ fails as MIU's check, with no FETGROUP.
+CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break xlane-ordered-corrupt >"$B/kernel_xlane-ordered-corrupt.log" 2>&1
+if grep -q "^XLANE .*(FET's order has left ccv-sim's)" "$B/kernel_xlane-ordered-corrupt.log" &&
+   grep -q "^CHECK miu: seq [0-9]* lane [0-9]* loaded [0-9a-f]*, oracle [0-9a-f]*" "$B/kernel_xlane-ordered-corrupt.log" &&
+   [ -z "$(gstop "$B/kernel_xlane-ordered-corrupt.log")" ]; then
+  say "--break xlane-ordered-corrupt: FAIL, not STOP" "PASS (lnorm1, FET model: $(sed -n 's/^XLANE //p' "$B/kernel_xlane-ordered-corrupt.log" | sed 's/ (FET.*//'))"
+else
+  bad "--break xlane-ordered-corrupt" "a barrier-ordered read's difference was not a failure: $(grep -E '^(FETGROUP|KERNEL)' "$B/kernel_xlane-ordered-corrupt.log" | xargs)"
 fi
 # F-RO (AR's responses TI-26): MIU refuses a store any byte of which lies in
 # the CTA's .const range or the launch window, and the fault reaches CRU,

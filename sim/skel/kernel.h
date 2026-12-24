@@ -171,6 +171,11 @@ struct Kernel {
   /// ccv-sim's run, after FET's order left ccv-sim's. Stops the run as
   /// groupDependent does, and returns true; else false.
   bool crossLaneRead(uint64_t tid, unsigned lane, uint64_t addr);
+  /// How a barrier orders lane j's write at record wi against lane l's read
+  /// at record ri, in warp `orc`'s run: 1 the write before, -1 after, 0
+  /// unordered (FA rev 196).
+  int xlaneOrder(unsigned orc, unsigned j, uint32_t wi, unsigned l, uint32_t ri);
+  bool xlane_corrupted = false;   ///< xlane-ordered-corrupt has struck
   /// A grouping-dependent result held as a check is (failHeld): it stops
   /// the run only if its last execution stands, at the end (flushHeld), and
   /// then whatever failed after it is moot (TI-881 (d)).
@@ -279,6 +284,10 @@ struct Kernel {
   ///   fet-merge-word FET model: each uop's highest lane's record is held to
   ///                  the uop's word with a byte flipped, so the host's
   ///                  words-agree assertion refuses it (TI-881 (b))
+  ///   xlane-ordered-corrupt FET model: the first cross-lane read a barrier
+  ///                  orders after another lane's write expects its value
+  ///                  with bit 0 flipped, so the load differs: a failure,
+  ///                  never a grouping-dependent stop (FA rev 196)
   ///   fet-group-blind FET model: no result is taken as grouping-dependent,
   ///                  so one that differs fails as a check (TI-881 (d))
   std::string brk = "none";
