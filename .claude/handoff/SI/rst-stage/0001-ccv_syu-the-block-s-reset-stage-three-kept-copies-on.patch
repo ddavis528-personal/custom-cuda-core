@@ -1,4 +1,4 @@
-From 58929abbdadf9b198342038831e5aa1fc9ce0b30 Mon Sep 17 00:00:00 2001
+From 8e08bf4fc18ccc1b645a81664096620cd95903a1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 23 Dec 2026 00:25:43 +0000
 Subject: [PATCH 1/2] ccv_syu: the block's reset stage, three kept copies on
@@ -16,12 +16,12 @@ Claude-Session: https://claude.ai/code/session_01QPk2jzUf11xe4Q52fzmYta
  1 file changed, 31 insertions(+), 12 deletions(-)
 
 diff --git a/rtl/syu/ccv_syu.sv b/rtl/syu/ccv_syu.sv
-index 42495dc1e..5318cdfa8 100644
+index 41ce6ffcb..67fde4b95 100644
 --- a/rtl/syu/ccv_syu.sv
 +++ b/rtl/syu/ccv_syu.sv
 @@ -48,9 +48,11 @@
- // These flops, and the slices' wake bits, are outside the gate: SYU's 2%
- // holds them (S19).
+ // These flops are outside the gate: SYU's 2% holds them (S19). The slices'
+ // wake bits sit in each slice's group, led by the hits' decode (SI-37).
  //
 -// Reset: the raw rst_n to every child, each flops it once (RST-1); the
 -// detector's flops need none (written every cycle, or enabled by one that
@@ -74,7 +74,7 @@ index 42495dc1e..5318cdfa8 100644
      .csr_valid   (csr_valid),
      .csr_req     (csr_req),
      .csr_rsp     (csr_rsp),
-@@ -309,7 +326,7 @@ module ccv_syu (
+@@ -315,7 +332,7 @@ module ccv_syu (
  
    // ---- syu_front -----------------------------------------------------------
    syu_front u_front (
@@ -83,7 +83,7 @@ index 42495dc1e..5318cdfa8 100644
      .bar_valid_cb00h      (ooe_syu_bar_valid),
      .bar_payload_cb00h    (ooe_syu_bar_payload),
      .op_valid_cb00h       (rau_syu_alloc_valid),
-@@ -350,7 +367,7 @@ module ccv_syu (
+@@ -356,7 +373,7 @@ module ccv_syu (
  
    // ---- syu_bar -------------------------------------------------------------
    syu_bar u_bar (
@@ -92,7 +92,7 @@ index 42495dc1e..5318cdfa8 100644
      .kin_cb00h  (f_kv_cb01h),
      .kinm_cb00h (kill_warp_mask),
      .kmask_cb00h(kd_km_cb01h),
-@@ -386,10 +403,12 @@ module ccv_syu (
+@@ -392,10 +409,12 @@ module ccv_syu (
    );
  
    // ---- syu_ctx x 32 --------------------------------------------------------
@@ -106,7 +106,7 @@ index 42495dc1e..5318cdfa8 100644
        .xhit_cb01h (f_xhit_cb01h[c]), .o1hit_cb01h(f_o1hit_cb01h[c]), .c1hit_cb01h(b_c1hit_cb01h[c]),
        .kv_cb01h   (f_kv_cb01h), .kq_cb02h(a_kq_cb02h),
        .mhit_cb02h (b_mhit_cb01h[c]), .mkw_cb02h(b_mkw_cb01h), .mkp_cb02h(b_mkp_cb01h),
-@@ -424,7 +443,7 @@ module ccv_syu (
+@@ -431,7 +450,7 @@ module ccv_syu (
    logic [3:0]    chk_cqn_cb03h;   // ans's cru FIFO count (syu_top_cru_room)
  `endif
    syu_ans u_ans (
@@ -115,7 +115,7 @@ index 42495dc1e..5318cdfa8 100644
      .kv_cb01h    (f_kv_cb01h),
      .bv_cb01h    (ooe_syu_bar_valid),
      .ov_cb01h    (rau_syu_alloc_valid),
-@@ -467,7 +486,7 @@ module ccv_syu (
+@@ -474,7 +493,7 @@ module ccv_syu (
    // The declared cross-child loops' stale reads (ccv_syu.feedback.json),
    // each held by a check-only shadow here: no design flop.
  `define CCV_CLK syu_core_clk
@@ -124,7 +124,7 @@ index 42495dc1e..5318cdfa8 100644
    // (1) u_front.killed_cb00h: D reads the slices' killed flops, which a kill
    // sets the cycle after it acts; in the cycle it acts front voids by the
    // mask itself (S17). So every context the kill takes (valid, and no op 1
-@@ -475,8 +494,8 @@ module ccv_syu (
+@@ -482,8 +501,8 @@ module ccv_syu (
    logic          chk_ka_cb02h, chk_ka_cb03h;
    logic [NW-1:0] chk_kt_cb02h, chk_cv_cb04h;
    always_ff @(posedge syu_core_clk) begin
