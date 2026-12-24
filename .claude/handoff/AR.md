@@ -322,7 +322,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   guarded+ret+register jumps, divergent = mispredict, clean S1 + cm32 +
   cm128; no D bubble / ret stop / register-target wait; PF-71 decided,
   PF-36 decided, PF-72 if needed; OA+FA agree how a predicted target is
-  checked at OOE. ASKED DANIEL, unanswered: (a) does no-stall cover
+  checked at OOE. OA 776 (FYI to AR): FET-to-OOE predicted-target side
+  channel, checked at done against aux, mispredict_tgt bin; FA to agree,
+  TI applies. Nothing owed. ASKED DANIEL, unanswered: (a) does no-stall cover
   ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97%?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
