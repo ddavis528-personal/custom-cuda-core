@@ -100,7 +100,7 @@ struct In {
   unsigned cclri = 0;
   uint32_t cfree = 0xffffffffu;
   bool sfv = false, rf = false, apend = false;
-  unsigned sfs = 0, sret = 0, crd = 0;
+  unsigned sfs = 0, sret = 0, crd = 0, crl = 0;   // crl: crd's lead (its rise at the next edge)
   bool zdv = false, dlv = false, zcr = false;
   unsigned dl = 0xff;
 };
@@ -140,7 +140,6 @@ struct Model {
   bool fce = false;
   int fbar = -1, fspm = -1;
   bool rf = false, sf = false;
-  bool dr1 = false;      // a drain's condition held in the cycle before (C3)
   unsigned admh1 = 0, admh2 = 0;   // the slot admitted 1 and 2 cycles before
   uint64_t bf = ~0ull;
   uint64_t relp = 0;      // R4: the syu free's release, in the map a cycle later (release late)
@@ -251,8 +250,8 @@ struct Model {
 
     // ---- the drain, the zero ----
     const unsigned lvl = dlc ? in.dl : dlq;
-    // C3 (WA re:WI-55): a drain is applied a cycle after its condition first
-    // holds, while it still holds (dr1: some slot's held in the cycle before)
+    // C3 (WA re:WI-55; rev 276 (2)): a drain is applied in the cycle its
+    // condition first holds
     unsigned drc = 0;
     if (rzd && !dead)
       for (unsigned i = 0; i < kNS; ++i) {
@@ -261,8 +260,7 @@ struct Model {
         const bool stale = ((admv && adms == i) || (((admh1 | admh2) >> i) & 1u)) && g_ctl != "rdstale";
         if (s[i].st == 1 && ((in.crd >> i) & 1u) && !stale && ((lvl >> i) & 1u)) drc |= 1u << i;
       }
-    const unsigned drn = dr1 ? drc : 0;
-    dr1 = drc != 0;
+    const unsigned drn = drc;
     admh2 = admh1; admh1 = admv ? 1u << adms : 0u;
     bool drain_free = false;
     for (unsigned i = 0; i < kNS; ++i)
@@ -535,7 +533,7 @@ struct Bench {
     d.kwait_ca01h = in.kwait; d.kend_ca01h = in.kend; d.dead_ca01h = in.dead; d.kmay_ca01h = in.kmay;
     d.cclr_v_ca01h = in.cclr; d.cclr_i_ca01h = in.cclri;
     d.cfree_ca01h = in.cfree; d.sfv_ca01h = in.sfv; d.sfs_ca01h = in.sfs; d.rf_ca01h = in.rf;
-    d.apend_ca01h = in.apend; d.sret_ca01h = in.sret; d.crd_ca01h = in.crd;
+    d.apend_ca01h = in.apend; d.sret_ca01h = in.sret; d.crd_ca01h = in.crd; d.crl_ca01h = in.crl;
     d.zdv_ca00h = in.zdv; d.dlv_ca00h = in.dlv; d.dl_ca01h = in.dl; d.zcr_ca01h = in.zcr;
   }
   void check(const In &in) {
@@ -607,7 +605,7 @@ struct World {
   std::array<int, kNW> cslot{};     // -1 free
   uint32_t rsv = 0, rsv2 = 0;                 // admitted last cycle: rau_ctx's table writes them a cycle after its adm_v capture (X2)
   std::array<unsigned, kNS> held{}; // contexts held per slot
-  std::array<bool, kNS> sret{}, crd{};
+  std::array<bool, kNS> sret{}, crd{}, crdq{};   // crd: the value at the next cycle; crdq: this cycle's
   std::array<uint64_t, kNG> acc_at{};
   std::array<bool, kNG> elive{};
   uint64_t apend_to = 0, kill_to = 0, zdone_last = 0, kv_grid = 0;
@@ -626,6 +624,7 @@ struct World {
     held.fill(0);
     sret.fill(false);
     crd.fill(false);
+    crdq.fill(false);
     acc_at.fill(0);
     elive.fill(false);
     apend_to = kill_to = zdone_last = kv_grid = quiet_to = 0;
@@ -645,7 +644,7 @@ struct World {
         sched(c + 1, [this, s](In &) { sret[s] = true; });
         const uint64_t f = c + 2 + pick(3);
         sched(f, [s](In &i) { i.sfv = true; i.sfs = s; });
-        sched(f + 1 + pick(6), [this, s](In &) { if (sret[s]) crd[s] = true; });
+        sched(f + pick(6), [this, s](In &) { if (sret[s]) crd[s] = true; });   // crd is a cycle ahead: seen at f + 1 + pick(6)
       }
     });
   }
@@ -690,7 +689,9 @@ struct World {
     in.apend = c < apend_to;
     for (unsigned s = 0; s < kNS; ++s) {
       in.sret |= unsigned(sret[s]) << s;
-      in.crd |= unsigned(crd[s]) << s;
+      in.crd |= unsigned(crdq[s]) << s;
+      in.crl |= unsigned(crd[s] && !crdq[s]) << s;   // rau_ctx's crl: crd rises at the next edge
+      crdq[s] = crd[s];
     }
     const bool rep = p(80);   // drawn first, so the scenarios' stream is unchanged
     if (p(2)) lvl ^= 1u << pick(kNS);
@@ -712,7 +713,7 @@ struct World {
           free_ctx(c + 2 + pick(g_r7n ? 20 : load > 60 ? (cgm ? 60 : 400) : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
         }
       sret[s] = false;
-      sched(c + 3, [this, s](In &) { crd[s] = false; });   // rau_ctx's crd falls at adm_v + 3 (rau_tb)
+      sched(c + 2, [this, s](In &) { crd[s] = false; });   // rau_ctx's crd falls at adm_v + 3 (rau_tb; crd is a cycle ahead)
       apend_to = c + 1 + pick(p(15) ? 24 : 4);   // ctx's write at times outlasts the next search
     }
     if (dead) return in;

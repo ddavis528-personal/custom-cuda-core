@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -770,6 +770,7 @@ void Core::cycle(uint64_t now) {
   wlog_.sel_busy = wlog_.sel_block = 0;
   wlog_.sel_cok = 0xF;
   wlog_.sel_cret = 0;
+  wlog_.sel_rsv = 0xF;
   wlog_.sel_live = false;
   wlog_.sel_mig = false;
   wlog_.ralloc.clear();
@@ -3172,6 +3173,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     d.spare = may_spare && !cfg_.inject_discard_spare_off;
     if (d.spare) count(demote_squash_ ? "discard.spare" : "discard.spare_branch");
     else if (may_spare) count("discard.spare_withheld");
+    if (stores_at_miu) disc_store_tids_.insert(d.tid);   // OA 765 (1)
     discards_.push_back(d);
     roblog_.discard.push_back({slot, branch, d.disp});
     count("bulk_discard");
@@ -4647,6 +4649,7 @@ void Core::memopCreditsNext() {
     }
     resv_hold_ = any ? 1u : 0u;
   }
+  wlog_.sel_rsv = cfg_.discard_reserve_cond ? resv_hold_ : 0xFu;
   unsigned nx = 0, dx = 0;
   for (unsigned p = 0; p != 4; ++p) {
     const unsigned a = mleft_[p];
@@ -4989,13 +4992,30 @@ void Core::select() {
   memopCreditsLeft();   // MA-5
   // OA 752: a queued bulk discard leaves within discard_wait_max cycles of
   // reaching the queue's head (the reserved credit; control no-reserve).
-  if (discards_.empty()) disc_head_at_ = 0;
-  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) disc_head_at_ = now_;
+  // OA 765: by kind. A discard whose squash had stores at MIU keeps
+  // discard_wait_max (1); a store-less one (a demotion's discard_all) waits
+  // only on a P0 credit's service, discard_wait_free_max (2). Every late
+  // head is counted, not just the first.
+  if (discards_.empty()) { disc_head_at_ = 0; disc_store_tids_.clear(); }
+  else if (!disc_head_at_ || disc_sent_ != disc_sent_seen_) { disc_head_at_ = now_; disc_wait_late_ = false; }
   disc_sent_seen_ = disc_sent_;
-  if (disc_head_at_ && now_ - disc_head_at_ > cfg_.discard_wait_max && !disc_wait_err_) {
-    disc_wait_err_ = true;
-    err("OA 752: warp %u's bulk discard waited %llu cycles for a memop credit (discard_wait)", discards_.front().warp,
-        (unsigned long long)(now_ - disc_head_at_));
+  if (disc_head_at_) {
+    const Memop &h = discards_.front();
+    const bool st = disc_store_tids_.count(h.tid) != 0;
+    const uint64_t w = now_ - disc_head_at_;
+    if (!st) {
+      uint64_t &wm = counters["discard.wait_free_max"];
+      if (w > wm) { wm = w; ev("discard_wait_free_max", h.warp, w); }   // OA 766's drift report
+    }
+    const uint64_t bound = st ? cfg_.discard_wait_max : cfg_.discard_wait_free_max;
+    if (w > bound && !disc_wait_late_) {
+      disc_wait_late_ = true;
+      count(st ? "discard.wait_late_store" : "discard.wait_late_free");
+      ev("discard_wait_late", h.warp, w);
+      err("OA 765: warp %u's %s bulk discard waited %llu cycles for a memop credit, over %llu (%s)", h.warp,
+          st ? "store-carrying" : "store-less", (unsigned long long)w, (unsigned long long)bound,
+          st ? "discard_wait" : "discard_wait_free");
+    }
   }
   // An atomic's read issuable but for the head (AR-21's head wait).
   for (Slot &s : slot_)

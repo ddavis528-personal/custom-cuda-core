@@ -1,0 +1,11 @@
+{
+  "module": "ccv_rau",
+  "ports": {
+    "rau_pca_mig_payload": {
+      "required": 6.0,
+      "by": "WA (WA rev 188, re:PI-27)",
+      "date": "2026-12-17",
+      "why": "RAU's side of ccv_rau_pca_mig, a zero-cycle receiving end of the second kind at PCA (params/links.json no_flop_port_budget, rau_pca_mig@pca; rtl/pca/ccv_pca.ngd.json rau_pca_mig_payload arrival 6). RAU records out <= 6 on its port (WA rev 188); the payload comes from rau_ctx's pmw/pmd/pmp_ca03h, each held to required 6 in rtl/rau/rau_ctx.ngd.json, through wires only. Moves to rtl/rau/ with the parent."
+    }
+  }
+}
