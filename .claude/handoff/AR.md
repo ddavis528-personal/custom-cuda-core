@@ -371,6 +371,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - DANIEL 12-24 (DA .164581, rev 165): "Have CP write the cut-down compiler
   front end too". AR 609 (.988863, rev 625; CP notified). Nothing open
   with Daniel on prediction; watch FA F18, CP's two ports, TI's benching.
+  FA re:AR-608 (FA rev 194): warm region = FET F17 (8), per warp from the
+  first execution of a boundary PC (CoreMark L355c, iterations 2..N, N>=2),
+  >=20k warm resolutions. Real iteration 2: cm32 large 97.71, TAGE+local
+  96.96; cm128 97.99. FA asked FI (_warm bins), TI (kernel.cfg), CP
+  (boundary in launch.txt) directly. Nothing owed by AR.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
