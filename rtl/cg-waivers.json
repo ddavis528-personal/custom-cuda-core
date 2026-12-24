@@ -1418,29 +1418,13 @@
   },
   {
    "module": "ccv_syu",
-   "rule": "CG-3",
-   "target": "kd_ep_cb01h",
-   "floor_pct": {
-    "medium": 26,
-    "high": 26
-   },
-   "measured_pct": {
-    "medium": 28,
-    "high": 28
-   },
-   "why": "The kill's boundary flops, mask and epoch (34 flops; P4, CCV-L22: gated receivers, held until the next kill), on core_clk under kd_en = the kill valid's own capture flop, so a kill that lands while SYU sleeps is held. Every kill opens the gate once; the bench's kills repeat their mask and epoch, so they change on 28% of 40 enabled cycles (medium) and of 80 (high), idle none. No narrower enable exists: a compare against the held mask needs kill_warp_mask, an input (CG-5). Ungated they would be 34 flops written every cycle. Floors 2 under.",
-   "by": "SI",
-   "date": "2026-12-21"
-  },
-  {
-   "module": "ccv_syu",
    "rule": "CG-1",
    "target": "ca_rst_r01h_n",
    "max_flops": 1,
    "measured_flops": 1,
-   "by": "SI (SA's rule, SA tab rev 89; SYU tab S19 rev 177)",
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
    "date": "2026-12-23",
-   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 0-15), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Charged to neither the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage) nor SYU's 2% (margin 2.4): SA's standing rule, a new ungated flop in SYU is gated or waived, never charged (SA tab rev 89)."
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 0-15), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
   },
   {
    "module": "ccv_syu",
@@ -1448,9 +1432,9 @@
    "target": "cb_rst_r01h_n",
    "max_flops": 1,
    "measured_flops": 1,
-   "by": "SI (SA's rule, SA tab rev 89; SYU tab S19 rev 177)",
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
    "date": "2026-12-23",
-   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 16-31), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Charged to neither the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage) nor SYU's 2% (margin 2.4): SA's standing rule, a new ungated flop in SYU is gated or waived, never charged (SA tab rev 89)."
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 16-31), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
   },
   {
    "module": "ccv_syu",
@@ -1458,9 +1442,9 @@
    "target": "co_rst_r01h_n",
    "max_flops": 1,
    "measured_flops": 1,
-   "by": "SI (SA's rule, SA tab rev 89; SYU tab S19 rev 177)",
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
    "date": "2026-12-23",
-   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (the gate, the CSR header, front, bar, ans), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Charged to neither the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage) nor SYU's 2% (margin 2.4): SA's standing rule, a new ungated flop in SYU is gated or waived, never charged (SA tab rev 89)."
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (the gate, the CSR header, front, bar, ans), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
   }
 ]
 }

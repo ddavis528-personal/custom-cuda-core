@@ -802,6 +802,19 @@ void tP14(Rig &t, Result &res) {
   EXPECT(t.bin("syu_p14_stage2") == 2);
 }
 
+// SI-37: a twake and an mwake each land on a context with no wait while
+// SYU is otherwise quiet, every credit home: the slice's wake bit alone
+// holds SYU awake for its cycle (ans's qsc_wake_bit; TOP_QSC_NOWAKEBIT's
+// case), now that ev leads the bit into the slice's gate.
+void tWakeAlone(Rig &t, Result &res) {
+  t.cta(1); t.step(12);
+  t.in.twake = true; t.in.twake_id = 0; t.step(12);
+  EXPECT(t.core.wakePending(0));
+  EXPECT(t.on(kFetRel, 0).empty() && t.on(kCruWait, 0).empty());
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(12);
+  EXPECT(t.on(kFetRel, 0).empty() && t.on(kCruWait, 0).empty());
+}
+
 // S3 kinds 5 and 6, S8: mwait with nothing armed passes; armed, it sends
 // the bound and an mwake releases it, then cancels the timer with a 0.
 void tMwait(Rig &t, Result &res) {
@@ -1204,7 +1217,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
-    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"p14", tP14}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"p14", tP14}, {"wake-alone", tWakeAlone}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
     {"drain-stale", tDrainStale}, {"row-write-hold", tRowWriteHold},
