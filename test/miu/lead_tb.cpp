@@ -55,7 +55,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNL = 32, kNQ = 4, kNB = 8, kSW = 9;
+constexpr unsigned kNS = 4, kNL = 32, kNQ = 4, kNB = 8, kSW = 9, kNK = 8;
 constexpr unsigned kNC = 7;   // miu_pass's registers, register r on slot r % kNS (MA 696)
 constexpr unsigned kLW = 41, kFW = 3, kEW = 6;
 
@@ -262,6 +262,21 @@ struct Bench {
       std::fprintf(stderr, "lead: cycle %llu: qv %x pv %x it %x ud %02x, want %x %x %x %02x\n",
                    (unsigned long long)cyc, unsigned(dut->qv_cm06h), unsigned(dut->pv_cm06h),
                    unsigned(dut->it_cm06h), unsigned(dut->ud_cm06h), rv | ts, ts, it, ud);
+    // The request's fanout copies (TI-948): each equals its field, every
+    // cycle. Control copyslot: copy j of slot k against slot k+1's field.
+    for (unsigned k = 0; k < kNS; ++k) {
+      const unsigned src = ctl == "copyslot" ? (k + 1) % kNS : k;
+      const unsigned qf = unsigned(dut->qv_cm06h) >> src & 1u;
+      const unsigned lf = unsigned(uint64_t(dut->lsi_cm06h) >> (src * kSW)) & 0x1ffu;
+      for (unsigned j = 0; j < kNK; ++j) {
+        ++checked;
+        const unsigned qc = unsigned(dut->qvk_cm06h >> (k * kNK + j)) & 1u;
+        const unsigned lc = unsigned(getBits(dut->lsik_cm06h, (k * kNK + j) * kSW, kSW));
+        if ((qc != qf || lc != lf) && ++fails <= 20)
+          std::fprintf(stderr, "lead: cycle %llu: slot %u copy %u: valid %u set %03x, want %u %03x\n",
+                       (unsigned long long)cyc, k, j + 1, qc, lc, qf, lf);
+      }
+    }
     for (unsigned r = 0; r < kNC; ++r) {
       if (!(tq >> r & 1u)) continue;
       ++checked;
@@ -501,7 +516,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "used" && ctl != "scale" && ctl != "lowest" && ctl != "passused" && ctl != "passrule" &&
-          ctl != "slotsel") {
+          ctl != "slotsel" && ctl != "copyslot") {
         std::fprintf(stderr, "lead: unknown control %s\n", ctl.c_str());
         return 2;
       }

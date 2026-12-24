@@ -93,6 +93,7 @@ module miu_lead #(
   localparam int LW = 41,                                     // a PA line, PA[47:7]
   localparam int EW = $clog2(NE),
   localparam int SW = 9,                                      // lead_set_index: [15:7]
+  localparam int NK = 8,                                      // the request's valid and lead_set_index copies (TI-948)
   localparam int BW = (NB > 1) ? $clog2(NB) : 1,
   localparam int NQ = NL / 8,                                 // lane quarters, 4
   localparam int PK = $clog2(PW),
@@ -161,6 +162,12 @@ module miu_lead #(
   // launches (qv) by bank, decoded from this module's (* keep *) flops (not a
   // flop itself), read by miu_pass's take.
   output logic [NS-1:0]       qv_cm06h,
+  // H+1: the request's fanout copies (MA 659 option (1), AR-591, TI-948):
+  // per slot k, copy j = 1..NK of qv (valid_k<j>) at [k*NK + j-1] and of
+  // lead_set_index (lead_set_index_k<j>) at [(k*NK + j-1)*SW +: SW], each
+  // from its own (* keep *) flop, equal to its field bit for bit.
+  output logic [NS*NK-1:0]    qvk_cm06h,
+  output logic [NS*NK*SW-1:0] lsik_cm06h,
   output logic [NS-1:0]       it_cm06h,
   output logic [NB-1:0]       ud_cm06h,
   // H+1: the pass slot k took (the taker's flops; miu_hitq, miu_a2,
@@ -526,6 +533,25 @@ module miu_lead #(
   assign l6_cm06h  = l6_q_cm06h;
   assign rh_cm06h  = rh_q_cm06h;
   assign qv_cm06h  = qvo_q_cm06h;
+  // The request's copies (TI-948): copy j of every slot is a register of
+  // its own, (* keep *), so synthesis merges none of the bit-equal flops
+  // (one register's bit-equal bits fold into one flop).
+  for (genvar j = 0; j < NK; j++) begin : g_cp
+    (* keep *) logic [NS-1:0]    qvk_q_cm06h;
+    (* keep *) logic [NS*SW-1:0] lsik_q_cm06h;
+    always_ff @(posedge miu_core_clk) begin
+      if (rv_en_cm05h)
+        qvk_q_cm06h <= rst_r01h ? '0 : rv_d_cm05h | ts_cm05h;
+    end
+    always_ff @(posedge miu_core_clk) begin
+      if (pay_en_cm05h)
+        lsik_q_cm06h <= lsi_d_cm05h;
+    end
+    for (genvar k = 0; k < NS; k++) begin : g_k
+      assign qvk_cm06h[k*NK + j]             = qvk_q_cm06h[k];
+      assign lsik_cm06h[(k*NK + j)*SW +: SW] = lsik_q_cm06h[k*SW +: SW];
+    end
+  end
   assign it_cm06h  = it_q_cm06h;
   assign ud_cm06h  = udd_cm06h;
   assign pv_cm06h  = pv_q_cm06h;
