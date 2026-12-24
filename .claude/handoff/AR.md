@@ -324,7 +324,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   PF-36 decided, PF-72 if needed; OA+FA agree how a predicted target is
   checked at OOE. OA 776 (FYI to AR): FET-to-OOE predicted-target side
   channel, checked at done against aux, mispredict_tgt bin; FA to agree,
-  TI applies. Nothing owed. ASKED DANIEL, unanswered: (a) does no-stall cover
+  TI applies. Nothing owed. FA re:AR-604 (FA .179508, rev 188; FA
+  bookmark stays 179, only this row read): divergence 0.04% of 352k
+  resolutions (coremark 99% of them; kernels alone 2.79%) -> PF-72 not
+  needed. Binding: coremark32 cold 1 iteration TAGE 95.1, +local 96.2,
+  large 96.7 (warm 97.7); 97% needs TAGE-SC-L ~40-170 KB. RAS 8 perfect;
+  no non-ret register jumps. F18 plan: BTB+fast dir at P, TAGE-L override
+  in interleave gaps. LEVERS put to Daniel (owed by AR): (a) measure window
+  (2+ iterations/warm, ~+1 pt), (b) if-conversion by CP of the tokenizer
+  hammocks. ASKED DANIEL, unanswered: (a) does no-stall cover
   ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97%?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
