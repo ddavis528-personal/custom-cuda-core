@@ -131,7 +131,10 @@ uint64_t sendGrid(Tb &tb, const GridDesc &g) {
 // ---- tests --------------------------------------------------------------------
 
 /// PF-57: beat 8 at c8, accepted at c9, the search c10-c18, miu_cta and
-/// syu_alloc alloc at c19, ooe_alloc launch at c20, fet_launch at c21.
+/// syu_alloc alloc at c19, ooe_alloc launch at c22, fet_launch at c23.
+/// Table A' (WA rev 276, 277): the join takes rau_admit's adm_v, the X2
+/// capture and the row write (admit_join 3), and the pick bypass reads the
+/// context in its row-write cycle, so the launch is miu_cta + 3, not + 1.
 void testAdmissionTiming() {
   Tb tb;
   boot(tb);
@@ -149,13 +152,20 @@ void testAdmissionTiming() {
         tb.out.syu->warp_mask == 1u && tb.out.syu->last_lanes == 31);
   CHECK(tb.out.miu_cta->spm_base == 0 && tb.out.miu_cta->spm_limit == 4 * kGranule - 1);
   CHECK(tb.out.admits.empty());
+  for (unsigned i = 0; i != 2; ++i) {   // the join's capture and row write
+    const Out &j = tb.step();
+    CHECK(!j.alloc && !j.fet_launch);
+  }
   const Out &l = tb.step();
-  CHECK(l.alloc && l.alloc->op == kOpLaunch && l.alloc->warp == 0 && l.alloc->tier1 == 0);
+  CHECK(tb.at == cfg + 3);
+  // The two-cycle pick: stage 1 holds out the slot it registered last cycle
+  // (0, in the join's capture cycle), so the row-write cycle registers 1.
+  CHECK(l.alloc && l.alloc->op == kOpLaunch && l.alloc->warp == 0 && l.alloc->tier1 == 1);
   CHECK(!l.fet_launch);
   const Out &f = tb.step();
   CHECK(f.fet_launch && f.fet_launch->warp == 0 && f.fet_launch->start_pc == 0x1000 &&
         f.fet_launch->live_mask == ~0u);
-  CHECK(tb.stat("pf57_max") == 21);   // beat 0 at c0, fet_launch at c21 (PF-57, 40)
+  CHECK(tb.stat("pf57_max") == 23);   // beat 0 at c0, fet_launch at c23 (PF-57, 40; table A')
   CHECK(tb.fails.empty());
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
 }
@@ -171,28 +181,36 @@ void testGridLifecycle() {
   sendGrid(tb, g);
   uint64_t l0 = tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpLaunch; });
   const Out &l1 = tb.step();
-  CHECK(l1.alloc && l1.alloc->op == kOpLaunch && l1.alloc->warp == 1 && l1.alloc->tier1 == 1 &&
+  // The two-cycle pick holds out the slot warp 0 took (1, stage 1's register
+  // of last cycle), so warp 1 takes the lowest other free slot, 0 (table A').
+  CHECK(l1.alloc && l1.alloc->op == kOpLaunch && l1.alloc->warp == 1 && l1.alloc->tier1 == 0 &&
         l1.alloc->warp_in_cta == 1);
   CHECK(l1.fet_launch && l1.fet_launch->warp == 0);
   const Out &f1 = tb.step();
   CHECK(f1.fet_launch && f1.fet_launch->warp == 1 && f1.fet_launch->live_mask == 0xffu);
   CHECK(tb.at == l0 + 2);
-  // Both warps exit; each free goes the cycle after its exit registers.
+  // Both warps exit; each free goes two cycles after its exit registers
+  // (table A', free_lat 1: rau_ctx's row update comes before afr), and the
+  // CTA's syu_alloc free two after the last free (syu_free_lat 1: esyv_q
+  // after hfr_q).
   tb.step();
   Status s;
   s.warp = 0;
   s.exited = true;
   tb.next.status = s;
   const uint64_t e0 = tb.step().alloc ? ~0ull : tb.at;
+  CHECK(!tb.step().alloc);   // the row update
   const Out &fr0 = tb.step();
-  CHECK(tb.at == e0 + 1 && fr0.alloc && fr0.alloc->op == kOpFree && fr0.alloc->warp == 0);
+  CHECK(tb.at == e0 + 2 && fr0.alloc && fr0.alloc->op == kOpFree && fr0.alloc->warp == 0);
   s.warp = 1;
   tb.next.status = s;
-  tb.step();
+  const uint64_t e1 = tb.step().alloc ? ~0ull : tb.at;
+  CHECK(!tb.step().alloc);
   const Out &fr1 = tb.step();
-  CHECK(fr1.alloc && fr1.alloc->op == kOpFree && fr1.alloc->warp == 1);
+  CHECK(tb.at == e1 + 2 && fr1.alloc && fr1.alloc->op == kOpFree && fr1.alloc->warp == 1);
+  CHECK(!tb.step().syu);   // the retire's esyv_q
   const Out &sf = tb.step();
-  CHECK(sf.syu && sf.syu->op == kSyuFree && sf.syu->barrier_count == 2);
+  CHECK(tb.at == e1 + 4 && sf.syu && sf.syu->op == kSyuFree && sf.syu->barrier_count == 2);
   // The drain bit: done goes without waiting for zero_done (WA-20 (a)), its
   // ready decided a cycle ahead (WI-48), and the zero goes the cycle after
   // the drain bit's, so first.
@@ -321,7 +339,8 @@ void testDemoteRestore() {
   tb.next.drained = d;
   const uint64_t dc = (tb.step(), tb.at);
   const Out &m0 = tb.step();
-  CHECK(tb.at == dc + 1 && m0.mig && m0.mig->direction == 0 && m0.mig->place == 0 && m0.mig->tier1 == 0);
+  // tier1 1: the launch's slot under the two-cycle pick (admission-timing).
+  CHECK(tb.at == dc + 1 && m0.mig && m0.mig->direction == 0 && m0.mig->place == 0 && m0.mig->tier1 == 1);
   tb.step();
   tb.next.mig_done = MigDone{0, 0, false};
   tb.step();
@@ -566,6 +585,48 @@ void testRefusedAfterExit() {
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
 }
 
+/// WA rev 277, B2d: the demote's syu_alloc (op 2) and ooe_demote are held a
+/// cycle, so a demote may leave beside a held syu_alloc send (busy_sy) and
+/// so may the restore's; a send with no hold (admission, syu free) may not.
+/// With the demote unheld (syu_dm_lat 0, table A') the demote waits.
+void testB2dPairing() {
+  for (unsigned dm : {1u, 0u}) {
+    Knobs k;
+    k.evict_rule = true;
+    k.syu_dm_lat = dm;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    tb.step();
+    tb.next.busy_sy = true;   // a held syu_alloc send leaves this cycle
+    const Out &dmo = tb.step();
+    if (dm) CHECK(dmo.demote && *dmo.demote == 0u && dmo.syu && dmo.syu->op == kSyuDemote);
+    else CHECK(!dmo.demote && !dmo.syu && tb.hit("decline_cmd_credit"));
+    CHECK(tb.fails.empty());
+    for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+  }
+  {   // the admission's syu_alloc alloc has no hold: it waits out a busy cycle
+    Tb tb;
+    boot(tb);
+    GridDesc g;
+    const uint64_t c8 = sendGrid(tb, g);
+    tb.step();
+    while (tb.at + 1 < c8 + 11) tb.step();
+    tb.next.busy_sy = true;
+    CHECK(!tb.step().miu_cta && !tb.out.syu);
+    CHECK(tb.step().miu_cta && tb.out.syu && tb.out.syu->op == kSyuAlloc && tb.at == c8 + 12);
+    CHECK(tb.fails.empty());
+    for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+  }
+}
+
 /// The fallback: five warps, four tier-1 slots. Warp 4 waits; at
 /// demotion_threshold cycles of waiting the oldest-ranked ACTIVE warp (0) is
 /// demoted, with no trigger; its slot is reserved for warp 4, which launches
@@ -593,8 +654,17 @@ void testFallback() {
   tb.next.mig_done = MigDone{0, 0, false};
   tb.step();
   CHECK(tb.step().alloc && tb.out.alloc->op == kOpFree && tb.out.alloc->warp == 0);
+  const uint64_t fr = tb.at;
+  // Table A' (WA rev 276, 277), the two-cycle pick: the freed slot is seen by
+  // stage 1 a cycle after the free (t1vis), when stage 1 holds warp 4 out (it
+  // registered it the cycle before as the oldest QUEUED warp, with no slot);
+  // it registers warp 4 to the reserved slot the cycle after, and stage 2
+  // sends it a cycle on: free + 3, into warp 0's slot (1, its launch's).
+  CHECK(!tb.step().alloc);
+  CHECK(!tb.step().alloc);
   const Out &l = tb.step();
-  CHECK(l.alloc && l.alloc->op == kOpLaunch && l.alloc->warp == 4 && l.alloc->tier1 == 0);
+  CHECK(tb.at == fr + 3);
+  CHECK(l.alloc && l.alloc->op == kOpLaunch && l.alloc->warp == 4 && l.alloc->tier1 == 1);
   CHECK(tb.hit("fallback_waiter_slot"));
   CHECK(tb.fails.empty());
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
@@ -1450,7 +1520,11 @@ void testGappedBeats() {
   const Out &e = tb.step();
   CHECK(e.grid_evt && e.grid_evt->evt == kEvtAccepted && e.grid_evt->tag == 1);
   CHECK(tb.until([](const Out &o) { return o.miu_cta.has_value(); }) == c8 + 11);
-  CHECK(tb.step().alloc && tb.out.alloc->op == kOpLaunch);
+  // The launch at miu_cta + 3, as admission-timing (table A': the join's
+  // capture and row write, then the pick bypass).
+  CHECK(!tb.step().alloc);
+  CHECK(!tb.step().alloc);
+  CHECK(tb.step().alloc && tb.out.alloc->op == kOpLaunch && tb.at == c8 + 14);
   CHECK(tb.fails.empty());
   REPORT_FAILS();
 }
@@ -1876,6 +1950,10 @@ void testEdgeBins() {
     boot(tb);
     sendGrid(tb, GridDesc{});
     tb.until([](const Out &o) { return o.miu_cta.has_value(); });
+    // The launch's cycle is miu_cta + 3 under table A' (admission-timing):
+    // the credit goes in that cycle, not the one after miu_cta.
+    CHECK(!tb.step().alloc && !tb.hit("launch_credit_wait"));
+    CHECK(!tb.step().alloc && !tb.hit("launch_credit_wait"));
     tb.next.credits[kChFetLaunch] = 0;
     CHECK(!tb.step().alloc && tb.hit("launch_credit_wait"));
     const uint64_t l = tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpLaunch; }, 3);
@@ -2368,7 +2446,7 @@ int main(int argc, char **argv) {
                      {"machine-check", testMachineCheck},
                      {"watchdog", testWatchdog},
                      {"refused-after-exit", testRefusedAfterExit},
-                     {"fallback", testFallback},
+                     {"fallback", testFallback}, {"b2d-pairing", testB2dPairing},
                      {"soak-contexts", testSoakContexts},
                      {"soak-grids", testSoakGrids},
                      {"soak-migrations", testSoakMigrations},
