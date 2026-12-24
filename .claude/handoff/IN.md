@@ -48,6 +48,11 @@ state and TI's handover list: search it, don't read it whole).
   ungated core_clk; guide's CCV-L22 + lint takes chained stages) gate-push
   job /root/ccv-logs/job-gate-push-20261223-064056-1450.log in in-formal.
   IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
+- DONE 2026-12-24 sweep: SWEEP-19 source merged and pushed (d17afe234);
+  gate-scope maps tools/check-pca-formal.sh -> pca_formal (d28d59f69, pushed
+  c458b6cde; scope report map gap). Last IN row IN-176 (rev 157, node
+  m8yvbw8rqgz.162392). First stale-release flags: WA, WI, SI, PI, MA (row
+  only if flagged again). Open to Daniel: do reset stages count in a block's 2%?
 - DONE SW-19 (IN half): c000244e1 pushed (PCA formal log at
   build/pca-formal.log); IN-175 (rev 155, last row node m8yvbw8rqgz.161706), SW rung.
   SW-18: syu 496/431 under the all-flops 2%; SI/SA's (reported to Daniel).
