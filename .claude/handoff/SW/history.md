@@ -166,3 +166,23 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   dropped 21 pairs (answered or asking nothing), so only MI (MA 671) and
   OI (MA 673) were rung; 78 rows waiting, 61 stuck lines. Bookmarks as of
   route 11.
+- **SWEEP-19 (12-23, regular, the daily task).** Three attempts. Attempt 1
+  (merge 74c20a59f) killed for MA 700's hold on MI and DI; nothing pushed.
+  Attempt 2 (merge aaa0dff23) red twice over: CG, block syu 65 flops over
+  its 2% from b94fe229e (on TI's, SI's and the default branch; SW-18, SA-35
+  and SI-37 work it, and a block over its 2% goes to Daniel under his 12-23
+  rule); PCA formal, eng_kill_all BMC and PDR at the 900 s timeout (SW-19;
+  IN-175 c000244e1 and PI 023ecba55 answer it). Attempt 3 skipped MI, DI,
+  TI ccr-183cc441-doowtf, SI ccr-7261ed1e-8hpg29 and the default branch;
+  gate PASS (about 4 h; gate-wait rc 3 twice). Release d36e2d27e from
+  874a769e3. Merged 11: RA 2, SA 15, IN rzr9cy 45, WA 6, WI 49, AR 17
+  (SWEEP-18's dropped branch, now in), RI 5, OA 15, PI 6, MA 3, OI 6.
+  Dropped: none. Moved after the fetch: SA ccr-13f59c41-m4vsz5. MA 702
+  lifted the MI/DI hold during attempt 3 (DA ruled cap 2 landed). Row at SW
+  rev 73. The snapshot tag was refused by the remote, as on every release.
+  CI on release: green, run 51429767464 (12-23 20:22 to 12-24 01:30 UTC),
+  synth-cache-d36e2d27e...tgz published (four ci-watch launches; the first
+  three hit their poll limit). CI text at SW rev 74. Complete.
+- Route 12 (12-23, after SWEEP-19): 77 digest rows; dry run rang MI (MA
+  691) and OI (AR 601); the ring check dropped OI (AR 601 asks nothing of
+  it), so only MI was rung; 78 rows waiting. Bookmarks as of route 12.

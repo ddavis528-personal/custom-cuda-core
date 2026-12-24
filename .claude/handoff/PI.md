@@ -28,10 +28,13 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- SW-19 done: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55
-  (SCOPED PASS; pca_formal 3,161 s). TI-977: pca_stats.py kill window
-  [t_first, t_home - 1] (the model takes a kill at k+1), in the next push;
-  answer re:SW-19 and re:TI-977 after it, ring SW and TI.
+- None. SW-19: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55;
+  answered rev 104, SW rung. TI-977: ff770e49a (pca_stats kill window
+  [t_first, t_home - 1]; the model takes a kill at k+1), pushed ffe065027;
+  answered rev 105, TI rung to merge it into the CCV_RST_LAT push.
+  SI-38 (the same eng_kill_all timeout, on a branch at SWEEP 874a769e3):
+  answered rev 106, SI rung to merge 00f6d4c08. SWEEP 874a769e3 merged,
+  pushed e7f172df7. PI tab at rev 106. Gates take about 3.5 h.
 - Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for

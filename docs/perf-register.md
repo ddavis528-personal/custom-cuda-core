@@ -123,6 +123,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
+| PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
 
 ## Entries
 
@@ -2828,3 +2829,33 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   coremark128 on the standard recipe, plus sgemm, igemm and saxpy; RA
   prices the ports. Deferred: the gain is small unless LANE gains logic,
   against the goal of using what is built.
+
+### PF-70 MIU cap 2's slot binding
+
+- **Origin.** Daniel, 2026-12-23 (MA 702), on MI-257: MIU's cap-2 flip
+  (85ddd45d5) is taken at S1 +0.43% against cap 1, above the 0.2% bar
+  (MA 628), so the work can move forward. The fix is a high-priority
+  entry here, taken up with the other performance priorities once block
+  construction is complete.
+- **Now:** REC_CAP 2, PASS_REGS 7, S1_BYPASS 3, PASS_BIND 3. miu_pass
+  holds 7 pass registers on 4 lookup slots; register r sits on slot
+  r mod 4, and a slot offers its older loaded register (MA 696 (a)), so a
+  loaded register waits behind its slot's elder. Against cap 1 it gives
+  cm32 -14.9% (3,573,946 against 4,198,519) and cm128 -22.5% (9,038,425
+  against 11,659,977), and S1 +0.43% (170,482 against 169,760 over 78
+  kernels). The binding alone costs S1 +0.41%; the S1 bypass without it
+  was +0.021% (MA 694).
+- **Second cost:** the pick room (`oc + ni_q + pv_q < NS`) with the
+  binding still costs cm128 1.28M cycles at 7 registers (14.2%):
+  way 1 drops lines instead of holding them (16,045,584 way-1 drop events;
+  with CCV_MIU_PASS_ROOM=0, 0 dropped and cm128 7,758,642). In the model
+  the room's switch also lifts the binding, so the 1.28M is both together
+  (MI-257).
+- **Alternatives:** a slot offers whichever of its registers is ready, in
+  place of the older; allocation that balances registers over the slots;
+  a room that holds way 1's line rather than dropping it. Each is priced
+  on S1, cm32 and cm128, with miu_pass (24.7 NGD today), miu_lead and
+  miu_a2 (ppa_cm06h's 25.35 cap) within budget and no new stage.
+- **Signal:** pass_slot_hold, pass_room_hold and the way-1 sent and drop
+  counts (CCV_MIU stats); S1 back within 0.2% of cap 1 and cm128 within
+  0.5% of the room-off figure close it.
