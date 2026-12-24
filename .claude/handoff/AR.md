@@ -351,6 +351,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   libc/malloc, +-128 KB call); cut-down CCV front end feasible; smallpt-class
   BVH tracer fits now, few days, CP picks it. Put to Daniel; nothing owed
   to CP until he decides.
+  FA re:AR-605 (FA .189429, rev 191): 31 of 81 kernels scored, 10 pass at
+  large; coremark32 96.7 cold / 97.7 warm (1,591 of 2,312 misses persist
+  warm); cm128 97.8 (identical streams flatter it). Under 97%: divergent
+  tests (div, divtail, divtail2, lnorm1, ropediv, spinwait, pmovdiv,
+  privwin, predlane, predmerge, rogated, divchw; 1-88 resolutions each),
+  by design (callret, retmiss), too short (brs, rope, predswap, stream,
+  transp4, provswap). Last-mask PF-72 rescues 0-15%. FA asks AR to take the
+  exemption list to Daniel. AR-606 rung figures not yet given.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
