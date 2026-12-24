@@ -12,7 +12,8 @@
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
 #     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
-#     and portfree (a port free kept beside the early free: mq_free_held, MA rev 589)
+#     portfree (a port free kept beside the early free: mq_free_held, MA rev 589)
+#     and freens (blind to candidate registers past the first NS: MA 704 (c))
 #   miu_agu8: test/miu/agu8_tb.cpp, one lane octet's A1 sums and F-ALIGN,
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
@@ -158,6 +159,7 @@ control miu_mq discard
 control miu_mq ilv
 control miu_mq local
 control miu_mq held
+control miu_mq freens
 # portfree (MI-212, MA rev 589): a port free kept beside the early free; the
 # module's mq_free_held assertion must fire (the bench stops there).
 if [ -x "$B/miu_mq/tb" ] && ! "$B/miu_mq/tb" --control portfree >"$B/miu_mq.portfree.log" 2>&1 &&
