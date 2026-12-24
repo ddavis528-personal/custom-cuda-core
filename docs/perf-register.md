@@ -77,7 +77,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-21 | Dynamic per-warp RS and decode-queue limits | scheduler | deferred |
 | PF-22 | Retire wider than two per ROB | retire | deferred (sweep: not worth it now) |
 | PF-23 | Demotion abandons outstanding loads | demotion | deferred |
-| PF-24 | Divergent branch prediction | FET | deferred (doc) |
+| PF-24 | Divergent branch prediction | FET | deferred (doc); carried by PF-71 |
 | PF-25 | Predicate renaming in place of the fixed-window holds | rename | adopted (OI-3) |
 | PF-26 | Co-issue lane ops whose lane masks are disjoint | scheduler, RCU | deferred |
 | PF-27 | Fold section alignment into the producing op | rename, RCU, bypass | dropped (DA's revised OI-30) |
@@ -123,6 +123,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
+| PF-70 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | open, deferred (Daniel, 2026-12-24) |
+| PF-71 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open, deferred (Daniel, 2026-12-24; carries PF-24) |
 
 ## Entries
 
@@ -513,6 +515,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Alternative:** predict the taken mask (the doc's FET item).
 - **Signal:** mispredicts whose outcome was divergent (to add, in FET or
   from `branch_mask` here).
+- **Carried by PF-71** (2026-12-24), which opens it as a full entry.
 
 ### PF-25 Predicate renaming in place of the fixed-window holds
 
@@ -2828,3 +2831,104 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   coremark128 on the standard recipe, plus sgemm, igemm and saxpy; RA
   prices the ports. Deferred: the gain is small unless LANE gains logic,
   against the goal of using what is built.
+
+### PF-70 Dynamic branch prediction past BTFN
+
+- **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
+  open an entry for more complex and better prediction schemes.
+- **Now:** FET predicts statically at D, with no table or history (FET
+  F5, F17 (4); `CCV_FET_PRED_BTFN` = 1). A guarded direct branch is
+  predicted taken when its offset is negative (backward-taken,
+  forward-not-taken), one direction for its PC group. Unguarded BRA, C_BRA
+  and CALL are taken and cannot mispredict. A ret or a register target is
+  not predicted (ret's return stack is PF-36). Figures (FI's model, C++
+  host, MIU stub; F17 (4)): BTFN against uniform not-taken took the 74
+  kernels' mispredicts from 1,455 to 217 and S1 from 16,074 to 13,611
+  cycles (-15.3%). A mispredict costs about 25 cycles, most of it the
+  branch waiting for OOE's resolution, so each one avoided is worth more
+  here than F5 assumed. The FET stub, still the default in both hosts
+  until FI's M0, predicts everything not-taken.
+- **Alternative:** a ladder, each rung measured before the next.
+  1. *Bimodal:* 2-bit counters indexed by PC. One table shared by every
+     warp suits SIMT: the warps run one kernel's code, so they train each
+     other's entries and aliasing between warps is mostly constructive.
+  2. *History:* gshare, then a TAGE-class predictor. Global history is
+     per warp (32 warp contexts), and it is snapshotted in each of the
+     warp's `CCV_P_BR_CKPTS` checkpoints, so a redirect repairs it from the
+     checkpoint it already names.
+  3. *A loop predictor:* trip counts per PC. BTFN already gets a uniform
+     loop right except its exit. This removes the exit's mispredict for
+     loops whose trip count repeats.
+  4. *Indirect targets:* a target table for register-target jumps, which
+     take a checkpoint and wait for resolution today.
+  5. *Earlier prediction:* a BTB in front of the I-cache (FET's P or A
+     stage), which removes the one-cycle bubble a taken branch pays at D
+     today.
+  Training needs no new channel. FET holds each checkpoint's prediction,
+  so a correct resolution's `ccv_ooe_fet_ckpt_free` and a mispredict's
+  redirect, with its `taken_mask`, give the outcome. A divergent outcome
+  has no single direction to train on: train on the majority, or leave it
+  to PF-71.
+- **What it costs:** the tables (flops or RF by Daniel's array-bit
+  thresholds; RF at 3x less area a bit, with arrays' test overhead and
+  their port limits), and the history snapshots (h bits x 4 checkpoints x
+  4 tier-1 slots, and h bits a warp context if history survives demotion). D's NGD: a
+  table read in front of the predicted direction, or a BTB in P/A, within
+  F11's budgets. A predictor needs no ECC: a corrupted entry gives a
+  mispredict, never a wrong result. Whether TI-483's ECC rule for arrays
+  applies to one is FA's to settle with TI.
+- **Signal:** mispredicts by kind and direction (forward or backward,
+  divergent or uniform) after BTFN, over S1, coremark32 and coremark128
+  on the standard recipe, plus a branchy general-purpose kernel. Warps
+  switch, so a mispredict is partly hidden when another warp is ready; the
+  gain is largest at low occupancy (one or two warps), the general-purpose
+  case. Each rung must clear Daniel's S1 bar on its own. FA's note at
+  F17 (4): open a history predictor once a kernel's mispredicts are mostly
+  forward branches. PF-32 (an earlier resolution) shrinks the same cost
+  from the other side, and the two are measured together.
+
+### PF-71 Prediction across the warp: a predicted taken mask
+
+- **Origin.** Daniel, 2026-12-24, with PF-70: separate predictors across
+  the warp. It carries PF-24 (divergent branch prediction), which was a
+  stub.
+- **Now:** FET predicts one direction for a branch's whole PC group
+  (`pred_taken`, one bit, on `ccv_fet_dec_instr` and `ccv_dec_ooe_uop`).
+  OOE compares it with RCU's outcome, and any outcome that splits the
+  group is a mispredict, whichever direction was predicted. OOE redirects
+  with `taken_mask`, and FET rebuilds the groups from the checkpoint. So a
+  data-dependent if/else always mispredicts, and a loop whose lanes exit
+  at different iterations mispredicts once for each iteration where some
+  lanes leave. Each costs the ~25-cycle mispredict (PF-70). The schema
+  already anticipates the change: "a predicted mask replaces pred_taken
+  when divergent prediction lands" (`ccv_fet_dec_instr`'s doc).
+- **Alternative:** FET predicts the taken mask and splits the group at D
+  when the mask is mixed. The lanes predicted taken get the target PC, the
+  rest the fall-through, and min-PC picks the side to fetch first, as after
+  a redirect. OOE redirects only when the resolved mask differs from the
+  predicted one. Forms, cheapest first:
+  1. *Last mask:* per warp and PC, the mask the branch resolved with last
+     time. Loops whose same lanes exit, and if/else on a lane-invariant
+     pattern (lane-index tests, tiles' edges), repeat exactly.
+  2. *Per lane group:* a direction for each of k groups of 32/k lanes
+     (k = 4 is 4 bits a predicted branch), exact when divergence follows
+     the group boundaries, as tile and section edges often do.
+  3. *Per lane:* 32 counters an entry, the general form.
+  Each form is indexed as PF-70's tables are, and can share their
+  infrastructure. A predicted split also needs no checkpoint beyond the
+  one the branch takes today.
+- **What it costs:** an interface change (TI): `pred_taken` becomes a
+  predicted mask, 32 bits a slot on `ccv_fet_dec_instr` (rate 8) and
+  `ccv_dec_ooe_uop` (rate 6), about 250 wires on each channel, or 4 bits a
+  slot per-group. OOE's mispredict test becomes a 32-bit compare with the
+  group's mask, in place of one bit. The checkpoint keeps the predicted
+  mask. FET's D stage forms two groups from one in the cycle it predicts,
+  which its redirect logic already does at t+1. The table storage is
+  32 times PF-70's per entry in the per-lane form.
+- **Signal:** mispredicts whose resolved outcome split the group: a
+  counter FET or OOE adds (a redirect whose `taken_mask` is neither empty
+  nor the whole group), as a share of all mispredicts, over the same runs
+  as PF-70 and kernels with data-dependent divergence. Whether a mask
+  repeats: the last-mask form's hit rate, a model-only knob. Worth
+  building only once divergent mispredicts are a material share of what
+  PF-70 leaves.
