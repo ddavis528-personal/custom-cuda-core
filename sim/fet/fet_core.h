@@ -278,6 +278,9 @@ private:
     uint64_t br_pc = 0, br_next = 0;
     Kind kind = Kind::None;
     uint64_t taken_at = 0;
+    /// Model-local, for F17 (7)'s counters only: the branch's offset is
+    /// negative. The RTL carries no such bit.
+    bool bwd = false;
   };
   struct QByte { uint8_t b; uint64_t vis; };
   /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
@@ -492,6 +495,9 @@ private:
   unsigned plruVictim(unsigned set) const;
   void plruTouch(unsigned set, unsigned way);
   int allocCkpt(Slot &x);
+  /// F17 (7)'s counters at a checkpoint's resolution (a free, or a redirect
+  /// to it): branch_resolved or jump_resolved by the checkpoint's kind.
+  void resolvedBin(const Ckpt &c);
   void freeCkpt(Slot &x, unsigned c);
   Stall missStall(const Slot &x) const;
   void latArm(Slot &x, LatK k, uint64_t t0);

@@ -51,7 +51,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 - PERFECT: S1 15649 (+0.51% vs the stub 15570); FI-23 closed (FA rev 125).
 - OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
   clean; 65/74; the rest are FI-15's nine (FI rev 59).
-- fet_test: 45 tests, 56 controls, `fet-test: all passed (101 tests)`.
+- fet_test: 46 tests, 59 controls, `fet-test: all passed (105 tests)`.
 - Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0, fi-mig:
   never commit or push. Scratchpad runk.sh, svh-m0.sh; result dirs lat/,
   pred/, oi/. Older state: .claude/handoff/FI/history.md.
@@ -75,6 +75,10 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    TI-885 (c) DEC stub fetch_fault crack, TI-885 (h) CRU inval drive, OI's
    CCV_OOE_DRAIN_BOUND (FA-10 (4)) for CCV_FET_MIG_WAIT_BOUND. Merge TI's
    commit directly when TI names it. FA-26 is landed in substance.
+   F17 (7) (FA rev 187, AR 603): the prediction bins are in (branch_resolved,
+   jump_resolved, mispredict_fwd/bwd/div, ckpt_full_jump; test pred_bins,
+   controls bin-sign-swap, bin-kind-swap, div-any; 105 tests); per-kernel
+   table in .claude/handoff/FI/pred-bins.md, reported at FI rev 71.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
@@ -89,5 +93,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 70, FA 185, FET spec tab 147, Conventions 24, TI 967, SW 80, OI 682, OA 775, IN 158, EI 82, SA 102. Other tabs not
+FI 71, FA 187, AR 619, FET spec tab 150, Conventions 24, TI 967, SW 80, OI 682, OA 775, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

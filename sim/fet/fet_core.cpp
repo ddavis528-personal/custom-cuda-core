@@ -403,6 +403,7 @@ void Core::step(uint64_t now, const In &in, Out &out) {
       continue;
     }
     bin("br_resolve_cycles", now - x.ck[c].taken_at);
+    resolvedBin(x.ck[c]);
     freeCkpt(x, c);
     bin("ckpt_free");
   }
@@ -544,6 +545,14 @@ void Core::applyRedirect(unsigned s) {
     if (c.group >> l & 1u) x.pc[l] = r.taken >> l & 1u ? r.target : fall;
   bin("br_resolve_cycles", now_ - c.taken_at);
   bin(c.kind == Kind::Ret ? "redirect_ret" : c.kind == Kind::Jump ? "redirect_jump" : "redirect_branch");
+  // F17 (7): a branch redirect is a mispredict, split by the offset's sign
+  // (the model's bit beside the checkpoint) and counted divergent when its
+  // taken_mask is neither empty nor the whole group the checkpoint saved.
+  resolvedBin(c);
+  if (c.kind == Kind::Branch) {
+    bin(c.bwd != brk("bin-sign-swap") ? "mispredict_bwd" : "mispredict_fwd");
+    if ((r.taken != 0 && r.taken != c.group) || brk("div-any")) bin("mispredict_div");
+  }
   // A redirect to c frees c and every checkpoint younger (F14 (7)), written
   // at the end of t+1, which this cycle's D cannot see: it issues nothing.
   const uint8_t y = x.younger[r.ckpt];
@@ -679,6 +688,12 @@ void Core::discardStream(Slot &x) {
 }
 
 // ---- D: length, predecode and the issue gate --------------------------------
+
+void Core::resolvedBin(const Ckpt &c) {
+  const bool swap = brk("bin-kind-swap");
+  if (c.kind == (swap ? Kind::Jump : Kind::Branch)) bin("branch_resolved");
+  else if (c.kind == (swap ? Kind::Branch : Kind::Jump)) bin("jump_resolved");
+}
 
 int Core::allocCkpt(Slot &x) {
   for (unsigned c = 0; c != cfg_.ckpts; ++c)
@@ -876,7 +891,16 @@ void Core::decode(unsigned s, Out &) {
     // (3) A free checkpoint, if this is a branch, jump or ret.
     const bool takes = p.kind == Kind::Branch || p.kind == Kind::Jump || p.kind == Kind::Ret;
     int c = -1;
-    if (takes && (c = allocCkpt(x)) < 0) { why = Stall::CkptFull; bin("ckpt_full"); latHold(x); break; }
+    if (takes && (c = allocCkpt(x)) < 0) {
+      why = Stall::CkptFull;
+      bin("ckpt_full");
+      // F17 (7): a ckpt_full cycle with a jump's checkpoint among the live.
+      const Kind jk = brk("bin-kind-swap") ? Kind::Branch : Kind::Jump;
+      for (unsigned k = 0; k != cfg_.ckpts; ++k)
+        if (x.ck[k].live && x.ck[k].kind == jk) { bin("ckpt_full_jump"); break; }
+      latHold(x);
+      break;
+    }
     // F15 (13)'s assertion: in the interim mode nothing issues past an
     // unresolved guarded branch of the stream.
     if (cfg_.hold_at_branch)
@@ -932,6 +956,7 @@ void Core::decode(unsigned s, Out &) {
       k->br_next = next;
       k->kind = p.kind;
       k->taken_at = now_;
+      k->bwd = p.off < 0;   // F17 (7), model-local
       for (unsigned j = 0; j != cfg_.ckpts; ++j)
         if (x.ck[j].live && j != unsigned(c)) x.younger[j] |= uint8_t(1u << c);
       x.younger[c] = 0;

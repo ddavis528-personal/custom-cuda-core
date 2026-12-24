@@ -823,6 +823,81 @@ void tBtfn(Ctx &c) {
   }
 }
 
+/// F17 (7)'s counters (model only, AR 603): a checkpoint counts at its
+/// resolution, a free or a redirect to it, as branch_resolved or
+/// jump_resolved by its kind; a branch redirect is mispredict_bwd or
+/// mispredict_fwd by the offset's sign, and mispredict_div when its
+/// taken_mask is neither empty nor the saved group; a ckpt_full cycle with a
+/// jump's checkpoint live is ckpt_full_jump. Arm 0: the backward branch
+/// mispredicts on part of its group; arm 1: the forward one on all of it.
+/// Controls: bin-sign-swap, bin-kind-swap, div-any.
+void tPredBins(Ctx &c) {
+  using ull = unsigned long long;
+  for (int arm = 0; arm != 2 && c.ok; ++arm) {
+    Cfg cfg = c.cfg();
+    cfg.pred_btfn = false;   // every guarded branch fetched not taken
+    Harness h(cfg);
+    Asm a(0xb0000);
+    a.alu(1);
+    const uint64_t top = a.alu(2);
+    const uint64_t bb = a.braPred(top);       // backward: checkpoint 0
+    const uint64_t fb = a.braPred(0xb0400);   // forward: checkpoint 1
+    const uint64_t jp = a.bra(a.pc() + 8);    // a jump: checkpoint 2
+    a.alu(3);
+    a.alu(4);
+    for (unsigned k = 0; k != 6; ++k) a.alu(10 + k);
+    a.exit();
+    a.padTo(0xb0400);
+    a.alu(99);
+    a.exit();
+    h.load(a);
+    h.free_jumps = -1;
+    h.launch(0, 0, 0, a.base);
+    h.run(300);
+    const Sent *sb = h.firstAt(bb), *sf = h.firstAt(fb), *sj = h.firstAt(jp);
+    c.expect(sb && sf && sj && sb->i.ckpt == 0 && sf->i.ckpt == 1 && sj->i.ckpt == 2 && sj->i.kind == Kind::Jump,
+             "the branches and the jump took checkpoints 0, 1, 2");
+    if (!c.ok) return;
+    c.expect(h.bins["branch_resolved"] + h.bins["jump_resolved"] == 0, "counted at D, not at resolution");
+    h.freeCk(h.now, 0, 2);   // the jump resolves taken
+    h.run(3);
+    if (arm == 0) {
+      h.freeCk(h.now, 0, 1);   // the forward branch resolves right
+      h.run(3);
+      h.redirect(h.now, 0, 0, 0, top, 3, sb->i.group & (0u - sb->i.group));   // one lane of the group takes
+    } else {
+      h.redirect(h.now, 0, 0, 1, 0xb0400, 3, sf->i.group);   // every lane takes
+      h.run(3);
+      h.freeCk(h.now, 0, 0);
+    }
+    h.run(30);
+    c.clean(h);
+    auto b = [&](const char *n) { return (ull)h.bins[n]; };
+    c.expect(b("jump_resolved") == 1 && b("branch_resolved") == 2, "arm %d: jump_resolved %llu (1), branch_resolved %llu (2)",
+             arm, b("jump_resolved"), b("branch_resolved"));
+    c.expect(b("mispredict_bwd") == (arm == 0) && b("mispredict_fwd") == (arm == 1),
+             "arm %d: mispredict_bwd %llu, mispredict_fwd %llu", arm, b("mispredict_bwd"), b("mispredict_fwd"));
+    c.expect(b("mispredict_div") == (arm == 0), "arm %d: mispredict_div %llu", arm, b("mispredict_div"));
+  }
+  // ckpt_full_jump: four checkpoints live and a fifth branch held, with and
+  // without a jump among the four.
+  for (int jump = 0; jump != 2 && c.ok; ++jump) {
+    Harness h(c.cfg());
+    h.free_jumps = -1;
+    Asm a(0xb8000);
+    if (jump) a.bra(a.pc() + 4);
+    for (unsigned k = 0; k != (jump ? 4u : 5u); ++k) { a.alu(k); a.braPred(0xb8400); }
+    a.alu(50);
+    a.exit();
+    h.load(a);
+    h.launch(0, 0, 0, a.base);
+    h.run(300);
+    const unsigned long long full = h.bins["ckpt_full"], fj = h.bins["ckpt_full_jump"];
+    c.expect(full > 0 && fj == (jump ? full : 0), "jump %d: ckpt_full %llu, ckpt_full_jump %llu", jump, full, fj);
+    c.expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails[0].c_str());
+  }
+}
+
 void tRedirect(Ctx &c) {
   for (int far = 0; far != 2 && c.ok; ++far) {
     Harness h(c.cfg());
@@ -2124,7 +2199,7 @@ struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
     {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
-    {"redirect", tRedirect},         {"btfn", tBtfn},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"redirect", tRedirect},         {"btfn", tBtfn},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -2141,7 +2216,7 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "bin-sign-swap", "bin-kind-swap", "div-any", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "early-off",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
