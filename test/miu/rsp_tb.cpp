@@ -151,17 +151,17 @@ struct Bench {
   // xfer_signed}, lane map}, the echo as the entry's.
   void writeCopy(unsigned rc, const Row &r) {
     const unsigned b = rc * kCP, x = b + kNL * kLB, h = x + kXA;
-    for (unsigned l = 0; l < kNL; ++l) setW(dut->cp_cm02h, b + l * kLB, kLB, r.lm[l]);
-    setW(dut->cp_cm02h, x, 3, r.xz);
-    setW(dut->cp_cm02h, x + 3, kNS, r.pipes);
-    setW(dut->cp_cm02h, x + 3 + kNS, kCW, r.cw);
-    setW(dut->cp_cm02h, h, kNL, r.am);
-    setW(dut->cp_cm02h, h + kNL, kPW, r.pr);
-    setW(dut->cp_cm02h, h + kNL + kPW, kOW, r.pp);
-    setW(dut->cp_cm02h, h + kNL + kPW + kOW, kGW, r.pd);
-    setW(dut->cp_cm02h, h + kNL + kPW + kOW + kGW, kIW, r.ri);
-    setW(dut->cp_cm02h, h + kNL + kPW + kOW + kGW + kIW, kDW, r.dr);
-    setW(dut->cp_cm02h, h + kNL + kPW + kOW + kGW + kIW + kDW, kTW, r.rt);
+    for (unsigned l = 0; l < kNL; ++l) setW(dut->cp_cm07h, b + l * kLB, kLB, r.lm[l]);
+    setW(dut->cp_cm07h, x, 3, r.xz);
+    setW(dut->cp_cm07h, x + 3, kNS, r.pipes);
+    setW(dut->cp_cm07h, x + 3 + kNS, kCW, r.cw);
+    setW(dut->cp_cm07h, h, kNL, r.am);
+    setW(dut->cp_cm07h, h + kNL, kPW, r.pr);
+    setW(dut->cp_cm07h, h + kNL + kPW, kOW, r.pp);
+    setW(dut->cp_cm07h, h + kNL + kPW + kOW, kGW, r.pd);
+    setW(dut->cp_cm07h, h + kNL + kPW + kOW + kGW, kIW, r.ri);
+    setW(dut->cp_cm07h, h + kNL + kPW + kOW + kGW + kIW, kDW, r.dr);
+    setW(dut->cp_cm07h, h + kNL + kPW + kOW + kGW + kIW + kDW, kTW, r.rt);
   }
 };
 

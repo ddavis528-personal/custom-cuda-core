@@ -1,0 +1,1380 @@
+{
+  "_comment": "CCV-L23's cross-module loops of ccv_miu, the interim top (MI-261): a DRAFT for MA (MA 631: retag, declare only real loops). FRAME in test/miu/interim_top_conn.py puts pass +2, rec, rg and snd +5 and late +9 in ccv_miu's frame (M 00, H 05, A2 06, R1 12). Unsigned (by 'MA (pending)'). An empty assert or control list: no existing assertion in the reader or the parent, or no bench control, covers that read.",
+  "reads": {
+    "u_lead.ge1_cm05h": {
+      "from": "u_cred.ge1_cm07h",
+      "ahead": 2,
+      "loop": [
+        "u_lead",
+        "u_cred"
+      ],
+      "assert": [],
+      "control": [
+        "used",
+        "passrule"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the credit loop A1-launch-spend-gate (miu_cred header: closed at miu_lead's port; a spend from miu_lead's H+1 flops, a refund from miu_a2's H+2): the gate is miu_cred's flop of the counts, read at A1 (miu_lead header (b); MI-91 (5), MA rev 324). No assertion in miu_lead covers it (rv_pay, pass_pay, pass_slot do not); lead_tb --credit holds it against an exact count, controls used and passrule"
+    },
+    "u_lead.ge2_cm05h": {
+      "from": "u_cred.ge2_cm07h",
+      "ahead": 2,
+      "loop": [
+        "u_lead",
+        "u_cred"
+      ],
+      "assert": [],
+      "control": [
+        "used",
+        "passrule"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the credit loop A1-launch-spend-gate (miu_cred header: closed at miu_lead's port; a spend from miu_lead's H+1 flops, a refund from miu_a2's H+2): the gate is miu_cred's flop of the counts, read at A1 (miu_lead header (b); MI-91 (5), MA rev 324). No assertion in miu_lead covers it (rv_pay, pass_pay, pass_slot do not); lead_tb --credit holds it against an exact count, controls used and passrule"
+    },
+    "u_pass.ge2_cm01h": {
+      "from": "u_cred.ge2_cm07h",
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_lead",
+        "u_cred"
+      ],
+      "assert": [],
+      "control": [
+        "nogate"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the pass take's credit gate, ge2 (two cycles' credit; miu_pass header, the take and 'Credits and room'; MI-91 (5), MA rev 324); the pass spends through miu_lead into miu_cred. No miu_pass assertion on the count; pass_tb control nogate (taken whatever its bank's gate)"
+    },
+    "u_pass.used_cm01h": {
+      "from": "u_lead.ud_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_lead"
+      ],
+      "assert": [],
+      "control": [
+        "nogate"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "used by bank, miu_lead's flop of last cycle's launches, for miu_pass's take at H-1 next cycle (miu_lead header); no miu_pass assertion; pass_tb control nogate"
+    },
+    "u_pass.pg_cm01h": {
+      "from": "u_tlb.pg_cm09h",
+      "ahead": 8,
+      "loop": [
+        "u_pass",
+        "u_tlb"
+      ],
+      "assert": [
+        "pg_owed",
+        "hit_room"
+      ],
+      "control": [
+        "noroom",
+        "qroom"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_tlb's pass port: pv here 02 is its pl_cm06h, its grant pg_cm09h is pg_cm01h here and its result ph/pp/pf_cm10h are ph/pp/pf_cm01h here (miu_pass header, Stages; miu_tlb header, the passes); a pick reserves a register and a queue credit, both back with the result (pg_owed: a grant only while a pick is at the TLB; hit_room: a hit always finds its register); pass_tb controls noroom and qroom"
+    },
+    "u_pass.ph_cm01h": {
+      "from": "u_tlb.ph_cm10h",
+      "ahead": 9,
+      "loop": [
+        "u_pass",
+        "u_tlb"
+      ],
+      "assert": [
+        "hit_room"
+      ],
+      "control": [
+        "noroom",
+        "qroom"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_tlb's pass port: pv here 02 is its pl_cm06h, its grant pg_cm09h is pg_cm01h here and its result ph/pp/pf_cm10h are ph/pp/pf_cm01h here (miu_pass header, Stages; miu_tlb header, the passes); a pick reserves a register and a queue credit, both back with the result (pg_owed: a grant only while a pick is at the TLB; hit_room: a hit always finds its register); pass_tb controls noroom and qroom"
+    },
+    "u_pass.pp_cm01h": {
+      "from": "u_tlb.pp_cm10h",
+      "ahead": 9,
+      "loop": [
+        "u_pass",
+        "u_tlb"
+      ],
+      "assert": [
+        "hit_room"
+      ],
+      "control": [
+        "noroom",
+        "qroom"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_tlb's pass port: pv here 02 is its pl_cm06h, its grant pg_cm09h is pg_cm01h here and its result ph/pp/pf_cm10h are ph/pp/pf_cm01h here (miu_pass header, Stages; miu_tlb header, the passes); a pick reserves a register and a queue credit, both back with the result (pg_owed: a grant only while a pick is at the TLB; hit_room: a hit always finds its register); pass_tb controls noroom and qroom"
+    },
+    "u_pass.pf_cm01h": {
+      "from": "u_tlb.pf_cm10h",
+      "ahead": 9,
+      "loop": [
+        "u_pass",
+        "u_tlb"
+      ],
+      "assert": [
+        "hit_room"
+      ],
+      "control": [
+        "noroom",
+        "qroom"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_tlb's pass port: pv here 02 is its pl_cm06h, its grant pg_cm09h is pg_cm01h here and its result ph/pp/pf_cm10h are ph/pp/pf_cm01h here (miu_pass header, Stages; miu_tlb header, the passes); a pick reserves a register and a queue credit, both back with the result (pg_owed: a grant only while a pick is at the TLB; hit_room: a hit always finds its register); pass_tb controls noroom and qroom"
+    },
+    "u_pass.xv_cm01h": {
+      "from": "u_ids.xv_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_ids"
+      ],
+      "assert": [],
+      "control": [
+        "xmask"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "re-asks (MI-85, MA rev 314; miu_pass and miu_ids headers): miu_ids offers one pending id a quarter from its flops (06); miu_pass picks (xg, a cycle on) and masks a quarter picked last cycle while the offer falls. The guard is miu_ids' xg_off (a pick only on a standing offer), in the writer, where CCV-L23 does not look (parent or reader only); no miu_pass assertion; pass_tb control xmask"
+    },
+    "u_pass.xi_cm01h": {
+      "from": "u_ids.xi_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_ids"
+      ],
+      "assert": [],
+      "control": [
+        "xmask"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "re-asks (MI-85, MA rev 314; miu_pass and miu_ids headers): miu_ids offers one pending id a quarter from its flops (06); miu_pass picks (xg, a cycle on) and masks a quarter picked last cycle while the offer falls. The guard is miu_ids' xg_off (a pick only on a standing offer), in the writer, where CCV-L23 does not look (parent or reader only); no miu_pass assertion; pass_tb control xmask"
+    },
+    "u_pass.xl_cm01h": {
+      "from": "u_ids.xl_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_ids"
+      ],
+      "assert": [],
+      "control": [
+        "xmask"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "re-asks (MI-85, MA rev 314; miu_pass and miu_ids headers): miu_ids offers one pending id a quarter from its flops (06); miu_pass picks (xg, a cycle on) and masks a quarter picked last cycle while the offer falls. The guard is miu_ids' xg_off (a pick only on a standing offer), in the writer, where CCV-L23 does not look (parent or reader only); no miu_pass assertion; pass_tb control xmask"
+    },
+    "u_pass.xt_cm01h": {
+      "from": "u_ids.xt_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_ids"
+      ],
+      "assert": [],
+      "control": [
+        "xmask"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "re-asks (MI-85, MA rev 314; miu_pass and miu_ids headers): miu_ids offers one pending id a quarter from its flops (06); miu_pass picks (xg, a cycle on) and masks a quarter picked last cycle while the offer falls. The guard is miu_ids' xg_off (a pick only on a standing offer), in the writer, where CCV-L23 does not look (parent or reader only); no miu_pass assertion; pass_tb control xmask"
+    },
+    "u_pass.xe_cm01h": {
+      "from": "u_ids.xe_cm06h",
+      "ahead": 5,
+      "loop": [
+        "u_pass",
+        "u_ids"
+      ],
+      "assert": [],
+      "control": [
+        "xmask"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "re-asks (MI-85, MA rev 314; miu_pass and miu_ids headers): miu_ids offers one pending id a quarter from its flops (06); miu_pass picks (xg, a cycle on) and masks a quarter picked last cycle while the offer falls. The guard is miu_ids' xg_off (a pick only on a standing offer), in the writer, where CCV-L23 does not look (parent or reader only); no miu_pass assertion; pass_tb control xmask"
+    },
+    "u_pass.rf_cm01h": {
+      "from": [
+        "u_snd39.rf_cm02h",
+        "u_snd38.rf_cm02h",
+        "u_snd37.rf_cm02h",
+        "u_snd36.rf_cm02h",
+        "u_snd35.rf_cm02h",
+        "u_snd34.rf_cm02h",
+        "u_snd33.rf_cm02h",
+        "u_snd32.rf_cm02h",
+        "u_snd31.rf_cm02h",
+        "u_snd30.rf_cm02h",
+        "u_snd29.rf_cm02h",
+        "u_snd28.rf_cm02h",
+        "u_snd27.rf_cm02h",
+        "u_snd26.rf_cm02h",
+        "u_snd25.rf_cm02h",
+        "u_snd24.rf_cm02h",
+        "u_snd23.rf_cm02h",
+        "u_snd22.rf_cm02h",
+        "u_snd21.rf_cm02h",
+        "u_snd20.rf_cm02h",
+        "u_snd19.rf_cm02h",
+        "u_snd18.rf_cm02h",
+        "u_snd17.rf_cm02h",
+        "u_snd16.rf_cm02h",
+        "u_snd15.rf_cm02h",
+        "u_snd14.rf_cm02h",
+        "u_snd13.rf_cm02h",
+        "u_snd12.rf_cm02h",
+        "u_snd11.rf_cm02h",
+        "u_snd10.rf_cm02h",
+        "u_snd9.rf_cm02h",
+        "u_snd8.rf_cm02h",
+        "u_snd7.rf_cm02h",
+        "u_snd6.rf_cm02h",
+        "u_snd5.rf_cm02h",
+        "u_snd4.rf_cm02h",
+        "u_snd3.rf_cm02h",
+        "u_snd2.rf_cm02h",
+        "u_snd1.rf_cm02h",
+        "u_snd0.rf_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.va_cm01h": {
+      "from": [
+        "u_snd39.va_cm02h",
+        "u_snd38.va_cm02h",
+        "u_snd37.va_cm02h",
+        "u_snd36.va_cm02h",
+        "u_snd35.va_cm02h",
+        "u_snd34.va_cm02h",
+        "u_snd33.va_cm02h",
+        "u_snd32.va_cm02h",
+        "u_snd31.va_cm02h",
+        "u_snd30.va_cm02h",
+        "u_snd29.va_cm02h",
+        "u_snd28.va_cm02h",
+        "u_snd27.va_cm02h",
+        "u_snd26.va_cm02h",
+        "u_snd25.va_cm02h",
+        "u_snd24.va_cm02h",
+        "u_snd23.va_cm02h",
+        "u_snd22.va_cm02h",
+        "u_snd21.va_cm02h",
+        "u_snd20.va_cm02h",
+        "u_snd19.va_cm02h",
+        "u_snd18.va_cm02h",
+        "u_snd17.va_cm02h",
+        "u_snd16.va_cm02h",
+        "u_snd15.va_cm02h",
+        "u_snd14.va_cm02h",
+        "u_snd13.va_cm02h",
+        "u_snd12.va_cm02h",
+        "u_snd11.va_cm02h",
+        "u_snd10.va_cm02h",
+        "u_snd9.va_cm02h",
+        "u_snd8.va_cm02h",
+        "u_snd7.va_cm02h",
+        "u_snd6.va_cm02h",
+        "u_snd5.va_cm02h",
+        "u_snd4.va_cm02h",
+        "u_snd3.va_cm02h",
+        "u_snd2.va_cm02h",
+        "u_snd1.va_cm02h",
+        "u_snd0.va_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.tg_cm01h": {
+      "from": [
+        "u_snd39.rt_cm02h",
+        "u_snd38.rt_cm02h",
+        "u_snd37.rt_cm02h",
+        "u_snd36.rt_cm02h",
+        "u_snd35.rt_cm02h",
+        "u_snd34.rt_cm02h",
+        "u_snd33.rt_cm02h",
+        "u_snd32.rt_cm02h",
+        "u_snd31.rt_cm02h",
+        "u_snd30.rt_cm02h",
+        "u_snd29.rt_cm02h",
+        "u_snd28.rt_cm02h",
+        "u_snd27.rt_cm02h",
+        "u_snd26.rt_cm02h",
+        "u_snd25.rt_cm02h",
+        "u_snd24.rt_cm02h",
+        "u_snd23.rt_cm02h",
+        "u_snd22.rt_cm02h",
+        "u_snd21.rt_cm02h",
+        "u_snd20.rt_cm02h",
+        "u_snd19.rt_cm02h",
+        "u_snd18.rt_cm02h",
+        "u_snd17.rt_cm02h",
+        "u_snd16.rt_cm02h",
+        "u_snd15.rt_cm02h",
+        "u_snd14.rt_cm02h",
+        "u_snd13.rt_cm02h",
+        "u_snd12.rt_cm02h",
+        "u_snd11.rt_cm02h",
+        "u_snd10.rt_cm02h",
+        "u_snd9.rt_cm02h",
+        "u_snd8.rt_cm02h",
+        "u_snd7.rt_cm02h",
+        "u_snd6.rt_cm02h",
+        "u_snd5.rt_cm02h",
+        "u_snd4.rt_cm02h",
+        "u_snd3.rt_cm02h",
+        "u_snd2.rt_cm02h",
+        "u_snd1.rt_cm02h",
+        "u_snd0.rt_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.rm_cm01h": {
+      "from": [
+        "u_snd39.rm_cm02h",
+        "u_snd38.rm_cm02h",
+        "u_snd37.rm_cm02h",
+        "u_snd36.rm_cm02h",
+        "u_snd35.rm_cm02h",
+        "u_snd34.rm_cm02h",
+        "u_snd33.rm_cm02h",
+        "u_snd32.rm_cm02h",
+        "u_snd31.rm_cm02h",
+        "u_snd30.rm_cm02h",
+        "u_snd29.rm_cm02h",
+        "u_snd28.rm_cm02h",
+        "u_snd27.rm_cm02h",
+        "u_snd26.rm_cm02h",
+        "u_snd25.rm_cm02h",
+        "u_snd24.rm_cm02h",
+        "u_snd23.rm_cm02h",
+        "u_snd22.rm_cm02h",
+        "u_snd21.rm_cm02h",
+        "u_snd20.rm_cm02h",
+        "u_snd19.rm_cm02h",
+        "u_snd18.rm_cm02h",
+        "u_snd17.rm_cm02h",
+        "u_snd16.rm_cm02h",
+        "u_snd15.rm_cm02h",
+        "u_snd14.rm_cm02h",
+        "u_snd13.rm_cm02h",
+        "u_snd12.rm_cm02h",
+        "u_snd11.rm_cm02h",
+        "u_snd10.rm_cm02h",
+        "u_snd9.rm_cm02h",
+        "u_snd8.rm_cm02h",
+        "u_snd7.rm_cm02h",
+        "u_snd6.rm_cm02h",
+        "u_snd5.rm_cm02h",
+        "u_snd4.rm_cm02h",
+        "u_snd3.rm_cm02h",
+        "u_snd2.rm_cm02h",
+        "u_snd1.rm_cm02h",
+        "u_snd0.rm_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.vn_cm01h": {
+      "from": [
+        "u_snd39.vn_cm02h",
+        "u_snd38.vn_cm02h",
+        "u_snd37.vn_cm02h",
+        "u_snd36.vn_cm02h",
+        "u_snd35.vn_cm02h",
+        "u_snd34.vn_cm02h",
+        "u_snd33.vn_cm02h",
+        "u_snd32.vn_cm02h",
+        "u_snd31.vn_cm02h",
+        "u_snd30.vn_cm02h",
+        "u_snd29.vn_cm02h",
+        "u_snd28.vn_cm02h",
+        "u_snd27.vn_cm02h",
+        "u_snd26.vn_cm02h",
+        "u_snd25.vn_cm02h",
+        "u_snd24.vn_cm02h",
+        "u_snd23.vn_cm02h",
+        "u_snd22.vn_cm02h",
+        "u_snd21.vn_cm02h",
+        "u_snd20.vn_cm02h",
+        "u_snd19.vn_cm02h",
+        "u_snd18.vn_cm02h",
+        "u_snd17.vn_cm02h",
+        "u_snd16.vn_cm02h",
+        "u_snd15.vn_cm02h",
+        "u_snd14.vn_cm02h",
+        "u_snd13.vn_cm02h",
+        "u_snd12.vn_cm02h",
+        "u_snd11.vn_cm02h",
+        "u_snd10.vn_cm02h",
+        "u_snd9.vn_cm02h",
+        "u_snd8.vn_cm02h",
+        "u_snd7.vn_cm02h",
+        "u_snd6.vn_cm02h",
+        "u_snd5.vn_cm02h",
+        "u_snd4.vn_cm02h",
+        "u_snd3.vn_cm02h",
+        "u_snd2.vn_cm02h",
+        "u_snd1.vn_cm02h",
+        "u_snd0.vn_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.tn_cm01h": {
+      "from": [
+        "u_snd39.tn_cm02h",
+        "u_snd38.tn_cm02h",
+        "u_snd37.tn_cm02h",
+        "u_snd36.tn_cm02h",
+        "u_snd35.tn_cm02h",
+        "u_snd34.tn_cm02h",
+        "u_snd33.tn_cm02h",
+        "u_snd32.tn_cm02h",
+        "u_snd31.tn_cm02h",
+        "u_snd30.tn_cm02h",
+        "u_snd29.tn_cm02h",
+        "u_snd28.tn_cm02h",
+        "u_snd27.tn_cm02h",
+        "u_snd26.tn_cm02h",
+        "u_snd25.tn_cm02h",
+        "u_snd24.tn_cm02h",
+        "u_snd23.tn_cm02h",
+        "u_snd22.tn_cm02h",
+        "u_snd21.tn_cm02h",
+        "u_snd20.tn_cm02h",
+        "u_snd19.tn_cm02h",
+        "u_snd18.tn_cm02h",
+        "u_snd17.tn_cm02h",
+        "u_snd16.tn_cm02h",
+        "u_snd15.tn_cm02h",
+        "u_snd14.tn_cm02h",
+        "u_snd13.tn_cm02h",
+        "u_snd12.tn_cm02h",
+        "u_snd11.tn_cm02h",
+        "u_snd10.tn_cm02h",
+        "u_snd9.tn_cm02h",
+        "u_snd8.tn_cm02h",
+        "u_snd7.tn_cm02h",
+        "u_snd6.tn_cm02h",
+        "u_snd5.tn_cm02h",
+        "u_snd4.tn_cm02h",
+        "u_snd3.tn_cm02h",
+        "u_snd2.tn_cm02h",
+        "u_snd1.tn_cm02h",
+        "u_snd0.tn_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.p1_cm01h": {
+      "from": [
+        "u_snd39.p1_cm02h",
+        "u_snd38.p1_cm02h",
+        "u_snd37.p1_cm02h",
+        "u_snd36.p1_cm02h",
+        "u_snd35.p1_cm02h",
+        "u_snd34.p1_cm02h",
+        "u_snd33.p1_cm02h",
+        "u_snd32.p1_cm02h",
+        "u_snd31.p1_cm02h",
+        "u_snd30.p1_cm02h",
+        "u_snd29.p1_cm02h",
+        "u_snd28.p1_cm02h",
+        "u_snd27.p1_cm02h",
+        "u_snd26.p1_cm02h",
+        "u_snd25.p1_cm02h",
+        "u_snd24.p1_cm02h",
+        "u_snd23.p1_cm02h",
+        "u_snd22.p1_cm02h",
+        "u_snd21.p1_cm02h",
+        "u_snd20.p1_cm02h",
+        "u_snd19.p1_cm02h",
+        "u_snd18.p1_cm02h",
+        "u_snd17.p1_cm02h",
+        "u_snd16.p1_cm02h",
+        "u_snd15.p1_cm02h",
+        "u_snd14.p1_cm02h",
+        "u_snd13.p1_cm02h",
+        "u_snd12.p1_cm02h",
+        "u_snd11.p1_cm02h",
+        "u_snd10.p1_cm02h",
+        "u_snd9.p1_cm02h",
+        "u_snd8.p1_cm02h",
+        "u_snd7.p1_cm02h",
+        "u_snd6.p1_cm02h",
+        "u_snd5.p1_cm02h",
+        "u_snd4.p1_cm02h",
+        "u_snd3.p1_cm02h",
+        "u_snd2.p1_cm02h",
+        "u_snd1.p1_cm02h",
+        "u_snd0.p1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.rt1_cm01h": {
+      "from": [
+        "u_snd39.rt1_cm02h",
+        "u_snd38.rt1_cm02h",
+        "u_snd37.rt1_cm02h",
+        "u_snd36.rt1_cm02h",
+        "u_snd35.rt1_cm02h",
+        "u_snd34.rt1_cm02h",
+        "u_snd33.rt1_cm02h",
+        "u_snd32.rt1_cm02h",
+        "u_snd31.rt1_cm02h",
+        "u_snd30.rt1_cm02h",
+        "u_snd29.rt1_cm02h",
+        "u_snd28.rt1_cm02h",
+        "u_snd27.rt1_cm02h",
+        "u_snd26.rt1_cm02h",
+        "u_snd25.rt1_cm02h",
+        "u_snd24.rt1_cm02h",
+        "u_snd23.rt1_cm02h",
+        "u_snd22.rt1_cm02h",
+        "u_snd21.rt1_cm02h",
+        "u_snd20.rt1_cm02h",
+        "u_snd19.rt1_cm02h",
+        "u_snd18.rt1_cm02h",
+        "u_snd17.rt1_cm02h",
+        "u_snd16.rt1_cm02h",
+        "u_snd15.rt1_cm02h",
+        "u_snd14.rt1_cm02h",
+        "u_snd13.rt1_cm02h",
+        "u_snd12.rt1_cm02h",
+        "u_snd11.rt1_cm02h",
+        "u_snd10.rt1_cm02h",
+        "u_snd9.rt1_cm02h",
+        "u_snd8.rt1_cm02h",
+        "u_snd7.rt1_cm02h",
+        "u_snd6.rt1_cm02h",
+        "u_snd5.rt1_cm02h",
+        "u_snd4.rt1_cm02h",
+        "u_snd3.rt1_cm02h",
+        "u_snd2.rt1_cm02h",
+        "u_snd1.rt1_cm02h",
+        "u_snd0.rt1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.pn1_cm01h": {
+      "from": [
+        "u_snd39.pn1_cm02h",
+        "u_snd38.pn1_cm02h",
+        "u_snd37.pn1_cm02h",
+        "u_snd36.pn1_cm02h",
+        "u_snd35.pn1_cm02h",
+        "u_snd34.pn1_cm02h",
+        "u_snd33.pn1_cm02h",
+        "u_snd32.pn1_cm02h",
+        "u_snd31.pn1_cm02h",
+        "u_snd30.pn1_cm02h",
+        "u_snd29.pn1_cm02h",
+        "u_snd28.pn1_cm02h",
+        "u_snd27.pn1_cm02h",
+        "u_snd26.pn1_cm02h",
+        "u_snd25.pn1_cm02h",
+        "u_snd24.pn1_cm02h",
+        "u_snd23.pn1_cm02h",
+        "u_snd22.pn1_cm02h",
+        "u_snd21.pn1_cm02h",
+        "u_snd20.pn1_cm02h",
+        "u_snd19.pn1_cm02h",
+        "u_snd18.pn1_cm02h",
+        "u_snd17.pn1_cm02h",
+        "u_snd16.pn1_cm02h",
+        "u_snd15.pn1_cm02h",
+        "u_snd14.pn1_cm02h",
+        "u_snd13.pn1_cm02h",
+        "u_snd12.pn1_cm02h",
+        "u_snd11.pn1_cm02h",
+        "u_snd10.pn1_cm02h",
+        "u_snd9.pn1_cm02h",
+        "u_snd8.pn1_cm02h",
+        "u_snd7.pn1_cm02h",
+        "u_snd6.pn1_cm02h",
+        "u_snd5.pn1_cm02h",
+        "u_snd4.pn1_cm02h",
+        "u_snd3.pn1_cm02h",
+        "u_snd2.pn1_cm02h",
+        "u_snd1.pn1_cm02h",
+        "u_snd0.pn1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.tn1_cm01h": {
+      "from": [
+        "u_snd39.tn1_cm02h",
+        "u_snd38.tn1_cm02h",
+        "u_snd37.tn1_cm02h",
+        "u_snd36.tn1_cm02h",
+        "u_snd35.tn1_cm02h",
+        "u_snd34.tn1_cm02h",
+        "u_snd33.tn1_cm02h",
+        "u_snd32.tn1_cm02h",
+        "u_snd31.tn1_cm02h",
+        "u_snd30.tn1_cm02h",
+        "u_snd29.tn1_cm02h",
+        "u_snd28.tn1_cm02h",
+        "u_snd27.tn1_cm02h",
+        "u_snd26.tn1_cm02h",
+        "u_snd25.tn1_cm02h",
+        "u_snd24.tn1_cm02h",
+        "u_snd23.tn1_cm02h",
+        "u_snd22.tn1_cm02h",
+        "u_snd21.tn1_cm02h",
+        "u_snd20.tn1_cm02h",
+        "u_snd19.tn1_cm02h",
+        "u_snd18.tn1_cm02h",
+        "u_snd17.tn1_cm02h",
+        "u_snd16.tn1_cm02h",
+        "u_snd15.tn1_cm02h",
+        "u_snd14.tn1_cm02h",
+        "u_snd13.tn1_cm02h",
+        "u_snd12.tn1_cm02h",
+        "u_snd11.tn1_cm02h",
+        "u_snd10.tn1_cm02h",
+        "u_snd9.tn1_cm02h",
+        "u_snd8.tn1_cm02h",
+        "u_snd7.tn1_cm02h",
+        "u_snd6.tn1_cm02h",
+        "u_snd5.tn1_cm02h",
+        "u_snd4.tn1_cm02h",
+        "u_snd3.tn1_cm02h",
+        "u_snd2.tn1_cm02h",
+        "u_snd1.tn1_cm02h",
+        "u_snd0.tn1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva"
+    },
+    "u_pass.va1_cm01h": {
+      "from": [
+        "u_snd39.va1_cm02h",
+        "u_snd38.va1_cm02h",
+        "u_snd37.va1_cm02h",
+        "u_snd36.va1_cm02h",
+        "u_snd35.va1_cm02h",
+        "u_snd34.va1_cm02h",
+        "u_snd33.va1_cm02h",
+        "u_snd32.va1_cm02h",
+        "u_snd31.va1_cm02h",
+        "u_snd30.va1_cm02h",
+        "u_snd29.va1_cm02h",
+        "u_snd28.va1_cm02h",
+        "u_snd27.va1_cm02h",
+        "u_snd26.va1_cm02h",
+        "u_snd25.va1_cm02h",
+        "u_snd24.va1_cm02h",
+        "u_snd23.va1_cm02h",
+        "u_snd22.va1_cm02h",
+        "u_snd21.va1_cm02h",
+        "u_snd20.va1_cm02h",
+        "u_snd19.va1_cm02h",
+        "u_snd18.va1_cm02h",
+        "u_snd17.va1_cm02h",
+        "u_snd16.va1_cm02h",
+        "u_snd15.va1_cm02h",
+        "u_snd14.va1_cm02h",
+        "u_snd13.va1_cm02h",
+        "u_snd12.va1_cm02h",
+        "u_snd11.va1_cm02h",
+        "u_snd10.va1_cm02h",
+        "u_snd9.va1_cm02h",
+        "u_snd8.va1_cm02h",
+        "u_snd7.va1_cm02h",
+        "u_snd6.va1_cm02h",
+        "u_snd5.va1_cm02h",
+        "u_snd4.va1_cm02h",
+        "u_snd3.va1_cm02h",
+        "u_snd2.va1_cm02h",
+        "u_snd1.va1_cm02h",
+        "u_snd0.va1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is a slice ([8:0]) of each writer's net, which a list 'from' cannot name (whole nets only): refused until the port or the net is whole"
+    },
+    "u_pass.vn1_cm01h": {
+      "from": [
+        "u_snd39.vn1_cm02h",
+        "u_snd38.vn1_cm02h",
+        "u_snd37.vn1_cm02h",
+        "u_snd36.vn1_cm02h",
+        "u_snd35.vn1_cm02h",
+        "u_snd34.vn1_cm02h",
+        "u_snd33.vn1_cm02h",
+        "u_snd32.vn1_cm02h",
+        "u_snd31.vn1_cm02h",
+        "u_snd30.vn1_cm02h",
+        "u_snd29.vn1_cm02h",
+        "u_snd28.vn1_cm02h",
+        "u_snd27.vn1_cm02h",
+        "u_snd26.vn1_cm02h",
+        "u_snd25.vn1_cm02h",
+        "u_snd24.vn1_cm02h",
+        "u_snd23.vn1_cm02h",
+        "u_snd22.vn1_cm02h",
+        "u_snd21.vn1_cm02h",
+        "u_snd20.vn1_cm02h",
+        "u_snd19.vn1_cm02h",
+        "u_snd18.vn1_cm02h",
+        "u_snd17.vn1_cm02h",
+        "u_snd16.vn1_cm02h",
+        "u_snd15.vn1_cm02h",
+        "u_snd14.vn1_cm02h",
+        "u_snd13.vn1_cm02h",
+        "u_snd12.vn1_cm02h",
+        "u_snd11.vn1_cm02h",
+        "u_snd10.vn1_cm02h",
+        "u_snd9.vn1_cm02h",
+        "u_snd8.vn1_cm02h",
+        "u_snd7.vn1_cm02h",
+        "u_snd6.vn1_cm02h",
+        "u_snd5.vn1_cm02h",
+        "u_snd4.vn1_cm02h",
+        "u_snd3.vn1_cm02h",
+        "u_snd2.vn1_cm02h",
+        "u_snd1.vn1_cm02h",
+        "u_snd0.vn1_cm02h"
+      ],
+      "ahead": 6,
+      "loop": [
+        "u_pass",
+        "u_snd{i}"
+      ],
+      "assert": [],
+      "control": [
+        "norm",
+        "bbva"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is a slice ([8:0]) of each writer's net, which a list 'from' cannot name (whole nets only): refused until the port or the net is whole"
+    },
+    "u_mq.pk_cm00h": {
+      "from": "u_pass.pk_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.pe_cm00h": {
+      "from": "u_pass.pe_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.qe_cm00h": {
+      "from": "u_pass.qe_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.qx_cm00h": {
+      "from": "u_pass.qx_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.qr_cm00h": {
+      "from": "u_pass.qr_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.ni_cm00h": {
+      "from": "u_pass.ni_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.tx_cm00h": {
+      "from": "u_pass.tx_cm03h",
+      "ahead": 5,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.te_cm00h": {
+      "from": "u_pass.te_cm03h",
+      "ahead": 5,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.tv_cm00h": {
+      "from": "u_pass.tv_cm04h",
+      "ahead": 6,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.tw_cm00h": {
+      "from": "u_pass.te_cm04h",
+      "ahead": 6,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.lv_cm00h": {
+      "from": "u_lead.pv_cm06h",
+      "ahead": 6,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_lead"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.lr_cm00h": {
+      "from": "u_lead.pr_cm06h",
+      "ahead": 6,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_lead"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.le_cm00h": {
+      "from": "u_lead.pe_cm06h",
+      "ahead": 6,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_lead"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.dp_cm00h": {
+      "from": "u_a2.pd_cm07h",
+      "ahead": 7,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "held"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); mq_tb control held (the model blind to A2's dropped pass a cycle on); no mq assertion on it"
+    },
+    "u_mq.de_cm00h": {
+      "from": "u_a2.ppe_cm07h",
+      "ahead": 7,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "held"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); mq_tb control held (the model blind to A2's dropped pass a cycle on); no mq assertion on it"
+    },
+    "u_mq.dv_cm00h": {
+      "from": "u_a2.pdv_cm08h",
+      "ahead": 8,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "held"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); mq_tb control held (the model blind to A2's dropped pass a cycle on); no mq assertion on it"
+    },
+    "u_mq.dd_cm00h": {
+      "from": "u_a2.pde_cm08h",
+      "ahead": 8,
+      "loop": [
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "held"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); mq_tb control held (the model blind to A2's dropped pass a cycle on); no mq assertion on it"
+    },
+    "u_mq.rf_cm00h": {
+      "from": "u_rec.fe_cm02h",
+      "ahead": 7,
+      "loop": [
+        "u_mq",
+        "u_rec"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+    },
+    "u_mq.dn_cm00h": {
+      "from": [
+        "u_snd39.dn_cm02h",
+        "u_snd38.dn_cm02h",
+        "u_snd37.dn_cm02h",
+        "u_snd36.dn_cm02h",
+        "u_snd35.dn_cm02h",
+        "u_snd34.dn_cm02h",
+        "u_snd33.dn_cm02h",
+        "u_snd32.dn_cm02h",
+        "u_snd31.dn_cm02h",
+        "u_snd30.dn_cm02h",
+        "u_snd29.dn_cm02h",
+        "u_snd28.dn_cm02h",
+        "u_snd27.dn_cm02h",
+        "u_snd26.dn_cm02h",
+        "u_snd25.dn_cm02h",
+        "u_snd24.dn_cm02h",
+        "u_snd23.dn_cm02h",
+        "u_snd22.dn_cm02h",
+        "u_snd21.dn_cm02h",
+        "u_snd20.dn_cm02h",
+        "u_snd19.dn_cm02h",
+        "u_snd18.dn_cm02h",
+        "u_snd17.dn_cm02h",
+        "u_snd16.dn_cm02h",
+        "u_snd15.dn_cm02h",
+        "u_snd14.dn_cm02h",
+        "u_snd13.dn_cm02h",
+        "u_snd12.dn_cm02h",
+        "u_snd11.dn_cm02h",
+        "u_snd10.dn_cm02h",
+        "u_snd9.dn_cm02h",
+        "u_snd8.dn_cm02h",
+        "u_snd7.dn_cm02h",
+        "u_snd6.dn_cm02h",
+        "u_snd5.dn_cm02h",
+        "u_snd4.dn_cm02h",
+        "u_snd3.dn_cm02h",
+        "u_snd2.dn_cm02h",
+        "u_snd1.dn_cm02h",
+        "u_snd0.dn_cm02h"
+      ],
+      "ahead": 7,
+      "loop": [
+        "u_mq",
+        "u_snd{i}"
+      ],
+      "assert": [
+        "mq_free_once"
+      ],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); miu_snd e's done: mq_free_once (never beside a free port's, never the cycle after the entry's free); no mq_tb control trips it (portfree trips mq_free_held)"
+    },
+    "u_rec.fr_cm01h": {
+      "from": "u_late.fr_cm04h",
+      "ahead": 12,
+      "loop": [
+        "u_rec",
+        "u_late"
+      ],
+      "assert": [
+        "fr_al"
+      ],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the record free: miu_late frees the record with its completion (fr, its 04, block 13; miu_late header), and miu_rec drops it the cycle after; fr_al (a free only of an allocated record) in miu_rec; no rec_tb control trips fr_al (nofree is the liveness check's)"
+    },
+    "u_rg.fr_cm01h": {
+      "from": "u_late.fr_cm04h",
+      "ahead": 12,
+      "loop": [
+        "u_rg",
+        "u_late"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the record free: miu_late frees the record with its completion (fr, its 04, block 13; miu_late header), and miu_rec drops it the cycle after; no assertion in miu_rec_rg"
+    },
+    "u_rec.fv_cm00h": {
+      "from": "u_a2.pd_cm07h",
+      "ahead": 7,
+      "loop": [
+        "u_rec",
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "nofail",
+        "markcount"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+    },
+    "u_rec.ft_cm01h": {
+      "from": "u_a2.pdt_cm08h",
+      "ahead": 7,
+      "loop": [
+        "u_rec",
+        "u_mq",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "nofail",
+        "markcount"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+    },
+    "u_rg.fv_cm00h": {
+      "from": "u_a2.pd_cm07h",
+      "ahead": 7,
+      "loop": [
+        "u_rg",
+        "u_snd0",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "nofail",
+        "markcount"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+    },
+    "u_rg.ft_cm01h": {
+      "from": "u_a2.pdt_cm08h",
+      "ahead": 7,
+      "loop": [
+        "u_rg",
+        "u_snd0",
+        "u_pass",
+        "u_a2"
+      ],
+      "assert": [],
+      "control": [
+        "nofail",
+        "markcount"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+    },
+    "u_rg.bt_cm01h": {
+      "from": "u_rsp.pt_cm13h",
+      "ahead": 12,
+      "loop": [
+        "u_rg",
+        "u_rsp"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader"
+    },
+    "u_late.bt_cm01h": {
+      "from": "u_rsp.pt_cm13h",
+      "ahead": 12,
+      "loop": [
+        "u_late",
+        "u_rec",
+        "u_rsp"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader"
+    },
+    "u_rg.qv_cm00h": {
+      "from": "u_hitq.qv_cm09h",
+      "ahead": 9,
+      "loop": [
+        "u_rg",
+        "u_snd0",
+        "u_pass",
+        "u_hitq"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg"
+    },
+    "u_rg.qt_cm01h": {
+      "from": "u_hitq.qt_cm10h",
+      "ahead": 9,
+      "loop": [
+        "u_rg",
+        "u_snd0",
+        "u_pass",
+        "u_hitq"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg"
+    },
+    "u_ids.qid_cm05h": {
+      "from": [
+        "u_rcap3.rid_cm13h",
+        "u_rcap2.rid_cm13h",
+        "u_rcap1.rid_cm13h",
+        "u_rcap0.rid_cm13h"
+      ],
+      "ahead": 8,
+      "loop": [
+        "u_ids",
+        "u_rcap{i}"
+      ],
+      "assert": [],
+      "control": [],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_ids' read side: a read is numbered back from the free vector its release changes, the read 05 (miu_ids header), at R2 from miu_rcap's capture (13). The loop closes through DCU (the id rides the request out and the response brings it back), outside ccv_miu, so no instance chain closes it here; rs_lead and rd_rng guard the read, not its stage"
+    }
+  }
+}
