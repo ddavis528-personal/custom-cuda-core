@@ -2895,6 +2895,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   lane split should count as a mispredict (so long as we are always
   predicting that they stay converged). If this becomes significant, we
   will need to go after it with some level of per-lane prediction" (PF-72).
+- **Capacity is tuning, not a stall (Daniel, DA rev 163; AR 607).** "The
+  structural no-stall rule will not cover cases where the branch prediction
+  logic itself runs out of entries - we will cover structure sizing there
+  as normal performance tuning". ckpt_full (PF-17), return-stack depth and
+  table capacity are sized under the S1 bar.
+- **Workloads (CP-117).** A compiler run with chibicc or tcc is blocked by
+  the compiler as it is: no recursion (no stack pointer), no varargs, libc
+  or malloc, and calls reach only 128 KB. A cut-down front end written for
+  CCV would work. A smallpt-class BVH path tracer fits now, with float for
+  double, an LCG, an iterative path loop and a traversal stack, in a few
+  days' work; CP picks it. Both wait on Daniel.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

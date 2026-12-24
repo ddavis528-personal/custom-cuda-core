@@ -345,8 +345,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   predicting converged; per-lane prediction (PF-72) if significant. AR 606
   (.985036, rev 622; FA notified): divergent kernels' mispredict_div share
   and per-rung rates; divergent kernels not exemption candidates.
+  DANIEL 12-24 (DA .163023, rev 163): running out of predictor entries is
+  NOT under no-stall; sizing = normal tuning. AR 607 (.986042, rev 623; FA
+  notified). CP-117 (CP rev 193): chibicc/tcc blocked (recursion, varargs,
+  libc/malloc, +-128 KB call); cut-down CCV front end feasible; smallpt-class
+  BVH tracer fits now, few days, CP picks it. Put to Daniel; nothing owed
+  to CP until he decides.
   ASKED DANIEL, unanswered: (a) does no-stall cover
-  ckpt_full (PF-17; FA defers)? (b) [answered, DA rev 162] (c) levers
+  [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
 - SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
