@@ -53,6 +53,13 @@
 - Scratch branches (Daniel, in conversation): PI may push to
   gate-scratch/PI-pca only the block top (granted earlier) and the FA-8
   RTL (rtl/pca on beats, for TI to merge into TI-917's one gate; granted
-  2026-12-19). Not gate-scratch/TI-mig, nor any other branch, without a
+  2026-12-19). Also, standing (Daniel, 2026-12-22): saving PI's own
+  work so it is not lost (retired worktrees' diffs and tarballs, scratch
+  results) goes to gate-scratch/PI-pca without asking; it is under
+  archive/pi-wt-retired/ there (44e9803dc). Not gate-scratch/TI-mig, nor any other branch, without a
   new grant. Push there with a plumbing commit-tree and a temp index,
   never by committing from a scratch worktree.
+
+- Never ask Daniel to clean up PI's disks or files (Daniel, 2026-12-23:
+  "I do not own maintenance in your area"). What a safety check will not let
+  PI remove stays, unless it costs real disk; then raise it with IN.

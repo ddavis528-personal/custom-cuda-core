@@ -77,7 +77,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-21 | Dynamic per-warp RS and decode-queue limits | scheduler | deferred |
 | PF-22 | Retire wider than two per ROB | retire | deferred (sweep: not worth it now) |
 | PF-23 | Demotion abandons outstanding loads | demotion | deferred |
-| PF-24 | Divergent branch prediction | FET | deferred (doc); carried by PF-71 |
+| PF-24 | Divergent branch prediction | FET | deferred (doc); carried by PF-72 |
 | PF-25 | Predicate renaming in place of the fixed-window holds | rename | adopted (OI-3) |
 | PF-26 | Co-issue lane ops whose lane masks are disjoint | scheduler, RCU | deferred |
 | PF-27 | Fold section alignment into the producing op | rename, RCU, bypass | dropped (DA's revised OI-30) |
@@ -123,8 +123,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-67 | Hardware spin-loop detection: fetch sees a tight backward loop whose loads see no new writes, and throttles or demotes the warp | FET, OOE, DCU, RAU | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
-| PF-70 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | open, deferred (Daniel, 2026-12-24) |
-| PF-71 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open, deferred (Daniel, 2026-12-24; carries PF-24) |
+| PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | open, deferred (Daniel, 2026-12-24) |
+| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open, deferred (Daniel, 2026-12-24; carries PF-24) |
 
 ## Entries
 
@@ -515,7 +516,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Alternative:** predict the taken mask (the doc's FET item).
 - **Signal:** mispredicts whose outcome was divergent (to add, in FET or
   from `branch_mask` here).
-- **Carried by PF-71** (2026-12-24), which opens it as a full entry.
+- **Carried by PF-72** (2026-12-24), which opens it as a full entry.
 
 ### PF-25 Predicate renaming in place of the fixed-window holds
 
@@ -2832,7 +2833,37 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   prices the ports. Deferred: the gain is small unless LANE gains logic,
   against the goal of using what is built.
 
-### PF-70 Dynamic branch prediction past BTFN
+### PF-70 MIU cap 2's slot binding
+
+- **Origin.** Daniel, 2026-12-23 (MA 702), on MI-257: MIU's cap-2 flip
+  (85ddd45d5) is taken at S1 +0.43% against cap 1, above the 0.2% bar
+  (MA 628), so the work can move forward. The fix is a high-priority
+  entry here, taken up with the other performance priorities once block
+  construction is complete.
+- **Now:** REC_CAP 2, PASS_REGS 7, S1_BYPASS 3, PASS_BIND 3. miu_pass
+  holds 7 pass registers on 4 lookup slots; register r sits on slot
+  r mod 4, and a slot offers its older loaded register (MA 696 (a)), so a
+  loaded register waits behind its slot's elder. Against cap 1 it gives
+  cm32 -14.9% (3,573,946 against 4,198,519) and cm128 -22.5% (9,038,425
+  against 11,659,977), and S1 +0.43% (170,482 against 169,760 over 78
+  kernels). The binding alone costs S1 +0.41%; the S1 bypass without it
+  was +0.021% (MA 694).
+- **Second cost:** the pick room (`oc + ni_q + pv_q < NS`) with the
+  binding still costs cm128 1.28M cycles at 7 registers (14.2%):
+  way 1 drops lines instead of holding them (16,045,584 way-1 drop events;
+  with CCV_MIU_PASS_ROOM=0, 0 dropped and cm128 7,758,642). In the model
+  the room's switch also lifts the binding, so the 1.28M is both together
+  (MI-257).
+- **Alternatives:** a slot offers whichever of its registers is ready, in
+  place of the older; allocation that balances registers over the slots;
+  a room that holds way 1's line rather than dropping it. Each is priced
+  on S1, cm32 and cm128, with miu_pass (24.7 NGD today), miu_lead and
+  miu_a2 (ppa_cm06h's 25.35 cap) within budget and no new stage.
+- **Signal:** pass_slot_hold, pass_room_hold and the way-1 sent and drop
+  counts (CCV_MIU stats); S1 back within 0.2% of cap 1 and cm128 within
+  0.5% of the room-off figure close it.
+
+### PF-71 Dynamic branch prediction past BTFN
 
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
@@ -2872,7 +2903,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   so a correct resolution's `ccv_ooe_fet_ckpt_free` and a mispredict's
   redirect, with its `taken_mask`, give the outcome. A divergent outcome
   has no single direction to train on: train on the majority, or leave it
-  to PF-71.
+  to PF-72.
 - **What it costs:** the tables (flops or RF by Daniel's array-bit
   thresholds; RF at 3x less area a bit, with arrays' test overhead and
   their port limits), and the history snapshots (h bits x 4 checkpoints x
@@ -2891,9 +2922,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   forward branches. PF-32 (an earlier resolution) shrinks the same cost
   from the other side, and the two are measured together.
 
-### PF-71 Prediction across the warp: a predicted taken mask
+### PF-72 Prediction across the warp: a predicted taken mask
 
-- **Origin.** Daniel, 2026-12-24, with PF-70: separate predictors across
+- **Origin.** Daniel, 2026-12-24, with PF-71: separate predictors across
   the warp. It carries PF-24 (divergent branch prediction), which was a
   stub.
 - **Now:** FET predicts one direction for a branch's whole PC group
@@ -2903,7 +2934,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   with `taken_mask`, and FET rebuilds the groups from the checkpoint. So a
   data-dependent if/else always mispredicts, and a loop whose lanes exit
   at different iterations mispredicts once for each iteration where some
-  lanes leave. Each costs the ~25-cycle mispredict (PF-70). The schema
+  lanes leave. Each costs the ~25-cycle mispredict (PF-71). The schema
   already anticipates the change: "a predicted mask replaces pred_taken
   when divergent prediction lands" (`ccv_fet_dec_instr`'s doc).
 - **Alternative:** FET predicts the taken mask and splits the group at D
@@ -2918,7 +2949,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
      (k = 4 is 4 bits a predicted branch), exact when divergence follows
      the group boundaries, as tile and section edges often do.
   3. *Per lane:* 32 counters an entry, the general form.
-  Each form is indexed as PF-70's tables are, and can share their
+  Each form is indexed as PF-71's tables are, and can share their
   infrastructure. A predicted split also needs no checkpoint beyond the
   one the branch takes today.
 - **What it costs:** an interface change (TI): `pred_taken` becomes a
@@ -2928,11 +2959,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   group's mask, in place of one bit. The checkpoint keeps the predicted
   mask. FET's D stage forms two groups from one in the cycle it predicts,
   which its redirect logic already does at t+1. The table storage is
-  32 times PF-70's per entry in the per-lane form.
+  32 times PF-71's per entry in the per-lane form.
 - **Signal:** mispredicts whose resolved outcome split the group: a
   counter FET or OOE adds (a redirect whose `taken_mask` is neither empty
   nor the whole group), as a share of all mispredicts, over the same runs
-  as PF-70 and kernels with data-dependent divergence. Whether a mask
+  as PF-71 and kernels with data-dependent divergence. Whether a mask
   repeats: the last-mask form's hit rate, a model-only knob. Worth
   building only once divergent mispredicts are a material share of what
-  PF-70 leaves.
+  PF-71 leaves.

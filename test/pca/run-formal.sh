@@ -266,8 +266,10 @@ done
 # its epoch (ke follows kv), a kill's rows dropped, never written, their
 # credits sent, the ack after the union's last held row and with its
 # epoch. Every assertion at once, with the kill's helpers (h_kill, h_ack):
-# k-induction closes in about 8 minutes, past the default timeout.
-r=$(IND_T=900 BBOX="$ENG_BB" prove eng_kill_all fv_eng "FV_KILL" all "${ENG[@]}")
+# k-induction closes in about 8 minutes, past the default timeout. Its
+# base, BMC to 56 on the whole engine, took past 900 s under SWEEP-19's
+# gate load (SW-19), so it gets dproof's 1800 s; the depth stays 56.
+r=$(IND_T=900 BMC_T=1800 BBOX="$ENG_BB" prove eng_kill_all fv_eng "FV_KILL" all "${ENG[@]}")
 if [ "${r%% *}" = proved ]; then say "pca_eng kill all" "$r"; else say "pca_eng kill all" "FAIL -- $r ($B/eng_kill_all)"; fail=1; fi
 econtrol kill_held_live "FV_KILL CCV_MUT_ENG_KILL_HELD_LIVE" write_live
 econtrol kill_ack_held "FV_KILL CCV_MUT_ENG_KILL_ACK_HELD" ack_quiet

@@ -174,6 +174,12 @@
       "by": "WA rev 222 (re:WI-96)",
       "date": "2026-12-19",
       "why": "Straight from the flop ccv_q_ca02h; rau_ctx reads it at arrival 0.0 as cco's enable (its CG-5 waiver, re:WI-93 (b))."
+    },
+    "kmask_s_ca02h": {
+      "required": 0.0,
+      "by": "WA-42 (WA tab; AR 596 (2a))",
+      "date": "2026-12-22",
+      "why": "kill_warp_mask_syu, SYU's own net (schema fabric dedicated): a kept copy flop of the mask with no load but SYU's pins, so the shared net's fanout is not in SYU's 9 NGD. Out budget 0 (WA-42)."
     }
   }
 }
