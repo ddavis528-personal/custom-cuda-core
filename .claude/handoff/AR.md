@@ -367,7 +367,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   warm region. AR 608 (.987019, rev 624; FA, CP, TI notified): FA defines
   the warm region and sizes F18; CP ports the BVH tracer and sizes the
   cut-down front end (AR owes Daniel that size); TI pins/benches. If-conv
-  not needed (cm32 97.7 warm). Open with Daniel: compiler front end.
+  not needed (cm32 97.7 warm).
+- DANIEL 12-24 (DA .164581, rev 165): "Have CP write the cut-down compiler
+  front end too". AR 609 (.988863, rev 625; CP notified). Nothing open
+  with Daniel on prediction; watch FA F18, CP's two ports, TI's benching.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

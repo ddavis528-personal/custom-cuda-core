@@ -2915,6 +2915,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   97.7% warm on FA's large rung. CP ports the BVH path tracer first and
   sizes the cut-down compiler front end. PF-72 waits on a real divergent
   workload.
+- **The compiler workload too (Daniel, DA rev 165; AR 609).** "Have CP
+  write the cut-down compiler front end too": a lexer, an iterative
+  expression parser and a symbol hash table over a fixed input, run
+  single-threaded with real calls and returns.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
