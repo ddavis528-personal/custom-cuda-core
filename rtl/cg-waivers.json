@@ -629,21 +629,6 @@
   {
    "module": "rau_admit",
    "rule": "CG-3",
-   "target": "sb_q_ca02h",
-   "enable": "g_slf[0].slr_en_ca02h",
-   "floor_pct": {
-    "medium": 64
-   },
-   "measured_pct": {
-    "medium": 65
-   },
-   "why": "Slot 0's row (sb, sg, sl, snr, srb, sre, srm; 46 flops): written at each admission into slot 0 from the staged admission; slot 0, the lowest FREE, often takes a CTA of the same shape. Measured 68% (medium, 22 writes); high passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; medium re-measured 65.4% (17 changes in 26 enabled cycles, 68% in 25 at 5fc1248e6), floor 64 by WA re:WI-117 (3b) (WA rev 252); the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
-   "by": "WI",
-   "date": "2026-12-21"
-  },
-  {
-   "module": "rau_admit",
-   "rule": "CG-3",
    "target": "exh_q_ca02h",
    "enable": "exh_en_ca02h",
    "floor_pct": {
@@ -1399,16 +1384,6 @@
    "date": "2026-12-21"
   },
   {
-   "module": "rau_kill",
-   "rule": "CG-4",
-   "target": "pf_q_ca02h",
-   "max_flops": 1,
-   "measured_flops": 1,
-   "why": "the pending fault (1 flop) under its own enable pf_en (a status capture, or pf_q itself while a start or a machine check clears it): a gate of 1, under a gate's 8, since nothing else changes on those cycles. rau_kill (491 flops) has 9.8 allowed and 12 findings after WA re:WI-117 (3a) (WA rev 252): the second reset stage folded to one copy, pf_q given its own enable; the allowance fell with kmask_a's 47 flops (8d969bcd0, WA rev 245) and the quiesce (WA rev 244) added kmay_q, qbusy_q and qsc_q. WA rev 252 grants the residue (DA 218).",
-   "by": "WI",
-   "date": "2026-12-21"
-  },
-  {
    "module": "rau_ctx",
    "rule": "CG-3",
    "target": "fselo_q_ca02h",
@@ -1416,17 +1391,6 @@
    "floor_pct": {"medium": 68, "high": 64},
    "measured_pct": {"medium": 70, "high": 66},
    "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
-   "by": "WI",
-   "date": "2026-12-21"
-  },
-  {
-   "module": "rau_admit",
-   "rule": "CG-3",
-   "target": "sb_q_ca02h",
-   "enable": "g_slf[1].slr_en_ca02h",
-   "floor_pct": {"medium": 66},
-   "measured_pct": {"medium": 68},
-   "why": "Slot 1's row (sb, sg, sl, snr, srb, sre, srm; 46 flops): written at each admission into slot 1 from the staged admission; it often takes a CTA of the same shape. Measured 68% (medium, 22 enabled cycles; 84% at 5fc1248e6, before the kmay aborts and the rank registered at j = 3 moved admission timing); high passes. WA's re:WI-118 (WA rev 253) grants floor medium 66, high must pass (WI-118, DA 218); the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-21"
   },
