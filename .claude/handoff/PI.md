@@ -32,7 +32,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   answered rev 104, SW rung. TI-977: ff770e49a (pca_stats kill window
   [t_first, t_home - 1]; the model takes a kill at k+1), pushed ffe065027;
   answered rev 105, TI rung to merge it into the CCV_RST_LAT push.
-  PI tab at rev 105. Gates now take about 3.5 h (ngd, cg, pca_formal).
+  SI-38 (the same eng_kill_all timeout, on a branch at SWEEP 874a769e3):
+  answered rev 106, SI rung to merge 00f6d4c08. SWEEP 874a769e3 merged,
+  pushed e7f172df7. PI tab at rev 106. Gates take about 3.5 h.
 - Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
