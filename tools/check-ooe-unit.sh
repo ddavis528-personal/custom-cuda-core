@@ -35,7 +35,9 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
          late-zero-old late-nonhead-zold optb-unmarked optb-mem late-narrow-old late-masked \
           late-fill-cap late-ret-cap late-steal late-issue-overdraw free-pad mo-zero \
           ath-late dp-no-exempt sq-gap-1 due-epoch-lost free1 pc-kept-lost-rst wait-count-zero wait-bit-stuck \
-          wait-guard-drop cause-stray old-redirect sfu-interval-off kill-keep-queue bar-credit-skip restore-count-extra v64-from-accept parked-idle-hold; do
+          wait-guard-drop cause-stray old-redirect sfu-interval-off kill-keep-queue bar-credit-skip restore-count-extra v64-from-accept parked-idle-hold pxfer-narrow monitor-reorder \
+          cw-hold-0 no-reserve-sectioned no-reserve-unsectioned reserve-cond-off-sectioned reserve-cond-off-unsectioned \
+          reserve-cond-narrow-sectioned reserve-cond-narrow-unsectioned leak-p0-free-sectioned leak-p0-free-unsectioned; do
   if grep -q "^  control $c  *caught$" "$log"; then
     say "control $c" "caught"
   else
@@ -43,7 +45,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
   fi
 done
 n=$(grep -c "^  control " "$log")
-if [ "$n" != 116 ]; then
-  say "control count" "$n, want 116 (add a new one to this list)"; fail=1
+if [ "$n" != 127 ]; then
+  say "control count" "$n, want 127 (add a new one to this list)"; fail=1
 fi
 exit $fail

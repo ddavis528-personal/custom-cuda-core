@@ -79,12 +79,6 @@
       "date": "2026-12-05",
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
-    "kmask_a_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
-    },
     "kmask_c_ca02h": {
       "required": 0.0,
       "by": "WA revs 99-101 (WA-33)",
@@ -174,6 +168,18 @@
       "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
       "date": "2026-12-05",
       "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; status's fault fields (stw)'s in-side budget is 16, arrival 25 less it."
+    },
+    "cclr_v_ca02h": {
+      "required": 0.0,
+      "by": "WA rev 222 (re:WI-96)",
+      "date": "2026-12-19",
+      "why": "Straight from the flop ccv_q_ca02h; rau_ctx reads it at arrival 0.0 as cco's enable (its CG-5 waiver, re:WI-93 (b))."
+    },
+    "kmask_s_ca02h": {
+      "required": 0.0,
+      "by": "WA-42 (WA tab; AR 596 (2a))",
+      "date": "2026-12-22",
+      "why": "kill_warp_mask_syu, SYU's own net (schema fabric dedicated): a kept copy flop of the mask with no load but SYU's pins, so the shared net's fanout is not in SYU's 9 NGD. Out budget 0 (WA-42)."
     }
   }
 }

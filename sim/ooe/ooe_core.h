@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <unordered_set>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -96,6 +97,36 @@ struct Config {
   /// counted held through the next as well. rs_free_lag is 1 by default
   /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
   unsigned rs_free_lag = 1;
+  /// discard_reserve 1 (OA 752): per memop pipe, MIU's last credit is a
+  /// bulk discard's alone; an ordinary memop never takes it. Without it a
+  /// demotion's discard can wait for a credit that only the memops MIU
+  /// keeps behind the discard's own store could return (cm128's hang at
+  /// 2fbae874e, OI-471). 0 is the control no-reserve, which must hang.
+  unsigned discard_reserve = 1;
+  /// discard_reserve_cond 1 (OA 760 (b); OI-479; the default since OA 762, +0.002% S1): the reserve is
+  /// kept, on pipe 0 (a discard's) only, while some warp holds an
+  /// uncommitted store in its ROB, the only case in which every credit can
+  /// wait on a discard (MA 679), or while a discard is queued; otherwise an
+  /// ordinary memop may take any pipe's last credit. 2 (a price arm): pipe 0
+  /// keeps it always, the other pipes never. inject_reserve_cond_off (the control): the
+  /// condition never holds, so no reserve is kept and the unit case hangs.
+  unsigned discard_reserve_cond = 1;   // OA 762: the default
+  bool inject_reserve_cond_off = false;
+  /// inject_reserve_cond_narrow (OA 761 (1), a control): OA 760's narrower
+  /// condition, a memop at MIU behind an uncommitted store of its own warp
+  /// (own-warp-blocked only), for discard_reserve_cond; it must hang.
+  bool inject_reserve_cond_narrow = false;
+  /// OA 752's assertion: a queued bulk discard leaves within this many
+  /// cycles of reaching the head of the discard queue. OA 765 (1): this
+  /// bound is a discard whose squash had stores at MIU.
+  unsigned discard_wait_max = 64;
+  /// OA 765 (2), OA 766: a store-less discard (a demotion's discard_all)
+  /// waits on one P0 credit's return, which the memop credit contract
+  /// bounds: CCV_P_TIMEOUT_MEMOP, derived, not copied, so it follows the
+  /// param. Every late discard is counted (discard.wait_late_free,
+  /// discard.wait_late_store) and the store-less maximum kept in
+  /// discard.wait_free_max (OA 766's drift report).
+  unsigned discard_wait_free_max = ccv::prov::kTimeoutMemop;
   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
@@ -431,8 +462,9 @@ struct Config {
   /// KNOB (OA's responses OI-63): rename takes a prefix from each of up to
   /// this many warps a cycle, in the rotating order, each warp's before the
   /// next's. 0: uop by uop, warps interleaved round robin. 1 and 2 are
-  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the RTL
-  /// benches skip any core configured otherwise.
+  /// model-only (OA 710, OI-435): ooe_go builds 0 alone, and the benches
+  /// that compare it (go_tb, ren1_tb, rename_tb) refuse any core configured
+  /// otherwise and print how many they refused.
   unsigned rename_one_warp = 0;
   /// CCV_FOOT_MIN[bypass_group] in sections, from the generated
   /// CCV_P_FOOT_MIN_* (TI's response IS-7), so a change to a parameter
@@ -614,7 +646,9 @@ struct Config {
   /// RA-239 (a price): SFU sharing, one SFU per k lanes, as an SFU-class
   /// issue interval of k: an SFU op (lat_class 4) is granted no sooner than
   /// k cycles after the last. 1: every cycle. The sectioned select only.
-  unsigned sfu_interval = 1;
+  /// Its default is CCV_SFU_ISSUE_INTERVAL (OI-430, OI-431; TI-874), which
+  /// CCV_OOE_CONFIG still overrides.
+  unsigned sfu_interval = ccv::kSfuIssueInterval;
   /// sfu_interval's control: the select ignores it (the bench's check must fail).
   bool inject_sfu_interval_off = false;
   /// OI-427 (top piece (f)): cycles from a restore-allocate to its first
@@ -674,6 +708,10 @@ struct Config {
   /// credit, queueing it in OOE, and the drained/exit/kill hold ignores that
   /// queue, so a credit-starved SYU lets drained pass the warp's report.
   bool inject_bar_credit_skip = false;
+  /// OI-425's control (OA 704): a monitor arm's report waits until the same
+  /// warp's next report has gone, so a younger mwait's leaves first; the
+  /// per-warp program-order check on ccv_ooe_syu_bar must fire.
+  bool inject_bar_monitor_reorder = false;
   /// ckpt_free_lag's control: a redirect or a due squash leaves a younger
   /// branch's held free in place, so it lands after the checkpoint died (V-46).
   bool inject_free_held_kept = false;
@@ -826,6 +864,7 @@ struct Config {
   bool inject_complete_early = false;  ///< complete before RS entries free (V-58)
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
   bool inject_memop_data_foot = false; ///< a memop's footprint is its data's sections alone, base and index outside (V-63; RA 266, OA 722)
+  bool inject_pxfer_narrow = false;    ///< a predicate transfer reserves its base's pipes alone, not all four (MA 653, OA 736)
   bool inject_memop_pipes_wide = false; ///< a memop's pipes field is its reservation, not its data's sections (OA 723: MIU refuses it)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
@@ -1031,6 +1070,12 @@ struct Config {
   /// queued uops stay and pass rename's epoch check), so rename takes one a
   /// cycle after the act; sq_rename_gap must name it.
   bool inject_sq_keep_decq = false;
+  /// cw_hold_lag (piece (h), OI-469): a chwidth's hold lifts this many
+  /// cycles after the cycle its retire would have lifted it, so its warp's
+  /// next rename comes no sooner than ccv_ooe's committed-width path
+  /// (ooe_rob_w to ooe_rat to ooe_rename) has written the width it set
+  /// (cw_rename_gap). 0 lifts it at the retire (the control).
+  unsigned cw_hold_lag = 2;
   /// TI-36 (b)'s control: a predicate-only masked load (ld.pred) makes no
   /// copy, so its inactive lanes' bits are lost.
   bool inject_pred_copy_lost = false;
@@ -1089,10 +1134,16 @@ enum : unsigned { kSerNone = 0, kSerChwidth = 1, kSerBarrier = 2, kSerExit = 3, 
                   kSerNop = 5, kSerTWait = 6, kSerMWait = 7, kSerMonitor = 8, kSerBarInit = 9 };
 // kSerMonitor (MONITOR's arm, reported at retire as bar_kind 6) and
 // kSerBarInit (BAR_INIT, bar_kind 7, init_count in phase_mask[9:0]): SA's SYU
-// batch (TI-862 (9)). Decoded; their reports and senders follow TI's rows
-// (OI-424, OI-425). Until then each is a serial-free uop. 10-15 spare.
+// batch (TI-862 (9)). kSerBarInit (OI-424, SI-12): OOE completes it without
+// issue, as an unguarded barrier (barNop), and reports it at retire as kind
+// 7, its id DEC's imm[5:0] and init_count imm[15:6]. kSerMonitor (OI-425,
+// OA 704) executes as the uop its other attributes make it and is reported
+// at retire as kind 6, barrier_id and phase_mask 0, in the warp's program
+// order with its other reports. 10-15 spare.
 inline bool isBarrierSer(unsigned s) { return s == kSerBarrier || s == kSerArrive; }
 inline bool isWaitSer(unsigned s) { return s == kSerTWait || s == kSerMWait; }
+/// A barrier init (OI-424): id in imm[5:0], init_count in imm[15:6].
+enum : unsigned { kBarInitIdBits = 6, kBarInitCountBits = 10 };
 
 /// What A-75 has yet to put on ccv_dec_ooe_uop. Until it does, the adapter
 /// derives these from the skeleton's opcode table -- the one place OOE still
@@ -1187,6 +1238,11 @@ inline bool parkedIdle(const Uop &u) { return isParkSer(u.attr.serial) && u.all_
 /// completion, reporting the arrive to SYU at retire. `ignore_miu` is the
 /// bar-nop-release control (inject_bar_nop_release).
 inline bool barNop(const Uop &u, bool ignore_miu = false) {
+  // A barrier init (OI-424, SI-12) reads nothing and has no lanes: always so.
+  if (u.attr.serial == kSerBarInit) return true;
+  // A monitor arm (OI-425, TI-946 (a)) completes here too until it carries
+  // rs_miu, its arm's memop (mem_op 6), which then issues to MIU.
+  if (u.attr.serial == kSerMonitor) return !u.attr.rs_miu;
   return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata && (ignore_miu || !u.attr.rs_miu);
 }
 /// serial 5 (RA-16 (f), OA's rev 393): C_RECONV, which DEC sends with
@@ -1377,14 +1433,16 @@ struct RatMap {         ///< ccv_ooe_rcu_map
 };
 struct Bar {            ///< ccv_ooe_syu_bar (TI-40): a report at retire
   unsigned warp = 0, cta_slot = 0, barrier_id = 0;
-  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 nanowait, 5 mwait
+  unsigned kind = 1;             ///< bar_kind: 0 arrive, 1 wait, 2 wait.phase, 3 exit, 4 nanowait, 5 mwait,
+                                 ///< 6 monitor arm, 7 bar.init
   /// phase_mask carries wait_count (kind 4) and mwait_bound (kind 5), its
   /// overlays (TI-802): the wait's operand, the lowest executing lane's rs.
   uint32_t issue_mask = 0, guard_mask = ~0u, phase_mask = 0;
   bool held = false;             ///< a converged wait OOE holds rename behind
   uint64_t tid = 0;
 };
-enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5 };
+enum : unsigned { kBarArrive = 0, kBarWait = 1, kBarWaitPhase = 2, kBarExit = 3, kBarTWait = 4, kBarMWait = 5, kBarMonitor = 6,
+                 kBarInit = 7 };
 
 /// Everything the core sends in one cycle. The adapter drains it.
 struct Outputs {
@@ -2005,6 +2063,7 @@ private:
     unsigned decq = 0;                        ///< decode-queue entries
     unsigned chwidth = 0;                     ///< committed (serialisation)
     bool chwidth_hold = false, bar_hold = false;
+    uint64_t chwidth_rel = ~uint64_t(0);   ///< cw_hold_lag: the cycle the retired chwidth's hold lifts at
     unsigned bar_count = 0;                   ///< the CTA's barriers, from launch or restore-allocate (IS-16)
     unsigned cta_slot = 0;                    ///< the warp's CTA slot, from launch or restore-allocate (TI-34)
     /// The committed width per architectural GPR (OA's response OI-57): a
@@ -2096,6 +2155,7 @@ private:
   std::vector<int64_t> sq_act_at_;       ///< OA 635 (1): each slot's last branch squash act, until its next rename take (-1: none)
   void sqActNote(unsigned si);
   void sqTakeNote(unsigned si);
+  void cwTakeNote(unsigned si);
   RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
@@ -2172,6 +2232,7 @@ private:
   unsigned dataName(const RobEntry &r) const;
   unsigned dataWidth(const RobEntry &r) const;
   unsigned memopFoot(const RobEntry &r) const;
+  bool isPxfer(const RobEntry &r) const;
   /// An RS entry's resources: resOf for its ROB entry, or an atomic step's.
   unsigned resEntry(unsigned e, bool widen = true) const;
   void selectSectioned();
@@ -2268,6 +2329,11 @@ public:
     /// MA-5: the memop slots select found credited, and the credits that
     /// came back this cycle (ooe_sched's return input, a cycle ahead).
     unsigned sel_cok = 0xF, sel_cret = 0;
+    /// OA 762: the pipes that keep OA 752's discard reserve this cycle
+    /// (ooe_sched's rsv input, a cycle ahead): pipe 0 while the condition
+    /// holds under discard_reserve_cond, every pipe without it. The
+    /// condition alone, whatever discard_reserve is (no-reserve's control).
+    unsigned sel_rsv = 0xF;
     bool sel_live = false;
     /// RA-17's: a migration is in flight this cycle (under idle_r_k).
     bool sel_mig = false;
@@ -2314,9 +2380,17 @@ public:
     struct Ret {
       unsigned slot = 0, dst = 0, gname = 0, pdst = 0, pname = 0;
       bool gwe = false, pwe = false;
+      /// A chwidth's or sibling's width commit (piece (h)): dst's committed
+      /// width becomes wv. Logged even when it writes no name.
+      bool wc = false;
+      unsigned wv = 0;
     };
     std::vector<std::pair<unsigned, unsigned>> restore;   ///< {slot, checkpoint}
     uint32_t squash = 0, release = 0;                       ///< slot masks
+    /// Slots a launch or a restore-allocate took this cycle, and which of
+    /// them restored (piece (h): the committed width table's load).
+    uint32_t alloc = 0, alloc_rst = 0;
+    uint32_t preset = 0;   ///< tests only: slots whose widths presetWidths set after the cycle
     std::vector<Ret> ret;
     std::vector<Ren> ren;
     /// Uops renamed as a rename-time fault's no-op (F-BARRIER, F-WIDTH,
@@ -2353,6 +2427,8 @@ public:
       uint32_t gmask = 0;
       uint64_t pcn = 0, tgt = 0;
       unsigned pchi = 0;          ///< pc[47:32]: a ret's target is {pc[47:32], aux}
+      bool wc = false;            ///< piece (h): a width commit (a chwidth or a sibling)
+      unsigned wv = 0;            ///< the width it commits (imm & 3)
       // Slice 4 (OI-125): what the allocation writes for the fault record,
       // every entry: a rename-time fault and its cause, pc[31:1], pc[47:32]
       // and the group mask (a rename-time fault's lanes).
@@ -2369,6 +2445,8 @@ public:
     struct Ret {
       unsigned slot = 0, idx = 0, dst = 0, gname = 0, gold = 0, gsec = 0, pdst = 0, pname = 0, pold = 0;
       bool gwe = false, pwe = false, pfree = false;
+      bool wc = false;            ///< piece (h): commits its width, wv, to the committed table
+      unsigned wv = 0;
     };
     std::vector<Alloc> alloc;
     /// rob_tags: issues owing RCU a done, RCU's dones, MIU's completions,
@@ -2605,6 +2683,8 @@ private:
   std::vector<unsigned> go_room_;            ///< the ROB room this cycle's take may use, registered last cycle
   std::vector<uint8_t> go_hold_;             ///< each slot's holds as the cycle starts (inactive, fault, chwidth, barrier)
   std::vector<std::array<uint8_t, kArchGprs>> cw_prev_;   ///< each slot's width table after the last cycle (RatLog::cw)
+  std::vector<int64_t> cw_at_;          ///< cw_rename_gap: each slot's last width-table change, until its next rename take (-1: none)
+  uint32_t cw_preset_ = 0;              ///< slots presetWidths set (tests only) or a launch cleared: not a change ooe_rat carries
   /// Which hold it is, for the split counter (TI's rev 188): the first of
   /// not active, chwidth, barrier, other (a fault stop).
   std::vector<const char *> go_hold_why_;
@@ -2742,6 +2822,11 @@ private:
   unsigned rr_rename_ = 0, rr_select_ = 0, rr_bar_ = 0;
   unsigned bar_credit_in_ = ~0u, bar_credit_ = ~0u;   ///< OA 700: the channel's credits, and this cycle's left
   std::deque<unsigned> bar_deferred_;   ///< rob_retire_lag: reports picked, out next cycle
+  /// OI-425 (OA 704): the tid of each warp context's last report on
+  /// ccv_ooe_syu_bar, for the per-warp program-order check; 0 at a launch.
+  std::array<uint64_t, kWarpIds> bar_last_tid_{};
+  Bar mon_stash_;                ///< inject_bar_monitor_reorder only: the held monitor report
+  bool mon_stash_v_ = false;
   std::deque<Bar> bar_unsent_;   ///< inject_bar_credit_skip only: reports retired with no credit
   /// OA 700/701: warp w has a barrier report retired and not yet on ccv_ooe_syu_bar.
   bool barUnsent(unsigned w) const;
@@ -2947,6 +3032,11 @@ public:
   /// OA 642): makeIssue for its main entry, issueCopy's form for a masked
   /// load's copy. For test/ooe/rename_tb.cpp's payload check.
   Issue allocIssue(unsigned e, unsigned port) const;
+  /// The op's width (AR-24 (d)): its destination's, else its first
+  /// source's. Select's issue and the RS payload ooe_ren2 forms (piece (h)).
+  unsigned opWidth(const Issue &is) const {
+    return !isZeroName(is.pdst) && is.pdst != noGpr() ? is.dst_w : is.src_w[0];
+  }
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }
@@ -2968,7 +3058,11 @@ public:
   unsigned allocWidth(unsigned slot, const Uop &u) const { return cfg_.full_rows ? 0 : dstWidth(slot, u); }
   /// Tests only: a launched warp's committed widths as though its chwidths
   /// had retired (launch itself sets every register to 32 bits, A-64).
-  void presetWidths(unsigned slot, const std::array<uint8_t, 16> &cw) { slot_[slot].cw = cw; }
+  void presetWidths(unsigned slot, const std::array<uint8_t, 16> &cw) {
+    slot_[slot].cw = cw;
+    rlog_.preset |= 1u << slot;
+    cw_preset_ |= 1u << slot;
+  }
   bool reqQ(unsigned e) const { return req_q_[e]; }
   unsigned nameRow(unsigned n) const { return n / kPos_; }
   unsigned namePos(unsigned n) const { return n % kPos_; }
@@ -3133,12 +3227,21 @@ private:
   std::array<unsigned, 4> mcred_{};    ///< MA-5: MIU's credits per memop slot, as set
   bool mcred_set_ = false;
   std::array<unsigned, 4> mleft_{};    ///< MA-5: A, the credits left after this cycle's departures
+  std::array<unsigned, 4> mdepth_{};   ///< OA 752: each slot's depth (its most credits seen)
   std::array<unsigned, 4> mprev_{~0u, ~0u, ~0u, ~0u};  ///< MA-5: last cycle's A (~0u: none yet)
   unsigned mcok_ = 0xF;                ///< MA-5: the slots select may grant on (ooe_sched's cok)
+  unsigned mdok_ = 0xF;                ///< OA 752: the slots a bulk discard may take (the reserved credit too)
+  uint64_t disc_head_at_ = 0;          ///< OA 752: the cycle the discard queue's head got there; 0 none
+  uint64_t disc_sent_ = 0, disc_sent_seen_ = 0;   ///< OA 752: discards sent, and as last checked
+  bool disc_wait_late_ = false;        ///< OA 765: the head's wait is already counted late
+  std::unordered_set<uint64_t> disc_store_tids_;   ///< OA 765 (1): queued discards whose squash had stores at MIU
+  unsigned resv_hold_ = 0;              ///< OA 760 (b): pipes holding a memop behind an own-warp store
+  unsigned disc_grant_ = 0;             ///< OA 752: the pipes a bulk discard took this cycle
   unsigned memop_pick_ = ~0u;          ///< MA-5: the slot doIssue sends the granted memop on
   void memopCreditsLeft();
   void memopCreditsNext();
   unsigned memopCredited(unsigned pipes) const;
+  unsigned discardCredited(unsigned pipes) const;   ///< OA 752
   /// MA-40: entry e is an A3 that issues credit-free.
   bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
 };

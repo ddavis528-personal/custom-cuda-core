@@ -217,14 +217,17 @@ if [ -n "$hdr_fail" ]; then
   bad "ccv_common_csr_hdr == its model" "$hdr_fail"
 else
   missed=""
-  for c in RO_WRITE NOERR OWN_EARLY; do
-    if ! hdrb "$B/vl-hdr-$c" "-DCCV_CTL_HDR_$c" ""; then missed="$missed $c(build)"; continue; fi
+  # Each control as built (OWN 1), and RO_WRITE and NOERR again at OWN 0,
+  # whose answer has its own form (DI-284, TI-934).
+  for v in "RO_WRITE||" "NOERR||" "OWN_EARLY||" "RO_WRITE-own0|-GOWN=0|-DHDR_OWN=0" "NOERR-own0|-GOWN=0|-DHDR_OWN=0"; do
+    IFS='|' read -r c g d <<<"$v"
+    if ! hdrb "$B/vl-hdr-$c" "-DCCV_CTL_HDR_${c%-own0} $g" "$d"; then missed="$missed $c(build)"; continue; fi
     "$B/vl-hdr-$c/vl_hdr" 50000 >/dev/null 2>&1 && missed="$missed $c"
   done
   if [ -n "$missed" ]; then
     bad "ccv_common_csr_hdr == its model" "control(s) not caught:$missed"
   else
-    say "ccv_common_csr_hdr == its model" "PASS ($hdr_out; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught)"
+    say "ccv_common_csr_hdr == its model" "PASS ($hdr_out; OWN 0 and CG_LIVE 0 agree; RO_WRITE, NOERR, OWN_EARLY caught, RO_WRITE and NOERR at OWN 0)"
   fi
 fi
 
@@ -324,6 +327,8 @@ bank_bc=$(grep -c "^  ccv_common_chk_binding #" rtl/generated/ccv_common_chk_ban
 bank_oc=$(grep -c "^  ccv_common_chk_outstanding #" rtl/generated/ccv_common_chk_bank.sv)
 bank_nc=$(grep -c "^  ccv_common_chk_notice #" rtl/generated/ccv_common_chk_bank.sv)
 bank_fx=$(grep -c "^  ccv_common_chk_credit #.*FIXED_LAT(1)" rtl/generated/ccv_common_chk_bank.sv)
+bank_ns=$(grep -c "^  ccv_common_chk_credit #.*NO_STALL(1)" rtl/generated/ccv_common_chk_bank.sv)
+bank_lv=$(grep -c "^  ccv_common_chk_credit #.*LEVEL(1)" rtl/generated/ccv_common_chk_bank.sv)
 doc_n=$(grep -oE "\*\*[0-9]+ slots\*\*" docs/skeleton-slots.md | grep -oE "[0-9]+")
 "$SKEL" --cycles 4 >"$B/skel_count.log" 2>&1
 bin_n=$(field "$B/skel_count.log" slots)
@@ -331,6 +336,7 @@ if [ "$bank_cc" = "$X_SLOTS" ] && [ "$bin_n" = "$X_SLOTS" ] &&
    [ "$doc_n" = "$X_SLOTS" ] && [ "$bank_ac" = "$X_MULTI" ] &&
    [ "$bank_lc" = "$X_LOCKSTEP" ] && [ "$bank_bc" = "$X_BINDING" ] &&
    [ "$bank_oc" = "$X_OUTSTANDING" ] && [ "$bank_fx" = "$X_FIXED" ] &&
+   [ "$bank_ns" = "$X_NOSTALL" ] && [ "$bank_lv" = "$X_LEVEL" ] &&
    [ "$bank_nc" = "$X_NOTICE" ] &&
    [ "$(field "$B/skel_count.log" chan_insts)" = "$X_INSTS" ] &&
    [ "$(field "$B/skel_count.log" chan_types)" = "$X_TYPES" ]; then
@@ -338,7 +344,7 @@ if [ "$bank_cc" = "$X_SLOTS" ] && [ "$bin_n" = "$X_SLOTS" ] &&
       "PASS ($X_SLOTS slots, $X_MULTI groups)"
 else
   bad "slot count re-derived from the schema" \
-      "schema $X_SLOTS, binary $bin_n, bank $bank_cc, doc $doc_n; groups $bank_ac/$X_MULTI; lockstep $bank_lc/$X_LOCKSTEP; binding $bank_bc/$X_BINDING; outstanding $bank_oc/$X_OUTSTANDING; notice $bank_nc/$X_NOTICE; fixed latency $bank_fx/$X_FIXED"
+      "schema $X_SLOTS, binary $bin_n, bank $bank_cc, doc $doc_n; groups $bank_ac/$X_MULTI; lockstep $bank_lc/$X_LOCKSTEP; binding $bank_bc/$X_BINDING; outstanding $bank_oc/$X_OUTSTANDING; notice $bank_nc/$X_NOTICE; fixed latency $bank_fx/$X_FIXED; no stall $bank_ns/$X_NOSTALL; level $bank_lv/$X_LEVEL"
 fi
 
 # -- the trace sideband is invisible to synthesis --------------------------
@@ -416,11 +422,17 @@ fi
 
 # -- negative controls: every checker instance, by name -------------------
 slots=$X_SLOTS
-# stall-all also breaks fixed latency's no-stall rule, on those slots only;
-# fixed-all must reach every fixed-latency slot and break nothing else.
+# stall-all also breaks fixed latency's no-stall rule, on those slots only,
+# and the no_stall promise (WA-40) on its slots; fixed-all must reach every
+# fixed-latency slot and break nothing else. The properties sort by name.
 stall_props=stall_honoured
-[ "$X_FIXED" != 0 ] && stall_props=fixed_latency_no_stall+stall_honoured
-for mode in phantom-all:no_phantom_credit stall-all:$stall_props \
+[ "$X_FIXED" != 0 ] && stall_props=fixed_latency_no_stall+$stall_props
+[ "$X_NOSTALL" != 0 ] && stall_props=$(echo "$stall_props+no_stall" | tr '+' '\n' | sort | tr '\n' '+' | sed 's/+$//')
+# A level slot (TI-962 (b)) breaks its own no-credit and no-stall rules too.
+phantom_props=no_phantom_credit
+[ "$X_LEVEL" != 0 ] && phantom_props=level_no_credit+no_phantom_credit &&
+  stall_props=$(echo "$stall_props+level_no_stall" | tr '+' '\n' | sort | tr '\n' '+' | sed 's/+$//')
+for mode in phantom-all:$phantom_props stall-all:$stall_props \
             atomic-all:atomic_credit+atomic_valid \
             lockstep-all:lockstep_credit+lockstep_valid \
             fixed-all:fixed_latency_prompt; do

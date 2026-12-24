@@ -66,7 +66,7 @@
 // Rename 2's RS payload and home slot per port (piece (a), OA 642): each
 // entry the model allocates, as Core::allocIssue forms it, field by field
 // in ooe_ent_t's order at the request's edge; the rob tag zero (ooe_rs's),
-// chwidth not held (TODO (h)), imm only where the op sends one, and fp and
+// chwidth Core::opWidth's (piece (h)), imm only where the op sends one, and fp and
 // home only where the core's footprint minimums are CCV_FOOT_MIN. Controls
 // port-steer (the MIU class's first two ports swap payloads, a check-build
 // input) and slot-rot (each slot's warp, ctaid and warp_in_cta levels are
@@ -113,10 +113,16 @@ using ccv::ooe::kNoEntry;
 int ooeTestDirectedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestSwapPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestParkedPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+int ooeTestPxferPrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
 int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const Core &), void (*cfg)(Config &));
+// cw-hold-0 (piece (h), OI-469): a chwidth's hold lifts at its retire
+// (cw_hold_lag 0), so a reader renames before ccv_ooe's committed-width path
+// has written the width it set; the bench, at that path's timing, must fail.
+bool g_cw_hold0 = false;
 // go_tb's: a slot never holds more heads than the window. The scarce build's
 // names (RENAME_SCARCE): the RTL's rows and GPR ceiling.
 void renameConfig(Config &c) {
+  if (g_cw_hold0) c.cw_hold_lag = 0;
   c.decq_warp_max = 6;
   c.restore_lag = 3;   // piece (f): ooe_slot's load, ooe_ratmap's read (OI-427)
   if (RENAME_SCARCE) {
@@ -160,6 +166,7 @@ void renameSectioned(Config &c) {
     c.ret_late = d.ret_late;
   }
   c.restore_lag = 3;
+  if (g_cw_hold0) c.cw_hold_lag = 0;
 }
 
 namespace {
@@ -187,6 +194,13 @@ bool skip = false;      // a core this RTL is not built for
 bool fp_held = true;    // its footprint minimums are the RTL's (CCV_FOOT_MIN): the payload's fp is compared
 bool imm_held = true;   // its core index is the RTL's (CCV_P_CORE_ID) and its call links real: imm is
 bool stopped = false;   // a core past a cycle this slice does not cover: no longer driven
+unsigned long long model_only = 0;   // cores refused at a model-only go form (OA 710)
+// The committed width tables' drive at ccv_ooe's timing (piece (h)): each
+// slot's pending leads (the step each leads at, its table), the table its
+// last lead carried (cwd_cq01h's), and the one it leads now.
+uint64_t cw_step = 0;
+std::array<std::vector<std::pair<uint64_t, std::array<uint8_t, 16>>>, S> cw_pend;
+std::array<std::array<uint8_t, 16>, S> cw_data{}, cw_next{};
 unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lanes = 0, nops = 0, names = 0, pnames = 0,
                    frees = 0, counted = 0, rows = 0, tags = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
@@ -373,7 +387,7 @@ std::vector<uint8_t> ctOf(const Core &c) {
 // An RS entry's payload as ooe_ren2 forms it (ooe_ent_t, rtl/include/
 // ooe_pl.svh; pl_tb's entryOf, field by field): the model's issue of the
 // entry as allocated (Core::allocIssue), its names resolved. The rob tag
-// is ooe_rs's (zero here), chwidth is not yet rename's (TODO (h)), and the
+// is ooe_rs's (zero here), chwidth Core::opWidth's (0 on a copy), and the
 // imm of an op that sends none is not held.
 unsigned plw(const char *n) {
   for (const auto &f : kIssFields)
@@ -414,7 +428,7 @@ std::vector<PayF> payOf(const Core &c, const ccv::ooe::Issue &x) {
       {"merge2", 1, x.merge, true},
       {"bypass_group", plw("bypass_group"), x.byp_group, true},
       {"src_width", plw("src_width"), uint64_t(x.src_w[0] | x.src_w[1] << C2 | x.src_w[2] << (2 * C2)), true},
-      {"chwidth", plw("chwidth"), x.chwidth, false},
+      {"chwidth", plw("chwidth"), x.chwidth, true},
       {"imm", plw("imm"), x.send_imm ? x.imm : 0u, x.send_imm && imm_held},
   };
 }
@@ -819,6 +833,9 @@ void checkFills(const FillDue &d) {
     eq("fill mem", getBit(dut->fl_mem_cq04h, k), a.mem);
     eq("fill RS entries", getField(dut->fl_rs_cq04h, k * 2, 2), a.rs);
     eq("fill store", getBit(dut->fl_store_cq04h, k), a.store);
+    // Piece (h): a width commit and its width (the destination's as set).
+    eq("fill width commit", getBit(dut->fl_wc_cq04h, k), a.wc);
+    if (a.wc) eq("fill width", getField(dut->fl_wv_cq04h, k * 2, 2), a.wv);
     eq("fill GPR write", getBit(dut->fl_gwe_cq04h, k), a.gwe);
     if (a.gwe) {
       eq("fill destination", getField(dut->fl_dst_cq04h, k * 4, 4), a.dst);
@@ -1074,14 +1091,33 @@ void step(const Cycle &P, const Cycle &N) {
     setField(dut->c_ckpt_cq01h, x * LC, LC, r.ckpt);
     setField(dut->c_x_cq01h, x * XW, XW, attrOf(r));
     // AR-24 (d): a chwidth's destination width is the one it sets.
-    setBit(dut->c_wset_cq01h, x, r.wset);
+    // no-wset (piece (h)): no head is a width commit; the fill's must differ.
+    setBit(dut->c_wset_cq01h, x, r.wset && control != "no-wset");
     setField(dut->c_wnew_cq01h, x * 2, 2, r.wset ? r.wdst : rng() & 3);
   }
-  // The committed width tables: this cycle's, written at its edge, on the
-  // lead of the cycle it changes in (the next's). no-cw-write drops them.
-  for (unsigned s = 0; s != S; ++s) {
-    setBit(dut->cwl_cq00h, s, ((N.w.cw_changed >> s) & 1u) && control != "no-cw-write");
-    for (unsigned a = 0; a != 16 && s < P.w.cw.size(); ++a) setField(dut->cwd_cq01h, s * 32 + a * 2, 2, P.w.cw[s][a]);
+  // The committed width tables, at ccv_ooe's timing (piece (h), OI-469):
+  // ooe_rob_w's retire lead, ooe_rat's table, then rename's lead, so a
+  // change (a width commit's, a restore-allocate's load) leads CW_LAG cycles
+  // after the cycle it is made in would; the table follows its lead a cycle
+  // on. A launch's clear and a directed test's preset lead at once (ooe_rat
+  // clears at the release, and a preset is the test's backdoor).
+  // no-cw-write drops the leads.
+  {
+    constexpr unsigned CW_LAG = 2;
+    ++cw_step;
+    const uint32_t now = N.w.alloc & ~N.w.alloc_rst;
+    for (unsigned s = 0; s != S && s < N.w.cw.size(); ++s)
+      if ((N.w.cw_changed >> s) & 1u)
+        cw_pend[s].push_back({cw_step + (((N.w.preset | now) >> s) & 1u ? 0 : CW_LAG), N.w.cw[s]});
+    for (unsigned s = 0; s != S; ++s) {
+      bool lead = false;
+      for (auto it = cw_pend[s].begin(); it != cw_pend[s].end();)
+        if (it->first == cw_step) { lead = true; cw_next[s] = it->second; it = cw_pend[s].erase(it); }
+        else ++it;
+      for (unsigned a = 0; a != 16; ++a) setField(dut->cwd_cq01h, s * 32 + a * 2, 2, cw_data[s][a]);
+      setBit(dut->cwl_cq00h, s, lead && control != "no-cw-write");
+      if (lead) cw_data[s] = cw_next[s];
+    }
   }
   // Each slot's warp, ctaid and warp_in_cta: levels, the cycle's.
   for (unsigned s = 0; s != S && s < P.swarp.size(); ++s) {
@@ -1346,6 +1382,8 @@ void step(const Cycle &P, const Cycle &N) {
 
 void newCore(const Core &c) {
   current = c.serial();
+  cw_step = 0;
+  for (unsigned s = 0; s != S; ++s) { cw_pend[s].clear(); cw_data[s] = {}; cw_next[s] = {}; }
   ++cores;
   const auto &cfg = c.config();
   const auto &gf = c.gprFree(), &pf = c.predFree();
@@ -1363,6 +1401,7 @@ void newCore(const Core &c) {
   // comes: the reset is raised first (its retirements unneeded).
   const bool was_stopped = stopped;
   skipped += skip;
+  model_only += cfg.rename_one_warp != Config().rename_one_warp;
   fp_held = cfg.foot_min == Config().foot_min;
   imm_held = cfg.core_id == ccv::prov::kCoreId && !cfg.inject_no_call_link;
   if (g_debug && !skip)
@@ -1480,6 +1519,7 @@ int main(int argc, char **argv) {
   const unsigned seeds = argc > 1 && argv[1][0] != '-' ? unsigned(std::atoi(argv[1])) : 25;
   if (const char *c = std::getenv("RENAME_CONTROL")) control = c;
   g_pend_follows = control == "pend-follows";
+  g_cw_hold0 = control == "cw-hold-0";
   {
     Config base;
     Core c(base);
@@ -1512,7 +1552,8 @@ int main(int argc, char **argv) {
   const bool directed = !cg.on() && !std::getenv("RENAME_NO_DIRECTED");
   int model_fails =
       directed ? ooeTestDirectedPrePostWith(pre, post, renameConfig) + ooeTestSwapPrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig) +
-                     (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0)
+                     (RENAME_NS ? ooeTestParkedPrePostWith(pre, post, renameParked) : 0) +
+                     (RENAME_NS ? ooeTestPxferPrePostWith(pre, post, renameSectioned) : 0)
                : 0;
   const unsigned long long rq_cores0 = cores - skipped;
   if (directed) model_fails += ooeTestRestoreQueuePrePostWith(pre, post, RENAME_NS ? renameSectioned : renameConfig);
@@ -1530,6 +1571,9 @@ int main(int argc, char **argv) {
   std::printf("rename_tb restores: rows=%llu done=%llu parked=%llu lag-cycles=%llu lag-served=%llu cancelled=%llu "
               "queue-starts=%llu queue-wait-max=%llu\n", rst_rows,
               rst_done, rst_parked, rst_lag_cycles, rst_lag_served, rst_cancel, rq_starts, rq_wait_max);
+  // OA 710 (1): a model-only go form is refused, and said so, never skipped silently.
+  if (model_only)
+    std::printf("%s: refused %llu core(s) configured rename_one_warp != 0: model-only, ooe_go builds form 0 (OA 710)\n", "rename_tb", model_only);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");

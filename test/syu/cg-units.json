@@ -1,0 +1,753 @@
+{
+  "_comment": "Clock-gating and logic-depth units for SI's SYU RTL (tools/check-cg.py, tools/check-ngd.py; SYU tab rev 111, S15), one per module and parameterization. syu_ctx is one context's slice; its bench (test/syu/ctx_tb.cpp) replays the model's traces (syu-test --trace, written by cg-build.sh beside the bench) into 32 slices: idle is reset and then no event, high every trace back to back, medium the same with each trace followed by twice its length idle. C=0 and C=31 are the find-first's two ends. syu_ans (S16) is stage A's four channels, the cru FIFO and kill_ack; its bench (test/syu/ans_tb.cpp) replays syu-test --trace-ends (the ends in the model, and the ends-only tests) into 32 slices and ans, with the same scenarios. syu_front (S17) is the receiving ends' queues, D's take, fx, the op pipe (O1, O2), the slot table, the kill's boundary flops and the two credit returns; its bench (test/syu/front_tb.cpp) replays syu-test --trace-front (each message taken at landing, and the front-only tests) into syu_front alone, with the same scenarios. syu_front flattens its two credit ends (TI's ccv_common_cr_dst), so its unit counts their flops. syu_bar_row (S18) is syu_bar's row-valid, covered and live; its bench (test/syu/bar_tb.cpp) replays syu-test --trace-bar into syu_bar_row alone, with the same scenarios. syu_bar_cnt (S18) is syu_bar's entries, n = 0 bits, check set, slot copy, the count split's X-to-M state, the drain's head and test, C1 and C2; its bench (test/syu/cnt_tb.cpp) replays the same bar trace into syu_bar_cnt alone, with the same scenarios. syu_bar_pipe (S18) is syu_bar's two row arrays (ccv_common_rf_1r1w, hard macros, read as blackboxes, with their array gate), W, X's datapath and the M register with its outputs to row, cnt, ctx, ans and front; its bench (test/syu/pipe_tb.cpp) replays the same bar trace into syu_bar_pipe alone, with the same scenarios. Every slice is a unit at its own C (C=0 to 31), since the block budget counts each instance at its parameters (TI-958 (1)). syu_clk and syu_hdr are ccv_syu's ccv_common_clk (NWAKE 5) and ccv_common_csr_hdr (CSR_TYPE_SYU, INST 0, CG_LIVE set, OWN clear) at SYU's parameters, as RCU's rcu_clk and csr_hdr_rcu; their benches are test/syu/tb_cg_syu_clk.sv and tb_cg_syu_hdr.sv. cr_cnt_syu_ans and cr_dst_syu_bar time and measure syu_ans's four channel counters (DEPTH 4, thresholds 1, 2, 3, LATE_COUNT) and syu_front's bar credit (DEPTH 4, REL_MAX 4) at SYU's own parameters, which no common unit covers (TI-958), with the common benches.",
+  "units": [
+    {
+      "name": "syu_ctx_c0",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 0
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[0].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c1",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 1
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[1].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c2",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 2
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[2].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c3",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 3
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[3].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c4",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 4
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[4].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c5",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 5
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[5].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c6",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 6
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[6].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c7",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 7
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[7].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c8",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 8
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[8].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c9",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 9
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[9].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c10",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 10
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[10].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c11",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 11
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[11].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c12",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 12
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[12].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c13",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 13
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[13].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c14",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 14
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[14].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c15",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 15
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[15].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c16",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 16
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[16].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c17",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 17
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[17].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c18",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 18
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[18].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c19",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 19
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[19].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c20",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 20
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[20].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c21",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 21
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[21].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c22",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 22
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[22].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c23",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 23
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[23].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c24",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 24
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[24].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c25",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 25
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[25].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c26",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 26
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[26].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c27",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 27
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[27].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c28",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 28
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[28].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c29",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 29
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[29].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c30",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 30
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[30].u"
+      }
+    },
+    {
+      "name": "syu_ctx_c31",
+      "module": "syu_ctx",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_ctx.sv"
+      ],
+      "params": {
+        "C": 31
+      },
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ctx {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "g[31].u"
+      }
+    },
+    {
+      "name": "syu_ans",
+      "module": "syu_ans",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_cnt.sv",
+        "rtl/syu/syu_ans.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_ans {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "a"
+      }
+    },
+    {
+      "name": "syu_front",
+      "module": "syu_front",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_dst.sv",
+        "rtl/syu/syu_front.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_front {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "f"
+      }
+    },
+    {
+      "name": "syu_bar_row",
+      "module": "syu_bar_row",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_row.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_bar_row {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    },
+    {
+      "name": "syu_bar_cnt",
+      "module": "syu_bar_cnt",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_cnt.sv"
+      ],
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_bar_cnt {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    },
+    {
+      "name": "syu_bar_pipe",
+      "module": "syu_bar_pipe",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/syu/syu_bar_pipe.sv"
+      ],
+      "blackbox": {
+        "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+        "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
+      },
+      "params": {},
+      "clock": "syu_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/syu/cg-build.sh syu_bar_pipe {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u"
+      }
+    },
+    {
+      "name": "syu_clk",
+      "module": "ccv_common_clk",
+      "files": [
+        "rtl/clk/ccv_common_clk.sv"
+      ],
+      "params": {
+        "NWAKE": 5
+      },
+      "blackbox": {
+        "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv"
+      },
+      "clock": "clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_syu_clk --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/ctech/sim/ccv_common_ctech_icg.sv rtl/clk/ccv_common_clk.sv test/syu/tb_cg_syu_clk.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_syu_clk.dut"
+      }
+    },
+    {
+      "name": "syu_hdr",
+      "module": "ccv_common_csr_hdr",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/generated/ccv_csr_pkg.sv",
+        "rtl/common/ccv_common_csr_hdr.sv"
+      ],
+      "params": {
+        "BLK_TYPE": 10,
+        "INST": 0,
+        "CG_LIVE": 1,
+        "OWN": 0
+      },
+      "clock": "clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_syu_hdr --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/generated/ccv_params_pkg.sv rtl/generated/ccv_csr_pkg.sv rtl/common/ccv_common_csr_hdr.sv test/syu/tb_cg_syu_hdr.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_syu_hdr.dut"
+      }
+    },
+    {
+      "name": "cr_cnt_syu_ans",
+      "module": "ccv_common_cr_cnt",
+      "files": [
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_cnt.sv"
+      ],
+      "params": {
+        "DEPTH": 4,
+        "SPEND_W": 1,
+        "CRED_W": 1,
+        "NTHR": 3,
+        "THRESH": "48'h000300020001",
+        "LATE_COUNT": 1
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_cnt \"-GDEPTH=4\" \"-GSPEND_W=1\" \"-GNTHR=3\" \"-GTHRESH=48'h000300020001\" \"-GLATE_COUNT=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_nxt.sv rtl/common/ccv_common_cr_cnt.sv test/common/tb_cg_cr_cnt.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_cnt.dut"
+      }
+    },
+    {
+      "name": "cr_dst_syu_bar",
+      "module": "ccv_common_cr_dst",
+      "files": [
+        "rtl/common/ccv_common_cr_dst.sv"
+      ],
+      "params": {
+        "FLOPPED": 1,
+        "PULSE": 0,
+        "DEPTH": 4,
+        "WIDTH": 1,
+        "REL_MAX": 4,
+        "RET_MAX": 1
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=1\" \"-GPULSE=0\" \"-GDEPTH=4\" \"-GWIDTH=1\" \"-GREL_MAX=4\" \"-GRET_MAX=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_dst.dut"
+      }
+    }
+  ]
+}

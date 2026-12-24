@@ -6,7 +6,8 @@
 // A+1 on each memop's address slot and its payload in A+2 (rcu_mem.sv,
 // "Port timing"), and the wake a cycle ahead of the valid. The address
 // slot is the data register's lowest pipe (a load's dst_pos, a store's
-// data src_pos), else the issue slot (RA-268, RA-270).
+// data src_pos), else P0, ctz(pipes) (RA-268, RA-270; MA 653), where a
+// memop with no GPR data therefore issues.
 //
 // Each cycle a group of P-slot memops: disjoint footprints, each one's
 // lowest pipe its slot, at times non-contiguous; the footprint's other
@@ -22,10 +23,11 @@
 // checked); a missing base or index must be 0.
 //
 // Runs: random traffic. --cg <idle|medium|high> <vcd> runs one clock-gating
-// scenario (tools/check-cg.py). --control <align|pstlane|addr-lead>
+// scenario (tools/check-cg.py). --control <align|pstlane|addr-lead|nodata-p0>
 // expects a wrong rule (operands not right-aligned; a predicate store's
-// word in lane 1; the address on the issue slot, the footprint's lowest):
-// the run must fail (test/rcu/run-rtl.sh). Exit 0 only with no mismatch.
+// word in lane 1; the address on the issue slot, the footprint's lowest;
+// a memop with no GPR data issued above P0, without P0 in its footprint,
+// which rcu_mem's mem_nodata_p0 assertion must stop): the run must fail (test/rcu/run-rtl.sh). Exit 0 only with no mismatch.
 //===----------------------------------------------------------------------===//
 #include "Vrcu_mem.h"
 #include "verilated.h"
@@ -253,6 +255,7 @@ struct Gen {
   // Coverage.
   unsigned cov_kind[5]{}, cov_noidx = 0, cov_slot = 0, cov_w16 = 0, cov_w8 = 0, cov_split = 0,
            cov_cont = 0, cov_multi = 0, cov_super = 0, cov_shared = 0, cov_atom = 0, cov_moved = 0;
+  bool any_slot = false;   // --control nodata-p0: a memop with no GPR data off P0
   explicit Gen(uint64_t seed) : r(seed) {}
   bool p(double q) { return std::uniform_real_distribution<double>(0, 1)(r) < q; }
   unsigned u(unsigned n) { return unsigned(r() % n); }
@@ -305,6 +308,10 @@ struct Gen {
       o.pst = uint32_t(r()) & kLanes;
       const unsigned roll = u(20);
       o.kind = roll < 7 ? Load : roll < 13 ? Store : roll < 15 ? PLoad : roll < 17 ? PStore : Fence;
+      // A memop with no GPR data sends on P0, so its footprint holds P0
+      // (MA 653): it issues on P0 alone, but under the control.
+      if (j != 0 && !any_slot && (o.kind == PLoad || o.kind == PStore || o.kind == Fence))
+        o.kind = u(2) ? Load : Store;
       ++cov_kind[o.kind];
       for (unsigned i = 0; i < 3; ++i) {
         o.spos[i] = u(4);   // don't-care unless read
@@ -313,9 +320,16 @@ struct Gen {
       // An opcode the decode makes this kind, an atomic's step now and then
       // (done_row 0 its A1, a load; 3 its A3, a store); its operand map.
       o.drow = u(4) == 0 ? 3 : 0;
-      o.opc = pool(o.kind, o.drow).pick(r);
       dectb::R::OpClass oc;
-      dectb::classOf(o.opc, o.drow, false, oc);
+      for (unsigned t = 0;; ++t) {
+        o.opc = pool(o.kind, o.drow).pick(r);
+        dectb::classOf(o.opc, o.drow, false, oc);
+        if (j == 0 || any_slot || oc.gdst || (o.kind != Fence && oc.data_src >= 0)) break;
+        if (t == 64) {
+          std::fprintf(stderr, "rcu_mem: no opcode of kind %u with GPR data for P%u\n", o.kind, j);
+          std::exit(2);
+        }
+      }
       auto sl = [](int x) { return x < 0 ? 3u : unsigned(x); };
       o.sl[0] = sl(oc.base_src);
       o.sl[1] = sl(oc.index_src);
@@ -340,7 +354,7 @@ struct Gen {
       o.dpos = u(4);
       o.dwid = u(3);
       if (oc.gdst) place(f, o.dwid, o.dpos);
-      o.os = oc.gdst ? o.dpos : o.kind != Fence && o.sl[2] != 3 ? o.spos[o.sl[2]] : j;
+      o.os = oc.gdst ? o.dpos : o.kind != Fence && o.sl[2] != 3 ? o.spos[o.sl[2]] : 0;
       if (o.os != j) ++cov_moved;
       if (o.kind != Fence && o.sl[1] == 3) ++cov_noidx;
       if (o.kind == Load && o.sl[0] == 3) ++cov_slot;
@@ -374,6 +388,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
   for (int i = 0; i < 8; ++i) b.step(true);
   b.step();   // the flopped reset (RST-1) falls a cycle after its input
   Gen gen(0x3e3e1 + scenario.size());
+  gen.any_slot = control == "nodata-p0";
   const unsigned n = scenario == "idle" ? 3000 : scenario.empty() ? 20000 : 6000;
   for (unsigned i = 0; i < n; ++i) {
     const uint64_t a = b.cyc + 1;   // the group whose lead is driven this cycle

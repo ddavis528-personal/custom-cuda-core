@@ -1,0 +1,359 @@
+{
+ "module": "syu_front",
+ "ports": {
+  "bar_valid_cb00h": {
+   "arrival": 0.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17 (2): the receiving end is flopped, and the input is the wrapper's boundary flop by wire through ccv_syu (docs/rtl-coding-style.md, Convergence: a block's own inputs arrive at 0, straight from the interface module's flop in its wrapper); ccv_syu's net carries front and bar's array address (the port's warp), two pins, no fanout term. The input side may take 25."
+  },
+  "bar_payload_cb00h": {
+   "arrival": 0.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17 (2): the receiving end is flopped, and the input is the wrapper's boundary flop by wire through ccv_syu (docs/rtl-coding-style.md, Convergence: a block's own inputs arrive at 0, straight from the interface module's flop in its wrapper); ccv_syu's net carries front and bar's array address (the port's warp), two pins, no fanout term. The input side may take 25."
+  },
+  "op_valid_cb00h": {
+   "arrival": 0.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17 (2): the receiving end is flopped, and the input is the wrapper's boundary flop by wire through ccv_syu (docs/rtl-coding-style.md, Convergence: a block's own inputs arrive at 0, straight from the interface module's flop in its wrapper); ccv_syu's net carries front and bar's array address (the port's warp), two pins, no fanout term. The input side may take 25."
+  },
+  "op_payload_cb00h": {
+   "arrival": 0.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17 (2): the receiving end is flopped, and the input is the wrapper's boundary flop by wire through ccv_syu (docs/rtl-coding-style.md, Convergence: a block's own inputs arrive at 0, straight from the interface module's flop in its wrapper); ccv_syu's net carries front and bar's array address (the port's warp), two pins, no fanout term. The input side may take 25."
+  },
+  "kv_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "S19: from ccv_syu's core_clk kill capture flops (kill_valid's, and the mask it loads), which replace front's own (they must take a kill while SYU sleeps); 3 NGD for their keep-copy tree (front, ans, bar and the slices read them), so the input side may take up to 22."
+  },
+  "kmask_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "S19: from ccv_syu's core_clk kill capture flops (kill_valid's, and the mask it loads), which replace front's own (they must take a kill while SYU sleeps); 3 NGD for their keep-copy tree (front, ans, bar and the slices read them), so the input side may take up to 22."
+  },
+  "kill_warp_mask_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17: the kill's inputs from the block's kill boundary, with 3 NGD for its keep-copy tree (front, ans and the slices read it), so the input side may take up to 22."
+  },
+  "chk_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from bar's per-slot check-set flops (S17, P7: chk_any as the cycle starts), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "mla_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from bar's M stage flop (M's report is an exit or an n = 0 init: P7's look-ahead), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "mlsl_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from bar's M stage flop (M's report's slot), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "xhold_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from bar's M stage flop (M busy with a counted report next cycle), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "cfree_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from ans's cfree flop and its copy (S16), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "killed_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-19",
+   "why": "S17, as syu_ans's and syu_ctx's (SYU tab rev 111): the input comes straight from the slices' killed flops (S15), with 3 NGD for the source's keep-copy tree, so the input side may take up to 22."
+  },
+  "bar_credit_o_cb01h": {
+   "required": 20.0,
+   "by": "SI (proposed; SA rules on SI-17)",
+   "date": "2026-12-19",
+   "why": "AR 434 (1), as ccv_common_cr_dst's credit_o at FLOPPED 1 (required 20, TI): the credit is u_bcr's output by wire, the OR of its owed count and the release count, both flops (SI-17: released the cycle after the take or void), into the wrapper's credit flop through ccv_syu by wire. The default 12 does not converge with cr_dst's 20."
+  },
+  "op_credit_o_cb01h": {
+   "required": 20.0,
+   "by": "SI (proposed; SA rules on SI-17)",
+   "date": "2026-12-19",
+   "why": "AR 434 (1), as ccv_common_cr_dst's credit_o at FLOPPED 1 (required 20, TI): the credit is u_ocr's output by wire, the OR of its owed count and the release count, both flops (SI-17: released the cycle after the take or void), into the wrapper's credit flop through ccv_syu by wire. The default 12 does not converge with cr_dst's 20."
+  },
+  "mcwa_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "P10 (re:SI-22): X's row-write hold, from bar's flops (cnt's mcwa and pipe's M warp, each with a keep copy for front), with 3 NGD for the copy and the wire, so the input side may take up to 22."
+  },
+  "mw_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-20",
+   "why": "P10 (re:SI-22): X's row-write hold, from bar's flops (cnt's mcwa and pipe's M warp, each with a keep copy for front), with 3 NGD for the copy and the wire, so the input side may take up to 22."
+  },
+  "frc_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "frsl_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "frsv_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_ans); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "frv_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "frw_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxa_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxax_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxc_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxent_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxgu_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxhd_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxid_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxidr_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxio_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxis_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxkd_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxoh_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxp_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxsl_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxslr_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxw_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxwr_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o1bs_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o1ct_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o1hit_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o1k_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o1sl_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2bs_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2ct_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2hit_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar and syu_ctx); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2ll_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2mk_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2op_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_bar and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2sl_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit). At ccv_syu's level its net fans out to 32 or 33 loads (syu_bar and syu_ctx), whose fanout term is 1.4 NGD; required at 1.6, the sum meets their arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2v_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "o2w_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "qhw_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "qne_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "vb_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "xr_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_ans); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "fxidc_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_front's output leaves a keep flop at 0.0 NGD (its unit), one load at ccv_syu's level (syu_bar); required at 3.0, it meets the receiver's arrival of 3.0 (TI-958 (2a))."
+  },
+  "cfcr_cb00h": {
+   "arrival": 3.0,
+   "by": "SI (SA, SYU tab rev 111: SI writes the budgets)",
+   "date": "2026-12-21",
+   "why": "ans's crq_x, cru_wait's landed credit (P15), a keep flop at required 3.0, one load: the cru test adds it to cfree."
+  }
+ }
+}

@@ -17,7 +17,7 @@ import json
 import os
 import re
 import sys
-from ccv_schema import field_width
+from ccv_schema import field_width, copy_base
 import genout
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -462,6 +462,105 @@ def hold_errors(d, stages):
     return errs
 
 
+MAX_FANOUT_COPIES = 8
+
+
+# What a level channel cannot also be (schema level; WI-128, TI-962 (b)):
+# each names credit or stall at one end, and a level has neither.
+LEVEL_EXCLUDES = ("credit_on_receipt", "credit_exempt", "credits_param", "no_stall",
+                  "timeout_param", "outstanding", "level_hold")
+
+
+def level_errors(d):
+    """Level channels (schema level; WI-128, MA 688, AR 597 (2), TI-962 (b)):
+    the sender sends its value whenever it changes, from a flop, and the
+    receiver keeps the newest it has taken and reads it as a level. No credit
+    flows either way and the receiver never stalls (so no_stall is implied,
+    never stated): the hosts' Sender ignores credits and counts any it sees,
+    the Receiver keeps only the newest and returns none, gen-top ties the
+    sender's credit and stall inputs low, and the checker bank (LEVEL) holds
+    the wires to it. `level` is the promise, in words. One slot, one copy:
+    a level is one value."""
+    errs = []
+    for c in d["channels"]:
+        if "level" not in c:
+            continue
+        lv = c["level"]
+        e = lambda m: errs.append("channel %s: level %s" % (c["name"], m))
+        if not (isinstance(lv, str) and lv.strip()):
+            e("is the two ends' promise, in words")
+        if c.get("slot_attrs", {}).get("fixed_latency"):
+            e("on a fixed_latency channel, whose receiver still returns a credit at landing")
+        for k in LEVEL_EXCLUDES:
+            if k in c:
+                e("with %s, which a level has no credit or stall for" % k)
+        if c.get("backpressure", "").startswith("held:"):
+            e("on a held channel: a level's receiver never holds it")
+        if "EXTERNAL" in (c["src"], c["dst"]):
+            e("at EXTERNAL: no block of ours holds the promise at that end")
+        if c["rate"] != 1 or c.get("rate_param"):
+            e("on %s slots: a level is one value" % c["rate"])
+    return errs
+
+
+def copy_errors(d):
+    """Fanout copies (schema fanout_copies; MA 659, AR-591, TI-947/948): a
+    sender's extra copies of a field, each its own flop, so that each bank
+    of receivers loads one copy. `fanout_copies` maps a payload field, or
+    'valid' for the slot's valid, to n in 1..MAX_FANOUT_COPIES, and the
+    payload carries `<field>_k1`..`<field>_k<n>`: a field's copies right
+    after it, in order, with its lead-ness; valid's as lead fields (each 1
+    on every message, zero when valid is clear, like any lead field). The
+    skeleton's send fills every copy and its take refuses one that
+    differs (stub.h withCopies, checkCopies)."""
+    errs = []
+    for c in d["channels"]:
+        pf = c["payload_fields"]
+        e = lambda m: errs.append("channel %s: fanout_copies %s" % (c["name"], m))
+        fc = c.get("fanout_copies")
+        stray = [f for f in pf if re.fullmatch(r".+_k[1-9][0-9]*", f) and copy_base(c, f) is None]
+        if stray:
+            e("leaves %s named as copies of nothing it declares" % ", ".join(stray))
+        if fc is None:
+            continue
+        if not isinstance(fc, dict) or not fc:
+            e("is not a non-empty object"); continue
+        why = c.get("fanout_copies_why")
+        if not (isinstance(why, str) and why.strip()):
+            e("is set with no reason recorded (fanout_copies_why)")
+        lead = set(c.get("lead_fields", []))
+        slotf = set(c.get("slot_fields", {}))
+        for base, n in fc.items():
+            if not (isinstance(n, int) and not isinstance(n, bool)
+                    and 1 <= n <= MAX_FANOUT_COPIES):
+                e("%s: %r copies, not 1..%d" % (base, n, MAX_FANOUT_COPIES)); continue
+            if base != "valid" and (base not in pf or copy_base(c, base) is not None):
+                e("%s is neither valid nor a payload field" % base); continue
+            names = ["%s_k%d" % (base, j) for j in range(1, n + 1)]
+            missing = [x for x in names if x not in pf]
+            if missing:
+                e("%s: the payload lacks %s" % (base, ", ".join(missing))); continue
+            if base == "valid":
+                if any(x not in lead for x in names):
+                    e("valid's copies must be lead fields, as valid is")
+            else:
+                at = pf.index(base)
+                if pf[at + 1:at + 1 + n] != names:
+                    e("%s: its copies must follow it in order" % base)
+                if any((x in lead) != (base in lead) for x in names):
+                    e("%s: a copy must be a lead field exactly when its field is" % base)
+            if base in slotf or any(x in slotf for x in names):
+                e("%s: a copied field may not be a slot field" % base)
+        for k in ("payload_rules",):
+            for r in c.get(k, []):
+                if isinstance(r, dict) and any(copy_base(c, r.get(x, "")) for x in ("if", "then")):
+                    e("a copy is in a payload rule; its field is")
+        ce = c.get("credit_exempt")
+        if isinstance(ce, dict) and copy_base(c, ce.get("field", "")):
+            e("a copy is the credit exemption's field; its field is")
+    return errs
+
+
 def selftest(d, pv):
     """Each tied rate, one off: the generator must refuse it by name."""
     tied = [c for c in d["channels"] if "rate_param" in c]
@@ -623,6 +722,79 @@ def selftest(d, pv):
             return 1
     print("  level holds refuse a malformed declaration or a staged level (%d kinds; %s)"
           % (len(bad_holds), ", ".join(x["name"] for x in lh)))
+    # Fanout copies (MA 659, TI-948): the schema's own must pass, and each
+    # malformed variant be refused by name.
+    fcs = [c for c in d["channels"] if "fanout_copies" in c]
+    if not fcs or copy_errors(d):
+        sys.stderr.write("selftest: no fanout_copies, or the schema's is refused: %s\n"
+                         % "; ".join(copy_errors(d)))
+        return 1
+    c = fcs[0]
+    keys = ("fanout_copies", "fanout_copies_why", "payload_fields", "lead_fields", "slot_fields")
+    saved = {k: json.loads(json.dumps(c[k])) for k in keys if k in c}
+    fc = saved["fanout_copies"]
+    base = next(b for b in fc if b != "valid")
+    pf, ld = saved["payload_fields"], saved.get("lead_fields", [])
+    nonlead = next(f for f in pf if f not in ld and copy_base(c, f) is None and f not in fc)
+    def swap(lst, a, b):
+        l = list(lst); i, j = l.index(a), l.index(b); l[i], l[j] = l[j], l[i]; return l
+    bad_copies = [
+        ("no why", {"fanout_copies_why": ""}),
+        ("zero copies", {"fanout_copies": dict(fc, **{base: 0})}),
+        ("too many copies", {"fanout_copies": dict(fc, **{base: MAX_FANOUT_COPIES + 1})}),
+        ("a count not a number", {"fanout_copies": dict(fc, **{base: "2"})}),
+        ("not a field", {"fanout_copies": dict(fc, no_such_field=1)}),
+        ("an empty object", {"fanout_copies": {}}),
+        ("a missing copy", {"fanout_copies": dict(fc, **{base: fc[base] + 1})}),
+        ("a stray copy", {"payload_fields": pf + [nonlead + "_k1"]}),
+        ("copies out of order", {"payload_fields": swap(pf, base + "_k1", base + "_k2")
+                                 if fc[base] > 1 else [f for f in pf if f != base + "_k1"] + [base + "_k1"]}),
+        ("a valid copy not lead", {"lead_fields": [f for f in ld if f != "valid_k1"]}),
+        ("a copy's lead-ness unlike its field's",
+         {"lead_fields": ([f for f in ld if f != base + "_k1"] if base + "_k1" in ld
+                          else ld + [base + "_k1"])}),
+        ("a copied slot field", {"slot_fields": dict(saved.get("slot_fields", {}), **{base: [0]})}),
+    ]
+    for what, ch in bad_copies:
+        c.update(json.loads(json.dumps(ch)))
+        caught = any(c["name"] in m for m in copy_errors(d))
+        for k in keys:
+            if k in saved:
+                c[k] = json.loads(json.dumps(saved[k]))
+            else:
+                c.pop(k, None)
+        if not caught:
+            sys.stderr.write("selftest: fanout_copies with %s went unrefused\n" % what)
+            return 1
+    print("  fanout copies refuse a malformed declaration (%d kinds; %s)"
+          % (len(bad_copies), ", ".join(x["name"] for x in fcs)))
+    # Level channels (WI-128, TI-962 (b)): the schema's own must pass, and
+    # each variant that gives a level a credit, a stall or a second slot be
+    # refused by name.
+    lvs = [c for c in d["channels"] if "level" in c]
+    if not lvs or level_errors(d):
+        sys.stderr.write("selftest: no level channel, or the schema's is refused: %s\n"
+                         % "; ".join(level_errors(d)))
+        return 1
+    c = lvs[0]
+    saved = json.loads(json.dumps(c))
+    bad_levels = [("no why", {"level": ""}),
+                  ("not words", {"level": True}),
+                  ("fixed_latency", {"slot_attrs": dict(c.get("slot_attrs", {}), fixed_latency=True)}),
+                  ("a held backpressure", {"backpressure": "held: x"}),
+                  ("two slots", {"rate": 2}),
+                  ("an EXTERNAL end", {"dst": "EXTERNAL"})]
+    bad_levels += [("with " + k, {k: "x"}) for k in LEVEL_EXCLUDES]
+    for what, ch in bad_levels:
+        c.update(ch)
+        caught = any(c["name"] in m for m in level_errors(d))
+        c.clear()
+        c.update(json.loads(json.dumps(saved)))
+        if not caught:
+            sys.stderr.write("selftest: level with %s went unrefused\n" % what)
+            return 1
+    print("  level channels refuse a credit, a stall or a second slot (%d kinds; %s)"
+          % (len(bad_levels), ", ".join(x["name"] for x in lvs)))
     return 0
 
 
@@ -749,6 +921,18 @@ def main():
                 err("credit_on_receipt is the receiving block's promise, in words"); return 1
             if c["dst"] == "EXTERNAL":
                 err("credit_on_receipt at EXTERNAL: no wrapper returns the credit"); return 1
+        # No stall (WA-40): the receiving block's promise, in words, that it
+        # never asserts stall on this channel; its credits stay the only
+        # backpressure. The checker bank holds it (NO_STALL), and so does the
+        # skeleton's kernel check. A fixed_latency channel says it already.
+        ns = c.get("no_stall")
+        if ns is not None:
+            if not (isinstance(ns, str) and ns.strip()):
+                err("no_stall is the receiving block's promise, in words"); return 1
+            if c.get("slot_attrs", {}).get("fixed_latency"):
+                err("no_stall on a fixed_latency channel, which never stalls already"); return 1
+            if c["dst"] == "EXTERNAL":
+                err("no_stall at EXTERNAL: no block of ours makes the promise"); return 1
         # Slot fields (OA's response OI-93): a field defined on the named
         # slots alone, each a slot index or a parameter naming one, and zero
         # on every other, which the skeleton's send and the SV checker bank
@@ -897,7 +1081,7 @@ def main():
         pv = {p["name"]: p["value"] for p in json.load(f)["params"]}
     num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
                          {"__builtins__": {}})
-    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d) + hold_errors(d, link_stages()):
+    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d) + copy_errors(d) + level_errors(d) + hold_errors(d, link_stages()):
         sys.stderr.write(e + "\n")
         bad = 1
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more

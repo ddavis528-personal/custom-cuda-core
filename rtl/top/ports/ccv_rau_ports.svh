@@ -22,6 +22,8 @@
   input  logic rst_n,
   output logic kill_valid,
   output logic [31:0] kill_warp_mask,
+  // kill_warp_mask to syu alone, a net of its own (fabric dedicated)
+  output logic [31:0] kill_warp_mask_syu,
   output logic [1:0] kill_epoch,
   // kill_ack of fet, dec, ooe, rcu, miu, spm, syu, pca, in that order
   input  logic [7:0] kill_acks,

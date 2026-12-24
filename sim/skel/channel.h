@@ -224,8 +224,15 @@ public:
   /// arriving this cycle counts (RI-104): the RTL's COMB sender spends it
   /// the cycle it returns. The REG form, every other end's, waits a cycle.
   bool canSend() const {
+    if (level_) return !s_.src().cur.stall;   // a level needs no credit
     return (credits_ != 0 || (comb_ && s_.src().cur.credit)) && !s_.src().cur.stall;
   }
+
+  /// The channel is a level (schema level; WI-128, TI-962 (b)): a launch
+  /// needs no credit and spends none, and any credit that comes back is
+  /// counted (overCredit), required 0. Set once, when the slot is built.
+  void levelSend() { level_ = true; }
+  bool level() const { return level_; }
 
   /// The channel's sending end is the COMB form (params/links.json
   /// credit_form; RI-104). Set once, when the slot is built.
@@ -275,7 +282,7 @@ public:
       ++exempt_sent_;
       if (!exempts(msg)) ++bad_exempt_;
     }
-    const bool spend = go && !exempt;
+    const bool spend = go && !exempt && !level_;
     s_.src().nxt.valid = go;
     if (go) {
       promised_ = msg;
@@ -284,11 +291,18 @@ public:
       // the previous message's payload left in the rest of it.
       if (s_.has_lead && !s_.late_lead)
         s_.src().nxt.payload.mergeFrom(msg, s_.lead_mask);
+    } else if (s_.has_lead && !s_.late_lead) {
+      // A lead field is zero when the slot's valid is clear (schema
+      // fanout_copies; DI-301): valid_k<j> copies are read without valid.
+      // late_lead keeps its old slice so --break late-lead stays caught.
+      s_.src().nxt.payload.mergeFrom(Bits(s_.lead_mask.size()), s_.lead_mask);
     }
     // Same accounting as the RTL reference. In the REG form a credit
     // arriving this cycle is not usable for a launch decided this cycle; in
     // the COMB form it is, and a spend nets against it the same way.
-    if (spend && !s_.src().cur.credit)
+    if (level_) {
+      if (s_.src().cur.credit) ++over_credit_;   // a level owes no credit
+    } else if (spend && !s_.src().cur.credit)
       --credits_;
     else if (!spend && s_.src().cur.credit && ++credits_ > depth_)
       ++over_credit_;   // a credit for a message that held none
@@ -305,6 +319,9 @@ public:
   void forceValid(const Bits &msg) { promised_ = msg; s_.src().nxt.valid = true; }
 
   uint64_t sent() const { return sent_; }
+  /// The stall this end sees this cycle (WA-40: a no_stall channel's
+  /// kernel check counts it, KernelEnd).
+  bool stalled() const { return s_.src().cur.stall; }
   unsigned credits() const { return credits_; }
   unsigned depth() const { return depth_; }
   /// Credit-free launches, under the declared exemption.
@@ -325,6 +342,7 @@ private:
   uint64_t sent_ = 0, landed_ = 0;
   bool has_exempt_ = false;
   bool comb_ = false;
+  bool level_ = false;   ///< levelSend(): no credit either way
   uint32_t ex_lsb_ = 0, ex_width_ = 0;
   uint64_t ex_value_ = 0;
   uint64_t exempt_sent_ = 0, bad_exempt_ = 0, over_credit_ = 0;
@@ -374,6 +392,13 @@ public:
         p.mergeFrom(leads_.front(), s_.lead_mask);
         leads_.pop_front();
       }
+      // A level keeps only the newest value (schema level; TI-962 (b)):
+      // one landing supersedes any the block has not taken yet.
+      // Counted as received, so a superseded value is never in flight.
+      if (level_) {
+        received_ += buf_.size();
+        buf_.clear();
+      }
       if (hold_ && s_.cor) {
         held_.push_back({p, s_.dst().cur.tid, now});
         release_ = hold_ == 1;
@@ -422,7 +447,7 @@ public:
   /// Under CreditAt::Landing, likewise: the credit went back the cycle the
   /// message landed (cycle() drove it), so pop drives none.
   void pop() {
-    const bool drives = !s_.cor && !land_credit_ && !rel_credit_;
+    const bool drives = !s_.cor && !land_credit_ && !rel_credit_ && !level_;
     if (drives && s_.dst().nxt.credit)
       ++leaks_;
     max_age_ = std::max(max_age_, now_ - buf_.front().arrived);
@@ -437,8 +462,11 @@ public:
   /// popped under the other would lose its credit or return two. Landing on a credit-on-receipt slot changes nothing but
   /// pop (which drives none there anyway): the boundary stage returns it.
   void creditAt(CreditAt c) {
-    land_credit_ = c == CreditAt::Landing && !s_.cor;
-    rel_credit_ = c == CreditAt::Release && !s_.cor;
+    // A level (levelRecv, set when the slot is built) returns no credit in
+    // any mode: a block that puts all its inputs under Landing changes
+    // nothing there.
+    land_credit_ = c == CreditAt::Landing && !s_.cor && !level_;
+    rel_credit_ = c == CreditAt::Release && !s_.cor && !level_;
   }
   CreditAt creditAt() const {
     return land_credit_ ? CreditAt::Landing : rel_credit_ ? CreditAt::Release : CreditAt::Pop;
@@ -480,6 +508,10 @@ public:
   uint64_t unreleased() const { return received_ - released_ + owed_; }
   uint64_t overReleased() const { return over_released_; }
   void stall(bool on) { s_.dst().nxt.stall = on; }
+  /// The channel is a level (schema level; WI-128, TI-962 (b)): the newest
+  /// landing replaces whatever is buffered, and pop() returns no credit.
+  /// Set once, when the slot is built.
+  void levelRecv() { level_ = true; }
 
   /// Negative-control hook: a credit for nothing. On a credit-on-receipt
   /// slot the block has no credit, so it comes out of the boundary stage.
@@ -512,6 +544,7 @@ private:
   std::deque<Msg> buf_;
   std::deque<Bits> leads_;   ///< lead slices taken in valid cycles, in order
   bool landing_ = false;
+  bool level_ = false;       ///< levelRecv(): keep the newest, credit none
   bool land_credit_ = false; ///< CreditAt::Landing
   bool rel_credit_ = false;  ///< CreditAt::Release
   uint64_t owed_ = 0, released_ = 0, over_released_ = 0;

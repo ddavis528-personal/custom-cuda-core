@@ -248,7 +248,10 @@ private:
         // contract, and the bank's fixed_latency_prompt says so.
         // A wiring control silences consumption (p_pop 0), fixed-latency
         // receivers included: there the control supplies the credits.
-        if (all && ((cd.fixed_lat && cfg_.p_pop > 0) || (g_draining && cfg_.p_pop > 0) ||
+        // A level's receiver keeps only the newest (schema level; TI-962
+        // (b)), so it takes each the cycle it lands, or loses it.
+        if (all && (((cd.fixed_lat || kChanLevel[chan]) && cfg_.p_pop > 0) ||
+                    (g_draining && cfg_.p_pop > 0) ||
                     decide(cd.lockstep, chan, uid, now, 0x9) < cfg_.p_pop))
           for (auto &m : u) {
             verify(*m.first, m.second, m.first->rx[m.second]->front());
@@ -258,7 +261,9 @@ private:
       }
     }
 
-    if (cd.fixed_lat) return;   // and never stalls
+    // A fixed-latency receiver never stalls, nor does one that promises
+    // not to (schema no_stall; WA-40).
+    if (cd.fixed_lat || kChanNoStall[chan]) return;
     for (InGroup &g : gs)
       for (unsigned s = 0; s != cd.rate; ++s) {
         bool st;

@@ -121,8 +121,42 @@ private:
   // re:WI-65 (3) (c): every send leaves a cycle after its decision, the
   // credit counted at the decision (WI's scratch measurement knob).
   unsigned send_lat_ = envu("CCV_RAU_SEND_LAT", 0);
-  struct Held { uint64_t due; unsigned chan; Bits m; };
+  // WI-130 (the RTL's stage table, pricing only): ooe_alloc and fet_launch
+  // leave from rau_ctx's event flop (aov) CCV_RAU_AOV_LAT cycles after their
+  // decision, the credit counted at the decision; rau_dcu_clr's beat moves
+  // with the free's send (CCV_RAU_DCU_CLR_LAG). 0 each is the model as ruled.
+  unsigned aov_lat_ = envu("CCV_RAU_AOV_LAT", 1);
+  unsigned dcu_clr_lag_ = envu("CCV_RAU_DCU_CLR_LAG", 1);
+  // WA rev 273 (B), pricing: B1 sends the restore-activate's ooe_alloc at its
+  // decision (CCV_RAU_ACT_LEAD); B2 holds syu_alloc's restore (op 3) and
+  // demote (op 2) to their pair's cycle (CCV_RAU_SYU_ACT_LAT, _SYU_DM_LAT);
+  // CCV_RAU_DEMOTE_LAT holds ooe_demote. 0 each was table A; table A'
+  // (WA rev 276) takes B2 (CCV_RAU_SYU_ACT_LAT=1), and WA rev 277 moves the
+  // pairing to B2d: the demote's syu_alloc and ooe_demote are held a cycle
+  // each too (CCV_RAU_SYU_DM_LAT=1, CCV_RAU_DEMOTE_LAT=1), as the RTL's a2.
+  bool act_lead_ = envu("CCV_RAU_ACT_LEAD", 0) != 0;
+  unsigned syu_act_lat_ = envu("CCV_RAU_SYU_ACT_LAT", 1);   // WA rev 276: B2 in table A'
+  unsigned syu_dm_lat_ = envu("CCV_RAU_SYU_DM_LAT", 1);    // WA rev 277: B2d
+  unsigned demote_lat_ = envu("CCV_RAU_DEMOTE_LAT", 1);    // WA rev 277: B2d
+  std::deque<uint32_t> dcu_clr_q_;
+  struct Held { uint64_t due; unsigned chan; Bits m; int free_ctx = -1; };
+  // WA rev 276 (5): rau_dcu_clr names a context no earlier than its free
+  // leaves on ooe_alloc (the same cycle or later; the free's send, H1). The
+  // contexts whose ooe_alloc free is decided but held (CCV_RAU_AOV_LAT).
+  uint32_t free_unsent_ = 0;
   std::deque<Held> sheld_;
+  unsigned chanLat(unsigned chan) const {
+    const Ch &c = ch();
+    unsigned l = send_lat_;
+    if (chan == c.rau_ooe || chan == c.rau_fet) l += aov_lat_;
+    if (chan == c.rau_demote) l += demote_lat_;
+    return l;
+  }
+  bool due(unsigned chan) const {
+    for (const Held &h : sheld_)
+      if (h.chan == chan && h.due <= now_) return true;
+    return false;
+  }
   unsigned held(unsigned chan) const {
     unsigned n = 0;
     for (const Held &h : sheld_) n += h.chan == chan;
@@ -173,8 +207,17 @@ private:
       else n.mig_wake_lead = m;
     }
     n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
+    n.fb_resv_lat = envu("CCV_RAU_FB_RESV_LAT", n.fb_resv_lat);
+    n.fb_resv_clr_lat = envu("CCV_RAU_FB_RESV_CLR_LAT", n.fb_resv_clr_lat);
     n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
     n.pick_stages = envu("CCV_RAU_PICK_STAGES", n.pick_stages);
+    n.free_lat = envu("CCV_RAU_FREE_LAT", n.free_lat);
+    n.syu_free_lat = envu("CCV_RAU_SYU_FREE_LAT", n.syu_free_lat);
+    n.retire_lat = envu("CCV_RAU_RETIRE_LAT", n.retire_lat);
+    n.pick_bypass = envu("CCV_RAU_PICK_BYPASS", n.pick_bypass);
+    n.act_lead = envu("CCV_RAU_ACT_LEAD", 0) != 0;
+    n.syu_act_lat = envu("CCV_RAU_SYU_ACT_LAT", n.syu_act_lat);
+    n.syu_dm_lat = envu("CCV_RAU_SYU_DM_LAT", n.syu_dm_lat);
   n.fb_view = envu("CCV_RAU_FB_VIEW", n.fb_view);
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
@@ -343,7 +386,9 @@ private:
                                          c.rau_rcu_mig, c.rau_fet_mig, c.rau_pca_mig, c.rau_cru_evt,
                                          c.rau_spm_zero};
     for (unsigned j = 0; j != R::kNumChans; ++j)
-      in.credits[j] = send_lat_ ? (credits(outs[j], 0) > held(outs[j]) ? 1 : 0) : (can(outs[j], 0) ? 1 : 0);
+      in.credits[j] = chanLat(outs[j]) || held(outs[j]) ? (credits(outs[j], 0) > held(outs[j]) ? 1 : 0) : (can(outs[j], 0) ? 1 : 0);
+    in.busy_ao = due(c.rau_ooe);
+    in.busy_sy = due(c.rau_syu);
 
     const R::Out o = core_.cycle(in);
 
@@ -353,14 +398,22 @@ private:
       if (ch_ == c.rau_rcu_mig) mig_sent_.push_back(now_);
       send(ch_, 0, m, none);
     };
-    while (!sheld_.empty() && sheld_.front().due <= now_) {
-      dispatch(sheld_.front().chan, sheld_.front().m);
-      sheld_.pop_front();
+    // Held sends in decision order; one channel's latency is fixed, so each
+    // channel leaves in order (the channels' latencies differ: scan them all).
+    for (auto i = sheld_.begin(); i != sheld_.end();) {
+      if (i->due <= now_) {
+        dispatch(i->chan, i->m);
+        if (i->free_ctx >= 0) free_unsent_ &= ~(1u << i->free_ctx);
+        i = sheld_.erase(i);
+      } else {
+        ++i;
+      }
     }
-    auto snd = [&](unsigned ch_, const Bits &m) {
-      if (send_lat_) sheld_.push_back({now_ + send_lat_, ch_, m});
+    auto sndl = [&](unsigned ch_, const Bits &m, unsigned l) {
+      if (l) sheld_.push_back({now_ + l, ch_, m});
       else dispatch(ch_, m);
     };
+    auto snd = [&](unsigned ch_, const Bits &m) { sndl(ch_, m, chanLat(ch_)); };
     if (o.alloc) {
       Bits m = msgOf(c.rau_ooe);
       put(m, c.rau_ooe, "warp_id", o.alloc->warp);
@@ -370,7 +423,12 @@ private:
       put(m, c.rau_ooe, "warp_in_cta", o.alloc->warp_in_cta);
       put(m, c.rau_ooe, "barrier_count", o.alloc->barrier_count);
       put(m, c.rau_ooe, "cta_slot", o.alloc->cta_slot);
-      snd(c.rau_ooe, m);
+      const unsigned al = act_lead_ && o.alloc->op == R::kOpRestoreActivate ? send_lat_ : chanLat(c.rau_ooe);
+      sndl(c.rau_ooe, m, al);
+      if (al && o.alloc->op == R::kOpFree) {
+        sheld_.back().free_ctx = int(o.alloc->warp);
+        free_unsent_ |= 1u << o.alloc->warp;
+      }
       if (notes_)
         std::fprintf(stderr, "RAU %llu alloc op %u warp %u tier1 %u\n", (unsigned long long)now_, o.alloc->op,
                      o.alloc->warp, o.alloc->tier1);
@@ -416,7 +474,8 @@ private:
       put(m, c.rau_syu, "warp_mask", s.warp_mask);
       put(m, c.rau_syu, "warp_id", s.warp);
       put(m, c.rau_syu, "last_lanes", s.last_lanes);
-      snd(c.rau_syu, m);
+      sndl(c.rau_syu, m,
+           chanLat(c.rau_syu) + (s.op == R::kSyuRestore ? syu_act_lat_ : s.op == R::kSyuDemote ? syu_dm_lat_ : 0));
     }
     if (o.mig) {
       const R::Mig &g = *o.mig;
@@ -470,7 +529,17 @@ private:
       kill_lane_at_ = now_ + 1;
     }
     fabOut("kill_warp_mask", o.kill.mask);
-    fabOut("rau_dcu_clr", o.dcu_clr);
+    uint32_t clr = o.dcu_clr;
+    if (dcu_clr_lag_) {
+      dcu_clr_q_.push_back(o.dcu_clr);
+      clr = dcu_clr_q_.size() > dcu_clr_lag_ ? dcu_clr_q_.front() : 0;
+      if (dcu_clr_q_.size() > dcu_clr_lag_) dcu_clr_q_.pop_front();
+    }
+    // WA rev 276 (5), the check: no context's clear before its free's send.
+    if (clr & free_unsent_)
+      k_.fail("rau: rau_dcu_clr %08x names contexts %08x before their free leaves on ooe_alloc (WA rev 276 (5))",
+              clr, clr & free_unsent_);
+    fabOut("rau_dcu_clr", clr);
     fabOut("kill_epoch", o.kill.epoch);
     // The kernel's view of the acks still out (the stub's kill_unacked).
     uint32_t unacked = 0;
@@ -516,7 +585,11 @@ private:
       if (!admitted_orcs_.count(v)) k_.killed.insert(v);
   }
 
-  bool busy() const override { return core_.busy(); }
+  bool busy() const override {
+    bool clr = false;
+    for (uint32_t v : dcu_clr_q_) clr = clr || v;
+    return core_.busy() || !sheld_.empty() || clr;
+  }
 };
 
 }  // namespace

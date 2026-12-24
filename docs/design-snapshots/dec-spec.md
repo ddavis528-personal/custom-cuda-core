@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=72 exported=2026-12-19 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 72 on 2026-12-19 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=99 exported=2026-12-21 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 99 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -419,6 +419,49 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 - The ack time, lat(ccv\_fet\_dec\_instr) + 3 past kill\_valid’s landing, needs no slot state. So each dec\_slot keeps its own copy of the counter to release its held mask, and the checker asserts the copies agree.
 - Outbound wake: dec\_ctl flops the inbound wake once and drives the ccv\_dec\_ooe\_uop wake from it, held while any dec\_slot is nonempty. The inbound wake leads FET’s valid by at least CCV\_WAKE\_LAT, and DEC adds 2 cycles before its own valid, so the outbound lead is at least CCV\_WAKE\_LAT + 1.
 
+**Items 3, 8 and 9 amended (EI-44, FA rev 178; rev 92). This wins over items 3, 8 and 9 above.** The gate and the kill detector sit in ccv\_dec, because CCV-L22 lets only a block top gate or name core\_clk.
+
+**Built, with two points fixed (EI-46, FA rev 180; rev 94).**
+
+- *Quiesced:* DEC quiesces only when every queue is empty and every link credit it sends on has come home (dec\_emit’s ebz\_cd03h covers bz, bzq, want, and every sender whose count is below its depth). A credit returned while DEC is gated would otherwise be missed.
+- *Kill ack:* set at kv + 3 + LAT (the model’s ack\_at), and cleared at the top’s kv\_q (kv + 1), a term in the ack’s next value, so the previous kill’s ack never stands high, even with its old epoch.
+- *dec\_ctl:* one gate holds its own kill copy, the ack counter (asserted equal to dec\_slot’s), the ack and the epoch, each with its kept copy. That is 10 flops at DCGE 100%. dec\_ctl also holds the wake hold and quiesced.
+- *dec\_emit:* its credit-view table ct is gated on a change of the credit view, an enable from its own flops.
+
+**The ack moves to ccv\_dec; dec\_slot meets the margin (EI-47, FA rev 181; rev 96). This wins over the kill-ack and dec\_ctl bullets above, and over the items 3, 8 and 9 amendment where they differ.**
+
+- *Kill ack, in ccv\_dec on core\_clk:* `ack <= !kill_valid && (ack || set)`, with a kept port copy. It drops at kv + 1, when the new kill arrives, and rises at kv + 3 + LAT, so there is no stale cycle. kill\_valid is the D input of an ungated flop, not an enable.
+- *Ack counter and epoch copy:* these go in ccv\_dec’s mask and epoch gate (enable kv\_q | ka != 0, ccv\_dec’s own flops). The kill epoch is CCV\_P\_W\_KILL\_EPOCH bits (2) everywhere.
+- *dec\_ctl:* keeps the wake hold and quiesced. quiesced stays low while ka != 0, reading ccv\_dec’s kept ka copy as data.
+- *ccv\_dec’s flops outside a gate:* 6 of its 7 (2 reset stages, kv\_q, the wake flop, the ack and its copy).
+- *dec\_slot:*
+  - xhl has its own kept copy of each receiver’s word, 48 flops inside rp’s gate. It feeds its own ccv\_op\_slots and is held equal to rq.
+  - The maps’ none-load select has its own copy of the reset’s second stage, so the reset still reaches every endpoint in the same cycle.
+  - Result: 24.5 flop to flop, every ops-generated cone at 23.7 or less, sl\_sm at 25.0, on three runs. Rev 93’s 24.4 bar on ops cones is met.
+  - Daniel’s waiver for sl\_sm stays dormant unless check-ngd reports it over 25.0.
+
+**D11 (5) amended: the tier-1 pointer moves only on an occupied cycle (EI-48, FA rev 183; rev 98). This wins over D11 (5).**
+
+- *The rule:* the round-robin pointer over tier-1 slots advances one slot on each cycle in which some tier-1 slot holds an instruction, and holds otherwise. It is the same in the model and the RTL. The test is each tier-1 slot’s held-entry flag (ne) at the cycle’s start: dec\_emit reads ne from every dec\_slot, and the model reads every buffer at the start of cycle(). That point alone matched the RTL bit for bit (EI-49, FA rev 184; rev 99). Built and measured: S1 0.0%, the 79 kernels -0.388%.
+- *Why:* the pointer is on dec\_core\_clk and freezes while the gate is shut, while the old free-running model pointer kept moving, so the two diverged after the first sleep.
+- *Why it is exact:* the gate shuts only when DEC is quiesced, and FET’s wake leads every instruction by WAKE\_LAT, so no tier-1 slot is occupied on a gated cycle. An assertion holds this, with a negative control.
+- *Refused:* a free-running core\_clk phase counter in ccv\_dec (it toggles in sleep, CCV-L22 forbids it, and it would fill ccv\_dec’s allowance), and a model of the gate in the cycle model.
+- *Cost:* the selection order moves slightly. The model’s M0 checks are rerun, and S1 or 74-kernel moves beyond 0.2% / 0.5% come back to FA.
+- *ccv\_dec:* two gates (CCV-L25 forbids a held mux). One is enabled by kv\_q and holds the 32 × 5 kept mask copies and the 2 epoch bits. The other is enabled by reset, kv\_q or ka != 0 and holds ka, its kept copy and the ack’s epoch, 8 flops. 6 of 7 flops sit outside a gate.
+
+* *ccv\_dec, on core\_clk:*
+  - u\_cg and u\_csr\_hdr (CSR\_TYPE\_DEC, CG\_LIVE 1, OWN 0). The header’s cg\_override, hyst\_quiesce and hyst\_stall are item 8’s CSR group.
+  - The inbound fet\_dec\_instr\_wake goes straight into u\_cg’s wake, and the wake flop sits beside it.
+  - The kill detector, as ccv\_rcu’s (AR 336 (b), AR 338). kv\_q flops kill\_valid every cycle, and the kill’s epoch and warp mask are flopped under kv\_q and held to the next kill. kill\_valid is in u\_cg’s wake.
+* *dec\_ctl, on dec\_core\_clk:*
+  - the outbound wake hold, which is the wake flop ORed with any dec\_slot nonempty;
+  - the kill-ack counter, with the kill\_ack and kill\_ack\_epoch kept copies;
+  - the quiesced flop, which feeds u\_cg’s quiesced and the header’s idle and is held low while the counter runs.
+* *CG-5, as written:* dec\_slot, dec\_emit and dec\_ctl each flop kv\_q into one flop of their own, written every cycle. That flop alone enables the kill’s clear, the held-mask drop and the ack counter. The top’s mask and epoch are data read under it.
+* *Timing:* kv\_q stands where each module’s own kill\_valid capture stood, in the same cycle whether DEC is asleep or awake, so D10 (5) (valid at t, mask at t + 1, clear at t + 2) and CCV\_DEC\_KILL\_ACK\_BOUND are unchanged. The gate’s hold, T + CCV\_WAKE\_LAT + 2, and quiesced keep the clock running until the ack.
+* *Copies:* each child gets its own kept copy of the top’s kill flops, with no logic between.
+* *Control:* a kill that lands while DEC is gated, with FET sends for the killed warp in flight, is checked at ccv\_dec with the gate in place. Its negative control removes kill\_valid from the wake and must fail.
+
 **10. Checker (CCV\_CHECK).**
 
 - Selection copies equal (item 6) and ack-counter copies equal (item 9), each with a negative control.
@@ -489,6 +532,116 @@ D15 wins over D13 items 1, 4, 6, 7 and 9, and over D14 item 2. EI’s data: chec
    - an assertion that no lane sends a warp in dec\_emit’s held mask from t+2 to the ack.
 4. **pay\_d’s arrival budget (EI-24 (c)) is TI’s.** It is ccv\_common\_cr\_src’s port budget. FA supports 16, which covers item 2’s 14.1, because inside cr\_src pay\_d feeds only the payload register’s enable mux. TI answers EI-24 (c) directly.
 5. **What D13 keeps.** The duplicated selection (D13 item 6) is unchanged. The X2 selection is still D14’s: EI measures (c2) and falls back to (c1) if needed. The checker compares each dec\_slot’s pop and step with dec\_emit’s, as before.
+
+**Built and measured (EI-25; FA, 2026-12-19).** EI built D15 on scratch branch ei-dec-emit (bf332a678). The bench passes 3 seeds, and all 18 control lines are caught.
+
+- **D15 (1).** dec\_slot sends its two offered heads’ entries at X2, with budget 20, and their warp ids separately, with budget 11. The path through the heads’ mux is 15.2.
+- **D15 (2).** The list adds 64 bits to an entry (dec\_entry\_t.lst). No 64 bits of fields are zero for both a register-mask row and a predicate-mask row, so there is nothing to overlay. X1 registers the nibble popcounts (6.2 NGD), and X2 finishes the list (15.6). With the immediate’s add split, the formation measures 12.3 NGD, under pay\_d’s present 13. So the arrival budget of 16 (D15 (4)) is not needed for it, and TI decides TI-933 on its own merits.
+- **D15 (3), one deviation, accepted.** A held head is marked killed by reloading every head at kill\_valid, with the killed bit beside the entry under the same gate (DCGE 87 to 88%). An own-flop mark pulse measured 40% DCGE, under CG-3. The timing is D10 (5)’s. It is checked by dec\_emit\_kill\_held (control killx) and the kmark bin.
+- **Clock gating** is within each module’s allowance. dec\_slot has 26 flops outside the rules against an allowance of 75.6, and dec\_emit has 106 against 126.5. dec\_slot’s sl\_en at 74% in the medium scenario is reworked with (c1), which changes that gate’s inputs. It comes back to FA if it stays under 75%.
+- **D14 (3): (c2) fails, so (c1) is built.**
+  - With the fanout term, sel\_fn measures 38.1 NGD flop to flop, or 41.5 with dec\_ct in its path. The step map is 17.4 and the composition from flopped maps is 19.7. No restructuring reaches 25.
+  - (c1)’s bypass path, from X1’s registered count through the slot’s map and the composition to the pop, is 39.8. So the instruction is offered the cycle after X2 writes it, and **take-to-send goes from 3 to 4**, under D14 (3)’s cost rule. EI models (c1)’s three rules first, then reports S1, D13 (12)’s six redirect kernels and the per-kernel remainder losses. If S1 costs more than 0.2%, it goes to Daniel before (c1) is built in the RTL.
+
+**(c1)’s cost, accepted (EI-26; FA, 2026-12-19).** In the model, all 74 kernels are clean. S1 (vadd) costs +0.07%, the one cycle the bypass adds, which is inside FA’s 0.2%. The 74 together cost +0.68%: the bypass 0.52% and the conservative credit 0.21%, all of the credit’s cost from contend. The redirect kernels cost +1.4% to +3.5%. The remainder rule costs 2 cycles in one kernel, and the optional relief changes nothing, so it is not built. Take-to-send is 4. D11 (8)’s microtest and every latency quoted from it follow.
+
+**(c1) in the RTL: the head state a cycle late (EI-27; FA, 2026-12-19).** The RTL passes the bench, but measures 41.8 NGD in dec\_slot. Alone, dec\_map is 24.6 and dec\_sel 26.8; EI-25’s probes were too low. EI’s fix (1), which changes no rule, composes from all four walk starts at once and selects at the end: dec\_sel is 18.4, or 22.7 with the picks.
+
+- **Fix (2) is approved.** The pop’s effect on its own slot (the cursor, the head that stays, its rows) moves to the next cycle. The candidates are made from the older state, and the last pop’s flop chooses their rows: 19.8 behind the 3:1 mux.
+- **The rule changes.** A crack placed in part offers its remainder two cycles later, not one. No other instruction changes timing.
+- **The cost.** In the model (CCV\_DEC\_C1\_PARTS bit 8), all 74 kernels are clean, and the total (166,610) and S1 (1365) are unchanged from (c1). The kernels place a crack in part only twice, so they do not test the rule. Daniel’s rule is that general code sets the bar, not the kernels. FA therefore bounds the worst case directly. A chwidth.multi of n registers, placed alone, takes 3·ceil(n/L) − 2 cycles with L lanes free (L = 6 when all are free), against 2·ceil(n/L) − 1 under (c1). EI’s directed RTL run (EI-32) matches this exactly for L = 1 to 5. For 16 registers that is 7 cycles against 5 with all lanes free, and 46 against 31 in the worst case, with one lane free. One free lane needs OOE to hold the other five for the whole crack, which is rare, and an ld.pred or st.pred of 4 or fewer is rarely placed in part. That is a few cycles on a prologue or epilogue, so FA takes it.
+- **The condition.** EI adds a directed microtest: a loop of chwidth.multi at 16 registers, and of ld.pred over 4 predicates, each placed in part. Both run in both hosts and are checked exactly against the formula, with a negative control. EI also adds a bin for a remainder offered at the second cycle.
+- **E’s payload (older than (c1)).** D15 (1) puts the head select in E, with the six picked entries flopped, so t+4 runs only the formation (12.3) into pay\_d. If the RTL selects the head at t+4, the fix is D15 (1)’s E flops, not a new pay\_d budget.
+- **dec\_emit’s sm port (about 27).** EI tries copies of the pointer and the picks from each start, and comes back to FA only if those fail. The credit loop’s feedback file (cv, cc) goes to AR to sign when the RTL lands.
+
+**The pop loop: a three-hop walk (EI-30; FA, 2026-12-19).** The selection’s recurrence (last cycle’s pop chooses the candidate, the candidates compose, and the composition gives this cycle’s pop) measures 28 to 32 NGD across the cycle. EI’s in-scope pieces leave it at about 26 to 27: finer pop copies, picks made at E, and the second hop precomputed by pairs. The term that stays is the walk’s third hop, to the slot three after the pointer. FA’s direction, on each of EI’s three options:
+
+- **(a) A budget over 25: no.** A loop over 25 NGD is a waiver of Daniel’s rule, the last resort. FA does not ask for one while a rule change can close it.
+- **(c) A cycle of latency in the selection: no.** The pop is the recurrence. Pipelining it halves a slot’s rate or needs the speculation (c1) already spends, so it is rejected again, as in D14 (3).
+- **(b) Shorten the walk: yes, in this form.** The slot three after the pointer (p+3) is offered only when the other three slots offer nothing this cycle, and then it starts at lane 0. “Offer nothing” means each of their selected candidate maps is the identity. That is three bits after the candidate select, an AND in parallel with the walk rather than a third hop. p+3’s lane-0 map is its candidate’s own, precomputed. The walk then composes at most p, p+1 and p+2.
+  - *Why this form, and not never offering p+3:* a lone busy warp keeps its full rate in every cycle, because when the others are empty it starts at lane 0. Never offering p+3 would cost a single-warp kernel a quarter of its slot’s cycles. That is the black eye Daniel’s rule rules out, since general code is often one warp per tier-1 slot.
+  - *What it costs:* p+3 loses the leftover lanes when another slot offers fewer than 6 uops. The pointer still visits every slot every 4 cycles, and D9’s assertion (the pointer slot sends with 2 credited lanes) is unchanged.
+- **EI measures before FA rules on the cost.** The model runs two arms: b2 (this form) and b1 (p+3 never offered), on S1, the 74 kernels, and the single-warp kernels listed separately. The RTL runs b2’s loop through check-ngd. FA takes b2 if the loop closes within 25 and S1 costs 0.2% or less. Between 0.2% and 0.5%, it goes to Daniel. b1 is measured only to price the difference, and is not adopted for the lone-warp reason above.
+- **EI’s in-scope pieces stand.** One condition: if the picks’ one-hot is made at E from ep, cr\_src’s want must still meet its 7.25 from dec\_emit’s own flops (D15 (0)). If it does not, the one-hot stays flopped at X2.
+- **New, each with its negative control:**
+  - a bin for p+3 offered at lane 0, with the other three empty;
+  - a bin for p+3 withheld while another slot has a partial fill;
+  - an assertion that p+3 sends only when the other three send nothing.
+
+**The pop loop, measured (EI-31; FA, 2026-12-20).** b2 is withdrawn. It fails both of rev 76’s tests. On cost, the 74 kernels rise +0.44% and contend +9.5%, where b2 is worse than b1. On depth, the loop is still about 32 NGD, because p+3’s start was already two composition levels deep, the same as p+2’s. The loop is the sender’s map select (9.3), then composition (12), then pop and its copies (11). The RTL keeps the full walk, and these steps replace rev 76’s direction:
+
+- **(i) first: the receiver selects.** Each dec\_slot sends its four candidate maps, not the selected one. Each receiver selects with its own copy of the sender’s pop flops, so the port arrives straight from flops and the select falls to about 3 NGD at the receiver. Each copy is the receiver’s own flop, which satisfies CG-5. An assertion checks every copy against its source each cycle, as the sel\_fn checker does. sl\_sm becomes 4× wider, which is accepted: there is no area budget, and these are wires plus a few flops.
+- **(ii) only if (i) misses 25: precompose a cycle early.** Adjacent slots’ candidate pairs are composed a cycle early (16 a pair) and selected by the two slots’ pop flops. It goes on top of (i), without b2, and leaves one composition level in the loop. Its cost is 16 maps a pair, so take it only if needed.
+- **No change to the schedule.** Both cuts are structural, so cycles must not move. A change in any cycle count, in S1, the 74 kernels or the single-warp set, is a bug in the cut, not a cost to rule on.
+- **Still no budget, waiver or added latency** (rev 76 (a) and (c) stand). If (i) and (ii) together do not reach 25, EI brings the number and FA takes it to AR before any of those.
+- **Bins:** rev 76’s p+3 bins go with b2. Add a bin for a receiver selecting each of the four candidates, and the copy-equivalence assertion’s negative control (one copy forced wrong must fail).
+
+**(i) measured; the loop goes to AR (EI-34; FA-38; FA, 2026-12-20).** (i) is built and correct: no cycle moved, and the copy checks and the four candidate bins pass. It takes the loop from about 32 NGD to 28.5 (dec\_slot) and 29.2 (dec\_emit) flop to flop. Without the fanout term those are 22.4 and 24.7, so what remains is mostly fanout. The loop is now the receiver’s select (5), two composition levels (8–9), the pop by the flags’ count (about 5), and the copies’ fanout. (ii) cannot be built as written. A pair’s candidates exist only at X1’s end, in two modules, and composing them at X2 is as deep as what it replaces. It is withdrawn.
+
+- **Keep (i).** It lands on EI’s branch as the base for what follows.
+- **The in-scope fixes, measured next:** smn’s fanout (about 200 through one inverter), the copies storing pop and flag apart, and per-group copies of the slot’s own none. EI estimates 1–2 NGD each. The fanout split (28.5 against 22.4) says to look hard at fanout first: replicate any high-fanout point whose cone is narrow.
+- **Priced in the model, not built:** two cuts that move cycles, each of which removes a composition level. (α) m2 from a flop: p+2 and p+3 send against the previous cycle’s composition of p+1 and p+2, and hold a cycle when it is stale. (β) The walk capped at two slots a cycle. For each, EI reports S1, the 74 kernels, single-warp and multi-warp, and the loop’s NGD from the RTL estimate.
+- **To AR now, as FA-38.** Rev 76 and 77 rule out a budget, a waiver and added latency at FA’s level, and both (α) and (β) add cycles. If the in-scope fixes do not reach 25, AR chooses among: (α) or (β) at their measured cost, under Daniel’s S1 bar; a declared exception for the residual over 25; or a structural option AR names. FA recommends the cheapest that holds the rules: a cut that costs S1 0.2% or less, otherwise the exception.
+
+**AR’s structure first (AR 585, FA-38; FA, 2026-12-20).** These steps update rev 80’s order and who decides what.
+
+- **(γ) first: Shannon-expand the back of the loop.** Every term after the composition that depends only on the composed result and on flopped state is computed per candidate, off the loop, from the sm flops and the slot’s own flops. That covers the flags’ count, the pointer and nf selects, and bz/none. Each candidate map arrives with its pop/pointer/nf outcome for each case of the composition, so the walk composes outcomes, not maps, and ends in an and-or select of precomputed one-hots (about 2–3 NGD where 5 stood). If the walk is rotated by the pointer p inside the loop, compute it per absolute start slot (4 copies) and select by p’s one-hot last. It is structural, so no cycle may move.
+- **Fanout to 4 or less per leaf** for every copy, with copies per 4-bit group where CG allows (DCGE at least 75% holds; more flops are fine).
+- **Order:** (γ) with the fanout fixes, then (α), then (β). EI builds (γ) and the fanout fixes. EI prices (α) and (β) in the model, reporting S1, the 74 kernels, single-warp and multi-warp, the loop’s NGD and the flop count.
+- **Who decides:** (α) or (β) goes by Daniel’s bar on S1: up to 0.2% is FA’s, 0.2–0.5% is Daniel’s, with the 74 kernels and multi-warp reported beside it. An exception to 25 NGD on a flop-to-flop loop is Daniel’s alone, put to him by AR on FA’s numbers. This corrects rev 80’s last bullet.
+
+**Fanout done, (β) priced (EI-35; FA, 2026-12-20).** The fanout work takes the loop to 27.2 NGD in both units, with the logic alone at 23.5 and 23.6. That work is: smn in 16 copies, pop and flag stored apart, 4-bit select groups, and fv from flops. The residual path is cf, then the select, then w1 and the second composition, then ptr, then pon/nfo/hold, then pop and its copies: about 2.2 over. dec\_slot passes CG, with its lowest DCGE 84% medium, under one shared ct\_en.
+
+- **(α) withdrawn:** m2 is already composed beside w1, so a flopped m2 removes no level.
+- **(β) recorded:** S1 0.0%, the 74 kernels +0.591%, single-warp +0.354%, multi-warp +2.978%, contend +6.23%, RTL 24.4/24.6. It is the fallback, not the choice, because +3% on multi-warp is a black eye that S1 does not show.
+- **(γ) next:** the residual’s back half (ptr, pon/nfo/hold, pop) is what rev 81’s Shannon expansion removes. EI builds it on the fanout work. If it reaches 25, it lands with no cycle moved. If not, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**(γ) built (EI-37; FA, 2026-12-20).** The Shannon-expanded back end is built and cycle-exact, and CG passes. dec\_slot’s selection loop and part placement are now under 25. Two flop-to-flop paths remain, both fanout:
+
+- **dec\_slot at 26.0:** the candidate-map next state (a pop copy, then the rows past the pop, then dec\_map, then the cmi/cmp flops), whose row pair bits fan out 20–34 plus 22. ABC moves it by up to 1.6 between runs.
+- **dec\_emit at 25.4:** the picks’ composition after the receiver select, where one selected em bit fans out to 60.
+
+The fixes stay inside the rules, so nothing goes to AR or Daniel yet:
+
+- **Copies of the em select in dec\_emit,** the fewest that leave margin, split by consumer. Up to about 800 flops is accepted.
+- **Per-output-group pair bits in dec\_map** in dec\_slot, with each pair bit driving 16 or fewer.
+- **The bar:** 24.5 or less flop to flop in both units, on two consecutive check-ngd runs, to absorb ABC’s variation.
+- **Area:** dec\_emit’s cells grew by 47% with (γ). EI reports what grew and shares terms where it costs no depth.
+
+(β) remains the recorded fallback. If the fixes miss, (γ)’s residual and (β)’s price go to AR for Daniel.
+
+**Step 1 measured (EI-38; FA, 2026-12-20).**
+
+- **dec\_emit is closed** at 23.1 flop to flop (inputs 23.7) on three runs, with no flops added. The picks’ second composition reads the composed pair (k2 = m2 ∘ k0), the flag’s mask goes on after the lookup, and pc\[2\]/pc\[3\] reuse w1. dec\_emit’s +28k generic cells are (γ)’s per-pointer-case compositions. They are accepted: sharing more costs about 4 NGD.
+- **dec\_slot is at 25.0–25.5** on the candidate-map next state, which is outside the pop loop: the pop copy, then the row select (fanout 16), then the row bit (fanout 17), then dec\_map\_g, then the flops. (β) is not taken for it, because +3% on multi-warp for 0.5 NGD off the loop is the wrong trade.
+- **Fixes inside the rules:** the row bit’s fanout to 16 or less, and retiming the row select across the pop copies (D computed from the pop’s next state, checked against the loop).
+- **The bar is the rule:** 25.0 or less flop to flop and at inputs, on three consecutive check-ngd runs of the same source. This replaces rev 83’s 24.5.
+- **If both fixes miss,** the residual goes to AR for Daniel, with FA recommending a declared exception over (β).
+
+**(a) built; residual to AR (EI-39, FA-38; FA, 2026-12-20).** Flop to flop is closed in both units: dec\_slot is at 24.8 and dec\_emit at 23.1, and no cycle moved. (b) is withdrawn, because the pop’s next state lands at 23.9 and leaves no room. The residual is dec\_slot’s input path, 25.4 at sl\_sm. It is a cross-unit flop-to-flop path in the (γ) selection loop, ending in the receivers’ pop copies (fanout 11) and their enable.
+
+- **One last try, (c).** Write the latest pop copies every cycle, with no enable on D, inside dec\_slot’s allowance of flops outside the rules.
+- **If (c) misses,** FA recommends to AR, for Daniel, a declared exception of 0.5 NGD or less on that input path, over (β).
+- **Landing.** (i), (γ), step 1 and (a) land once CG, lint and run-rtl pass and IN’s EI-36 fix is in a SWEEP. No budget or waiver is added before Daniel answers.
+
+**Daniel’s ruling on the residual (DA tab rev 158, via AR 587 and FA-38; 2026-12-20).** “We can put in a ratchet NGD waiver for this case. We’ll revisit after top level block construction.” The waiver covers one path: dec\_slot’s sl\_sm/sl\_flag input, from the sender’s flag and v0 flops to the receivers’ cp pop copies. It is entered in rtl/ngd-ratchet.json only if (c) does not bring that path to 25.0 or less. Its cap is the worst of EI’s three or more variants, and it names the deferred v0v-split fix. (β) is not taken. The pop loop is otherwise closed: every other flop-to-flop path in dec\_slot and dec\_emit is 25 NGD or less, and no cycle moved.
+
+**(c) does not fit; the entry stands (EI-40, FA rev 168).** dec\_slot has 24 flops left of its 2% outside the rules (99 of 123 used), and the receiver and own pop copies over 25.0 are 64 to 128 flops in each of four source-neutral variants, 170 in their union. So the ratchet entry is made: one named path, dec\_slot’s sl\_sm, sl\_smn and sl\_flag inputs, capped at the worst variant (25.4 today, lowered if EI’s rerun gives less, never raised), with Daniel’s ruling, AR 587, FA-38 and EI-40 cited and the v0v split named as the deferred fix. The v0v split builds the pop versions per v0 value with no mux after the selection; it nets 0 NGD today for about 80 mux gates, and is built when the selection’s pop bit passes 4 loads for another reason, or when a change frees 0.7 NGD at its output. The spread also showed two paths that are not the exception and are fixed inside the rules before landing: X1 decode’s x1dm (25.3 flop to flop in one variant: copies of its rp bits and an inverter split) and bz\_cd02h’s NGD-7 (13.4 against 12 in one variant: a kept copy of its driver for the port). dec\_slot’s flop to flop is held at 25.0 or less on every variant.
+
+**dec\_slot meets the rule; the known margin (EI-41, FA rev 171).** This wins over the paragraph above. Keeping lv\_cd00h (`(* keep *)`, no logic change) stopped synthesis merging it with its port copy, which was the source of the NGD-7. dec\_slot is now 24.9 flop to flop and 24.9 from its inputs on three runs, with no findings. So nothing goes into rtl/ngd-ratchet.json at landing. The margin is 0.1, and source-neutral variants of the same RTL (reordered statements, renamed declarations) move a single endpoint by up to about 0.6. Each line gives flop to flop, then inputs:
+
+| variant | EI-40 (eb3662a1a) | EI-41 (9e8d4a169) |
+| --- | --- | --- |
+| base | 24.8, 25.4 | 24.9, 24.9 |
+| v1 | 25.0, 25.3 | 25.5, 25.1 |
+| v2 | 25.3, 25.1 | 24.9, 24.9 |
+| v3 | 24.9, 25.4 | 25.1, 25.0 |
+
+Each miss is a single endpoint, and the paths differ from variant to variant: X1 decode (x1dm), the pop copies, and xhl (the uop’s one-hot length, through ccv\_op\_slots’ popcount). The rule is held on the source that lands, not on margin over variants. Before landing, EI makes xhl one-hot per slot kind, because its cone is generated from params/ops.json, so an ops append would otherwise be a fresh roll on dec\_slot. The X1 decode copies (about 200 flops) are not built. Daniel’s ruling stays ready for the named pop path. If a later change to dec\_slot puts that path alone over 25.0, it goes on the ratchet capped at 25.1 (AR 589: the worst variant on 9e8d4a169, never raised), with the v0v split as its deferred fix. Any other path a change puts over 25.0 is fixed inside the rules by whoever made the change. Every change to dec\_slot is held to the three-run bar. That bar (rev 84) is 25.0 or less on three consecutive check-ngd runs of the source that lands, not on every variant (FA rev 173, on AR 589). The variants measure the margin; they are not a pass condition.
+
+**What lands, and who answers a re-roll (EI-42, FA rev 175).** This wins over the xhl sentence above. EI built the xhl one-hot (4a81c82e9, on ei-xhl-oh, run-rtl pass, no flops), and it takes xhl off the list. But as a source change it re-rolled dec\_slot to 25.2 flop to flop (slp\_cd02h, from crw3’s row bit at fanout 24) and 25.5 from its inputs (sl\_sm 25.5, sl\_flag 25.3) on three runs. So 9e8d4a169 lands without it, at 24.9 / 24.9, and the one-hot stays parked. If a later change puts the named path over 25.0, the ratchet keys are NGD-3 sl\_sm\_cd02h, NGD-3 sl\_smn\_cd02h and NGD-3 sl\_flag\_cd02h, each capped at 25.1. On 9e8d4a169’s variants their worst is 25.0, 25.0 and 25.1. EI answers a change to dec\_slot’s own RTL. A change elsewhere that re-rolls dec\_slot, above all an ops.json append through ccv\_op\_slots, also goes to EI, starting from ei-xhl-oh. A re-roll that puts the named path over 25.1, with no fix inside the rules, comes to FA and then AR. The cap is not raised in advance.
+
+**Margin where the cone is generated (EI-45, FA rev 179). This wins over the X1 sentence two paragraphs above.** The first SWEEP after 9e8d4a169 changed ccv\_ops\_pkg (MONITOR’s cls in params/ops.json), and that alone re-rolled dec\_slot from 24.9 to 25.5 flop to flop on three runs. Appends to ops.json are routine, so a 0.1 margin on a cone that ops.json generates would turn the gate red at the next one. The new rule: every dec\_slot endpoint whose cone includes ccv\_op\_attr or ccv\_op\_slots (the X1 decode, xhl and the uop length) lands at 24.4 or less on three runs. That leaves the measured 0.6 of movement. Every other endpoint is held to rev 84’s 25.0. The xhl one-hot (ei-xhl-oh) comes first, then the X1 word copies (about 200 flops) if they are needed. If 24.4 is not reachable inside the rules at a sane cost, DEC lands at 25.0 and FA takes the margin to AR. Also in EI-45: the real check-cg on the merged tree fails both units. dec\_slot has ten CG-1 form findings, fixed by writing each flop every cycle. dec\_emit has 157 flops outside the rules against 141.8 allowed, from ct\_cd02h; the fix computes gp, gn and adj from ct.cr, not flopped. And under rev 92 the top’s mask copy is read only as data, never in an enable.
 
 **Contracts set before the block's session (AR, 2026-10-23).**
 

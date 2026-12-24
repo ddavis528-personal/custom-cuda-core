@@ -2,8 +2,15 @@
 # rau_ctx.sv from base.sv: mkp.py's steps, mkd.py's D view, then CCV-L31's
 # form (tools/split-decl-init.py: bare declarations, values as assigns) and
 # CCV-L30's (hoist.py: each declaration before its first use). Run from
-# anywhere; writes ../rau_ctx.sv (rtl/rau/ once it meets the gate).
+# anywhere; writes rtl/rau/rau_ctx.sv.
 set -euo pipefail
+# RETIRED at 258d870b8 (WA re:WI-108): from 197327bbf (WA rev 244) on,
+# rtl/rau/rau_ctx.sv and its split-out checks are edited by hand, and this
+# pipeline no longer reproduces them. Running it would drop those edits.
+# CCV_DPROTO_FORCE=1 runs it anyway, for history only.
+if [ "${CCV_DPROTO_FORCE:-}" != 1 ]; then
+  echo "dproto/build.sh: retired; rtl/rau/rau_ctx.sv is edited by hand (see ../README.md)" >&2; exit 2
+fi
 cd "$(dirname "$0")"
 t=$(mktemp -d)
 python3 mkp.py base.sv "$t/p.sv" >/dev/null
@@ -16,15 +23,15 @@ python3 shannon.py "$t/d.sv" wpnd_ca02h hpkd_w1_ca02h wage_ca02h
 python3 shannon.py "$t/d.sv" tad_ca02h dcsp_ca02h tkp_ca02h act1_ca02h tkp_ca02h eskn_ca02h tkp_ca02h
 SHANNON_TAG=d python3 shannon.py "$t/d.sv" dead_ca01h dcsp_ca02h tkp_ca02h   # step 121: dead meets the decline counts at their flop
 SHANNON_TAG=v python3 shannon.py "$t/d.sv" fbvok_ca02h mcw_ca02h fbon2_ca02h
-python3 hoist.py "$t/d.sv" ../rau_ctx.sv
+python3 hoist.py "$t/d.sv" ../../../../rtl/rau/rau_ctx.sv
 # CCV-L19: mkd.py's decision-view copies, x_D_caNNh, named x_dv_caNNh in the RTL
-sed -i 's/_D_ca02h/_dv_ca02h/g' ../rau_ctx.sv
+sed -i 's/_D_ca02h/_dv_ca02h/g' ../../../../rtl/rau/rau_ctx.sv
 # CCV-L23: nets over stage-01 inputs only carry stage 01
-for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../rau_ctx.sv; done
-python3 split.py ../rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
+for n in cci_en s1on twh0 mwh0 tgwk tk_en tf_en fw_en; do sed -i "s/\\b${n}_ca02h\\b/${n}_ca01h/g" ../../../../rtl/rau/rau_ctx.sv; done
+python3 split.py ../../../../rtl/rau/rau_ctx.sv ../../../../test/rau/rau_ctx_fv.svh ../../../../test/rau/rau_ctx_in_chk.sv
 # checks only (sim and the formal harness), never the measured design: the
 # synthesis reads define FORMAL and leave SYNTHESIS undefined (tools/ccv_slang.py)
-python3 - ../rau_ctx.sv <<'PY'
+python3 - ../../../../rtl/rau/rau_ctx.sv <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
 s = s.replace("`ifndef SYNTHESIS", "`ifdef RAU_CTX_CHK")
@@ -881,6 +888,97 @@ s = s.replace(a,
 rp("  assign fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));\n",
    "  assign fbvok_ca02h = ekev_q_ca02h ? ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k1_ca02h))) :   // step 168\n"
    "                                      ((|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_k0_ca02h)));\n")
+# step 172 (WA re:WI-98, (a) at N=1): the reservation one cycle late. The
+# decision (dmdf, less fchg) is registered with its victim's slot, one-hot,
+# as fbgs_q; fbr_q, fbrt_q and fbrw_q load from it a cycle later, off
+# dmdf's path. In the gap cycle fbgs_q itself masks the slot from the
+# allocating pickers (tfr, f1): flops only, so the slot is held at once as
+# before. fb_gap_held checks it; CCV_MUT_FB_GAP_OPEN drops the mask.
+rp("  logic [WT1-1:0]  fbrt_q_ca02h;\n",
+   "  logic [WT1-1:0]  fbrt_q_ca02h;\n"
+   "  logic [NT-1:0]   fbgs_q_ca02h;   // step 172: the reservation's gap cycle, the victim's slot one-hot\n"
+   "  logic [NT-1:0]   fbgm_ca02h;     // its mask on the allocating pickers\n"
+   "`ifdef CCV_MUT_FB_GAP_OPEN   // run-rtl.sh's mutant: the gap cycle leaves the victim's slot open\n"
+   "  assign fbgm_ca02h = '0;\n"
+   "`else\n"
+   "  assign fbgm_ca02h = fbgs_q_ca02h;\n"
+   "`endif\n"
+   "  logic            fbg_ca02h;\n"
+   "  assign fbg_ca02h = |fbgs_q_ca02h;\n"
+   "  logic [WT1-1:0]  fbgu_ca02h;     // fbgs_q encoded\n"
+   "  always_comb begin\n"
+   "    fbgu_ca02h = '0;\n"
+   "    for (int u = 0; u < NT; u++) if (fbgs_q_ca02h[u]) fbgu_ca02h = fbgu_ca02h | WT1'(u);\n"
+   "  end\n"
+   "  `CCV_ASSERT(fbgs_oh, (fbgs_q_ca02h & (fbgs_q_ca02h - NT'(1))) == '0)\n")
+rp("  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h));\n",
+   "  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h)) & ~fbgm_ca02h;   // step 172\n")
+rp("  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;\n",
+   "  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h & ~fbgm_ca02h;   // step 172\n"
+   "  `CCV_ASSERT(fb_gap_held, rst_r02h || (!(|(fbgs_q_ca02h & f1_ca02h)) && !(|(fbgs_q_ca02h & tfr_ca02h))))\n")
+rp("  assign fbrn_ca02h = !fchg_ca02h & (dmdf_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));",
+   "  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // step 172")
+rp("    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (dmdf_ca02h ? 1'b1 :",
+   "    fbrn_ca02h == (fchg_ca02h ? 1'b0 : (fbg_ca02h ? 1'b1 :")
+rp("                              fbwv_q_ca02h | fbr_q_ca02h;\n",
+   "                              fbwv_q_ca02h | fbr_q_ca02h | fbg_ca02h;   // step 172\n")
+rp("      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0;\n",
+   "      fbwh_q_ca02h <= '0; fbrw_q_ca02h <= '0; fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0;\n")
+rp("      fbrt_q_ca02h <= ({2{dmdf_ca02h}} & fbvu_ca02h) | ({2{!dmdf_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{dmdf_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!dmdf_ca02h}} & fbrw_q_ca02h);\n",
+   "      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n"
+   "      fbrt_q_ca02h <= ({2{fbg_ca02h}} & fbgu_ca02h) | ({2{!fbg_ca02h}} & fbrt_q_ca02h);\n"
+   "      fbrw_q_ca02h <= ({5{fbg_ca02h}} & enc32(fbwh_q_ca02h)) | ({5{!fbg_ca02h}} & fbrw_q_ca02h);   // fbwh holds: no fchg at the decision\n")
+# step 173 (WA re:WI-99). (B) the gap mask is dead logic: dropped, and
+# fb_gap_occ asserts the victim's slot occupied in the gap (sim, and formal
+# #25 by induction); CCV_MUT_FB_KILLING drops !killing from fbon2, its
+# control. (P2) the fallback's decline cause leaves dcq's path: registered
+# as dcfq_q beside dcq_q and summed at the counters' increment, so it is
+# counted in the same cycle as before. (P1) fbr's clear from a registered
+# res & hpkd (fbrc_q): the reservation drops a cycle later; set wins.
+import re
+rp("  logic [NT-1:0]   fbgm_ca02h;     // its mask on the allocating pickers\n"
+   "`ifdef CCV_MUT_FB_GAP_OPEN   // run-rtl.sh's mutant: the gap cycle leaves the victim's slot open\n"
+   "  assign fbgm_ca02h = '0;\n"
+   "`else\n"
+   "  assign fbgm_ca02h = fbgs_q_ca02h;\n"
+   "`endif\n",
+   "  logic            fbrc_q_ca02h;   // step 173: the reserved waiter took its slot, a cycle ago\n"
+   "  logic [3:0]      dcfq_q_ca02h;   // step 173: the fallback's decline cause (credit, place, cap, kill), registered\n"
+   )
+rp("  logic          fbon2_ca02h;\n",
+   "  logic          fbon2_ca02h;\n"
+   "  logic            fbkg_ca01h;     // the fallback's kill guard\n"
+   "`ifdef CCV_MUT_FB_KILLING   // formal #25's control: a fallback decided during a kill\n"
+   "  assign fbkg_ca01h = 1'b1;\n"
+   "`else\n"
+   "  assign fbkg_ca01h = !killing_ca01h;\n"
+   "`endif\n")
+rp("  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h)) & ~fbgm_ca02h;   // step 172\n",
+   "  assign tfr_ca02h = ~t1v_v_ca02h & ~({NT{fbr_q_ca02h}} & (NT'(1) << fbrt_q_ca02h));\n")
+rp("  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h & ~fbgm_ca02h;   // step 172\n"
+   "  `CCV_ASSERT(fb_gap_held, rst_r02h || (!(|(fbgs_q_ca02h & f1_ca02h)) && !(|(fbgs_q_ca02h & tfr_ca02h))))\n",
+   "  assign f1_ca02h = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;\n"
+   "  // step 173 (WA re:WI-99 (B)): the victim's slot is occupied through the gap, so no picker can take it\n"
+   "  `CCV_ASSERT(fb_gap_occ, rst_r02h || (fbgs_q_ca02h & ~(t1occ_ca02h & t1v_v_ca02h)) == '0)\n")
+n = s.count("fbge_q_ca02h & !killing_ca01h &"); assert n == 5, n
+s = s.replace("fbge_q_ca02h & !killing_ca01h &", "fbge_q_ca02h & fbkg_ca01h &")
+s, n = re.subn(r"2'\((dct_\w*ca02h\[[0-5]\]) \+ dcf_\w*ca02h\[[0-5]\]\)", r"2'(\1)", s); assert n == 36, n
+rp("  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !(res_ca02h & hpkd_ca02h)));   // step 172",
+   "  assign fbrn_ca02h = !fchg_ca02h & (fbg_ca02h | (fbr_q_ca02h & !fbrc_q_ca02h));   // step 173: set wins")
+rp("((res_ca02h & hpkd_ca02h) ? 1'b0 : fbr_q_ca02h)", "(fbrc_q_ca02h ? 1'b0 : fbr_q_ca02h)")
+rp("fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0;\n", "fbrt_q_ca02h <= '0; fbgs_q_ca02h <= '0; fbrc_q_ca02h <= 1'b0;\n")
+rp("      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n",
+   "      fbgs_q_ca02h <= {NT{dmdf_ca02h & !fchg_ca02h}} & fbv1_ca02h;   // step 172\n"
+   "      fbrc_q_ca02h <= fbr_q_ca02h & res_ca02h & hpkd_ca02h;   // step 173\n")
+rp("  assign dc_en_ca02h = dm_en_ca02h | dcq_nz_ca02h;\n",
+   "  assign dc_en_ca02h = dm_en_ca02h | dcq_nz_ca02h | (|dcfq_q_ca02h);   // step 173\n")
+rp("      edmf_q_ca02h <= 1'b0;\n    end else if (dc_en_ca02h) begin\n",
+   "      edmf_q_ca02h <= 1'b0; dcfq_q_ca02h <= '0;\n    end else if (dc_en_ca02h) begin\n"
+   "      for (int i = 0; i < 4; i++) dcfq_q_ca02h[i] <= dcf_ca02h[2 + i][0];   // step 173\n")
+rp("    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];\n",
+   "    for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i] + ((i >= 2) ? {1'b0, dcfq_q_ca02h[(i >= 2) ? i - 2 : 0]} : 2'd0);   // step 173\n")
 open(p, "w").write(s)
 PY
 rm -rf "$t"
+python3 wake.py ../../../../rtl/rau/rau_ctx.sv   # WA re:WI-108: the channel ends

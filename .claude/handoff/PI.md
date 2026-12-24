@@ -19,8 +19,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - Own: sim/pca, test/pca, rtl/pca, `<module>.ngd.json`, PI tab, this
   handoff. Rows to TI (schema/params/stubs/skel), IN (gate/lint/formal
   flow), WA (architecture, budgets, partition).
-- Never commit from scratch worktrees (pca-try, pca-m0, pca-a4, pca-dq,
-  pca-comb, pca-rx2, pca-di, pca-rd, pca-kill); never restore rtl/top/g; never
+- Never commit from scratch worktrees (pca-try, pca-m0, pca-dq, pca-comb,
+  pca-rd, pca-base; list in PI/open-work.md); never restore rtl/top/g; never
   TaskStop a bg-run.sh task. cecmiter.aig is gate scratch: never commit it.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
@@ -28,7 +28,37 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: 1e7ef91b9 (handoff), SCOPED PASS.
+- None. SW-19: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55;
+  answered rev 104, SW rung. TI-977: ff770e49a (pca_stats kill window
+  [t_first, t_home - 1]; the model takes a kill at k+1), pushed ffe065027;
+  answered rev 105, TI rung to merge it into the CCV_RST_LAT push.
+  SI-38 (the same eng_kill_all timeout, on a branch at SWEEP 874a769e3):
+  answered rev 106, SI rung to merge 00f6d4c08. SWEEP 874a769e3 merged,
+  pushed e7f172df7. PI tab at rev 106. Gates take about 3.5 h.
+- Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
+  (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
+  child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
+  u_eng/u_pcsr); each child flops once more = CCV_RST_LAT 2. Five per-child
+  copies (WA's literal form) failed check-cg's BLOCK budget: 244 of 242.6
+  (2% of 12,132). Now 241: PCA's block 2% has 1.6 flops left; any new
+  ungated flop needs a gated group taken away. The unit check
+  (check-cg --unit) does not test the block budget: only the full run does.
+  Before that: OI-480's pca_stats fix (9a72712cb, pushed at 9660087a7).
+- WA confirmed the two-copy form (WA rev 275; PCA tab rev 102: one copy
+  per child CLOCK, margin spent only by gating pca_eng, never a waiver).
+  WA's three checks answered at PI rev 102 (rung): reset NGD 0.0, fanout
+  3/2; block RST-2 (check-cg block_reset) catches an imbalanced 3rd stage
+  (mutant A) but not a balanced one (mutant B: global line report-only,
+  Q-37; exact CCV_RST_LAT is IN's check). Driver $S/ar598/rst2ctl.py runs
+  block_reset on the pca block alone (needs rtl/generated: run gen-params,
+  gen-interfaces, gen-ops, gen-csr, gen-top first in a fresh worktree).
+  TI-972 (TI rev 959): TI's half of CCV_RST_LAT=2 on gate-scratch/TI-rst2
+  for one combined push; PI answered at PI rev 103 (rung): merge 98d9da5a9
+  (0f7ce2053 + 4d5b9b403). If TI rings that pca's block budget is over
+  242.6, gate pca_eng flops (never a waiver).
+  Retired worktrees' diffs and tarballs saved on gate-scratch/PI-pca,
+  archive/pi-wt-retired/ (44e9803dc); Daniel: such saves need no asking.
+  Next: TI-840 (beats 5 -> 4) when it lands (PI/open-work.md item 1).
 
 ## Open work, most urgent first (full state: PI/open-work.md)
 0. Block top done: ccv_pca (5 children, kill entry flops, rinj) is RTL on
@@ -63,11 +93,16 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    div_in loads at beat 0 via div_b0h; worst enable 8.0, check-ngd 23.4,
    run-rtl, formal, svh all pass); re:TI-926 at PI rev 96, TI rung.
    Run the real check-cg --unit pca_eng before any scratch push:
-   cgbudget.py misses CG-2 depth and CG-3. Waiting on TI to merge
-   it into TI-mig and land FA-8 in one gate-push. Next after that: move
-   the beats into sim/pca's core (pca-fa8 holds the five-beat model core,
-   uncommitted) and retire TI's adapter in pca_block.cpp.
-   pca-top's uncommitted copy is superseded.
+   cgbudget.py misses CG-2 depth and CG-3. FA-8 LANDED: TI merged it
+   with 6e8eba06c (TI-935, 3aa125f58); PI merged it at 4e63203aa. The
+   beats are native in sim/pca's core since d92cba2e1 (pushed): DivMsg
+   carries its beat, takeDiv works beat by beat in order, the output
+   sends beat 0 then one beat per fet_can; TI's adapter in pca_block.cpp
+   is retired, and fet_pca_mig's credit returns at the core's take (R10).
+   PI-37 closed at PI rev 98-99 (no ring). pca-fa8 and pca-beat are
+   retired scratch worktrees. Disk lesson: never run heavy checks in a
+   scratch worktree while a gate runs (the first merge gate went red,
+   "No space left on device").
 2. PI-28 (WA ruling A): pca_div merged into pca_eng (13,075 flops; NGD
    24.3 after the t4wc kept copy). Closed at PI rev 78 with those
    figures (95b5e7be0's gate).
@@ -76,8 +111,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    re:RI-116, re:IN-71, re:IN-75 and PI-29/PI-30 closed at PI rev 88.
 4. Scratch worktrees: pca-comb, pca-dq, pca-m0, pca-try and pca-rd hold
    uncommitted edits: leave them (auto mode refused overwriting pca-rd);
-   pca-base is the clean baseline; pca-top holds the block top. Never
-   commit from them. tools/check-ngd-bb.py in pca-top/pca-base is a scratch
+   pca-base is the clean baseline (the rest retired: PI/open-work.md item
+   2). Never commit from them. tools/check-ngd-bb.py in pca-base is a scratch
    copy of check-ngd with PI-29's blackbox patch: never commit it.
    Lessons: an output comes from a kept flop (NGD-7); the block check needs
    a unit at every instance's parameters; check-cg's harness needs every
@@ -85,8 +120,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    ports are held straight, not budgeted. Before every push:
    `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv` and
    `$S/cgbudget.py <unit>` for an `F open False` line.
-5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
-   refused PI's rm): the user deletes them.
+5. Stray logs /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (11 kB;
+   Claude Code's rm safety check refuses them): left in place. Never ask
+   Daniel to clean up PI's disks or files (Daniel, 2026-12-23).
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
@@ -101,7 +137,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   PI tab rev 92; bookmarks IN 105, RI 168, SW 44, PI 92, TI 904, WA 220, FA 122.
   Now PI tab rev 97 (PI-37, re:TI-921, re:TI-926, and a close-out of
   SW route rev 7's IN-91, TI-871, TI-889, TI-899, TI-902: all merged, no
-  ring); bookmarks TI 915, IN 119.
+  ring); bookmarks TI 915, IN 119. SWEEP-15 (release 36aa56a18,
+  source 64be2e6ad) merged as e73023b48. PI tab rev 99 (PI-37 closed
+  with a close-out row, no ring); bookmark TI 922 (TI-935).
 - PI-36 (P1, Needs TI, rung at rev 90 on Daniel's ask): FA-8's beat
   params and schema ahead of TI-840. Correction at rev 91: TI-840 waits on
   no one (IS's ISA text is written, CP-115 done); nothing asked of IS or CP.
@@ -113,6 +151,8 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   on a fetch of TI-mig once it has params and schema. PI may not push to
   gate-scratch/TI-mig; Daniel allowed the FA-8 RTL on gate-scratch/PI-pca
   (PI/rules.md): push it there and raise a row for TI to merge it.
+- PI tab rev 103 (re:OI-480 at 100, AR-598 at 101, re:AR-598 checks at
+  102, re:TI-972 at 103). Merged SWEEP source 3bed903cf (pushed 3a3f0c74f). Bookmarks AR 609, WA 275, PCA spec tab 102.
 - Fridays: no pings (IN-38; IN runs notice.py reach; answer a stray ping
   with one pong).
 

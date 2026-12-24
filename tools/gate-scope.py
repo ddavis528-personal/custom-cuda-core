@@ -27,7 +27,7 @@ ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
 RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "pca_rtl",
-       "dec_rtl", "dec_formal",
+       "syu_rtl", "dec_rtl", "dec_formal",
        "rcu_ls", "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
@@ -61,6 +61,21 @@ PCA_READERS = {
     # Its pca_formal and pca_rtl jobs' comments; a verify.sh change runs ALL.
     "tools/verify.sh": ["pca_rtl", "pca_formal"],
     "rtl/top/wrap/ccv_pca_w.sv": ["top", "svh", "links"],
+    "tools/check-sv-hosted.sh": ["svh", "links"],
+}
+# WI's RAU RTL (WI-115), as PCA_RTL: check-cg and check-ngd (their rtl/**
+# globs and test/rau/cg-units.json), WI's benches (rau_rtl), and the sections
+# that read the block top once ccv_rau lands from sim/rau/rtl-wip/ as an RTL
+# top: its wrapper (top, svh, links) and check-sv-hosted's CCV_RAU_RTL flow
+# (svh, links), which TI adds with the top. Mapped before the top lands, so
+# the landing push is scoped to them. Nothing else reads rtl/rau/; the
+# selftest fails when anything else does (RAU_READERS, as PCA_READERS).
+RAU_RTL = ["cg", "ngd", "rau_rtl", "top", "svh", "links"]
+RAU_READERS = {
+    "tools/check-rau-rtl.sh": ["rau_rtl"],
+    # Its rau_rtl job's comments; a verify.sh change runs ALL.
+    "tools/verify.sh": ["rau_rtl"],
+    "rtl/top/wrap/ccv_rau_w.sv": ["top", "svh", "links"],
     "tools/check-sv-hosted.sh": ["svh", "links"],
 }
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
@@ -108,6 +123,17 @@ GEN_IMPORTS = {   # generator -> the generators that import it
 }
 # The generator phase itself, which runs every one in every gate.
 GEN_PHASE = {"tools/verify.sh", "tools/regen.sh"}
+# TI's schema reader (the scope report's map gap, 2026-12-21): the checks
+# that import tools/ccv_schema.py, each with its sections, and the
+# generators that do (whose own readers then read it). The selftest finds
+# every script that names it in code and fails on one not listed here.
+SCHEMA_READERS = {
+    "tools/check-if.sh": ["iface"],
+    "tools/check-ngd.py": ["ngd"],
+    "tools/check-top-wiring.py": ["top", "links"],
+}
+SCHEMA_GENS = ["tools/gen-interfaces.py", "tools/gen-payload-spec.py", "tools/gen-skel.py",
+               "tools/gen-trust-report.py"]
 
 
 def gen_scope(gen, seen=()):
@@ -177,7 +203,11 @@ MAP = [
     ("tools/rss-run.py", ["cg", "ngd"]),     # check-cg runs every command under it
     ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
     ("tools/check-sv-hosted.sh", ["svh"]),
-    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),
+    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
+    ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
+    # check-skel and check-kernel run it on ccv-skel's port dumps (RA-34);
+    # check-links runs the whole of check-skel.
+    ("tools/check-port-dump.py", ["skel", "kernel", "links"]),
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
@@ -191,6 +221,13 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Its own section only (SW-19's log move, e3d7b4d94, ran ALL; the
+    # 2026-12-24 scope report's map gap).
+    ("tools/check-pca-formal.sh", ["pca_formal"]),
+    ("tools/check-syu-rtl.sh", ["syu_rtl"]),
+    # The interim tops whose block sums are ruled (MA 630, DI-272): read by
+    # check-cg's and check-ngd's block sums and block read alone.
+    ("tools/interim-sums.json", ["cg", "ngd"]),
     ("tools/check-dec-rtl.sh", ["dec_rtl"]),
     ("tools/check-dec-formal.sh", ["dec_formal"]),
     # Map gaps the scope report found (2026-12-12), each on the catch-all:
@@ -219,6 +256,10 @@ MAP = [
     ("tools/gate-scratch.sh", []),
     ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
+    ("tools/gate-times.py", ["iface"]),        # its selftest runs there
+    # Every agent's gate records (Daniel, 2026-12-19): data, read by
+    # gate-times.py check, which iface (ALWAYS) runs.
+    ("docs/gate-times/", []),
     ("tools/bg-run.sh", []),
     ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
@@ -238,9 +279,16 @@ MAP = [
     ("tools/disk-preflight.py", []),
     # regen.sh runs the generators, whose staleness every gate checks.
     ("tools/regen.sh", []),
+    # Map gaps the scope report found (2026-12-18), each on the catch-all:
+    # both run in verify.sh's prelude, which every gate runs: the strict
+    # shim's fixtures (OI-44) and the ISA-sourced parameters (IS-11, TI's).
+    ("tools/check-yosys-strict.sh", []),
+    ("tools/check-isa-params.py", []),
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
+    ("tools/ccv_schema.py", sorted({j for js in SCHEMA_READERS.values() for j in js}
+                                   | {j for g in SCHEMA_GENS for j in gen_scope(g)})),
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
@@ -273,8 +321,12 @@ MAP = [
     ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats", "pca_rtl",
                   "rcu_ls"]),
     # SI's SYU model (SI-4, IN-81): its unit tests, and the skeleton, kernels
-    # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872).
-    ("sim/syu/", ["skel", "kernel", "svh", "syu_unit"]),
+    # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872); and
+    # syu_rtl, whose bench (test/syu/run-rtl.sh) builds syu-test from here and
+    # replays its traces (SI-10). The RTL itself is rtl/syu/ (the rtl/ rule),
+    # and the benches and ccv_syu's staged top, test/syu/top/ until TI's swap
+    # moves it to rtl/syu/, are test/syu/ (SI-31's nit).
+    ("sim/syu/", ["skel", "kernel", "svh", "syu_unit", "syu_rtl"]),
     # FET's model (FA-25, FI-14): its unit tests now, and the skeleton,
     # kernels and SV-hosted run once fet_block.cpp joins blocks.list
     # (TI's makeFet hook, 376a36f14).
@@ -285,6 +337,11 @@ MAP = [
     # lint, cg, ngd, stage and formal with FA's RTL partition.
     # dec_rtl too: EI's RTL benches check the RTL against the model (FA-33).
     ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl"]),
+    # LANE's and SFU's models (lane-impl.md sections 4 and 7; IN-90, RA 272):
+    # the skeleton, kernels and SV-hosted run once makeLane/makeSfu take them
+    # (TI-870); lane_unit joins with LI's first test commit.
+    ("sim/lane/", ["skel", "kernel", "svh"]),
+    ("sim/sfu/", ["skel", "kernel", "svh"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
@@ -321,6 +378,8 @@ MAP = [
     ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
     # PI's PCA RTL (Phase 2; PI-20): PCA_RTL, the sections that read it.
     ("rtl/pca/", PCA_RTL),
+    # WI's RAU RTL (WI-115): RAU_RTL, the sections that read it.
+    ("rtl/rau/", RAU_RTL),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh", "pca_stats"]),
     # Kernels only the RAU model admits (TI-769): check-kernel alone reads
@@ -331,6 +390,12 @@ MAP = [
     # MI's and DI's RTL benches (MI-16; DI-24 (4)) and the units check-cg and
     # check-ngd measure from the same directories.
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
+    # DCU's RTL in the SV top (DI-276, DI-277; MA 630, MA 635): the
+    # interim ccv_dcu driving the top beside the model as its shadow, in
+    # check-sv-hosted's CCV_DCU_RTL flow (svh), which links also runs whole.
+    # rtl/dcu/ (RTL) and sim/dcu/ reach both already.
+    ("test/dcu/ccv_dcu_svh.sv", ["svh", "links", "dcu_rtl"]),
+    ("test/dcu/svh.py", ["svh", "links", "dcu_rtl"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
     # harness if it keeps fixtures there.
@@ -340,6 +405,9 @@ MAP = [
     ("test/dec/cg-units.json", ["cg", "ngd", "dec_rtl"]),
     ("test/dec/", ["dec_unit", "dec_rtl", "dec_formal"]),
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
+    # SI's SYU RTL bench (SI-10, syu_rtl), its units, which check-cg and
+    # check-ngd measure, and the model's harness if it keeps fixtures there.
+    ("test/syu/", ["syu_rtl", "syu_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
     ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
@@ -374,6 +442,26 @@ def jobs():
     s = open(os.path.join(ROOT, "tools", "verify.sh")).read()
     m = re.search(r'^ORDER="([^"]*)"', s, re.M)
     return m.group(1).split()
+
+
+def schema_readers(root=ROOT):
+    """Files under tools/, test/, sim/ that name ccv_schema on a line that is
+    not a comment (an import, or a shell line that runs it)."""
+    import glob
+    out = set()
+    for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", "sim/**/*.sh", "sim/**/*.py"):
+        for f in glob.glob(os.path.join(root, pat), recursive=True):
+            rel = os.path.relpath(f, root)
+            if not os.path.isfile(f) or rel in ("tools/ccv_schema.py", "tools/gate-scope.py"):
+                continue
+            try:
+                text = open(f, errors="replace").read()
+            except OSError:
+                continue
+            if any(re.search(r"\bccv_schema\b", l) and not l.lstrip().startswith("#")
+                   for l in text.splitlines()):
+                out.add(rel)
+    return sorted(out)
 
 
 def scope_of(path):
@@ -500,6 +588,9 @@ def selftest():
     expect(scope(["somewhere/new.txt"])[0] == ALL, "a path the map does not name was scoped")
     expect(scope(["tools/verify.sh"])[0] == ALL, "a change to the gate itself was scoped")
     expect(scope(["tools/new-check.py"])[0] == ALL, "a new tool was scoped")
+    s = scope(["tools/check-port-dump.py"])[0]
+    expect(s != ALL and {"skel", "kernel", "links"} <= set(s),
+           "check-port-dump.py did not reach check-skel, check-kernel and check-links: %s" % (s,))
     expect(scope(["test/new/x.sv"])[0] == ALL, "a new test directory was scoped")
     expect(scope(["sim/src/x.cpp"])[0] == ALL, "ccv-sim's side of sim/ was scoped")
     s, _ = scope(["rtl/ooe/ooe_rob_w.sv"])
@@ -532,10 +623,15 @@ def selftest():
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
     # Every RTL file a RAU bench build names reaches rau_rtl (WI-77: a
     # rau_ctx change in sim/rau/rtl-wip/ skipped its benches and controls).
+    # The RAU RTL lives in rtl/rau/ once moved (WI-104), sim/rau/rtl-wip/
+    # while in progress: either, so long as the bench builds some of it.
     built = re.findall(r"\$PWD/((?:sim|rtl)/[^\s\"]+\.sv)",
                        open(os.path.join(ROOT, "test", "rau", "cg-build.sh")).read())
-    expect(any(f.startswith("sim/rau/") for f in built),
-           "test/rau/cg-build.sh names no RTL under sim/rau/: the rau_rtl claim tests nothing: %s" % built)
+    expect(any(f.startswith(("rtl/rau/", "sim/rau/")) for f in built),
+           "test/rau/cg-build.sh names no RAU RTL (rtl/rau/ or sim/rau/): the rau_rtl claim tests nothing: %s" % built)
+    for f in ("rtl/rau/rau_ctx.sv", "sim/rau/rtl-wip/rau_x.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and "rau_rtl" in s, "RAU RTL at %s skips rau_rtl: %s" % (f, s))
     for f in built:
         s, _ = scope([f])
         expect(s == ALL or "rau_rtl" in s, "%s, which a RAU bench builds, skips rau_rtl: %s" % (f, s))
@@ -544,6 +640,10 @@ def selftest():
     s, _ = scope(["sim/syu/run-tests.sh"])
     expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
            "an SYU model change skips its jobs: %s" % s)
+    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py"):
+        s, _ = scope([t])
+        expect(s != ALL and set(s) <= set(ALWAYS),
+               "%s (prelude) is scoped past the prelude and ALWAYS: %s" % (t, s))
     s, _ = scope(["tools/check-syu-unit.sh"])
     expect(s != ALL and "syu_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-syu-unit.sh does not reach syu_unit alone: %s" % s)
@@ -570,12 +670,40 @@ def selftest():
     expect(s != ALL and {"cg", "ngd"} <= set(s), "test/dec/cg-units.json skips check-cg or check-ngd: %s" % s)
     for p, j in (("test/dec/run-rtl.sh", "dec_rtl"), ("test/dec/run-formal.sh", "dec_formal"),
                  ("tools/check-dec-rtl.sh", "dec_rtl"), ("tools/check-dec-formal.sh", "dec_formal"),
-                 ("sim/dec/dec_core.cpp", "dec_rtl")):
+                 ("sim/dec/dec_core.cpp", "dec_rtl"), ("tools/check-pca-formal.sh", "pca_formal")):
         s, _ = scope([p])
         expect(s != ALL and j in s, "%s skips %s: %s" % (p, j, s))
     s, _ = scope(["rtl/dec/dec_slot.sv"])
     expect(s == ALL or {"s1d", "cg", "ngd", "dec_rtl", "dec_formal"} <= set(s),
            "DEC RTL skips lint, check-cg, check-ngd or its benches and proofs: %s" % s)
+    # SYU's RTL (SI-10): its bench section from rtl/syu/, test/syu/ and
+    # the model it replays, and every file its bench build names.
+    for p, need in (("rtl/syu/syu_ctx.sv", {"s1d", "cg", "ngd", "syu_rtl"}),
+                    ("test/syu/run-rtl.sh", {"syu_rtl", "syu_unit", "cg", "ngd"}),
+                    ("test/syu/cg-units.json", {"syu_rtl", "cg", "ngd"}),
+                    ("test/syu/ctx_tb.cpp", {"syu_rtl"}),
+                    ("sim/syu/syu_core.cpp", {"syu_unit", "syu_rtl"}),
+                    ("sim/syu/rtl-wip/syu_ctx.sv", {"syu_rtl"}),
+                    ("tools/check-syu-rtl.sh", {"syu_rtl"})):
+        s, _ = scope([p])
+        expect(s != ALL and need <= set(s), "%s skips one of %s: %s" % (p, sorted(need), s))
+    # LANE's and SFU's models (IN-90): never ALL; the skeleton, kernels, svh.
+    for p in ("sim/lane/lane_core.cpp", "sim/sfu/sfu_core.cpp"):
+        s, _ = scope([p])
+        expect(s != ALL and {"skel", "kernel", "svh"} <= set(s), "%s: %s" % (p, s))
+    # DCU's RTL in the SV top (DI-277): its shadow wrapper and compare, the
+    # RTL and the model each reach the sv-hosted section and links.
+    for p in ("test/dcu/ccv_dcu_svh.sv", "test/dcu/svh.py", "rtl/dcu/ccv_dcu.sv",
+              "sim/dcu/dcu_core.cpp"):
+        s, _ = scope([p])
+        expect(s != ALL and {"svh", "links"} <= set(s), "%s skips svh or links: %s" % (p, s))
+    s, _ = scope(["tools/interim-sums.json"])
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "interim-sums.json skips check-cg or check-ngd: %s" % s)
+    cgb = os.path.join(ROOT, "test", "syu", "cg-build.sh")
+    if os.path.exists(cgb):
+        for f in re.findall(r"\$PWD/((?:sim|rtl|test)/[^\s\"]+\.(?:sv|cpp))", open(cgb).read()):
+            s, _ = scope([f])
+            expect(s == ALL or "syu_rtl" in s, "%s, which the SYU bench builds, skips syu_rtl: %s" % (f, s))
     s, _ = scope(["tools/check-dec-unit.sh"])
     expect(s != ALL and "dec_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-dec-unit.sh does not reach dec_unit alone: %s" % s)
@@ -647,6 +775,21 @@ def selftest():
     expect(s != ALL and {"top", "links"} <= set(s), "check-top-wiring.py skips top or links: %s" % s)
     for p in ("tools/compiler.lock", "tools/gen-oracle.sh"):
         expect(scope([p])[0] == ALL, "the compiler pin was scoped: %s" % p)
+    # tools/ccv_schema.py (2026-12-21): every script that names it in code
+    # is a listed reader or generator, and its change reaches each reader's
+    # sections and each generator's.
+    found = set(schema_readers())
+    expect(found == set(SCHEMA_READERS) | set(SCHEMA_GENS),
+           "ccv_schema.py is read by %s; SCHEMA_READERS/SCHEMA_GENS list %s: map the difference"
+           % (sorted(found), sorted(set(SCHEMA_READERS) | set(SCHEMA_GENS))))
+    s, _ = scope(["tools/ccv_schema.py"])
+    expect(s != ALL, "ccv_schema.py fell to the catch-all")
+    for x in SCHEMA_READERS:
+        expect(s != ALL and set(scope_of(x)) <= set(s),
+               "a ccv_schema.py change skips a section that runs %s: %s" % (x, s))
+    for g in SCHEMA_GENS:
+        expect(s != ALL and set(gen_scope(g)) <= set(s),
+               "a ccv_schema.py change skips a section that reads %s: %s" % (g, s))
     # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
     for x, js in PCA_READERS.items():
         expect(set(js) <= set(PCA_RTL),
@@ -654,6 +797,21 @@ def selftest():
     for x in rcu_rtl_readers(blk="pca"):
         if x not in PCA_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
+    # The same for rtl/rau/ (WI-115): RAU_RTL holds while nothing else reads it.
+    for x, js in RAU_READERS.items():
+        expect(set(js) <= set(RAU_RTL),
+               "RAU_READERS maps %s to sections outside RAU_RTL: %s" % (x, js))
+    for x in rcu_rtl_readers(blk="rau"):
+        if x not in RAU_READERS and x not in ALWAYS_READERS:
+            bad.append("rtl/rau/ is read by %s, outside RAU_RTL's sections: map it there" % x)
+    for f in ("rtl/rau/rau_kill.sv", "rtl/rau/ccv_rau.sv"):
+        s, _ = scope([f])
+        expect(s != ALL and set(RAU_RTL) <= set(s) and "ooe_rtl" not in s
+               and "rcu_rtl" not in s and "pca_rtl" not in s,
+               "RAU RTL at %s is not scoped to check-cg, check-ngd, its benches and the "
+               "sections that read its wrapper: %s" % (f, s))
+        for x, js in RAU_READERS.items():
+            expect(set(js) <= set(s), "a RAU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["rtl/pca/pca_div.sv"])
     expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal", "top", "svh", "links"} <= set(s)
            and "ooe_rtl" not in s and "rcu_rtl" not in s,

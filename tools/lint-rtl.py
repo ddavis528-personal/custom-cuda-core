@@ -371,9 +371,15 @@ def late_uses(body, start):
 # Who signs (DA-135, 2026-11-24): the architect who owns the block, and no
 # one else -- MA for MIU and DCU, OA for OOE, RA for RCU, AR for the blocks AR
 # owns (every other rtl/ directory). A loop that crosses two blocks needs both
-# architects: "by" is then a list naming each, and nothing more.
+# architects: "by" is then a list naming each, and nothing more. The blocks
+# Daniel has given their own architects since (AR 580): SYU to SA and LANE
+# (with SFU, should it get a directory) to RA (DA rev 150), RAU and PCA to WA
+# (DA rev 139), FET and DEC to FA (AR 528); the ones not yet made are listed
+# now so none of them ever falls back to AR.
 BLOCK_ARCH = (("rtl/ooe/", "OA"), ("rtl/miu/", "MA"), ("rtl/dcu/", "MA"),
-              ("rtl/rcu/", "RA"),
+              ("rtl/rcu/", "RA"), ("rtl/lane/", "RA"), ("rtl/sfu/", "RA"),
+              ("rtl/syu/", "SA"), ("rtl/rau/", "WA"), ("rtl/pca/", "WA"),
+              ("rtl/fet/", "FA"), ("rtl/dec/", "FA"),
               # check-1d's fixtures read as OOE modules unless --signer-path
               # places them elsewhere.
               ("rtl/lint/", "OA"))
@@ -863,7 +869,22 @@ def feedback_loop(deps, flops, reader, read):
     return any(r in cone(deps, flops, deps.get(g, ()))[1] for g in gs for r in rs)
 
 
-def loop_path(deps, flops, reader, read, loop):
+def writes_of(src, name):
+    """The reads of each assignment to name, one set per statement, its
+    right-hand side alone (a lane of a net written per index is a write of
+    its own; OA 771 (3))."""
+    fn, out = module_funcs(src), []
+    for kind, clk, body, ln, pos in always_blocks(src):
+        out += [reads(rhs, fn) for _, lhs, _, rhs in assignments(body) if lhs == name]
+        out += [reads(rhs, fn) for lhs, rhs in concat_assignments(body) if name in lhs]
+    for m in re.finditer(r"\bassign\s+[^;]+;", src):
+        t = m.group(0)[len("assign"):]
+        out += [reads(rhs, fn) for _, lhs, _, rhs in assignments(t) if lhs == name]
+        out += [reads(rhs, fn) for lhs, rhs in concat_assignments(t) if name in lhs]
+    return out
+
+
+def loop_path(deps, flops, reader, read, loop, src=None):
     """A loop of any length, declared by its registers in order (OA's rev
     191): reader is loop[0] or feeds its next value, each register's next
     value depends combinationally on the one before it, and read comes from
@@ -880,6 +901,33 @@ def loop_path(deps, flops, reader, read, loop):
             return "no hop from %s to %s: %s's next value does not depend on it" % (a, b, b)
     if loop[-1] not in cone(deps, flops, [read])[1]:
         return "%s does not come from %s" % (read, loop[-1])
+    # A member left out (OA 771 (3)). The graph is by name, so a net of
+    # several lanes comes from every register any lane reads: ooe_sched's
+    # ca_cq04h read ccnt_cq04h on P1 to P3 and cb_cq04h on P0, whose next
+    # value reads ccnt_cq04h, and "loop cok, cokd, ccnt" passed with
+    # cb_cq04h missing. So each write to the read is held to the loop on its
+    # own: one that does not come from the last register, but from a
+    # register whose next value does (through registers off the loop), reads
+    # the loop through a member it leaves out. A write off the loop entirely
+    # (a constant, an input) is no part of it.
+    if src is not None and read not in flops:   # a register read is its own value
+        inloop, tail = set(loop), loop[-1]
+        for rhs in writes_of(src, read):
+            regs = cone(deps, flops, rhs)[1]
+            if tail in regs:
+                continue
+            seen, todo = set(), [r for r in regs if r not in inloop]
+            while todo:
+                x = todo.pop()
+                if x in seen or x in inloop:
+                    continue
+                seen.add(x)
+                if tail in cone(deps, flops, deps.get(x, ()))[1]:
+                    return "a write to %s comes from %s, not %s, and %s's next value " \
+                        "depends on %s: the loop runs through it, so name it after %s " \
+                        "(OA 771 (3))" % (read, x, tail, x, tail, tail)
+                todo.extend(r for r in cone(deps, flops, deps.get(x, ()))[1]
+                            if r not in inloop)
     return None
 
 
@@ -899,6 +947,61 @@ def clk_domain(name):
     checkable rather than a reading convention."""
     m = CLK_RE.match(name)
     return m.group(2) if m else None
+
+
+def copy_refusal(body, decl, fb_ok, reader, d):
+    """Why reader is not its declared original register again (EI-43), or
+    None. See the copy_of entry's check in CCV-L23."""
+    orig = d.get("copy_of")
+    if "from" in d or "loop" in d:
+        return "a copy takes its original's reads: give no \"from\" or \"loop\""
+    od = decl.get(orig) if isinstance(orig, str) else None
+    if not od or "copy_of" in od:
+        return "%r has no declared feedback reads of its own in this file" % (orig,)
+    reads = od.get("from")
+    if not isinstance(reads, dict) or not reads or \
+            not set(reads) <= fb_ok.get(orig, set()):
+        return "the original's declared reads do not all hold"
+    so, sr = stage_of(orig), stage_of(reader)
+    if so is None or sr is None or so[2] != sr[2]:
+        return "it is not at its original's stage"
+    def writes(name):
+        out, other = [], False
+        for kind, clk, b, ln, pos in always_blocks(body):
+            for p, lhs, op, rhs in assignments(b):
+                if lhs != name:
+                    continue
+                if kind != "ff" or op != "<=":
+                    other = True
+                    continue
+                m = ASSIGN_RE.match(b, p)
+                out.append((pos, b, p, m.end(), " ".join(b[m.end(1):m.start(2)].split()),
+                            clk, " ".join(rhs.split())))
+        for m in re.finditer(r"\bassign\s+[^;]+;", body):
+            if any(lhs == name for _, lhs, _, _ in assignments(m.group(0)[len("assign"):])):
+                other = True
+        if any(name in ns for ns, _ in concat_assignments(body)):
+            other = True
+        return out, other
+    wr, xr = writes(reader)
+    wo, xo = writes(orig)
+    if xr or not wr:
+        return "it must be written in always_ff alone, with <="
+    if len(wr) != len(wo):
+        return "it is written %d time(s), its original %d" % (len(wr), len(wo))
+    for (pr, br, ar, er, ir, cr, rr), (po, bo, ao, eo, io, co, ro) in zip(wr, wo):
+        if pr != po or cr != co:
+            return "a write is not in its original's always_ff"
+        if ir != io or rr != ro:
+            return "a write is not its original's (index %r, next value %r; the " \
+                "original's %r, %r)" % (ir, rr, io, ro)
+        lo, hi = (eo, ar) if ao < ar else (er, ao)
+        between = re.sub(r"\[[^\]]*\]", "", br[lo:hi])
+        if re.search(r"\b(if|else|case[zx]?|begin|end\w*|for|default|unique|priority)\b|:",
+                     between):
+            return "a write is not beside its original's: a branch lies between, so " \
+                "the enable may differ"
+    return None
 
 
 def always_blocks(src):
@@ -924,6 +1027,37 @@ def always_blocks(src):
         out.append((kind, clk, body, line_of(src, m.start()), m.start()))
     return out
 
+
+
+def own_stmt(body):
+    """An always body cut to its own statement: past the event control, one
+    statement (a begin-end block, an if, a case or a simple one; SI-36)."""
+    m = re.match(r"\s*@\s*\(", body)
+    if not m:
+        m = re.match(r"\s*@\s*\*?", body)
+        i = m.end() if m else 0
+    else:
+        _, i = balanced(body, m.end() - 1)
+    return body[:_stmt_end(body, i)]
+
+
+RESET_STAGE_RE = re.compile(r"\b\w+_rst_r\d\dh_n\s*<=\s*(?:rst_n|\w+_rst_r\d\dh_n)\s*;")
+
+
+def reset_stage(own):
+    """True when an always block's own statement only copies rst_n, or an
+    earlier stage, into <x>_rst_r<NN>h_n registers: a block's reset stages,
+    which may run on the ungated core_clk (Daniel, 2026-12-23; AR 598)."""
+    m = re.match(r"\s*@\s*\(", own)
+    if not m:
+        return False
+    _, i = balanced(own, m.end() - 1)
+    rest = own[i:]   # the source is comment-stripped already (strip_comments)
+    if not RESET_STAGE_RE.search(rest):
+        return False
+    rest = RESET_STAGE_RE.sub(" ", rest)
+    rest = re.sub(r"\bbegin\b(\s*:\s*\w+)?|\bend\b(\s*:\s*\w+)?", " ", rest)
+    return not rest.strip()
 
 
 def _stmt_end(t, i):
@@ -979,7 +1113,8 @@ def cond_regions(body):
     return out
 
 
-ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\])?\s*(<=|=)(?!=)\s*([^;]+);")
+ASSIGN_RE = re.compile(r"([a-z]\w*)\s*(?:\[[^\]]*\]\s*)*"
+                       r"(<<<=|>>>=|<<=|>>=|<=|[|&^+\-*/%]?=)(?!=)\s*([^;]+);")
 
 
 def assignments(text):
@@ -995,7 +1130,12 @@ def assignments(text):
     inside parentheses (an if-condition, a macro's or a function's arguments)
     is never an assignment's left-hand side, nor is one after `return`. And a
     candidate so refused consumes nothing past its own name, so the
-    assignment after it is still read, with its own left-hand side."""
+    assignment after it is still read, with its own left-hand side.
+
+    A compound assignment, `x[i] |= y`, reads its own left-hand side: it is
+    yielded as the blocking `x[i] = x[i] | (y)`, so every rule sees both
+    inputs. Before this, none was read at all: its inputs were missing from
+    every cone and stage, and a table read written `x |= tab[i]` was no read."""
     depth, d = [], 0
     for ch in text:
         depth.append(d)
@@ -1012,7 +1152,11 @@ def assignments(text):
                 re.search(r"\breturn\s*$", text[max(0, m.start() - 16):m.start()]):
             pos = m.end(1)
             continue
-        yield m.start(), m.group(1), m.group(2), m.group(3)
+        op, rhs = m.group(2), m.group(3)
+        if op not in ("=", "<="):
+            rhs = "%s %s (%s)" % (text[m.start():m.start(2)].strip(), op[:-1], rhs)
+            op = "="
+        yield m.start(), m.group(1), op, rhs
         pos = m.end()
 
 
@@ -1694,9 +1838,19 @@ def check_file(path, rel):
             # sleeps, may run on the ungated net. Clocking anything else on it
             # silently defeats the gate: the design works, produces identical
             # results, and never saves the power. Nothing in simulation shows it.
+            # The block's own statement only, not the text after it up to
+            # the next construct (always_blocks' body), where a gate's wake_
+            # names would let any block pass by position (SI-36). A reset
+            # stage passes by name: every statement copies rst_n, or an
+            # earlier stage, into an <x>_rst_r<NN>h_n register. Reset flop
+            # stages may run on the ungated core_clk (Daniel, 2026-12-23;
+            # AR 598: they run whatever the gate does).
             if base == "core_clk" and cls_at(pos).kind == "block":
-                body_names = set(re.findall(r"[a-z]\w*", body))
-                if not any("wake" in n or "detect" in n for n in body_names):
+                own = own_stmt(body)
+                body_names = set(re.findall(r"[a-z]\w*", own))
+                if reset_stage(own):
+                    pass
+                elif not any("wake" in n or "detect" in n for n in body_names):
                     add("CCV-L22", ln,
                         "block %r clocks logic on %r, which is the UNGATED "
                         "clock. Only the wake detector may use it; everything "
@@ -2180,7 +2334,8 @@ def check_file(path, rel):
                             # less its offset: the reader's own (OI's rev 189,
                             # OA's rev 212), so its other inputs stay checked.
                             byp_ok.setdefault(reader, {})[rd] = ahead
-            for reader, d in sorted((k, v) for k, v in decl.items() if "." not in k):
+            for reader, d in sorted((k, v) for k, v in decl.items()
+                                    if "." not in k and "copy_of" not in v):
                 reads = d.get("from", [])
                 if not signed(d.get("by"), signers):
                     add("CCV-L23", ln0,
@@ -2223,7 +2378,7 @@ def check_file(path, rel):
                             "give the alignment declared" % (fp, reader, sr[2], rd, sx[2],
                                                              sx[2] - sr[2], ahead))
                     elif "loop" in d:
-                        why = loop_path(graph[0], graph[1], reader, rd, d["loop"])
+                        why = loop_path(graph[0], graph[1], reader, rd, d["loop"], src)
                         if why:
                             add("CCV-L23", ln0,
                                 "%s: %s's declared loop %s for its read of %s does not "
@@ -2239,6 +2394,29 @@ def check_file(path, rel):
                             % (fp, reader, rd, rd, reader))
                     else:
                         fb_ok.setdefault(reader, set()).add(rd)
+            # A kept copy of a loop register (EI-43): the depth rule copies a
+            # register that drives an output, and the copy reads what its
+            # original reads, but closes no loop of its own here. Declared
+            # {"copy_of": <original>}, it takes the original's verified reads
+            # when the lint finds it is that register again: the original's
+            # declared reads all hold, both carry one stage, and each of the
+            # copy's writes is the original's, beside it (same index, same
+            # next value, no branch between, so the same enable), and nothing
+            # else drives it.
+            for reader, d in sorted((k, v) for k, v in decl.items()
+                                    if "." not in k and "copy_of" in v):
+                if not signed(d.get("by"), signers):
+                    add("CCV-L23", ln0,
+                        "%s: %s's declared copy is not an architect's (by %r; it needs "
+                        "%s): each is reviewed before it is listed"
+                        % (fp, reader, d.get("by"), ", ".join(signers)))
+                    continue
+                why = copy_refusal(body, decl, fb_ok, reader, d)
+                if why:
+                    add("CCV-L23", ln0, "%s: %s's declared copy of %s is refused: %s"
+                        % (fp, reader, d.get("copy_of"), why))
+                else:
+                    fb_ok.setdefault(reader, set()).update(fb_ok.get(d["copy_of"], ()))
 
         def rhs_stages(expr, lhs, own=None):
             out = []
@@ -2255,7 +2433,13 @@ def check_file(path, rel):
         def d_side(net):
             """Every read of net is inside an always_ff."""
             reads = [m.start() for m in re.finditer(r"\b%s\b" % re.escape(net), src)
-                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)?=(?!=)", src[m.end():])]
+                     # an assignment's target is no read, a compound one
+                     # ("x |= y") included (MI-225)
+                     # ("x |= y") included (MI-225), and a target with
+                     # any number of indices, "x[i][j] =" (EI-43, DI-303)
+                     if not re.match(r"\s*(?:\[[^\]]*\]\s*)*"
+                                     r"(?:<<<|>>>|<<|>>|[|&^+\-*/%])?=(?!=)",
+                                     src[m.end():])]
             reads = [r for r in reads if not re.search(r"\blogic\b[^;]*$", src[max(0, r - 200):r])]
             return bool(reads) and all(any(a <= r < b for a, b in ff_spans) for r in reads)
 
@@ -2510,6 +2694,19 @@ def conn_key(e):
                                     "port_stage", "deficit", "kind"))
 
 
+PORT_HEADERS = ("_ports.svh", "_bist_ports.svh")   # a block top's, in include order
+
+
+def port_header(name):
+    """A generated port header's path: rtl/top/ports/, or for check-1d's
+    controls the directory CCV_LINT_PORTS_DIR names, which is read first."""
+    for d in [os.environ.get("CCV_LINT_PORTS_DIR", ""),
+              os.path.join(ROOT, "rtl", "top", "ports")]:
+        if d and os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
+    return None
+
+
 def module_headers(src):
     """{module: (ports {name: direction}, body)} for comment-stripped text."""
     out = {}
@@ -2522,13 +2719,17 @@ def module_headers(src):
         if not k:
             continue
         plist, j = balanced(src, j + k.end() - 1)
-        # A block top's port list is generated and included (`include
-        # "<top>_ports.svh", rtl/generated/): read it in place.
-        # (strip_comments blanks the string, so it is found by its name).
+        # A block top's port list is generated and included: `include
+        # "<top>_ports.svh", then "<top>_bist_ports.svh" where the top has
+        # BIST ports (tools/gen-top.py writes and orders both; ccv_syu is the
+        # first real top with the second, SI-35 (2)). Each is read in place,
+        # in that order, so a BIST port is the top's own boundary port.
+        # (strip_comments blanks the string, so each is found by its name.)
         if "`include" in plist:
-            q = os.path.join(ROOT, "rtl", "top", "ports", m.group(1) + "_ports.svh")
-            if os.path.exists(q):
-                plist = plist.replace("`include", strip_comments(open(q).read()), 1)
+            for suf in PORT_HEADERS:
+                q = port_header(m.group(1) + suf)
+                if q and "`include" in plist:
+                    plist = plist.replace("`include", strip_comments(open(q).read()), 1)
         e = src.find("endmodule", j)
         ports, d = {}, None
         for tok in re.finditer(r"\b(input|output|inout)\b|\[[^\]]*\]|([a-z]\w*)\s*(?=,|$)",
@@ -2675,6 +2876,19 @@ def check_connections(src, rel, add, signers, fbdir):
             continue
         fp, decl, _, _ = feedback_decls(fbdir, parent)
         xdecl = {k: v for k, v in decl.items() if "." in k}
+        # Per-kind keys (MA 631/632, DI-271): "<child>[*].<input>" stands for
+        # that input of every instance of <child> in this parent, each
+        # verified exactly as its per-instance key would be; {i} in a field
+        # is the instance's index (its name's trailing number), {inst} its
+        # name. kinds: {per-kind key: {per-instance key: its expansion}}.
+        kinds, krefuse = expand_kinds(xdecl, instances(pbody, local, idx, fbdir))
+        for kk, why in krefuse:
+            add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, kk, why))
+            xdecl.pop(kk, None)
+        for kk, exp in kinds.items():
+            del xdecl[kk]
+            xdecl.update(exp)
+        kind_of = {k: kk for kk, exp in kinds.items() for k in exp}
         table_regs = sibling_tables(pbody, local, idx, fbdir)
         used = set()
         for m in re.finditer(r"\b([a-z]\w*)\s*(#\s*\()?", pbody):
@@ -2800,12 +3014,13 @@ def check_connections(src, rel, add, signers, fbdir):
                            pt[o][0], i, "%02d" % si[2] if cseq else "none", pt[i][1],
                            " combinationally" if comb else "", deficit, child, parent, key))
         for key, d in sorted(xdecl.items()):
+            name = key if key not in kind_of else "%s (as %s)" % (kind_of[key], key)
             why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir)
             if why:
-                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, key, why))
+                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, name, why))
             elif key not in used:
                 add("CCV-L23", 1, "%s: cross-module loop %s names no back edge the "
-                    "connections show (a stale declaration is refused)" % (fp, key))
+                    "connections show (a stale declaration is refused)" % (fp, name))
 
 
 def verify_port_table(n, port, d, body, graph, signers, path):
@@ -3095,6 +3310,50 @@ def helper_self_loop(pbody, inets, onets, inst, pports=None, ostage=None):
     return True
 
 
+KIND_KEY = re.compile(r"([a-z]\w*)\[\*\]\.([a-z]\w*)")
+
+
+def expand_kinds(xdecl, insts):
+    """({per-kind key: {"<inst>.<input>": its declaration}}, [(key, why)
+    refused]) for xdecl's "<child>[*].<input>" keys (MA 632): one
+    per-instance key for every instance of <child>, its fields with {i} (the
+    instance name's trailing number) and {inst} (its name) filled in. A
+    per-kind key that covers no instance, an instance whose name ends in no
+    number while a field reads {i}, or a per-instance key that a per-kind
+    key also covers, is refused."""
+    out, bad = {}, []
+    for kk, d in sorted(xdecl.items()):
+        m = KIND_KEY.fullmatch(kk)
+        if not m:
+            if "[" in kk:
+                bad.append((kk, "a per-kind key is \"<child module>[*].<input>\""))
+            continue
+        child, port = m.groups()
+        cover = sorted(i for i, v in insts.items() if v[0] == child)
+        if not cover:
+            bad.append((kk, "no instance of %s in this module" % child))
+            continue
+        exp = {}
+        for inst in cover:
+            n = re.search(r"(\d+)$", inst)
+            text = json.dumps(d)
+            if "{i}" in text and not n:
+                bad.append((kk, "a field reads {i}, but instance %s's name ends in no number"
+                            % inst))
+                exp = None
+                break
+            text = text.replace("{inst}", inst).replace("{i}", n.group(1) if n else "")
+            k = "%s.%s" % (inst, port)
+            if k in xdecl:
+                bad.append((kk, "%s is declared both per instance and per kind" % k))
+                exp = None
+                break
+            exp[k] = json.loads(text)
+        if exp:
+            out[kk] = exp
+    return out, bad
+
+
 def instances(pbody, local, idx, fbdir=None):
     """{instance: (child, ports, body, {port: expr})} of a parent body."""
     out = {}
@@ -3189,7 +3448,22 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
         writers = [wi]
     loop = d.get("loop") or []
-    if not loop or loop[0] != ri or loop[-1] not in writers:
+    # Several writers whose loops differ by writer (DI-274, MA 633): {i} in
+    # "loop" is each writer's own index (its instance name's trailing
+    # number), and the loop is verified once per writer, every hop.
+    per_writer = len(writers) > 1 and any("{i}" in str(x) for x in loop)
+    if per_writer:
+        lws = []
+        for w in writers:
+            n = re.search(r"(\d+)$", w)
+            if not n:
+                return ("\"loop\" reads {i}, but writer %s's name ends in no number" % w)
+            lw = [str(x).replace("{i}", n.group(1)) for x in loop]
+            if lw[0] != ri or lw[-1] != w:
+                return ("\"loop\" must list its instances from the reader (%s) to each writer: "
+                        "for %s it reads %s" % (ri, w, " -> ".join(lw)))
+            lws.append(lw)
+    elif not loop or loop[0] != ri or loop[-1] not in writers:
         return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (
             ri, " or ".join(writers))
     deps, _ = dep_graph(pbody)
@@ -3214,9 +3488,9 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 todo.extend(deps.get(n, ()))
         return False
     # With several writers (OA-630), the loop closes through each: its last
-    # hop reaches every writer, not only the one it names.
-    for w in writers:
-        lw = loop[:-1] + [w]
+    # hop reaches every writer, not only the one it names; with {i}, every
+    # hop of each writer's own loop.
+    for lw in (lws if per_writer else [loop[:-1] + [w] for w in writers]):
         for a, b in zip(lw, lw[1:]):
             if a not in insts or b not in insts or not feeds(a, b):
                 return "the loop does not close: no output of %s reaches an input of %s" % (a, b)

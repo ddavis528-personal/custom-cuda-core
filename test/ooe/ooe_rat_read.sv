@@ -71,10 +71,21 @@ module ooe_rat_read #(
   input  logic [S*LC-1:0]   restore_ckpt_cq00h,
   input  logic [S-1:0]      squash_cq00h,
   input  logic [S-1:0]      release_cq00h,
+  // The committed width tables' writes (piece (h)).
+  input  logic [S*R-1:0]    rwl_cq00h,
+  input  logic [S*R-1:0]    ret_wc_cq01h,
+  input  logic [S*R*2-1:0]  ret_wv_cq01h,
+  input  logic [S-1:0]      pkl_cq00h,
+  input  logic              pk_v_cq01h,
+  input  logic [LS-1:0]     pk_s_cq01h,
+  input  logic [NG*2-1:0]   pk_w_cq01h,
+  output logic [S*NG*2-1:0] cw_cq02h,
+  output logic [S-1:0]      cwl_cq01h,
   output logic [S*MW-1:0]   rat_cq02h,
   output logic [S*MW-1:0]   crat_cq02h,
   output logic [S*C*MW-1:0] ckpt_cq02h,
-  input  logic              ctl_pkeep          // ooe_rat's control pend-over-event
+  input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event
+  input  logic              ctl_cwkeep         // ooe_rat's control cw-release-kept
 );
   // ooe_rat's capture of the group before last (OI-83 (b)), into the read.
   logic [A-1:0]      po_v_cq02h, po_gwe_cq02h, po_pwe_cq02h;
@@ -88,8 +99,9 @@ module ooe_rat_read #(
     .pw_rst_cq01h, .pw_dst_cq01h, .pw_gwe_cq01h, .pw_gname_cq01h, .pw_pdst_cq01h, .pw_pwe_cq01h, .pw_pname_cq01h,
     .pw_br_cq01h, .pw_ckpt_cq01h, .rgl_cq00h, .rpl_cq00h, .ret_gwe_cq01h, .ret_dst_cq01h, .ret_gname_cq01h,
     .ret_pwe_cq01h, .ret_pdst_cq01h, .ret_pname_cq01h, .restore_cq00h, .restore_ckpt_cq00h, .squash_cq00h,
-    .release_cq00h, .ctl_pkeep, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
-    .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .rat_cq02h, .crat_cq02h, .ckpt_cq02h);
+    .release_cq00h, .ctl_pkeep, .ctl_cwkeep, .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
+    .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .rat_cq02h, .crat_cq02h, .ckpt_cq02h,
+    .rwl_cq00h, .ret_wc_cq01h, .ret_wv_cq01h, .pkl_cq00h, .pk_v_cq01h, .pk_s_cq01h, .pk_w_cq01h, .cw_cq02h, .cwl_cq01h);
   ooe_ratread #(.S(S), .A(A), .GW(GW), .PW(PW)) ooe_ratread (
     .rat_cq02h, .ren_v_cq01h, .ren_slot_cq01h, .ren_rst_cq01h, .ren_src_cq01h, .ren_dst_cq01h, .ren_gwe_cq01h,
     .ren_gname_cq01h, .ren_pguard_cq01h, .ren_pdst_cq01h, .ren_pwe_cq01h, .ren_pname_cq01h, .ren_pq_cq01h,
