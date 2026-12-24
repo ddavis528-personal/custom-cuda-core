@@ -23,6 +23,17 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 192f0a613, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
+  - 2026-12-24: IN-152 ARRIVED in SWEEP 40eaa31b4 (main checkout now at
+    it). ei-dec-emit = ae6d80bfb (merge of 40eaa31b4 + FA's ccp_cd01h
+    copy_of entry; gate-scratch/EI). Lint clean on it. check-ngd dec_slot
+    still reports NGD-3 sl_sm_cd02h 25.0 over => EI-50 (EI rev 83) asks IN
+    to activate IN-149: INTERIM_BASELINE['dec_slot'] {'NGD-3
+    sl_sm_cd02h': 25.15}; IN and FA notified. NEXT when IN's commit is in
+    a SWEEP: merge it, add rtl/ngd-ratchet.json "interim" dec_slot
+    {"NGD-3 sl_sm_cd02h": 25.15} (unless IN writes both), merge
+    ei-dec-emit into ccr-f0003c42-ae1cos (trust-report.md conflicts:
+    take either side, regen rewrites it), gate-push, then the landing row
+    EI-51 with FA rev 185 (7)'s items, IN FYI.
   - FA rev 185 (DEC rev 99) accepted EI-49 in full: M0 accepted (from
     now on the kernel bound is read on all 79 of build/oracle, not 74);
     sample point (ne at the cycle's start) written into D11 (5); widened
@@ -263,7 +274,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 185, AR 603, EI 82, IN 134, DEC 99.
+- Bookmarks: FA 185, AR 603, EI 83, IN 134, DEC 99.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
