@@ -107,7 +107,8 @@ class Loop:
         s.cur[(w, pc)] = 0
 
 def run(recs, a):
-    m = collections.Counter()
+    mm = {False: collections.Counter(), True: collections.Counter()}; warm = {}
+    m = mm[False]
     tg = Tage(a.base, a.tbits, a.tag, tuple(a.hl), 3)
     lp = Loop()
     hist = collections.defaultdict(int); phist = collections.defaultdict(int)
@@ -118,6 +119,9 @@ def run(recs, a):
     mf = {kn: {'div': {}, 'last': {}, 'g': {}, 'l': {}, 'seen': {}} for kn in 'wp'}
     pend = collections.deque(); lpend = collections.deque(); seen = set()
     for (w, kind, op, pc, sz, mask, taken, target, imms) in recs:
+        if kind == 'mark':
+            warm[w] = True; continue
+        m = mm[warm.get(w, False)]
         if kind == 'return':
             m['res'] += 1; m['ret'] += 1
             st = ras[w]
@@ -245,6 +249,9 @@ def run(recs, a):
         phist[w] = ((phist[w] << 2) | ((pc >> 1) & 3)) & 0xFFFF
         bit = 1 if (out == 1 or (out == 2 and (taken & 1))) else 0
         hist[w] = ((h[0] << 1) | bit) & ((1 << 64) - 1)
+    m = mm[False] + mm[True]
+    for k_, v_ in mm[True].items():
+        if isinstance(k_, str): m['w_' + k_] = v_
     return m
 
 def main():

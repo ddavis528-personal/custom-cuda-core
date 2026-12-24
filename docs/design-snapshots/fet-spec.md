@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=150 exported=2026-12-24 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 150 on 2026-12-24 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=151 exported=2026-12-24 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 151 on 2026-12-24 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -841,6 +841,14 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
   - It is PF-17’s signal, real now where AR-24 found none behind PF-15’s hold.
   - PF-17 stays deferred for v1, because more checkpoints cost OOE’s RAT checkpoints (152 bits each) as well as FET’s 911-bit ones, and widen checkpoint\_id.
   - FA brings the ckpt\_full and ckpt\_full\_jump figures over the kernels to AR for PF-17. A count change needs OOE’s figures too.
+
+**F17 (8), the warm region** (rev 151; AR 608, DA rev 164; FA register rev 194). The 97% floor binds performance workloads only: coremark32, coremark128, and each one added later. Each is scored on its warm region. Functional kernels are reported, but are not held to the floor.
+
+- **Region.** A performance workload names a boundary PC. Each warp’s warm region starts at that warp’s first execution of the boundary PC on the correct path and runs to the warp’s exit. A resolution is warm when its branch comes after the warp’s boundary instruction in program order; the cycle it resolves in does not matter. The floor’s figure is predict-correct over the warm resolutions of all the workload’s warps. A workload with no boundary counts every resolution as warm.
+- **CoreMark.** The compiler peels the first iteration. Iterations 2 to N loop at L355c (kernel.s 0x355c, oracle pc 0x455c at today’s pin), which is the boundary. The kernel runs N ≥ 2, set by the iteration poke at word 0x20030.
+- **Size.** A workload’s warm region needs at least 20,000 resolutions. CoreMark at N = 2 gives 67,526 for coremark32 and 270,104 for coremark128.
+- **Bins.** Every F17 (7) bin has a \_warm twin counted by this rule, and so does each F18 stall bin. The model may take the boundary from the oracle, since a model-only counter is a check: a branch is warm when its oracle seq is at least the seq of its warp’s first record at the boundary PC. The workload’s kernel.cfg carries WARM\_PC (TI). CP is asked to emit the address in launch.txt, because it moves with every pin.
+- **Measured** (predsim2, update delay 0, N = 2, warm region), as BTFN / TAGE / TAGE + local / large: coremark32 63.0 / 95.7 / 96.96 / 97.71; coremark128 63.0 / 96.0 / 97.5 / 97.99, flattered by its identical warps. F18 sizes against the warm figure and reports whole-run and cold-region figures beside it.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
