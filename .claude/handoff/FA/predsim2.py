@@ -114,12 +114,13 @@ def run(recs, a):
     lhist = collections.defaultdict(int); lpht = {}; cho = {}
     ras = collections.defaultdict(list)
     lastmask = {}; lastdiv = {}
-    pend = collections.deque(); lpend = collections.deque()
+    pend = collections.deque(); lpend = collections.deque(); seen = set()
     for (w, kind, op, pc, sz, mask, taken, target, imms) in recs:
         if kind == 'return':
             m['res'] += 1; m['ret'] += 1
             st = ras[w]
             if st and st[-1] == target: m['ras_ok'] += 1
+            else: m['ret_x'] += 1
             if st: st.pop()
             continue
         if op == 'CALL':
@@ -144,6 +145,9 @@ def run(recs, a):
             else: pt_eff = pt
         else: pt_eff = pt
         if out != 2 and pt_eff == T: m['ok_hyb'] += 1
+        if pc not in seen:
+            seen.add(pc)
+            if out == 2 or pt_eff != T: m['cold_x'] += 1
         pl = lp.pred(w, pc, back) if a.loop else None
         p = pl if pl is not None else pt
         if out != 2 and pt == T: m['ok_tage'] += 1
