@@ -63,7 +63,6 @@ module ccv_ooe (
   input  logic [31:0] tp_rat_hck_cq00h,
   input  logic [3:0] tp_rat_squash_cq00h,
   input  logic [3:0] tp_rat_release_cq00h,
-  input  logic [3:0] tp_ratmap_mq_cq02h,
   input  logic [61:0] tp_rs_sqf_cq01h,
   input  logic [3:0] tp_rs_cmpl_l_cq00h,
   input  logic [23:0] tp_rs_cmpl_idx_cq00h,
@@ -947,7 +946,7 @@ module ccv_ooe (
   ooe_ratmap #(.S(4), .GW(10), .PB(2), .PW(6), .WB(2), .LW(5)) u_ratmap (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
-    .mq_cq02h(tp_ratmap_mq_cq02h),
+    .mq_cq02h(slot_map_cq02h),
     .rq_cq02h(rename_rq_cq04h),
     .sw_cq02h(decrx_sw_o_cq02h),
     .crat_cq02h(rat_crat_cq04h),

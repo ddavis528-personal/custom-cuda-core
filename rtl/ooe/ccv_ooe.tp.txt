@@ -52,7 +52,6 @@ tp_rat_hbr_cq00h
 tp_rat_hck_cq00h
 tp_rat_squash_cq00h
 tp_rat_release_cq00h
-tp_ratmap_mq_cq02h
 tp_rs_sqf_cq01h
 tp_rs_cmpl_l_cq00h
 tp_rs_cmpl_idx_cq00h
