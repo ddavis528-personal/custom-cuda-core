@@ -221,6 +221,9 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Its own section only (SW-19's log move, e3d7b4d94, ran ALL; the
+    # 2026-12-24 scope report's map gap).
+    ("tools/check-pca-formal.sh", ["pca_formal"]),
     ("tools/check-syu-rtl.sh", ["syu_rtl"]),
     # The interim tops whose block sums are ruled (MA 630, DI-272): read by
     # check-cg's and check-ngd's block sums and block read alone.
@@ -667,7 +670,7 @@ def selftest():
     expect(s != ALL and {"cg", "ngd"} <= set(s), "test/dec/cg-units.json skips check-cg or check-ngd: %s" % s)
     for p, j in (("test/dec/run-rtl.sh", "dec_rtl"), ("test/dec/run-formal.sh", "dec_formal"),
                  ("tools/check-dec-rtl.sh", "dec_rtl"), ("tools/check-dec-formal.sh", "dec_formal"),
-                 ("sim/dec/dec_core.cpp", "dec_rtl")):
+                 ("sim/dec/dec_core.cpp", "dec_rtl"), ("tools/check-pca-formal.sh", "pca_formal")):
         s, _ = scope([p])
         expect(s != ALL and j in s, "%s skips %s: %s" % (p, j, s))
     s, _ = scope(["rtl/dec/dec_slot.sv"])

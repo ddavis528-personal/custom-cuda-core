@@ -22,11 +22,18 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. Next: the daily task's SWEEP-19.
+- Next: the daily task's SWEEP-20. It takes MI ccr-58815650-0ch1hh and DI
+  ccr-5e4d6c70-n6402z (MA 702 lifted the hold), SA's moved tip, IN's
+  c000244e1 and PI's 023ecba55 (SW-19). TI, SI and the default branch stay
+  skipped while they carry b94fe229e's SYU overage (SW-18) until the fix
+  lands (SA-35, SI-37); pre-check check-cg on block syu before taking them.
 
 ## Open work
 
-- Open SW rows: SW-13 (IN: notice.py route rings tab-less RH; drop RH
+- Open SW rows: SW-18 (block syu 65 flops over its 2%, b94fe229e on TI,
+  SI and the default branch; SA-35, SI-37; Daniel's under his 12-23 rule).
+  SW-19 (PCA formal eng_kill_all timeouts; closes once IN c000244e1 and PI
+  023ecba55 have swept in). SW-13 (IN: notice.py route rings tab-less RH; drop RH
   from needs by hand until it lands). Closed: SW-3 to SW-17 (SW-17 at
   rev 64 by SWEEP-16: SI's and EI's roster sessions are released, so both
   are merged and rung now). MI's FYI (SW-15): the dcu=model,miu=model
@@ -42,7 +49,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   rev 165 set; SI: SA rev 67 set, 4; TI: SA rev 67, 67b; WI: IN-146; 7
   pairs dropped; 117 rows waiting), route 11 on 12-22 after SWEEP-18
   (rang MI: MA 671; OI: MA 673; 21 pairs dropped; 78 rows waiting, 61
-  stuck; state /home/user/sw-route.json; bookmarks as of route 11). Each ring-check line carries agent, id,
+  stuck), route 12 on 12-23 after SWEEP-19 (rang MI: MA 691; OI dropped;
+  78 waiting; state /home/user/sw-route.json; bookmarks as of route 12). Each ring-check line carries agent, id,
   answered_by, asks and why; notice.py refuses a drop with no "why", so
   save the subagent's lines verbatim. Ring-check lines use
   "id", not "row".
@@ -56,7 +64,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-18** (12-22, regular): release d049e4edb from 3bed903cf,
+- **Last: SWEEP-19** (12-23, regular, attempt 3): release d36e2d27e from
+  874a769e3, 11 merged, MI/DI/TI/SI/default skipped (SW-18, SW-19, MA 700),
+  SA moved; row at SW rev 73; CI green (run 51429767464, 12-23 20:22 to 12-24 01:30
+  UTC), synth cache published, CI text at SW rev 74; complete. Route 12 rang MI (MA 691).
+  Detail in SW/history.md.
+- SWEEP-18 (12-22, regular): release d049e4edb from 3bed903cf,
   16 branches merged (WI's is in), AR dropped on docs/open-items.md (owner
   settles), gate PASS first try, CI green (run 51059460137, 12:38 to 17:59
   UTC), synth cache published; complete. Row at SW rev 68, CI text rev 69.
