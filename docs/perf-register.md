@@ -89,7 +89,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-33 | Fewer block crossings on the L1-hit path | MIU, DCU, RCU, partitioning | deferred (S1 traces; Q-18) |
 | PF-34 | Same-address combining for atomics, built from lane adds | LANE, RCU, MIU, ISA | deferred (IS-14; DA's response AR-21) |
 | PF-35 | A one-instruction warp reduction in RCU | ISA, RCU, compiler | deferred (IS-14) |
-| PF-36 | Return-address prediction for `ret` | FET | deferred (CP-9; AR-20) |
+| PF-36 | Return-address prediction for `ret` | FET | decided by DA rev 160 unless FA removes ret's stop otherwise: no fetch stall for want of a target (AR 604) |
 | PF-37 | Merge masked lanes at write-back in RCU | RCU, LANE, interfaces | deferred (OA's response IS-10) |
 | PF-38 | The aligned-half fallback pick | scheduler | deferred (over the select stage) |
 | PF-39 | An early MLC-miss notice for demotion | MLC, DCU, MIU, OOE, RAU | deferred (TI-24 (5)) |
@@ -124,8 +124,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
-| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | open, deferred (Daniel, 2026-12-24) |
-| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open, deferred (Daniel, 2026-12-24; carries PF-24) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97%, and no fetch stall for want of a branch target (AR 604) |
+| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): built if PF-71's 97% floor needs it (DA rev 160, AR 604) |
 
 ## Entries
 
@@ -2865,6 +2865,21 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 
 ### PF-71 Dynamic branch prediction past BTFN
 
+- **Decided (Daniel, DA rev 160, 2026-12-24; AR 604).** "We need to
+  target a much higher predict-correct rate: I would say 97 percent is a
+  minimum. We need to implement what's necessary to get there. We also
+  should not have any structural stalls related to branch target
+  generation - we need to fill the gap with prediction of needed". So:
+  (1) predict-correct is at least 97%, as 1 - mispredicts / resolutions
+  (FET F17 (7)'s branch_resolved, wrong path excluded), over guarded
+  branches, rets and register-target jumps, a divergent outcome counting
+  as a mispredict, aggregated over the clean S1 kernels, coremark32 and
+  coremark128 (AR's reading, open to Daniel's amendment). (2) No fetch
+  stall for want of a branch target: D's taken bubble, the stop behind a
+  ret (PF-36) and the wait on a register target go, by prediction where the
+  target is not known in time. FA specifies and sizes it on FI's model; the
+  S1 bar chooses only between designs that meet the floor. PF-72 is built
+  if divergent mispredicts keep the rate under 97%.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

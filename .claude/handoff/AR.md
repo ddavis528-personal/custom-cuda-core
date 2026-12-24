@@ -313,6 +313,18 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   FA: jumps keep checkpoints (F15 (5), OA 702; F5 marked superseded, so
   AR 603 (5)'s jump point was wrong); PF-17 stays deferred for v1;
   counters specified in FET F17 (7). Nothing owed back.
+- DANIEL 12-24 (DA row .160255, DA rev 160), verbatim: "We need to target
+  a much higher predict-correct rate: I would say 97 percent is a minimum.
+  We need to implement what's necessary to get there. We also should not
+  have any structural stalls related to branch target generation - we need
+  to fill the gap with prediction of needed". AR 604 (.980439, rev 620;
+  FA, OA notified): metric = 1 - mispredicts/branch_resolved over
+  guarded+ret+register jumps, divergent = mispredict, clean S1 + cm32 +
+  cm128; no D bubble / ret stop / register-target wait; PF-71 decided,
+  PF-36 decided, PF-72 if needed; OA+FA agree how a predicted target is
+  checked at OOE. ASKED DANIEL, unanswered: (a) does no-stall cover
+  ckpt_full (PF-17; FA defers)? (b) divergent outcomes in the 97%?
+- SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
   records WA-42's dedicated net and DA tab rev 159), pushed 78262f07f.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
