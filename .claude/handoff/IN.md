@@ -52,7 +52,12 @@ state and TI's handover list: search it, don't read it whole).
   gate-scope maps tools/check-pca-formal.sh -> pca_formal (d28d59f69, pushed
   c458b6cde; scope report map gap). Last IN row IN-176 (rev 157, node
   m8yvbw8rqgz.162392). First stale-release flags: WA, WI, SI, PI, MA (row
-  only if flagged again). Open to Daniel: do reset stages count in a block's 2%?
+  only if flagged again).
+- DONE Daniel 2026-12-24: reset stages count in the block 2%; a block over it
+  reviews ungated flops for a clock gate, then goes to Daniel for a
+  provisional waiver. Docs 66654580b (gating, job-gate-push-20261224-170315-2120);
+  IN-177 (rev 158, last row node m8yvbw8rqgz.163021), no ring. QUEUED with the
+  next check-cg change: its over-budget message says review first, then Daniel.
 - DONE SW-19 (IN half): c000244e1 pushed (PCA formal log at
   build/pca-formal.log); IN-175 (rev 155, last row node m8yvbw8rqgz.161706), SW rung.
   SW-18: syu 496/431 under the all-flops 2%; SI/SA's (reported to Daniel).
