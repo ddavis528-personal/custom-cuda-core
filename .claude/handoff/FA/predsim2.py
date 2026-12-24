@@ -114,6 +114,8 @@ def run(recs, a):
     lhist = collections.defaultdict(int); lpht = {}; cho = {}
     ras = collections.defaultdict(list)
     lastmask = {}; lastdiv = {}
+    s4 = {}; r5c = {}; r5t = {}
+    mf = {kn: {'div': {}, 'last': {}, 'g': {}, 'l': {}, 'seen': {}} for kn in 'wp'}
     pend = collections.deque(); lpend = collections.deque(); seen = set()
     for (w, kind, op, pc, sz, mask, taken, target, imms) in recs:
         if kind == 'return':
@@ -160,10 +162,71 @@ def run(recs, a):
         if lastdiv.get(key) and key in lastmask: pm = lastmask[key] & mask
         else: pm = mask if p else 0
         if pm == taken: m['ok_tlm'] += 1
+        # AR 606: PF-72 rungs on the large predictor's uniform guess pt_eff.
+        # r1 last mask; r2 per lane group of 8 (2-bit ctr, majority-trained);
+        # r3 per lane (2-bit ctr). Keyed per warp (kw) and per PC shared (kp);
+        # a key predicts a split only once it has seen one (sticky flag).
+        upm = mask if pt_eff else 0
+        for kn, k in (('w', (w, pc)), ('p', pc)):
+            pr = mf[kn]
+            if pr['div'].get(k) and k in pr['last']: q1 = pr['last'][k] & mask
+            else: q1 = upm
+            m['r1' + kn] += (q1 == taken)
+            gc = pr['g'].setdefault(k, [1] * 4); lc_ = pr['l'].setdefault(k, [1] * 32)
+            if pr['seen'].get(k):
+                q2 = 0; q3 = 0
+                for g in range(4):
+                    if gc[g] >= 2: q2 |= 0xFF << (8 * g)
+                for i in range(32):
+                    if lc_[i] >= 2: q3 |= 1 << i
+                q2 &= mask; q3 &= mask
+            else: q2 = q3 = upm
+            m['r2' + kn] += (q2 == taken); m['r3' + kn] += (q3 == taken)
+            for g in range(4):
+                am = (mask >> (8 * g)) & 0xFF
+                if am:
+                    tk = bin((taken >> (8 * g)) & 0xFF).count('1'); n = bin(am).count('1')
+                    gc[g] = min(3, gc[g] + 1) if 2 * tk >= n else max(0, gc[g] - 1)
+            for i in range(32):
+                if (mask >> i) & 1:
+                    lc_[i] = min(3, lc_[i] + 1) if (taken >> i) & 1 else max(0, lc_[i] - 1)
+            if out == 2:
+                pr['last'][k] = taken; pr['div'][k] = True; pr['seen'][k] = True
+            else: pr['div'][k] = False
         if out == 2:
             lastmask[key] = taken; lastdiv[key] = True
         else:
             lastdiv[key] = False
+        # r4: the lowest n active lanes exit, n from the last split at (w,pc),
+        # if that split was a lowest-n exit. r5: per-lane trip count per
+        # (w,pc,lane): a lane predicts not-taken on its learned trip.
+        k4 = (w, pc); st4 = s4.get(k4)
+        q4 = upm
+        if st4:
+            nn = st4; q4 = mask; c = 0
+            for i in range(32):
+                if c >= nn: break
+                if (q4 >> i) & 1: q4 &= ~(1 << i); c += 1
+            if pt_eff is False and not lastdiv.get(key): q4 = q4
+        m['r4'] += (q4 == taken)
+        ex = mask & ~taken; nex = bin(ex).count('1')
+        low = 0; c = 0
+        for i in range(32):
+            if c >= nex: break
+            if (mask >> i) & 1: low |= 1 << i; c += 1
+        s4[k4] = nex if (out == 2 and ex == low) else None
+        q5 = 0
+        for i in range(32):
+            if (mask >> i) & 1:
+                kk = (w, pc, i); cur = r5c.get(kk, 0); tr = r5t.get(kk)
+                if tr is None: q5 |= (1 << i) if pt_eff else 0
+                elif cur < tr: q5 |= 1 << i
+        m['r5'] += (q5 == taken)
+        for i in range(32):
+            if (mask >> i) & 1:
+                kk = (w, pc, i)
+                if (taken >> i) & 1: r5c[kk] = r5c.get(kk, 0) + 1
+                else: r5t[kk] = r5c.get(kk, 0); r5c[kk] = 0
         # updates, delayed
         pend.append((pc, h, info, out, pt, w, back))
         while len(pend) > a.delay:
