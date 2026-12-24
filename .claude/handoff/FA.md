@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 614, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 187, FI 69, EI 83, OI 613, IN 134. Others as
+AR 620, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 188, FI 69, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,20 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 604 / DA rev 160 (FA rev 188, early answer): predict-correct >= 97%
+  at resolution (guarded br + ret + reg jumps; divergent = miss; aggregate
+  over clean S1 + coremark32/128 priv), and NO target-generation stall
+  (D taken bubble, ret stop, reg target). PF-71 (dyn pred) DECIDED; PF-72
+  (mask) and PF-36 (RAS) if needed. FA to write FET F18 predictor spec,
+  sized on FI's model. Offline (.claude/handoff/FA/predsim2.py over
+  build/oracle + test/bench coremark*priv via gen-oracle.sh): divergence
+  0.04% -> PF-72 not needed for aggregate; coremark32 cold: BTFN 62.9,
+  TAGE 95.1, +local 96.2 (4K/128x16), big 96.7 (warm 97.7). cm128's 4 warps
+  are identical streams (flatters shared tables). 97% at the edge; levers
+  for Daniel: window (>=2 iterations), compiler if-conversion. RAS 8 perfect
+  on coremark. No reg jumps in corpus. Next-fetch BTB at P + TAGE-L hidden
+  by warp interleave. OA asked: predicted target travels with uop (FA pref).
+  NEXT: F18 draft once FI has F17 (7) counters; predictor rungs as knobs.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
