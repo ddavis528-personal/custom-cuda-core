@@ -358,7 +358,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   privwin, predlane, predmerge, rogated, divchw; 1-88 resolutions each),
   by design (callret, retmiss), too short (brs, rope, predswap, stream,
   transp4, provswap). Last-mask PF-72 rescues 0-15%. FA asks AR to take the
-  exemption list to Daniel. AR-606 rung figures not yet given.
+  exemption list to Daniel. FA re:AR-606/607 (FA rev 193): no PF-72 rung
+  reaches 97% on any divergent test, cold or warm (split once, or mask
+  changes every instance); FA advises no PF-72 for v1, size it on a real
+  divergent workload (tracer). F18 counts target vs capacity stalls apart.
+  Put to Daniel with the exemption list, the window and the tracer port.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
