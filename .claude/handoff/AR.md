@@ -304,12 +304,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   fabric dedicated, kill_warp_mask_syu); WI still owes RAU's 4th keep copy.
   Drain: TI took a `level` attribute (TI-962/967, bc8a956ba) instead of
   fixed_latency; no AR need.
-- PF-70/PF-71 opened (Daniel 12-24; fdc8d30e8): dynamic prediction past
-  BTFN; predicted taken mask (carries PF-24). OWED: one AR row to FA (and
-  TI FYI) recording A-42 superseded by BTFN (FA F17 (4) asked), the two PF
-  rows, and the predict-correct rate from the run-tabulate measurement
-  (CCV_FET_IMPL=model, btfn vs nt, logs build/pred-meas/); ask FA/FI for
-  the divergent-mispredict and fwd/bwd counters PF-70/71's signals name.
+- PF-70/PF-71 opened (Daniel 12-24; fdc8d30e8). AR 603 (.978584, rev 614;
+  FA notified): A-42 superseded by BTFN; rate 89.4% BTFN (95.1% clean) vs
+  11.5% nt, FET model, 79 kernels; asked FA/FI for resolved-branch,
+  fwd/bwd and divergent mispredict counters; flagged model jumps taking a
+  checkpoint vs F5/AR 543 (4), and loop's ckpt_full 304 under BTFN (PF-17).
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
   records WA-42's dedicated net and DA tab rev 159), pushed 78262f07f.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply

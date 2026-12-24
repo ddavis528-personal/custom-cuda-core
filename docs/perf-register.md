@@ -2848,6 +2848,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   branch waiting for OOE's resolution, so each one avoided is worth more
   here than F5 assumed. The FET stub, still the default in both hosts
   until FI's M0, predicts everything not-taken.
+  Predict-correct rate (AR 603, 2026-12-24; FET model, 79 kernels): BTFN
+  89.4% (217 mispredicts in 2,052 guarded branches at D), 95.1% on the 70
+  clean kernels; uniform not-taken 11.5%. The count at D includes the
+  wrong path, so the rate is approximate until FET counts resolutions.
 - **Alternative:** a ladder, each rung measured before the next.
   1. *Bimodal:* 2-bit counters indexed by PC. One table shared by every
      warp suits SIMT: the warps run one kernel's code, so they train each
