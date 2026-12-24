@@ -370,6 +370,19 @@ else
   bad "bench ENTRY == the pinned launch.txt's" "gen-oracle ran coremark1 at a stale ENTRY"
 fi
 
+# A warm boundary (WARM_PC, FET F17 (8); FA re:AR-608, AR 608 (4)) moves
+# with every pin as ENTRY does: gen-oracle refuses one the run never
+# reaches. The control is coremark1 with a boundary at an odd address, where no
+# instruction starts (ilen is a whole number of halfwords).
+sw=$B/stale-warm; rm -rf "$sw"; mkdir -p "$sw"; cp -r test/bench/coremark1 "$sw/coremark1"
+echo 'WARM_PC=0x455f' >> "$sw/coremark1/kernel.cfg"
+if swo=$(CCV_ORACLE_DIR="$sw/o" tools/gen-oracle.sh "$sw/coremark1" 2>&1); [ $? = 1 ] &&
+   grep -q "no record at that pc" <<<"$swo" && [ ! -e "$sw/o/coremark1" ]; then
+  say "bench WARM_PC is reached by its oracle" "PASS ($(grep -l '^WARM_PC=' test/bench/*/kernel.cfg | wc -l) configs; a stale one refused)"
+else
+  bad "bench WARM_PC is reached by its oracle" "gen-oracle took coremark1 with an unreached WARM_PC"
+fi
+
 # -- the clean run -----------------------------------------------------------
 log=$B/kernel_vadd.log
 "$SKEL" --kernel "$K" --trace "$B/kernel_vadd.ccvtrace" >"$log" 2>&1
