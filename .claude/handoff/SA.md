@@ -291,7 +291,50 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   --mutate-dedicated control); (b) in Q-42 (cd072c5d8). SYU's RTL unchanged;
   RAU's keep flop on that net is WI's. SA-34 status updated (SA rev 90), P15
   notes it (SYU tab rev 173). No notice needed (close-out).
-  Next from SA: IN's three items; TI's re-gate of the swap; WI's keep flop.
+- TI-970 (TI rev 957): the swap gate (e4138cfe8 on gate-scratch/TI-syutop3)
+  is red only on CCV-L23: u_front.cfcr_cb00h (P15's landed credit) not in
+  ccv_syu.feedback.json. IN's items all passed in that gate. SA signed the
+  feedback route (re:TI-970, SA rev 91): from u_ans.cfcr_o_cb03h, ahead 3,
+  assert syu_top_cru_room; the control must break room (FRONT_NOCFCR only
+  under-issues, so add FRONT_CFCR2X unless NOCFCR is caught on ends-cru-room).
+  Notified SI and TI. When SI names the commit, add cfcr to S19's loop list.
+- SI-35 (SI rev 68) drafted the cfcr entry with control FRONT_NOCFCR (caught
+  only by exact compare). re:SI-35 (SA rev 92): signed, with the control
+  changed to an over-count mutant FRONT_CFCR2X (or cfcr held a cycle too
+  long) caught on ends-cru-room; NOCFCR goes into why. SI-35 (2), the second
+  BIST include in lint-rtl.py, is IN's.
+- SI pushed the cfcr entry at b142d8254 (ccr-7261ed1e-8hpg29), control
+  FRONT_CFCRHOLD caught on ends-cru-drip (CFCR2X reached no trace). Finding:
+  syu_top_cru_room fires on no control (FIFO peaks 2, 4 under ANS_NOFRSV,
+  bound 8; over-count waits in ctx). SA (re:SI re:SI-35, SA rev 93; S19 rev
+  175): loops' claim is exactness, held by compare; cru_room is the overflow
+  backstop. After the swap lands, SI: (a) entries' why says so, (b) try
+  syu_top_cru_rsv (credits - queued - reserved >= 0) as the assert, (c) report
+  the FIFO sizing (9 slots vs S16 'depth is the cru credit') for SA to decide a
+  shrink. No bound change now. TI told to re-merge b142d8254 + IN c1e7db5e2.
+- SI rev 70: SA's lower invariant is not one (a reservation covers a 0 and a
+  count, so it hits -1); the upper form syu_top_cru_rsv, cfree + cfcr <= CD,
+  holds and catches ANS_NOFRSV -> the cfree entry's assert after the swap.
+  FIFO: 9 slots = 2 x credits + 1, 46 flops each, ~378 of ans's 564. SA (SA
+  rev 94; S19 rev 176): SI proves the smallest K (count <= K) on syu_ans under
+  the formal flow; if K < 8, S16 takes K+1 slots (9->5 saves ~184 flops).
+- TI-976 (TI rev 963): THE SWAP LANDED, bd1a4b5d4 (SCOPED PASS 40/40);
+  ccv_syu is SYU in the SV top. SA-31 closed (SA rev 95). Next for SI: SYU's
+  block reset stage for CCV_RST_LAT = 2 (AR 598 (a); as RI's 34137a4c4), which
+  holds TI's all-block RST_LAT push; S19 specifies it (rev 177). SA told SI
+  the order: reset stage, then the why rewrite, cru_rsv, the K proof.
+- SI rev 73: no K < 8 holds under ans's port contract (K=7 fails at frame
+  11); K=8 clean in BMC to 40, induction/PDR open. SA (SA rev 96; S16 and
+  S19, SYU tab rev 178-179): the FIFO stays 9 slots, QD 8; no system-level
+  proof asked. Area lever for later: narrow ans's input contract with
+  assumptions front proves as guarantees.
+- SI rev 75 (FYI): (a) and (b) landed, 4545b2b9f on ccr-7261ed1e-8hpg29 at
+  571a5b08c (SCOPED PASS 40/40): syu_top_cru_rsv is the cfree entry's assert
+  (ANS_NOFRSV trips it); the three entries' why names compare + backstop.
+  SYU's reset stage (3 flops, CG-1 waivers per SA rev 89's rule) rides TI's
+  CCV_RST_LAT push. S19 marked done (SYU tab rev 182).
+  Open for SA: nothing in flight; WI's keep flop on kill_warp_mask_syu (RAU);
+  answer notices as they come.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -302,8 +345,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 90, SI 66, DA 155, WA 209. 
-- Newest SWEEP source merged: c9a0d266a (2026-12-21).
+  FA 51, SA 96, SI 75, DA 155, WA 209. 
+- Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 

@@ -105,7 +105,7 @@
 `define CCV_RST rst_r02h
 module rau_kill #(
   parameter int KILL_LIMIT = ccv_prov_pkg::CCV_RAU_KILL_LIMIT,   // kill_limit's reset
-  parameter int NMC = 2,              // mask copies: kill_warp_mask, rau_ctx's (rau_admit's dropped: no reader; WA rev 245)
+  parameter int NMC = 3,              // mask copies: kill_warp_mask, rau_ctx's, SYU's own net (WA-42); rau_admit's dropped: no reader; WA rev 245
   localparam int NW = ccv_params_pkg::CCV_WARP_CONTEXTS,          // contexts, 32
   localparam int NS = ccv_prov_pkg::CCV_P_MAX_CTA,                // CTA slots, 8
   localparam int NG = ccv_prov_pkg::CCV_P_GRID_ENTRIES,           // grid entries, 8
@@ -163,6 +163,7 @@ module rau_kill #(
   output logic [NW-1:0]        kmask_ca02h,    // kill_warp_mask
   output logic [WE-1:0]        kep_ca02h,      // kill_epoch
   output logic [NW-1:0]        kmask_c_ca02h,  // the mask, rau_ctx's copy
+  output logic [NW-1:0]        kmask_s_ca02h,  // kill_warp_mask_syu: SYU's own net, no other load (WA-42)
   // Kill state, for the other modules' decisions.
   output logic [2:0]           kkind_ca02h,    // with kv or hk0: 0 host, 1 fault, 4-7 machine check (origin in [1:0])
   output logic                 hk0_ca02h,      // a host kill with no broadcast registered in the cycle before
@@ -601,6 +602,7 @@ module rau_kill #(
   end
   assign kmask_ca02h   = msk_q_ca02h[0];
   assign kmask_c_ca02h = msk_q_ca02h[NMC > 1 ? 1 : 0];
+  assign kmask_s_ca02h = msk_q_ca02h[NMC > 2 ? 2 : 0];
 
   // ---- Sticky kill status (KILL_STATUS, 0x14) -----------------------------------------
   // The watchdog writes the acks still out and its origin; a machine check
