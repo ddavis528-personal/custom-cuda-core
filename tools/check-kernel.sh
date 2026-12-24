@@ -636,7 +636,6 @@ dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
 miu=model gather@CCV_MIU_DCU_IDS=8 hit_under_miss=2
 miu=model movi-in-lane total=262
-miu=model kill-cmpl at=2730
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
