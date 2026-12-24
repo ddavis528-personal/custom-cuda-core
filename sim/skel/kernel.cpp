@@ -9478,6 +9478,14 @@ std::string Kernel::loadOracles(const std::string &path) {
     std::string t;
     if (ef >> t) orcs[0].entry = std::strtoull(t.c_str(), nullptr, 0);
   }
+  // The warm boundary likewise, for FET's _warm bins (TI-983): a block
+  // reads it from k_.orcs[0].warm_pc, never from the oracle's directory.
+  {
+    const size_t sl = path.rfind('/');
+    std::ifstream wf((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/warm_pc");
+    std::string t;
+    if (wf >> t) orcs[0].warm_pc = std::strtoull(t.c_str(), nullptr, 0);
+  }
   // The CTA's .shared bytes (launch.txt's, rounded to 128), likewise: the
   // launch description CRU's grid descriptor carries (task 118).
   {
