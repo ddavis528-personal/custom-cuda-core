@@ -1169,7 +1169,8 @@ missrun l1_hit=0 reexec=2
 ldpar  l1_hit=4 hit_under_miss=4
 mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
-vadd4  full_line=4 memop_entries_peak=9 memop_entry_at_send>0
+vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
+vadd4@CCV_OOE_CONFIG=discard_reserve_cond=0 memop_entries_peak=9
 vadd6  full_line=6
 vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
 swap   slot_reuse=2
@@ -1507,10 +1508,12 @@ fi
 # MA-5 (AR 345/347): a memop's credit stands for its MIU queue entry and
 # returns when its completion leaves (a miss's once its last line is sent, DA
 # rev 137, below), 10 a slot; OOE's select waits for one
-# (OI, efe09c78). vadd4 fills slot 0's 10 less OA 752's discard reserve:
-# ordinary memops hold 9, and only a bulk discard takes the 10th
-# (memop_entries_peak, above; OI-476, TI-957; contend's discard_reserved
-# bin, below, shows the 10th still taken).
+# (OI, efe09c78). vadd4 holds no store uncommitted and queues no discard,
+# so under OA 762's condition (discard_reserve_cond 1, the default) P0 keeps
+# no reserve and its ordinary memops fill all 10 (memop_entries_peak=10,
+# above). With the reserve kept unconditionally (vadd4@discard_reserve_cond=0)
+# they hold 9, OA 752's: only a bulk discard takes the 10th (OI-476, TI-957;
+# contend's discard_reserved bin, below, shows the 10th still taken).
 # --break memop-credit-on-take returns it as MIU takes the memop, as before:
 # vadd4 then holds up to 15 entries on slot 0, and MIU refuses each over 10.
 "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-on-take >"$B/kernel_memop-credit-on-take.log" 2>&1
@@ -2365,6 +2368,36 @@ else
     say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr; control caught:$ctl)"
   else
     bad "coremark128, a CE on a parked line" "failed:$why"
+  fi
+fi
+# OA 765-766 (OI-485): a store-less bulk discard (a demotion's discard_all)
+# waits on one P0 memop credit's service, bound by CCV_P_TIMEOUT_MEMOP
+# (discard_wait_free_max); a discard with stores at MIU keeps 64. That bound
+# is loose, so the longest store-less wait is pinned here, on coremark128
+# with the MIU model and a warm MLC (RH's arm, where it was found: about 445
+# in the whole run, OI-485), 50,000 cycles of the partial oracle: under
+# 1,024 and reached, no discard late. Move the pin only by a register row
+# (OA 766). Control: the store-less bound at 64 (CCV_OOE_CONFIG) must fire.
+if [ ! -f "$ecco" ]; then
+  bad "coremark128: store-less discard wait (OA 766)" "no partial oracle ($ecco)"
+else
+  L="$B/kernel_cm128_dwait.log"
+  # The demotions are the discards: RAU at its defaults, not the pins above.
+  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  dw=$(cover "$L" discard_wait_free_max); dl=$(cover "$L" discard_wait_late)
+  why=""
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${dl:-x}" = 0 ] || why="$why discard_wait_late=${dl:-none}"
+  [ "${dw:-0}" -gt 64 ] || why="$why discard_wait_free_max=${dw:-none} (want >64: the bound unexercised)"
+  [ "${dw:-0}" -lt 1024 ] || why="$why discard_wait_free_max=$dw (want <1024)"
+  C="$B/kernel_cm128_dwait_ctl.log"
+  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_OOE_CONFIG=discard_wait_free_max=64 CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$C" 2>"$C.stderr"
+  cl=$(cover "$C" discard_wait_late)
+  if [ "${cl:-0}" -gt 0 ] && grep -aqF "(discard_wait_free)" "$C.stderr"; then :; else why="$why control-at-64-not-caught(discard_wait_late=${cl:-none})"; fi
+  if [ -z "$why" ]; then
+    say "coremark128: store-less discard wait (OA 766)" "PASS (50000 cycles, longest store-less wait $dw, pinned under 1024, none late; control at 64: $cl late)"
+  else
+    bad "coremark128: store-less discard wait (OA 766)" "failed:$why"
   fi
 fi
 rm -rf "$cb/o"

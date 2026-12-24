@@ -48,7 +48,11 @@
 // ctl_regrant: ooe_sched's no_regrant assertion must name it; OA 509),
 // no-hold (select's ret hold removed, ctl_nohold: ooe_sched's ret_holds
 // assertion must name it; OA 510), copy-drift (select's request copy 1
-// cleared after each edge: ooe_sched's select_copies must name it; OA-655).
+// cleared after each edge: ooe_sched's select_copies must name it; OA-655),
+// no-reserve (the model without OA 752's reserve, against RTL that keeps it
+// on P0), rsv-ungated (P0's reserve held up whatever OA 762's condition:
+// the plain reserve, which the model no longer keeps), rsv-low (P0's
+// reserve held down whatever the condition: no reserve under a store).
 //
 // ooe_sched's idle-R force (RA-17): the runs above have no migration
 // under idle_r_k, so testIdleR's (three warps keeping R busy beside warp
@@ -87,6 +91,7 @@ using ccv::ooe::Core;
 const char *ooeTestName();
 int ooeTestRandomRetsHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
 int ooeTestIdleRHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
+int ooeTestLeakP0Hooked(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
 
 void trioConfig(Config &c) {
   c.fits_stale = 6;
@@ -146,6 +151,8 @@ std::map<std::string, unsigned long long> kinds;
 bool core_diverged = false, grant_diverged = false;
 uint64_t errs_seen = 0;   // the model's errors so far in this core
 unsigned control = 0;     // TRIO_CONTROL, as ooe_trio's ctl
+bool rsv_ungated = false; // OA 762's control: P0's reserve held up whatever the condition
+bool rsv_low = false;
 std::map<std::string, unsigned long long> first_kinds;   // each core's first mismatch
 int prev_rq[TR_N], prev_rd[TR_N], t_prev_req[TR_N], t_prev_ready[TR_N];
 unsigned long long grant_cores = 0, grant_first_sum = 0;
@@ -495,6 +502,9 @@ void hook(const Core &c) {
     for (unsigned j = 0; j != NM; ++j) setBit(dut->older_m_cq03h, e * NM + j, t.age[NR + j] < t.age[NR + e]);
   dut->busy_cq03h = sw.sel_busy >> 5;
   dut->cret_cq02h = tp1.w.sel_cret;  // MA-5's credit returns, a cycle ahead (a lead)
+  // OA 762: P0's reserve condition, a cycle ahead; rsv-ungated (the bench's
+  // control) holds it up, the plain reserve the model no longer keeps.
+  dut->rsv_cq02h = ((tp1.w.sel_rsv & 1u) || rsv_ungated) && !rsv_low;
   dut->mig_cq02h = tp1.w.sel_mig;   // RA-17's migration, a cycle ahead (a lead)
   migs += sw.sel_mig;
   forced += sw.sel_mig && ((sw.sel_busy >> 4) & 1u);
@@ -741,8 +751,12 @@ int main(int argc, char **argv) {
     control = n == "no-msd" ? 1 : n == "no-miss-lead" ? 2 : n == "late-leads" ? 3 : n == "no-alloc-lead" ? 4
             : n == "no-ret-hold" ? 5 : n == "no-rep-lead" ? 6 : n == "no-idle-r" ? 7 : n == "no-force" ? 8
             : n == "pay-port" ? 9 : n == "no-home" ? 10 : n == "pay-with-valid" ? 11
-            : n == "no-c9h" ? 12 : n == "regrant" ? 13 : n == "no-hold" ? 14 : n == "copy-drift" ? 15 : 0;
-    if (!control) { std::fprintf(stderr, "trio_tb: unknown control %s\n", c); return 2; }
+            : n == "no-c9h" ? 12 : n == "regrant" ? 13 : n == "no-hold" ? 14 : n == "copy-drift" ? 15
+            : n == "no-reserve" ? 16 : n == "rsv-ungated" ? 17 : n == "rsv-low" ? 18 : 0;
+    // OA 764: an unknown name is a MISSED control, never a caught one.
+    if (!control) { std::fprintf(stderr, "trio_tb: unknown control %s (not run)\n", c); return 0; }
+    rsv_ungated = control == 17;
+    rsv_low = control == 18;
   }
   const unsigned seeds = argc > 1 ? unsigned(std::atoi(argv[1])) : 25;
   ctx = std::make_unique<VerilatedContext>();
@@ -754,6 +768,8 @@ int main(int argc, char **argv) {
   int model_fails = cg.run(seeds, nullptr, hook, trioConfig);
   if (!cg.on()) model_fails += ooeTestRandomRetsHookedWith(std::max(2u, seeds / 4), hook, trioRetConfig);
   if (!cg.on()) model_fails += ooeTestIdleRHookedWith(std::max(1u, seeds / 8), hook, trioIdleRConfig);
+  // OA 762: P0 at its last credit, loads only (rsv-ungated diverges here).
+  if (!cg.on()) model_fails += ooeTestLeakP0Hooked(std::max(2u, seeds / 4), hook, trioConfig);
   cg.close();
   dut->final();
   for (const auto &k : kinds) std::fprintf(stderr, "  %-30s %llu\n", k.first.c_str(), k.second);

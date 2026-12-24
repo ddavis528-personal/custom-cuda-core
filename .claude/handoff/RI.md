@@ -43,9 +43,15 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - AR 598 (CCV_RST_LAT 2) BLOCKED: RCU's reset stage is 34137a4c4 on gate-scratch/RI-rst (3 kept rst copies on core_clk in
   ccv_rcu; killsleep --cg settles 8 cycles). Its gate failed only block RST-2: the generated wrapper ccv_rcu_w's repeaters
   reach reset at 1, u_blk at 2. RI-133 (rev 185) asks TI (wrapper stage, TI-961), AR (which form), IN; all notified.
-  Work branch reset to 58e513b30 (SWEEP c9a0d266a merge, unpushed; rides the next push). When the wrapper matches,
-  merge gate-scratch/RI-rst and gate-push; if the wrapper takes the whole stage, drop RCU's instead.
-- Next row RI-134; RI tab rev 185.
+   When the wrapper matches,
+  merge gate-scratch/RI-rst and gate-push. AR 600 (rev 611): RCU's own stage is the right form; the repeaters reach 2
+  through TI's ccv_common_rpt change (two reset stages; TI-966). Push RI-rst once that change arrives by a SWEEP or merge.
+  SWEEP c9a0d266a merge pushed (23495f779).
+  TI-972: TI's half is gate-scratch/TI-rst2 (fc4c671c2). RI-134 (rev 186) named 34137a4c4 for TI to merge and gate both
+  in one push; RI pushes none of it itself. Watch TI's row for an RCU failure in the combined gate.
+- RI-135 (rev 187): WI carries the run-lockstep.sh re-pin for RAU's 449f75771 kill timing (kpick-drop 1484/1556,
+  kill-k-stop + at:1320; WI-135, RA-278). Review the file once it lands in a SWEEP. Merged SWEEP source 3bed903cf (371693a13).
+- Next row RI-136; RI tab rev 187.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's

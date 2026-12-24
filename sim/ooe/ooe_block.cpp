@@ -251,8 +251,11 @@ private:
     // Coverage bins (docs/coverage.md), counted where the path is taken.
     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
              s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared" ||
-             s == "discard_reserved")
+             s == "discard_reserved" || s == "discard_wait_late")
       k_.hit(n);
+    // OA 766: the longest a store-less bulk discard waited at the head.
+    else if (s == "discard_wait_free_max")
+      k_.peak(n, a);
   }
 
   // -- inputs ---------------------------------------------------------------------------
