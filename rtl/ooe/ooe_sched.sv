@@ -129,6 +129,7 @@ module ooe_sched #(
   input  logic [3:0]        busy_cq03h,    // MIU pipes a bulk discard took
   input  logic [S-1:0]      block_cq03h,
   input  logic [3:0]        cret_cq02h,    // MA-5: a credit back per memop slot next cycle (a lead)
+  input  logic              rsv_cq02h,     // OA 762: P0 keeps OA 752's discard reserve next cycle (a lead)
   input  logic [NR-1:0]     ret_cq03h,     // an RCU entry is a ret (not a copy)
   input  logic [NR-1:0]     brk_cq03h,     // an RCU entry is a branch or call, not a ret (not a copy)
   input  logic              mig_cq02h,     // a migration is in flight next cycle (RA-17; a lead)
@@ -286,12 +287,26 @@ module ooe_sched #(
   // reads this cycle's discard grant (busy) beside its own: a grant is not
   // out of A yet. The discard's own flag (A >= 2, or 1 with no grant now)
   // belongs to the discard sender, at the boundary.
+  // OA 762 (OA 760 (b)): the reserve is kept on P0 only (a bulk discard's
+  // slot), and only while rsv is up: a warp holds an uncommitted store in
+  // its ROB, or a bulk discard is queued (the model's discard_reserve_cond
+  // 1, the default). P1-P3 take the plain rule. Its producer computes the
+  // condition a cycle ahead, as MIU's credit returns are. A change of rsv
+  // moves a flag only at A of 1 or 2, which the enable's boundary term
+  // already covers.
   localparam int DR = ccv_prov_pkg::CCV_MEMOP_CREDITS > 1 ? 1 : 0;
   logic [3:0]    cret_cq03h;              // a credit back on each slot this cycle
+  // P0's A, plus 1, less its reserve (OA 762): A while rsv is up, A + 1
+  // otherwise, captured with A (never below 0), so P0's rule is one
+  // compare on it and rsv stays off select's loop (a mux on rsv after the
+  // grant deepened it). It is captured every cycle, so it never lags rsv.
+  logic [MCW-1:0] cb_cq04h;
+  logic [MCW-1:0] cbn_cq03h;   // cb's next value: A's own sum on A + 1 less the next reserve
   logic [3:0]    cok_cq03h;               // the slots select may grant on
   logic [3:0]    cokd_cq04h;              // the flags last cycle's grants read (held between grants)
   logic          dsc_cq04h;               // last cycle's bulk discard (P0)
-  logic [3:0]    used_cq04h, cok_nx_cq02h, cfp_cq04h;
+  logic [3:0]    used_cq04h, cfp_cq04h;
+  logic [3:1]    cok_nx_cq02h;            // P1 to P3's flags' next values (P0's is cok0_nx_cq02h)
   logic [MCW-1:0] ccnt_cq04h [4];          // last cycle's A
   logic [MCW-1:0] cnx_cq03h [4];
   logic          cone_cq04h, cc_en_cq03h;
@@ -307,19 +322,33 @@ module ooe_sched #(
     cone_cq04h = 1'b0;
     for (int s = 0; s < 4; s++) begin
       cnx_cq03h[s] = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR);
+      cone_cq04h   = cone_cq04h || ccnt_cq04h[s] == MCW'(1 + DR) || ccnt_cq04h[s] == MCW'(1);   // either rule's boundary
     end
+    // The bias joins the flopped count ahead of the grants (one sum, as
+    // cnx's), not after cnx (an incrementer on select's loop).
+    cbn_cq03h = ccnt_cq04h[0] + MCW'(!(rsv_cq02h && DR != 0)) - MCW'(used_cq04h[0]) + MCW'(cret_cq03h[0]);
   end
   // The flag's next value reads the same A, apart: the counter is a
   // stage-04 register (its own state, with the grants that leave it), the
   // flag a stage-03 one select reads beside ready, so A reaches the flag
   // only through the select loop (CCV-L23's declared feedback).
-  logic [MCW-1:0] ca_cq04h [4];
-  always_comb
-    for (int s = 0; s < 4; s++) begin
+  // P1 to P3 read ca; P0 reads ca0, its own net (OA 771 (2)): cb's A + 1
+  // less the reserve, less P0's grant, plus its credit back, under its own
+  // declaration (its loop names cb, which a shared net could not check).
+  logic [MCW-1:0] ca_cq04h [1:3];
+  logic [MCW-1:0] ca0_cq04h;
+  logic           cok0_nx_cq02h;
+  always_comb begin
+    for (int s = 1; s < 4; s++) begin
       ca_cq04h[s]     = ccnt_cq04h[s] - MCW'(used_cq04h[s]) + MCW'(cret_cq03h[s]);
-      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2 + DR) || (ca_cq04h[s] == MCW'(1 + DR) && !(cok_cq03h[s] || busy_cq03h[s]));
+      cok_nx_cq02h[s] = ca_cq04h[s] >= MCW'(2) || (ca_cq04h[s] == MCW'(1) && !(cok_cq03h[s] || busy_cq03h[s]));
     end
+    // P0 takes the same rule on A less its reserve: with rsv up,
+    // A >= 3 || (A == 2 && no grant now), OA 752's. ca0 is cb's A + 1
+    // less the reserve, so its bounds are 3 and 2.
+    ca0_cq04h       = cb_cq04h - MCW'(used_cq04h[0]) + MCW'(cret_cq03h[0]);
+    cok0_nx_cq02h   = ca0_cq04h >= MCW'(3) || (ca0_cq04h == MCW'(2) && !(cok_cq03h[0] || busy_cq03h[0]));
+  end
   assign cc_en_cq03h = gnt_cq04h[N-1:NR] != '0 || dsc_cq04h || cret_cq03h != '0 || cone_cq04h || rst_r01h;
   // cret and dsc capture pulses from outside (CG-5: no enable of this
   // module's own flops can know of them); cokd is read only the cycle
@@ -330,11 +359,18 @@ module ooe_sched #(
   end
   always_ff @(posedge ooe_core_clk)
     if (gnt_en_cq03h) cokd_cq04h <= cok_cq03h;
+  // cb follows rsv, a pulse from outside, every cycle (CG-5: no enable of
+  // this module's own flops knows of it), as cret's capture does.
+  always_ff @(posedge ooe_core_clk)
+    cb_cq04h <= rst_r01h ? MCW'(ccv_prov_pkg::CCV_MEMOP_CREDITS + 1) : cbn_cq03h;
   always_ff @(posedge ooe_core_clk)
     if (cc_en_cq03h)
-      for (int s = 0; s < 4; s++) begin
-        ccnt_cq04h[s] <= rst_r01h ? MCW'(ccv_prov_pkg::CCV_MEMOP_CREDITS) : cnx_cq03h[s];
-        cok_cq03h[s]  <= rst_r01h ? 1'b1 : cok_nx_cq02h[s];
+      begin
+        for (int s = 0; s < 4; s++)
+          ccnt_cq04h[s] <= rst_r01h ? MCW'(ccv_prov_pkg::CCV_MEMOP_CREDITS) : cnx_cq03h[s];
+        cok_cq03h[0] <= rst_r01h ? 1'b1 : cok0_nx_cq02h;
+        for (int s = 1; s < 4; s++)
+          cok_cq03h[s] <= rst_r01h ? 1'b1 : cok_nx_cq02h[s];
       end
   // Select's mask of last cycle's grants, a cross-module loop through the
   // grant register (OA 509): no entry it granted is granted again at the
