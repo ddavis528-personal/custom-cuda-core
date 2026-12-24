@@ -69,7 +69,14 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    CCV_FET_PRED_BTFN as its default; CCV_FET_PRED overrides, bin
    fet_pred_knob). FI-25 and FI-18 closed (FI tab rev 69); TI and FA told.
    74 kernels at defaults: 65 clean, 68 finish, S1 13794 (nt 16257).
-1. (none: BTFN is the param now.)
+1. 53db0046d merges SWEEP-20's source (40eaa31b4). Waits, raised for
+   priority at FI rev 70 (Daniel; TI and OI notified): TI-881 (FI-15, the
+   9 order kernels, the only M0 blocker; still failing at 40eaa31b4),
+   TI-885 (c) DEC stub fetch_fault crack, TI-885 (h) CRU inval drive, OI's
+   CCV_OOE_DRAIN_BOUND (FA-10 (4)) for CCV_FET_MIG_WAIT_BOUND. Merge TI's
+   commit directly when TI names it. FA-26 is landed in substance.
+   EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
+   as a redirect lands; hold across a demotion's drain) in sim/fet.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -82,5 +89,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 69, FA 131, FET spec tab 147, Conventions 24, TI 922, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 70, FA 185, FET spec tab 147, Conventions 24, TI 967, SW 80, OI 682, OA 775, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
