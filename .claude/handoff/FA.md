@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 185, FI 69, EI 82, OI 613, IN 134. Others as
+AR 599, OA 727, TI 922, IS 240, CP 187, WA 230, SA 8, FA 186, FI 69, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -188,6 +188,12 @@ source a1c70b703 (merged 83e12b252).
   ccv_dec 176 flops, 170 in 2 gates, 6/7 outside, NGD 5.0/3.2, 211 cells.
   Landing row (FA rev 184 (7)) must carry: ccv_dec nums, dec_emit ops-cone
   vs 24.4, dec_slot 3-run figures, lint verdict on ccp_cd01h, contend trace.
+- EI-50 (EI rev 83; FA rev 186): IN-152 in SWEEP 40eaa31b4 (merged here);
+  lint accepts ccp_cd01h copy_of. check-ngd: sl_sm_cd02h over 25 on landed
+  source -> outcome 1: EI asked IN for INTERIM_BASELINE dec_slot
+  {'NGD-3 sl_sm_cd02h': 25.15} (AR 589 cap 25.1 + 0.05). FA confirmed cap
+  (not depth+0.05), sl_sm only. FA-38 waits on IN's key in a SWEEP, then
+  EI's landing row.
 - EI-43 (FA rev 177): DEC landing waits on IN's lint fixes (multi-index LHS;
   copy_of form); FA then signs ccp_cd01h in dec_emit.feedback.json.
 - WA-39/WI-101 (FA rev 147 corrects rev 146): with WI's knobs (RAU model,
