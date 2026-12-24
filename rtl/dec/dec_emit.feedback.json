@@ -1,5 +1,5 @@
 {
-  "_comment": "CCV-L23's declared feedback for dec_emit's credit loop (DEC D14 (3), (c1)); signed by FA, DEC's architect (FA rev 144, EI-29; AR 583: FA signs DEC's declarations). ccp_cd01h, the ports' copy, closes its loop through dec_slot and is declared in ccv_dec's file at step 5, by FA.",
+  "_comment": "CCV-L23's declared feedback for dec_emit's credit loop (DEC D14 (3), (c1)); signed by FA, DEC's architect (FA rev 144, EI-29; AR 583: FA signs DEC's declarations). ccp_cd01h, the ports' copy, is declared as cc_cd01h's copy (FA rev 182; IN-152's copy_of form).",
   "reads": {
     "cc_cd01h": {
       "from": {
@@ -13,6 +13,12 @@
       "by": "FA",
       "date": "2026-12-20",
       "why": "DEC's conservative credit view (DEC D14 (3), (c1)). cc holds E's count two cycles on (count + credit - valid - send). The selection reads it through the view's tables and X2's picks, whose send is that count's next spend, so the read is two stages ahead by design."
+    },
+    "ccp_cd01h": {
+      "copy_of": "cc_cd01h",
+      "by": "FA",
+      "date": "2026-12-21",
+      "why": "cc_cd01h's (* keep *) port copy, which the depth rule requires (a register that drives an output is copied); same next value, same block and clock, no enable, so its reads are cc_cd01h's on the loop FA signed (FA rev 144, EI-29; FA rev 177, EI-43; IN-152)."
     }
   }
 }
