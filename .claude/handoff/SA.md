@@ -350,7 +350,13 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   (2) tw/mw join the slice's gated group, led by ev from P14's stage-1 hit
   (64; same decode as tw_hit, ngd numbers, DCGE >= 75% x3, wake at P+5, a
   no-ev control). Margin 30. Record in S15/S19 when it lands.
-  Next from SA: SI's SA-35 fix landing; WI's keep flop on kill_warp_mask_syu.
+- SI-37 landed (462372adc, SI rev 77): all conditions met; kd waiver
+  removed; tw/mw gated (slice DCGE 99-100%, ctx 21.1/21.8, S1 +0.000%).
+  Model change: P5's clocked set takes the wake's stage 1. SA accepted
+  (SA rev 102); P5 and S19 record it (SYU tab rev 184). SA-35 closes when
+  SW's redo counts <= 431 with IN's tool (arithmetic 401). SI-38 (PCA formal
+  BMC budget) is PI's/IN's, not SA's.
+  Next from SA: SW's redo count -> close SA-35; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -361,8 +367,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 101, SI 76, DA 155, WA 209. 
-- Newest SWEEP source merged: 3bed903cf (2026-12-22, at 13c77e69f).
+  FA 51, SA 102, SI 78, DA 155, WA 209. 
+- Newest SWEEP source merged: 874a769e3 (2026-12-24, at abfd0745e).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
