@@ -22,7 +22,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- None. SWEEP-17 is complete (CI green, cache published).
+- None. Next: the daily task's SWEEP-19.
 
 ## Open work
 
@@ -40,8 +40,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   OI-450, RA 272, RI-122, RI-123; none dropped; 100 rows waiting), route
   10 on 12-21 after SWEEP-17 (rang DI: IN-143; EI: 11 rows, AR 583 and FA
   rev 165 set; SI: SA rev 67 set, 4; TI: SA rev 67, 67b; WI: IN-146; 7
-  pairs dropped; 117 rows waiting; state /home/user/sw-route.json;
-  bookmarks as of route 10). Each ring-check line carries agent, id,
+  pairs dropped; 117 rows waiting), route 11 on 12-22 after SWEEP-18
+  (rang MI: MA 671; OI: MA 673; 21 pairs dropped; 78 rows waiting, 61
+  stuck; state /home/user/sw-route.json; bookmarks as of route 11). Each ring-check line carries agent, id,
   answered_by, asks and why; notice.py refuses a drop with no "why", so
   save the subagent's lines verbatim. Ring-check lines use
   "id", not "row".
@@ -55,7 +56,12 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-17** (12-21, regular): release 826b3f35b from c9a0d266a,
+- **Last: SWEEP-18** (12-22, regular): release d049e4edb from 3bed903cf,
+  16 branches merged (WI's is in), AR dropped on docs/open-items.md (owner
+  settles), gate PASS first try, CI green (run 51059460137, 12:38 to 17:59
+  UTC), synth cache published; complete. Row at SW rev 68, CI text rev 69.
+  Detail in SW/history.md.
+- SWEEP-17 (12-21, regular): release 826b3f35b from c9a0d266a,
   15 branches merged, WI dropped on rtl/cg-waivers.json (owner settles),
   gate PASS first try, CI green (run 50796180152, 12:02 to 16:05
   UTC), synth cache published; complete. Row at SW rev 66, CI text rev 67. Detail in SW/history.md.

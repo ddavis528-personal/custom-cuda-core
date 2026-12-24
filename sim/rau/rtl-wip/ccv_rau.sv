@@ -187,7 +187,7 @@ module ccv_rau (
   logic               cqb_ca02h;
   logic               sfv_ca02h, rf_ca02h, apend_ca02h;
   logic [WSL-1:0]     sfs_ca02h;
-  logic [NS-1:0]      sret_ca02h, crd_ca02h;
+  logic [NS-1:0]      sret_ca02h, crd_ca02h, crl_ca02h;
   logic [NG-1:0]      fsel_ca02h;
   logic [NW*WSL-1:0]  cslot_ca02h;
   logic [NW*5-1:0]    cwic_ca02h;
@@ -251,6 +251,7 @@ module ccv_rau (
     .kmask_ca02h    (kill_warp_mask),
     .kep_ca02h      (kill_epoch),
     .kmask_c_ca02h  (kmask_c_ca02h),
+    .kmask_s_ca02h  (kill_warp_mask_syu),
     .kkind_ca02h    (kkind_ca02h),
     .hk0_ca02h      (hk0_ca02h),
     .kph_ca02h      (kph_ca02h),
@@ -376,6 +377,7 @@ module ccv_rau (
     .apend_ca01h    (apend_ca02h),
     .sret_ca01h     (sret_ca02h),
     .crd_ca01h      (crd_ca02h),
+    .crl_ca01h      (crl_ca02h),
     .zdv_ca00h      (spm_rau_zero_done_valid),
     .dlv_ca00h      (miu_rau_drain_valid),
     .dl_ca01h       (miu_rau_drain_payload.drained_slots),
@@ -384,8 +386,6 @@ module ccv_rau (
     .zwk_ca02h      (rau_spm_zero_wake),
     .zd_cr_ca01h    (spm_rau_zero_done_credit),
     .zd_sl_ca01h    (spm_rau_zero_done_stall),
-    .dl_cr_ca01h    (miu_rau_drain_credit),
-    .dl_sl_ca01h    (miu_rau_drain_stall),
     .alv_ca02h      (alv_ca02h),
     .ilv_ca01h      (ilv_ca02h),
     .zp_ca03h       ({rau_spm_zero_payload.spm_limit, rau_spm_zero_payload.spm_base}),
@@ -542,6 +542,7 @@ module ccv_rau (
     .apend_ca02h    (apend_ca02h),
     .sret_ca02h     (sret_ca02h),
     .crd_ca02h      (crd_ca02h),
+    .crl_ca02h      (crl_ca02h),
     .fsel_ca02h     (fsel_ca02h),
     .clive_ca02h    (clive_ca02h),
     // channel ends
@@ -585,5 +586,9 @@ module ccv_rau (
   assign rau_syu_alloc_tid    = '0;
   assign rau_cru_grid_evt_tid = '0;
   assign rau_spm_zero_tid     = '0;
+  // ccv_miu_rau_drain is a level (schema level; TI-962 (b), TI-967): no
+  // credit and no stall; the checker bank holds both low.
+  assign miu_rau_drain_credit = 1'b0;
+  assign miu_rau_drain_stall  = 1'b0;
 `endif
 endmodule

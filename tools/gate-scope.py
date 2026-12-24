@@ -205,6 +205,9 @@ MAP = [
     ("tools/check-sv-hosted.sh", ["svh"]),
     ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
     ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
+    # check-skel and check-kernel run it on ccv-skel's port dumps (RA-34);
+    # check-links runs the whole of check-skel.
+    ("tools/check-port-dump.py", ["skel", "kernel", "links"]),
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
@@ -582,6 +585,9 @@ def selftest():
     expect(scope(["somewhere/new.txt"])[0] == ALL, "a path the map does not name was scoped")
     expect(scope(["tools/verify.sh"])[0] == ALL, "a change to the gate itself was scoped")
     expect(scope(["tools/new-check.py"])[0] == ALL, "a new tool was scoped")
+    s = scope(["tools/check-port-dump.py"])[0]
+    expect(s != ALL and {"skel", "kernel", "links"} <= set(s),
+           "check-port-dump.py did not reach check-skel, check-kernel and check-links: %s" % (s,))
     expect(scope(["test/new/x.sv"])[0] == ALL, "a new test directory was scoped")
     expect(scope(["sim/src/x.cpp"])[0] == ALL, "ccv-sim's side of sim/ was scoped")
     s, _ = scope(["rtl/ooe/ooe_rob_w.sv"])
