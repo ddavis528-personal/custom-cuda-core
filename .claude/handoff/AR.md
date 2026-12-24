@@ -362,7 +362,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   reaches 97% on any divergent test, cold or warm (split once, or mask
   changes every instance); FA advises no PF-72 for v1, size it on a real
   divergent workload (tracer). F18 counts target vs capacity stalls apart.
-  Put to Daniel with the exemption list, the window and the tracer port.
+- DANIEL 12-24 (DA .163636, rev 164): 97% binds PERFORMANCE workloads
+  only (tests reported); "need to add a few beyond coremark"; scored on the
+  warm region. AR 608 (.987019, rev 624; FA, CP, TI notified): FA defines
+  the warm region and sizes F18; CP ports the BVH tracer and sizes the
+  cut-down front end (AR owes Daniel that size); TI pins/benches. If-conv
+  not needed (cm32 97.7 warm). Open with Daniel: compiler front end.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

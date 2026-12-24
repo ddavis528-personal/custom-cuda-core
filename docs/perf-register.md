@@ -124,7 +124,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
-| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97% on each kernel (DA rev 161), and no fetch stall for want of a branch target (AR 604) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97% on each performance workload, warm (DA revs 161, 164), and no fetch stall for want of a branch target (AR 604) |
 | PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each kernel's 97% floor; per-lane prediction is built where that share is significant (DA revs 160-162, AR 606) |
 
 ## Entries
@@ -2905,7 +2905,16 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   or malloc, and calls reach only 128 KB. A cut-down front end written for
   CCV would work. A smallpt-class BVH path tracer fits now, with float for
   double, an LCG, an iterative path loop and a traversal stack, in a few
-  days' work; CP picks it. Both wait on Daniel.
+  days' work; CP picks it.
+- **Performance workloads only, scored warm (Daniel, DA rev 164; AR 608).**
+  "Agree that the 97 percent rule should only apply to performance
+  workloads - this is one reason that we need to add a few beyond
+  coremark. We can measure against the warm region of the test". The floor
+  binds coremark32, coremark128 and each performance workload added; the
+  functional test kernels are reported, not held to it. coremark32 is
+  97.7% warm on FA's large rung. CP ports the BVH path tracer first and
+  sizes the cut-down compiler front end. PF-72 waits on a real divergent
+  workload.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
