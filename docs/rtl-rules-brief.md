@@ -31,8 +31,11 @@ marked `"lead": true`, one of flops capturing a credit-return pulse
 `"credit": true`, and their flops still count against the block's 2% (DA's
 rulings on RI-15 and RI-14, 2026-11-06). Every flop outside the rules counts
 in the block's 2%, every waiver's and every ratchet entry's included, marked
-or not; a block architect's module waiver is provisional, and a block over
-its 2% goes to Daniel (Daniel, 2026-12-23).
+or not, and the block's reset flop stages too; a block architect's module
+waiver is provisional (Daniel, 2026-12-23). A block over its 2% first
+reviews its ungated flops for any it can move under a clock gate (not its
+reset stages); only when it cannot get under does it go to Daniel for a
+provisional waiver (Daniel, 2026-12-24).
 RTL older than the rule sits on `rtl/cg-ratchet.json`, which only shrinks:
 its owner removes an entry once the module passes (CG-5 and RST-1 per
 register or port).

@@ -1255,8 +1255,13 @@ breaks them fails in any bench, not only the one that knew the rule.
     **The block's 2% always includes every flop outside the rules**
     (Daniel, 2026-12-23): the flops the module budgets take, the repeaters'
     control pulses, the flops of every waiver, marked or not, and the flops
-    of a ratchet entry. No waiver takes a flop out of it. A block over its
-    2% goes to Daniel, who is very unlikely to approve it. So do the flops
+    of a ratchet entry. No waiver takes a flop out of it. The block's reset
+    flop stages count too (Daniel, 2026-12-24), though CCV-L22 lets them
+    run on the ungated clock. A block over its 2% first reviews its ungated
+    flops for any it can move under a clock gate (its reset stages cannot
+    be, but the rest are worth the review); only when no way remains to
+    bring it under does it go to Daniel, for a provisional waiver, which
+    he is very unlikely to approve (Daniel, 2026-12-23, 2026-12-24). So do the flops
     of a lead waiver (`"lead": true`, any rule): a module
     may waive the flops that hold an interface lead signal, on the condition
     that they fit its block's 2% at final construction (Daniel's ruling on
