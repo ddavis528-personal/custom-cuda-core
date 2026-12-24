@@ -70,6 +70,7 @@ tp_sched_cidx_cq03h
 tp_sched_busy_cq03h
 tp_sched_block_cq03h
 tp_sched_cret_cq02h
+tp_sched_rsv_cq02h
 tp_sched_ret_cq03h
 tp_sched_brk_cq03h
 tp_sched_mig_cq02h

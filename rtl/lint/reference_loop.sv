@@ -16,13 +16,24 @@ module reference_loop (
   output logic gnt_out_cy03h,
   output logic lead_out_cy04h,
   output logic byp_out_cy02h,
-  output logic tbp_out_cy02h
+  output logic tbp_out_cy02h,
+  output logic reqc_out_cy02h
 );
+  // reqc_cy02h is req_cy02h's kept port copy (EI-43): written beside it,
+  // write for write, and declared {"copy_of": "req_cy02h"}, it takes the
+  // loop's verified read of gnt_cy03h.
   logic req_cy02h, gnt_cy03h;
+  (* keep *) logic reqc_cy02h;
   always_ff @(posedge reference_core_clk) begin
-    if (ref_rst_r00h) req_cy02h <= 1'b0;
-    else              req_cy02h <= req_in_cy01h & ~gnt_cy03h;
+    if (ref_rst_r00h) begin
+      req_cy02h  <= 1'b0;
+      reqc_cy02h <= 1'b0;
+    end else begin
+      req_cy02h  <= req_in_cy01h & ~gnt_cy03h;
+      reqc_cy02h <= req_in_cy01h & ~gnt_cy03h;
+    end
   end
+  assign reqc_out_cy02h = reqc_cy02h;
   always_ff @(posedge reference_core_clk) begin
     if (ref_rst_r00h) gnt_cy03h <= 1'b0;
     else              gnt_cy03h <= req_cy02h;

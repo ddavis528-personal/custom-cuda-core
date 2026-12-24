@@ -863,7 +863,12 @@ excuses, and refuses a stale or an unlisted entry.
 
 ### CCV-L22 — a block runs on its own gated clock
 
-No `always_ff @(posedge core_clk)` inside a block, except the wake detector.
+No `always_ff @(posedge core_clk)` inside a block, except the wake detector
+and the block's reset flop stages (Daniel, 2026-12-23; AR 598). A reset
+stage must run whatever the gate does, so it may sit on the ungated clock.
+The lint knows one by name: an always block each of whose statements copies
+`rst_n`, or an earlier stage, into an `<x>_rst_r<NN>h_n` register, and
+nothing else.
 A block receives one clock, `core_clk`, ungated, and gates it as its first
 act, inside itself (see *The top level* below). Clocking logic on the
 ungated net **silently defeats that gate**: the design still works, produces
@@ -1247,7 +1252,12 @@ breaks them fails in any bench, not only the one that knew the rule.
     over the block's whole hierarchy (its hardening wrapper, the block and
     its repeaters, every common module once for each place it is used), the
     flops its modules auto-waived must stay within 2% of the block's flops.
-    So do the flops of a lead waiver (`"lead": true`, any rule): a module
+    **The block's 2% always includes every flop outside the rules**
+    (Daniel, 2026-12-23): the flops the module budgets take, the repeaters'
+    control pulses, the flops of every waiver, marked or not, and the flops
+    of a ratchet entry. No waiver takes a flop out of it. A block over its
+    2% goes to Daniel, who is very unlikely to approve it. So do the flops
+    of a lead waiver (`"lead": true`, any rule): a module
     may waive the flops that hold an interface lead signal, on the condition
     that they fit its block's 2% at final construction (Daniel's ruling on
     RI-15, 2026-11-06, RA rev 87; RI-17), and this is that check. So do the
@@ -1257,9 +1267,10 @@ breaks them fails in any bench, not only the one that knew the rule.
     spends no module allowance: the module budget leaves it for that
     waiver, and its flops count against the block's 2% (RI-75, RA-167). A
     marked waiver that is refused exempts nothing, and an unmarked one's
-    findings are taken by the budget as before. Other explicit waivers do
-    not count here. This applies once a block top is RTL, not a generated
-    stub.
+    findings are taken by the budget as before. Since Daniel's ruling of
+    2026-12-23 every waiver counts here, so the marks no longer change the
+    block's count; they say why the flops are outside the rules. This
+    applies once a block top is RTL, not a generated stub.
   - The block's numbers are a **sum of parts** (Daniel, 2026-11-06): a
     final synthesis of a whole block is infeasible within the gate's runtime
     and memory, so nothing above a module is synthesised. The hierarchy is
@@ -1275,7 +1286,11 @@ breaks them fails in any bench, not only the one that knew the rule.
     counted by their own units.
 - **By waiver, last.** `rtl/cg-waivers.json` holds one entry per module,
   rule and register, with who wrote it, when, and why the rule cannot or
-  should not be met, citing what was measured. Waivers are the last resort:
+  should not be met, citing what was measured. A block architect may waive
+  the module-level limits, but such a waiver is always provisional, and it
+  never takes flops out of the block's 2% (Daniel, 2026-12-23). Daniel is
+  likely to make a provisional module waiver permanent once the block
+  meets its 2% after block construction. Waivers are the last resort:
   where a rule would be met by refactoring, refactor (the age matrix's 900
   one-flop enables are a refactor, not a waiver). A waiver that excuses
   nothing is refused, and that includes one for a finding a module's budget
@@ -1529,6 +1544,19 @@ because nothing would catch a split the other end cannot meet:
 
 A change that passes only because the check could not see the other end is
 not covered; neither is a ratchet entry, which still only shrinks.
+
+**Inside a block, its architect grants the budgets** (Daniel, 2026-12-21:
+"Budgets within a block can be granted by the block architecture owner";
+DA tab rev 159, AR 596 (1)). Where the list above sends a budget to an
+architect, it is the block's own architect (SA for SYU, WA for RAU and PCA,
+RA for RCU, LANE and SFU, OA for OOE, MA for MIU and DCU, FA for FET and
+DEC), and that includes a boundary input's in-side budget over the 12
+default: AR 572 sent those to Daniel, and no longer does. What crosses
+between blocks stays a cross-block constraint: an input arriving earlier
+than the 13 the default leaves, and the pair's sum of 25, are AR's to rule
+against Q-42's floorplan, and a floorplan exception is Daniel's. The first
+use is SYU's `kill_warp_mask`: SA grants an arrival of 9 and an in-side
+cone up to 15.0 (SA-34), and AR 596 (2) confirms the outside 9.
 
 Seven rules, checked by `tools/check-ngd.py` on every module at its units'
 parameters (`test/**/cg-units.json`; `test/**/ngd-units.json` for a module

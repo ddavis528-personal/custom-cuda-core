@@ -1,5 +1,5 @@
 {
- "_comment": "Clock-gating and logic-depth units for DI's DCU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2 slice 1, DCU tab rev 82). Each bench is the module's value-model bench (test/dcu/*_tb.cpp) in its --cg mode, built by test/dcu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. dcu_cap is one request slot's ccv_miu_dcu_req capture at its one size; dcu_btag is bank 0's tag RFs and compare at full size (64 sets of 8 ways), which is also the RF's smallest legal size; dcu_bctl is bank 0's control (arbitration, queue, fold table, PLRU) at full size; dcu_bdat is bank 0's read side (the flop behind the 8 data SRAMs, the recomputed check bits, the CE/UE event; DI-87, MA rev 302) at its one size; dcu_mshr is bank 0's miss buffers (MA-34: one instance a bank, 16 entries) and dcu_fill the fill buffers, measured twice: under fill_tb (the buffers) and under mpick_tb (dcu_fill_mpick: its cross-bank picks of the retry and the MLC request, g_mpick, folded in from dcu_mpick by DI-67, MA rev 229).",
+ "_comment": "Clock-gating and logic-depth units for DI's DCU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2 slice 1, DCU tab rev 82). Each bench is the module's value-model bench (test/dcu/*_tb.cpp) in its --cg mode, built by test/dcu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. dcu_cap is one request slot's ccv_miu_dcu_req capture at its one size; dcu_btag is bank 0's tag RFs and compare at full size (64 sets of 8 ways), which is also the RF's smallest legal size; dcu_bctl is bank 0's control (arbitration, queue, fold table, PLRU) at full size, its bank a strap port (bank_cr00h, tied in ccv_dcu), so the one unit is every bank's instance, nothing folded (MA 649; the per-bank units of MA 647 retired); dcu_bdat is bank 0's read side (the flop behind the 8 data SRAMs, the recomputed check bits, the CE/UE event; DI-87, MA rev 302) at its one size; dcu_mshr is bank 0's miss buffers (MA-34: one instance a bank, 16 entries) and dcu_fill the fill buffers, measured twice: under fill_tb (the buffers) and under mpick_tb (dcu_fill_mpick: its cross-bank picks of the retry and the MLC request, g_mpick, folded in from dcu_mpick by DI-67, MA rev 229). dcu_clk and dcu_hdr are the common modules at ccv_dcu's parameters (PCA's pca_clk and pca_hdr pattern), so the block's sum of parts finds a unit for each instance: the clock at its defaults (NWAKE 1), the header as CSR_TYPE_DCU instance 0 with CG_LIVE and without OWN; their benches are TI's, through PCA's, with the parameters rewritten.",
  "units": [
   {
    "name": "dcu_cap",
@@ -15,6 +15,22 @@
     "build": "test/dcu/cg-build.sh dcu_cap {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_cap"
+   }
+  },
+  {
+   "name": "dcu_cred",
+   "module": "dcu_cred",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_cred.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_cred {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_cred"
    }
   },
   {
@@ -387,6 +403,48 @@
     "build": "test/dcu/cg-build.sh dcu_pf_st {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_pf_st"
+   }
+  },
+  {
+   "name": "dcu_clk",
+   "module": "ccv_common_clk",
+   "files": [
+    "rtl/clk/ccv_common_clk.sv"
+   ],
+   "params": {
+    "NWAKE": 1
+   },
+   "blackbox": {
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv"
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_clk {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_dcu_clk.dut"
+   }
+  },
+  {
+   "name": "dcu_hdr",
+   "module": "ccv_common_csr_hdr",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/common/ccv_common_csr_hdr.sv"
+   ],
+   "params": {
+    "BLK_TYPE": 7,
+    "INST": 0,
+    "CG_LIVE": 1,
+    "OWN": 0
+   },
+   "clock": "clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_hdr {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_dcu_hdr.dut"
    }
   }
  ]

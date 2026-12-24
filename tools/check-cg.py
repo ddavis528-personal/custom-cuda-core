@@ -1629,6 +1629,9 @@ class Netlist:
                     if child_resets.get(mod) == pin:
                         continue
                     what = "%s pin %s of %s" % (c["type"].lstrip("\\"), pin, cn)
+                    why = getattr(child_resets, "why", {}).get(mod)
+                    if why and mod not in child_resets:
+                        what += " (no unit, and no pass-through: %s)" % why
                 out[what] += 1
         return ["%s%s" % (k, " (%d bits)" % v if v > 1 else "") for k, v in sorted(out.items())]
 
@@ -2643,8 +2646,116 @@ def array_ratchet(units, ratchet, baseline=None):
 
 
 def child_resets(units):
-    """{module: its reset port} for every unit's module (OI-71)."""
-    return {x.module: x.spec["reset"].lstrip("!") for x in units if x.spec.get("reset")}
+    """{module: its reset port} for every unit's module (OI-71), and, asked
+    for a module with no unit, the pass-through rule (SI-31): ResetPorts."""
+    return ResetPorts(units)
+
+
+class ResetPorts(dict):
+    """{module: its reset port}, trusted by RST-1 and RST-2 on a blackboxed
+    child's cell: the parent passes its reset there unflopped, and the child
+    answers for it. A unit's module is trusted on its own reset port, which
+    its unit's RST-1 holds it to (OI-71). A module with no unit is trusted
+    only as a pass-through (SI-31: syu_bar, wiring only, between ccv_syu and
+    its three units): no state of its own, and a structural read of it, its
+    children shells, shows one input reaching nothing but single-bit
+    connections to its children's trusted reset ports, recursively: no
+    logic, no output, no other pin, no child without a trusted port. Read
+    once per module, when a blackboxed cell first asks; check-cg measures
+    units in threads, so under a lock."""
+
+    def __init__(self, units):
+        super().__init__({x.module: x.spec["reset"].lstrip("!")
+                          for x in units if x.spec.get("reset")})
+        self.units = list(units)
+        self.through, self.why = {}, {}
+        self._where, self._lock = None, threading.RLock()
+
+    def get(self, mod, default=None):
+        if dict.__contains__(self, mod):
+            return self[mod]
+        with self._lock:
+            if mod not in self.through:
+                self.through[mod] = None        # a cycle trusts nothing
+                self.through[mod] = self._pass_through(mod)
+        r = self.through[mod]
+        return default if r is None else r
+
+    def where(self):
+        """{module: file}: every rtl/ module, and every unit's file and
+        blackbox (the selftest's fixtures)."""
+        if self._where is None:
+            fs = set(os.path.relpath(p, ROOT) for p in
+                     glob.glob(os.path.join(ROOT, "rtl", "**", "*.sv"), recursive=True))
+            for u in self.units:
+                fs |= set(u.spec.get("files", [])) | set(u.spec.get("blackbox", {}).values())
+            w = {}
+            for f in sorted(fs):
+                if not os.path.isfile(os.path.join(ROOT, f)):
+                    continue
+                src = lint.strip_comments(open(os.path.join(ROOT, f)).read())
+                for _, _, n, _ in lint.module_spans(src):
+                    w.setdefault(n, f)
+            self._where = w
+        return self._where
+
+    def _pass_through(self, mod):
+        w = self.where()
+        f = w.get(mod)
+        parents = [u for u in self.units if mod in u.spec.get("blackbox", {})]
+        if f is None or not parents:
+            self.why[mod] = "no source, or no unit blackboxes it"
+            return None
+        text = lint.strip_comments(open(os.path.join(ROOT, f)).read())
+        span = [text[a:b] for a, b, n, _ in lint.module_spans(text) if n == mod]
+        if not span or SRC_STATE_RE.search(span[0]):
+            self.why[mod] = "state of its own"
+            return None
+        # The children of every module the read takes whole (its file's).
+        kids = sorted(n for n in w if n != mod and
+                      re.search(r"\b%s\s*(#|[A-Za-z_]\w*\s*\()" % re.escape(n), text))
+        pkgs = []
+        for u in parents:
+            for x in u.spec.get("files", []):
+                if x not in pkgs and x != f and re.search(
+                        r"^\s*package\b", open(os.path.join(ROOT, x)).read(), re.M):
+                    pkgs.append(x)
+        bb = sorted({w[k] for k in kids if w[k] != f})
+        try:
+            st = structure("rstpass_" + mod, mod, pkgs + [f], bb)
+        except SystemExit as e:
+            self.why[mod] = "its structural read failed: %s" % str(e).splitlines()[-1][:200]
+            return None
+        m = st.mods[st.top]
+        if st.own_state(st.top):
+            self.why[mod] = "state of its own"
+            return None
+        # A reset driven straight out of a port. Yosys 0.71's read keeps a
+        # $buf on a port-to-port assign, which the logic test below already
+        # refuses (cg_fx_wire_out); this backstops a read that aliases them.
+        outs = {b for p in m.get("ports", {}).values() if p["direction"] != "input"
+                for b in p["bits"]}
+        ok = []
+        for pn, p in sorted(m.get("ports", {}).items()):
+            if p["direction"] != "input" or len(p["bits"]) != 1 or p["bits"][0] in outs:
+                continue
+            b, loads, good = p["bits"][0], 0, True
+            for cn, c in m.get("cells", {}).items():
+                dirs = c.get("port_directions", {})
+                for pin, bits in c["connections"].items():
+                    if b not in bits or dirs.get(pin, "input") != "input":
+                        continue
+                    loads += 1
+                    kid = src_name(c["type"])
+                    good = good and c["type"] in st.mods and len(bits) == 1 \
+                        and self.get(kid) == pin
+            if loads and good:
+                ok.append(pn)
+        if len(ok) != 1:
+            self.why[mod] = ("no input reaches only its children's reset ports" if not ok
+                             else "several inputs do: %s" % ", ".join(ok))
+            return None
+        return ok[0]
 
 
 def source_findings(u, resets=None):
@@ -3304,8 +3415,12 @@ def block_reset(name, top, files, blackbox, units):
     wrapper, wiring) hands the reset on unflopped, so each child fed
     straight from one of its inputs arrives at its own latency. Every level
     in one cycle, or a finding names the shallower instances and the reset
-    stages each lacks. Returns the findings and the block's latency."""
+    stages each lacks. Returns the findings and the block's latency. When
+    the latency is None, RESET_WHY[name] says where a child's reset stops
+    short of the top's inputs (an interim top's test-port reset the wrapper
+    leaves unconnected, ccv_ooe's today), for RST-2 global's line (Q-37)."""
     st = structure("blk_" + name, top, files, blackbox)
+    cut, cutp = [], []
     keyed = cg_keyed(units)
     resets = child_resets(units)
     out = []
@@ -3314,12 +3429,14 @@ def block_reset(name, top, files, blackbox, units):
         return "%s.%s" % (path, cn) if path else cn
 
     def lat(mn, cell, path):
-        """(latency or None, the reset port it came in on)"""
+        """(latency or None, the reset ports it came in on: a frozenset, as a
+        level's children may reset from more than one of its inputs, ccv_ooe's
+        clock gate from rst_n and the rest from tp_ooe_rst_r00h; Q-37)"""
         u = find_unit(st, st.key(mn, cell), keyed)
         arr, insts = collections.defaultdict(set), set()
         if u is not None:
             if not hasattr(u, "rst_own"):
-                return None, None
+                return None, frozenset()
             for k, ns in u.rst_own.items():
                 arr[k] |= {join(path, n) if path else n for n in ns}
             bb = set(u.spec.get("blackbox", {}))
@@ -3333,6 +3450,7 @@ def block_reset(name, top, files, blackbox, units):
                     arr[kid[1] + l].add(kp)
                     insts.add(kp)
             mod, port = u.module, (u.spec.get("reset") or "").lstrip("!") or None
+            port = frozenset([port] if port else [])
             done = getattr(u, "rst2_tree", False)
         else:
             m = st.mods[mn]
@@ -3341,41 +3459,163 @@ def block_reset(name, top, files, blackbox, units):
             ports = set()
             for cn, t in st.cells(mn):
                 kp = join(path, cn)
-                l, rp = lat(t, (mn, cn), kp)
-                bits = m["cells"][cn]["connections"].get(rp or "", [])
-                if l is None or len(bits) != 1 or bits[0] not in inbit:
+                l, rps = lat(t, (mn, cn), kp)
+                if l is None:
+                    continue
+                # Every reset port the child's endpoints come in on must be
+                # one of this level's inputs, or the child does not count, and
+                # each one that is not is a cut (a port with none known is one
+                # too, which no .tp.txt can list).
+                bad = []
+                for rp in sorted(rps) or [None]:
+                    bits = m["cells"][cn]["connections"].get(rp or "", [])
+                    if rp and len(bits) == 1 and bits[0] in inbit:
+                        continue
+                    bad.append(rp)
+                    cutp.append((src_name(t), rp, "%s's %s" % (kp, rp or "reset")))
+                    cut.append(("%s's %s" % (kp, rp) if rp else kp + "'s") + (
+                        ", which carries its reset, is %s" % (
+                            "unconnected" if not bits
+                            else "tied to %s" % "".join(str(b) for b in bits)
+                            if all(isinstance(b, str) for b in bits)
+                            else "driven inside %s, not from its input" % src_name(mn))
+                        if rp else " reset port is not known"))
+                if bad:
                     continue
                 arr[l].add(kp)
                 insts.add(kp)
-                ports.add(inbit[bits[0]])
-            mod, port, done = src_name(mn), (ports.pop() if len(ports) == 1 else None), False
+                ports |= {inbit[m["cells"][cn]["connections"][rp][0]] for rp in rps}
+            mod, port, done = src_name(mn), frozenset(ports), False
         if len(arr) > 1 and insts and not done:
             out.append(rst2_finding(mod, u.name if u else None, arr, insts,
                                     "block %s at %s" % (name, path or top)))
         return (max(arr) if arr else None), port
     l, _ = lat(st.top, None, "")
+    if l is None:
+        RESET_WHY[name] = ("no reset path from the top's rst_n: " + "; ".join(cut[:3])
+                           if cut else "no unit's reset endpoints reach the top")
+        tp = [(w, tp_listed(files, m, rp)) for m, rp, w in cutp]
+        if tp and all(f for _, f in tp):
+            RESET_TP[name] = "; ".join(sorted({"%s, listed in %s" % x for x in tp}))
+        else:
+            RESET_TP.pop(name, None)
+    else:
+        RESET_WHY.pop(name, None)
+        RESET_TP.pop(name, None)
     return out, l
 
 
-def reset_global(units, blocks):
-    """The global balance, report-only until the reset tree is modelled
-    (Q-37: ccv_top fans rst_n to every block unflopped): each block's
-    latency and each repeater kind's, and the spread."""
+RESET_WHY = {}
+# AR 601: a block whose every cut reset is a test port its interim top's
+# <module>.tp.txt lists: RST-2 global reports it "unmeasured: test-port
+# reset", neither pass nor fail. Keyed to the .tp.txt entry, so it ends in
+# the push that removes the port. block name -> the ports and their lists.
+RESET_TP = {}
+
+
+def tp_listed(files, mod, port):
+    """The .tp.txt (relative to ROOT) beside one of `files`, named for
+    module `mod`, that lists `port` on a line of its own (blank lines and
+    # comments skipped, as ccv_links.interim_top reads it), or None."""
+    for d in sorted({os.path.dirname(f) for f in files}):
+        tp = os.path.join(d, "%s.tp.txt" % mod)
+        if os.path.isfile(os.path.join(ROOT, tp)):
+            with open(os.path.join(ROOT, tp)) as fh:
+                if port in {l.strip() for l in fh if not l.lstrip().startswith("#")}:
+                    return tp
+    return None
+
+
+def rst_lat():
+    """CCV_RST_LAT from params, the one reset depth every RTL block top and
+    every repeater kind must reach (TI-961, AR 597 (1), Q-37), or None
+    while params holds none: then the global balance is report-only."""
+    try:
+        return int(param("CCV_RST_LAT"))
+    except KeyError:
+        return None
+
+
+# The selftest's fixtures are no RTL tops of the design: while it runs, the
+# global balance is report-only unless a control names its depth, whatever
+# params' CCV_RST_LAT says (TI-975: at 2, seven passing fixtures failed).
+FIXTURE_LAT = False
+
+
+def policy_lat(want_lat=None):
+    """The depth policy() holds RST-2 global to: want_lat when given, else
+    params' CCV_RST_LAT, or None (report-only) in the selftest (TI-975)."""
+    if want_lat is not None:
+        return want_lat
+    return None if FIXTURE_LAT else rst_lat()
+
+
+def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
+    """The global balance (RST-2 across blocks, Q-37): each block's latency
+    and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
+    TI-961, AR 598 (2), superseding AR 597 (a)), each one's own reset
+    stages plus the reset tree's stages to it, from the top's rst_n, must
+    equal it, a shallower one padding itself, and a block whose latency is
+    not measured fails too; without, report-only. `tree` maps a line's key
+    ("block <name>", "repeater <name>") to the tree's stages; none is built
+    until block z exists, so every receiver's is 0 today (AR 598 (2)).
+    A block whose latency is not measured is listed in either mode, with
+    `why` (block_reset's RESET_WHY), so it is seen before CCV_RST_LAT fails
+    it. A block in `tp` (block_reset's RESET_TP: every cut reset is a test
+    port its interim top's .tp.txt lists) reads "unmeasured: test-port
+    reset", neither pass nor fail, in either mode (AR 601). Returns (lines,
+    failures)."""
+    tree = tree or {}
+    why = RESET_WHY if why is None else why
+    tp = RESET_TP if tp is None else tp
     lat = {}
     for name, l in sorted(blocks.items()):
-        if l is not None:
-            lat["block " + name] = l
+        lat["block " + name] = l
     for u in units:
-        if u.module == RPT and getattr(u, "rst_own", None):
+        # A repeater the design instantiates (rtl/top/rpt-units.json, from
+        # gen-top) is held to the depth; a bench's own repeater unit (test/cg's
+        # rpt, at the module's default RST_STAGES) is no instance of the
+        # design's, and its own RST-1 and RST-2 are still checked (TI-972).
+        if (u.module == RPT and getattr(u, "rst_own", None)
+                and getattr(u, "src", None) == RPT_UNITS_REL):
             lat["repeater %s" % u.name] = max(u.rst_own)
-    lines = ["RST-2 global: %-40s reset arrives at cycle %d" % (k, v)
-             for k, v in sorted(lat.items())]
-    vals = set(lat.values())
-    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, not "
-                 "failed, until the reset tree is modelled (Q-37)"
-                 % ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
-                    if vals else "unknown", len(lat)))
-    return lines
+    def say(k, v):
+        if v is not None:
+            return "reset arrives at cycle %s" % v
+        b = k.split(" ", 1)[1] if k.startswith("block ") else None
+        if b in tp:
+            return ("unmeasured: test-port reset (%s), neither pass nor fail until the port "
+                    "leaves the list (AR 601)" % tp[b])
+        w = why.get(b) if b else None
+        return "reset depth not measured" + (" (%s)" % w if w else "")
+    lines = ["RST-2 global: %-40s %s" % (k, say(k, v)) for k, v in sorted(lat.items())]
+    vals = {v for v in lat.values() if v is not None}
+    spread = ("%d cycle(s), %d to %d" % (max(vals) - min(vals), min(vals), max(vals))
+              if vals else "unknown")
+    if want is None:
+        lines.append("RST-2 global: spread %s over %d block(s) and repeater(s); report-only, "
+                     "not failed, until params holds CCV_RST_LAT (Q-37)" % (spread, len(lat)))
+        return lines, []
+    fails = []
+    for k, v in sorted(lat.items()):
+        if v is None and k.startswith("block ") and k.split(" ", 1)[1] in tp:
+            continue
+        if v is None:
+            fails.append("RST-2 global: %s: its %s, so it cannot be held to CCV_RST_LAT %d "
+                         "(AR 598, Q-37)" % (k, say(k, v).replace("reset depth", "reset depth is"),
+                                             want))
+            continue
+        t = tree.get(k, 0)
+        if v + t != want:
+            fails.append("RST-2 global: %s: reset arrives at cycle %d (%d own + %d tree), "
+                         "CCV_RST_LAT is %d: %s (every RTL top and repeater at the one depth "
+                         "from the top's rst_n, a shallower one padding itself; AR 598, Q-37)"
+                         % (k, v + t, v, t, want,
+                            "needs +%d reset stage(s)" % (want - v - t) if v + t < want
+                            else "%d reset stage(s) over" % (v + t - want)))
+    lines.append("RST-2 global: spread %s over %d block(s) and repeater(s), held to "
+                 "CCV_RST_LAT %d (Q-37)" % (spread, len(lat), want))
+    return lines, fails
 
 
 INTERIM_SUMS = os.path.join(ROOT, "tools", "interim-sums.json")
@@ -3501,38 +3741,44 @@ def module_budget(findings, units, waivers=(), arrivals=None):
     findings are taken smallest first while they fit. A finding of a module
     measured in several units is excused only if every one takes it. A
     repeater's control pulses are not its own to take: they count against
-    its wrapper's budget (status "wrapper"). A finding a lead- or
-    credit-marked waiver in `waivers` takes (block_charged_waiver) spends no
-    module allowance: it is left for that waiver, whose flops count against
-    the block's 2% (RI-75, RA-167). Returns a line per unit."""
+    its wrapper's budget (status "wrapper"). A finding a waiver in
+    `waivers` takes (accepted_waiver) spends no module allowance: it is left
+    for that waiver. A lead-, credit- or block-marked waiver's flops count
+    against the block's 2% (RI-75, RA-167); an unmarked one's leave both
+    (WI-125, IN-155, WA rev 264: a signed waiver wins over the allowance,
+    so a register the allowance would take can be waived). Returns a line
+    per unit."""
     for f in findings:
         if f.status == "open" and rpt_control(f):
             f.status = "wrapper"
     cand = [f for f in findings if f.status == "open" and f.budgetable
-            and block_charged_waiver(f, waivers, arrivals) is None]
+            and accepted_waiver(f, waivers, arrivals) is None]
     seen, taken, lines = collections.defaultdict(set), collections.defaultdict(set), []
     for u in units:
         if u.errors or u.nl is None:
             continue
         total = len(u.nl.flops)
         allow = max(total * BUDGET_PCT / 100.0, MODULE_FLOPS - 1)
-        items = []
+        groups = {}
         for k, f in enumerate(cand):
             if f.module != u.module or (f.unit is not None and f.unit != u.name):
                 continue
-            n = unit_flops(u, f)
             seen[k].add(u.name)
-            items.append((n, f.rule, sorted(f.regs), k))
+            g = groups.setdefault(charge_key(f), [unit_flops(u, f), f.rule, sorted(f.regs), []])
+            g[3].append(k)
+        # One register's flops are taken once, with every finding on them
+        # (charge_key: a CG-3 gate short in two scenarios; WI-123 (6)).
         used = count = 0
-        for n, _, _, k in sorted(items):
+        for n, _, _, ks in sorted(groups.values()):
             if used + n > allow:
                 break
             used += n
-            count += 1
-            taken[k].add(u.name)
+            count += len(ks)
+            for k in ks:
+                taken[k].add(u.name)
         wrap = sum(unit_flops(u, f) for f in findings if f.status == "wrapper"
                    and f.module == u.module and f.unit in (None, u.name))
-        if items or wrap:
+        if groups or wrap:
             lines.append("module budget: unit %-12s %5d flops, %4.1f allowed, %d auto-waived "
                          "in %d finding(s)%s" % (u.name, total, allow, used, count,
                                                  "; %d control flops to its wrapper's budget"
@@ -3589,6 +3835,18 @@ def took_flops(el, f):
     return n
 
 
+def charge_key(f):
+    """What a budget charges a finding's flops under: a CG-3 finding on a
+    gate is reported in each scenario its DCGE falls short in, but its
+    flops are one register's, so findings on the same unit, register and
+    enable share one charge in the module allowance and the block's 2%
+    (WI-123 (6): rau_admit's 8-flop nolo_q, short in medium and high, was
+    charged 16). Any other finding is its own charge."""
+    if f.rule == "CG-3" and f.scenario is not None:
+        return ("CG-3", f.module, f.unit, frozenset(f.regs), f.enable)
+    return ("f", id(f))
+
+
 def unit_flops(u, f):
     """A finding's flops as its unit's replayed netlist counts them, as the
     module budget took them."""
@@ -3596,48 +3854,57 @@ def unit_flops(u, f):
 
 
 def block_budget(findings, parts, units):
-    """What the module budgets took still counts against each block's
+    """Every flop outside the rules counts against each block's
     CCV_CG_BUDGET_PCT, per instance over the block's hierarchy, its
-    hardening wrapper's included, and so do its repeaters' control pulses
-    and the flops a block-charged waiver takes ("lead": true or "credit":
-    true, any rule): Daniel's rulings let a module waive the flops that
-    hold an interface lead signal (RI-15, RA rev 87) or capture a
-    credit-return pulse (RI-14, RA rev 88) on the condition that they fit
-    the block's 2%, and this is that check (RI-17).
+    hardening wrapper's included: what the module budgets took, its
+    repeaters' control pulses, the flops ANY waiver takes, and a ratchet's
+    (Daniel, 2026-12-23: "the 2 percent number must always include all
+    flops"). A block architect's module waiver is provisional and never
+    takes flops out of the block's 2%; a block over it goes to Daniel. The
+    marks ("lead", "credit", "block"; RI-15, RI-14, DI-238) once chose which
+    waived flops counted (RI-17); now they only say why.
 
     As a sum of parts (Daniel, 2026-11-06; block_parts): the block's flops,
     and each take's, are its instances' units' replayed netlists', each at
     the instance's parameters, over a structural read of the hierarchy; no
     whole-block synthesis. An instance no unit measures at its parameters is
     a failure. Returns the blocks' lines and the failures."""
-    took = [f for f in findings if f.status in ("module", "wrapper") or block_charged(f)]
+    took = [f for f in findings if f.status in ("module", "wrapper", "waived", "ratchet")]
     lines, fails = [], []
     for name, top, files, bbs in parts:
         total, inst, cover, st = block_parts(name, top, files, bbs, units)
         fails += cover
         el = {"total": total, "inst": inst}
         budget = el["total"] * BUDGET_PCT / 100.0
-        used, ctl, wvd, items = 0, 0, 0, []
+        used, ctl, wvd, rat, items, charged = 0, 0, 0, 0, [], set()
         for f in took:
+            # A register's flops count once in the block too (charge_key).
+            if charge_key(f) in charged:
+                continue
+            charged.add(charge_key(f))
             n = took_flops(el, f)
             if n:
                 used += n
                 ctl += n if f.status == "wrapper" else 0
                 wvd += n if f.status == "waived" else 0
+                rat += n if f.status == "ratchet" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
+        extra += ["%d of them waived in their modules" % wvd] if wvd else []
+        extra += ["%d of them on the ratchet" % rat] if rat else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
-                     "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
+                     "parameters (structural read %.1f s), %.1f allowed, %d outside the rules in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
                                     " (%s)" % "; ".join(extra) if extra else ""))
         if used > budget:
             worst = ", ".join("%s %s (%d%s)" % (f.module, "/".join(sorted(f.regs)), n,
-                                                ", waived" if f.status == "waived" else "")
+                                                {"waived": ", waived", "ratchet": ", ratchet"}
+                                                .get(f.status, ""))
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
-            fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
-                         "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
+            fails.append("block %s: %d flops outside the rules in its modules%s, over its %g%% "
+                         "of %d flops (%.1f); a waiver takes no flop out of it, and a block over "
+                         "it goes to Daniel (2026-12-23); largest: %s"
+                         % (name, used, " (%s)" % "; ".join(extra) if extra else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
@@ -3676,6 +3943,15 @@ def waiver_for(f, waivers):
             continue
         return w
     return None
+
+
+def accepted_waiver(f, waivers, arrivals=None):
+    """The waiver that will take finding f, or None: the waiver policy()
+    tries for it, not refused. Such a finding spends no module allowance:
+    the waiver takes it before the allowance does (WI-125, IN-155, WA rev
+    264). A refused waiver's finding is the allowance's as before."""
+    w = waiver_for(f, waivers)
+    return None if w is None or waiver_refusal(w, f, arrivals) else w
 
 
 def block_charged_waiver(f, waivers, arrivals=None):
@@ -3825,11 +4101,12 @@ def load(path, key):
 
 
 def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE, parts=(),
-           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None):
+           fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None, reset_parts=(),
+           want_lat=None):
     """Apply each module's budget, then the waivers, then the ratchets: a
-    budget leaves what a lead- or credit-marked waiver takes to that waiver
-    (RI-75, RA-167), and a waiver for what a budget already takes is refused
-    as excusing nothing,
+    budget leaves what a waiver takes to that waiver (RI-75, RA-167 for a
+    lead- or credit-marked one; WI-125, IN-155 for any), and a waiver that
+    takes nothing is refused as excusing nothing,
     and a waiver takes effect with no ratchet edit, the ratchet entry it
     supersedes reported but not failed (OI-59). Then check that each block's
     budget holds what its modules' took. Returns the failures and the
@@ -3840,8 +4117,15 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in parts:
         more, blats[name] = block_reset(name, top, files, bbs, units)
         findings.extend(more)
+    # An interim top (RAU's, today) is in no block sum, but its reset depth
+    # is held to the global one all the same (TI-961); its own RST-2 inside
+    # the block waits for it to be assembled.
+    for name, top, files, bbs in reset_parts:
+        _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    lines += reset_global(units, blats)
+    glines, gfails = reset_global(units, blats, policy_lat(want_lat))
+    lines += glines
+    fails += gfails
     for f in findings:
         if f.status != "open":
             continue
@@ -3941,6 +4225,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
 
 
 RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
+RPT_UNITS_REL = os.path.relpath(RPT_UNITS, ROOT)
 
 
 def load_units(files=None):
@@ -4131,8 +4416,11 @@ def main_check(only=None, verbose=False):
                                        "budget and the other units aside"))
         return 1 if unmeasured(units) or afails or pfails or bfails else 0
     parts = partitions(modules)
+    have = {p[0] for p in parts}
+    every = type("every", (), {"__contains__": lambda self, b: True})()
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
-                          fratchet=fratchet)
+                          fratchet=fratchet,
+                          reset_parts=[p for p in partitions(modules, every) if p[0] not in have])
     sums, ifails = interim_sums()
     more, ilines = interim_sums_check(sums, interim_state())
     fails += ifails + more
@@ -4472,23 +4760,184 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
+            expect(bool(bf) == over and (not over or any("8 of them waived in their modules" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
     finally:
         globals()["block_parts"] = saved
-    #     The controls: the waiver unmarked, the captures spend the allowance
-    #     (7 taken, the eighth waived), and the 3 flops stand; marked but
-    #     refused (max_flops 0), the same, the refusal named.
+    #     Unmarked, the waiver still takes the captures before the allowance
+    #     (WI-125, IN-155, WA rev 264): all 8 waived, the 3 flops auto-waived,
+    #     and all 11 still count against the block's 2% (Daniel, 2026-12-23:
+    #     a waiver takes no flop out of it): 11 of 300 fail, 11 of 1000 hold.
     fails, fs, _ = run(w)
-    expect(fs[-1].status == "open" and any("kack" in x for x in fails)
-           and sum(f.status == "module" for f in fs[:-1]) == 7,
-           "an unmarked waiver's captures left the module allowance: %s" % fails)
-    fails, fs, _ = run(dict(w, credit=True, max_flops=0))
-    expect(fs[-1].status == "open" and any("refused" in x for x in fails)
-           and any("kack" in x for x in fails),
-           "a refused credit waiver's captures left the module allowance: %s" % fails)
+    expect(not fails and fs[-1].status == "module"
+           and all(f.status == "waived" and not block_charged(f) for f in fs[:-1]),
+           "an unmarked waiver's captures spent the module allowance: %s; %s"
+           % (fails, [f.status for f in fs]))
+    saved = globals()["block_parts"]
+    try:
+        for total, over in ((300, True), (1000, False)):
+            globals()["block_parts"] = lambda *a, t=total: (
+                t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+            bl, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+            expect(bool(bf) == over
+                   and any("11 outside the rules" in x and "8 of them waived in their modules" in x
+                           for x in bl),
+                   "a block of %d flops: an unmarked waiver's 8 flops left out of its 2%%: "
+                   "%s; %s" % (total, bl, bf))
+        #     Ratcheted flops count too: the 8 on the ratchet, not waived,
+        #     with the 3 taken, are 11 of 300.
+        for f in fs[:-1]:
+            f.status = "ratchet"
+        globals()["block_parts"] = lambda *a: (
+            300, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+        bl, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+        expect(bf and any("8 of them on the ratchet" in x for x in bl),
+               "a block's ratcheted flops left out of its 2%%: %s; %s" % (bl, bf))
+    finally:
+        globals()["block_parts"] = saved
+    #     The control: marked but refused (max_flops 0), the captures spend
+    #     the allowance (7 taken, the eighth open), the 3 flops stand, and the
+    #     refusal is named; unmarked and refused, the same.
+    for ww, what in ((dict(w, credit=True, max_flops=0), "credit"), (dict(w, max_flops=0), "unmarked")):
+        fails, fs, _ = run(ww)
+        expect(fs[-1].status == "open" and any("refused" in x for x in fails)
+               and any("kack" in x for x in fails)
+               and sum(f.status == "module" for f in fs[:-1]) == 7,
+               "a refused %s waiver's captures left the module allowance: %s" % (what, fails))
+
+
+def scenario_charge_selftest(expect):
+    """A CG-3 gate short in two scenarios is one register's flops, charged
+    once (charge_key, WI-123 (6)), in pure Python (stand-in units): an
+    8-flop register short in medium and high, in a 400-flop unit (8.0
+    allowed), is taken whole and counts 8 in a 400-flop block (8.0
+    allowed). The controls: two different 8-flop registers, or one
+    register's two gates (two enables), are two charges: one is taken and
+    the other stands, and the block counts 16 when both are taken."""
+    class _NL:
+        flops = range(400)
+
+    class _U:
+        name, module, errors, nl, data = "fx_sc", "cg_fx_sc", [], _NL(), {}
+
+    def cg3(reg, sc, en):
+        f = Finding("CG-3", "cg_fx_sc", [reg], "%s DCGE short in %s" % (reg, sc), "fx_sc", 8, True)
+        f.scenario, f.pct, f.enable = sc, 50.0, en
+        return f
+
+    def block(fs, total):
+        saved = globals()["block_parts"]
+        try:
+            globals()["block_parts"] = lambda *a: (
+                total, [("cg_fx_sc", 1, {}, "fx_sc")], [], type("st", (), {"seconds": 0.0}))
+            return block_budget(fs, [("fx_sc", "cg_fx_sc", [], [])], [_U()])
+        finally:
+            globals()["block_parts"] = saved
+
+    fs = [cg3("nolo_q", "medium", "nolo_en"), cg3("nolo_q", "high", "nolo_en")]
+    lines = module_budget(fs, [_U()])
+    expect(all(f.status == "module" for f in fs)
+           and any("8 auto-waived in 2 finding(s)" in x for x in lines),
+           "one 8-flop register short in two scenarios was not taken once: %s; %s"
+           % ([f.status for f in fs], lines))
+    bl, bf = block(fs, 400)
+    expect(not bf and any("8 outside the rules" in x for x in bl),
+           "one register short in two scenarios was charged twice in the block: %s; %s" % (bl, bf))
+    #     The controls: two registers, or two gates of one, are two charges.
+    for a, b, what in ((("nolo_q", "nolo_en"), ("rdy_q", "rdy_en"), "two registers"),
+                       (("nolo_q", "nolo_en"), ("nolo_q", "nolo_b_en"), "two gates of one register")):
+        fs = [cg3(a[0], "medium", a[1]), cg3(b[0], "high", b[1])]
+        module_budget(fs, [_U()])
+        expect(sorted(f.status for f in fs) == ["module", "open"],
+               "%s, 8 flops each, both fit an 8.0 allowance: %s" % (what, [f.status for f in fs]))
+        for f in fs:
+            f.status = "module"
+        bl, bf = block(fs, 400)
+        expect(bool(bf) and any("16 flops outside the rules" in x for x in bf),
+               "%s taken were not charged 16 in the block: %s; %s" % (what, bl, bf))
+
+
+def reset_global_selftest(expect):
+    """RST-2 across blocks against CCV_RST_LAT (TI-961, AR 598, Q-37), in
+    pure Python: with the depth 2, a block at 2 and a repeater kind at 2
+    pass; a block at 1 fails needing +1, one at 3 fails one over, and one
+    not measured fails. The controls: with no CCV_RST_LAT the same
+    latencies are report-only, and at the depth they pass. The tree term
+    (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
+    2 with one tree stage fails over."""
+    class _R:
+        module, name, rst_own, src = RPT, "rpt_x", {2: {"r_q"}}, RPT_UNITS_REL
+
+    class _B:
+        module, name, rst_own, src = RPT, "rpt_bench", {1: {"r_q"}}, "test/cg/cg-units.json"
+
+    blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
+    why = {"dd": "no reset path from the top's rst_n: u_blk's tp_rst, which carries its "
+                 "reset, is unconnected"}
+    lines, fails = reset_global([_R()], blocks, 2, why=why)
+    expect(len(fails) == 3
+           and any("block bb: reset arrives at cycle 1" in x and "needs +1" in x for x in fails)
+           and any("block cc" in x and "1 reset stage(s) over" in x for x in fails)
+           and any("block dd" in x and "not measured" in x for x in fails)
+           and not any("block aa" in x or "rpt_x" in x for x in fails),
+           "RST-2 global against CCV_RST_LAT 2: %s" % fails)
+    expect(any("block dd" in x and "not measured" in x and "u_blk's tp_rst" in x
+               for x in fails),
+           "RST-2 global's failure gave no cause for the unmeasured block: %s" % fails)
+    lines, fails = reset_global([_R()], blocks, None, why=why)
+    expect(not fails, "RST-2 global failed with no CCV_RST_LAT: %s" % fails)
+    expect(any("block dd" in x and "reset depth not measured" in x and "u_blk's tp_rst" in x
+               for x in lines),
+           "RST-2 global's report-only read hid the unmeasured block: %s" % lines)
+    tpw = {"dd": "u_blk's tp_rst, listed in rtl/x/ccv_x.tp.txt"}
+    lines, fails = reset_global([_R()], {"aa": 2, "dd": None}, 2, why=why, tp=tpw)
+    expect(not fails and any("block dd" in x and "unmeasured: test-port reset" in x
+                             and "ccv_x.tp.txt" in x for x in lines),
+           "RST-2 global held an interim top with a listed test-port reset (AR 601): %s %s"
+           % (fails, lines))
+    lines, fails = reset_global([_R()], {"aa": 2, "dd": None}, None, why=why, tp=tpw)
+    expect(not fails and any("block dd" in x and "unmeasured: test-port reset" in x
+                             for x in lines),
+           "RST-2 global's report-only read lost the test-port reset line: %s" % lines)
+    _, fails = reset_global([_R()], {"aa": 2, "dd": 1}, 2, why=why, tp=tpw)
+    expect(len(fails) == 1 and "block dd" in fails[0],
+           "RST-2 global let a measured block off on a stale test-port entry: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 2)
+    expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    # TI-972: a bench's repeater unit at the default RST_STAGES is no
+    # instance of the design's and is not held; the design's at 1 still is.
+    lines, fails = reset_global([_R(), _B()], {"aa": 2}, 2)
+    expect(not fails and not any("rpt_bench" in x for x in lines),
+           "RST-2 global held a bench's own repeater unit to CCV_RST_LAT: %s %s" % (fails, lines))
+    _R1 = type("_R1", (_R,), {"rst_own": {1: {"r_q"}}})
+    _, fails = reset_global([_R1(), _B()], {"aa": 2}, 2)
+    expect(len(fails) == 1 and "repeater rpt_x" in fails[0] and "needs +1" in fails[0],
+           "RST-2 global let a design repeater at 1 off beside a bench's: %s" % fails)
+    _, fails = reset_global([_R()], {"aa": 2}, 1)
+    expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
+           "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    # TI-975: the selftest's own policy() calls are report-only whatever
+    # params hold; a control that names the depth still gets it, and the
+    # real run (FIXTURE_LAT off) still reads params.
+    global rst_lat, FIXTURE_LAT
+    real, was = rst_lat, FIXTURE_LAT
+    try:
+        rst_lat = lambda: 2
+        FIXTURE_LAT = True
+        expect(policy_lat() is None and policy_lat(2) == 2,
+               "the selftest held its fixtures to params' CCV_RST_LAT: %s %s"
+               % (policy_lat(), policy_lat(2)))
+        FIXTURE_LAT = False
+        expect(policy_lat() == 2, "the real run left params' CCV_RST_LAT out: %s" % policy_lat())
+    finally:
+        rst_lat, FIXTURE_LAT = real, was
+    _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
+    expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
+    _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
+    expect(len(fails) == 1 and "(2 own + 1 tree)" in fails[0] and "1 reset stage(s) over" in fails[0],
+           "RST-2 global missed 2 own + 1 tree over CCV_RST_LAT 2: %s" % fails)
 
 
 def bench_selftest(expect):
@@ -4821,6 +5270,15 @@ def compact_selftest(expect, units, mods):
 
 
 def selftest():
+    global FIXTURE_LAT
+    FIXTURE_LAT = True
+    try:
+        return _selftest()
+    finally:
+        FIXTURE_LAT = False
+
+
+def _selftest():
     bad = []
     os.makedirs(os.path.join(BUILD, "fixture"), exist_ok=True)
     bench = os.path.join(BUILD, "fixture", "bench")
@@ -5166,8 +5624,9 @@ def selftest():
     #     A lead waiver ("lead": true) excuses its module on the condition
     #     that its flops fit the block's 2% (Daniel's ruling on RI-15, RA rev
     #     87; RI-17): d_q's 16 flops, waived as a lead in cg_fx_form, put a
-    #     305-flop block over its 6.1. The same waiver without the mark is not
-    #     charged, and a mark that is not a boolean is refused. A credit
+    #     305-flop block over its 6.1. The same waiver without the mark is
+    #     charged too (Daniel, 2026-12-23), and a mark that is not a boolean
+    #     is refused. A credit
     #     waiver ("credit": true, Daniel on RI-14, RA rev 88) is charged the
     #     same way.
     p_wv = ("fx_wv", "cg_fx_blk_wv", ["test/cg/fixtures/%s.sv" % m for m in
@@ -5176,17 +5635,17 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
+           and any("block fx_wv" in x and "waived in their modules" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "waived in their modules" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
     #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
     #     same way, and only with the ruling it rests on.
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
                            [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and any("block fx_wv" in x and "waived in their modules" in x for x in fails)
            and not any("ruling" in x for x in fails),
            "a block over its 2%% with a block waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
@@ -5194,9 +5653,11 @@ def selftest():
            "a block waiver without its ruling passed")
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
     expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
+    #     Unmarked, the same waiver's flops count all the same (Daniel,
+    #     2026-12-23: a waiver takes no flop out of the block's 2%).
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
-    expect(not any("block fx_wv" in x for x in fails),
-           "a block was charged a waiver not marked as a lead: %s" % fails)
+    expect(any("block fx_wv" in x and "waived in their modules" in x for x in fails),
+           "a block over its 2%% with an unmarked waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, lead="yes")])
     expect(any("lead is 'yes'" in x for x in fails), "a lead mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, credit=1)])
@@ -5322,6 +5783,40 @@ def selftest():
     pr = has("RST-1", "cg_fx_parent", None, source_findings(pu))
     expect(pr and "pin rst of u_ok" in pr[0].msg,
            "RST-1 passed a reset into a child with no unit of its own: %s" % [str(f) for f in pr])
+    #     A blackboxed child with no unit and no state of its own is trusted
+    #     as a pass-through (SI-31): its reset reaches only its children's
+    #     trusted reset ports, recursively (u_w, and u_w2 around it); the
+    #     reset into logic, onto a data pin, out of a port, or a flop of the
+    #     child's own, and it is refused (u_bad, u_pin, u_out, u_ff). RST-2
+    #     takes the trusted ones as children, at the stage on their port.
+    wf = "test/cg/fixtures/cg_fx_wire.sv"
+    wu = Unit({"name": "fx_wparent", "module": "cg_fx_wparent",
+               "files": ["test/cg/fixtures/cg_fx_wparent.sv"], "clock": "clk", "reset": "rst",
+               "blackbox": {m: wf for m in ("cg_fx_wire", "cg_fx_wire2", "cg_fx_wire_bad",
+                                            "cg_fx_wire_pin", "cg_fx_wire_out",
+                                            "cg_fx_wire_ff")}}, "selftest")
+    wu.synth()
+    wu.measure_depth()
+    gu = Unit({"name": "fx_good", "module": "cg_fx_good", "files": ["test/cg/fixtures/cg_fx_good.sv"],
+               "clock": "clk", "reset": "rst"}, "selftest")
+    rp = child_resets([gu, wu])
+    pr = has("RST-1", "cg_fx_wparent", None, source_findings(wu, rp))
+    msg = pr[0].msg if pr else ""
+    refused = {x for x in ("u_w", "u_w2", "u_bad", "u_pin", "u_out", "u_ff")
+               if re.search(r"pin rst of %s\b" % x, msg)}
+    expect(refused == {"u_bad", "u_pin", "u_out", "u_ff"},
+           "RST-1 on pass-throughs (SI-31): refused %s, want u_bad, u_pin, u_out and u_ff: %s"
+           % (sorted(refused), msg))
+    expect(rp.get("cg_fx_wire") == "rst" and rp.get("cg_fx_wire2") == "rst"
+           and all(rp.get(m) is None for m in ("cg_fx_wire_bad", "cg_fx_wire_pin",
+                                                "cg_fx_wire_out", "cg_fx_wire_ff"))
+           and "state of its own" in rp.why.get("cg_fx_wire_ff", ""),
+           "the pass-through rule (SI-31) misread a fixture: %s, %s"
+           % ({m: rp.get(m) for m in sorted(rp.through)}, rp.why))
+    expect({"u_w", "u_w2"} <= set(wu.rst_kids) and not {"u_bad", "u_ff"} & set(wu.rst_kids),
+           "RST-2 took the wrong pass-throughs as children (SI-31): %s" % sorted(wu.rst_kids))
+    expect(child_resets([gu]).get("cg_fx_wire") is None,
+           "a module no unit blackboxes was trusted as a pass-through (SI-31)")
     # 17. CG-5 and RST-1 are ratcheted per finding: one listed is excused and
     #     the module's others are not, nor a gate only some of whose
     #     registers are listed; one that now passes, or one outside the
@@ -5515,6 +6010,43 @@ def selftest():
     expect(len(bf) == 1 and hit and hit[0].regs == {"u_one"}
            and "instance u_one, needs +1" in hit[0].msg,
            "RST-2 missed a wrapper feeding children of latency 2 and 1: %s" % [str(f) for f in bf])
+    # Q-37: an interim top whose children's reset comes from a test port
+    # the wrapper leaves unconnected (ccv_ooe's) has no depth from rst, and
+    # RESET_WHY names the port; the control connects it and measures 1.
+    tfile = "test/cg/fixtures/cg_fx_rst2t.sv"
+    _, tlat = block_reset("fx_rst2t", "cg_fx_rst2t", [gfile, tfile], [], [good])
+    tw = RESET_WHY.get("fx_rst2t", "")
+    expect(tlat is None and "u_blk.u_kid's rst" not in tw and "u_blk's tp_rst" in tw
+           and "unconnected" in tw,
+           "RST-2 global: an interim top's unconnected test-port reset read %s (%r)" % (tlat, tw))
+    # AR 601: cg_fx_rst2i.tp.txt lists tp_rst, so fx_rst2t is exempt; cg_fx_rst2j's
+    # lists another port (its own only in a comment), so fx_rst2u is held, and
+    # fx_rst2v, with one listed and one unlisted cut, is held too.
+    tt = RESET_TP.get("fx_rst2t", "")
+    expect("u_blk's tp_rst" in tt and "test/cg/fixtures/cg_fx_rst2i.tp.txt" in tt,
+           "RST-2 global: a test port the interim top's .tp.txt lists was not exempt: %r" % tt)
+    # Two reset ports at one level (ccv_ooe's u_cg on rst, the rest on tp_rst):
+    # the unconnected one is still the cut, and the exemption still holds;
+    # both wired from rst measures 1.
+    _, xlat = block_reset("fx_rst2x", "cg_fx_rst2x", [gfile, tfile], [], [good])
+    xw, xt = RESET_WHY.get("fx_rst2x", ""), RESET_TP.get("fx_rst2x", "")
+    expect(xlat is None and "u_blk's tp_rst, which carries its reset, is unconnected" in xw
+           and "cg_fx_rst2k.tp.txt" in xt,
+           "RST-2 global: a level with two reset ports hid its unconnected test port: %s %r %r"
+           % (xlat, xw, xt))
+    _, ylat = block_reset("fx_rst2y", "cg_fx_rst2y", [gfile, tfile], [], [good])
+    expect(ylat == 1 and "fx_rst2y" not in RESET_WHY,
+           "RST-2 global: a level with two reset ports, both from rst, read %s (%r)"
+           % (ylat, RESET_WHY.get("fx_rst2y")))
+    for v in "uv":
+        _, ulat = block_reset("fx_rst2" + v, "cg_fx_rst2" + v, [gfile, tfile], [], [good])
+        expect(ulat is None and "fx_rst2" + v not in RESET_TP and "fx_rst2" + v in RESET_WHY,
+               "RST-2 global: fx_rst2%s, an unlisted test-port reset, was exempt: %s %r"
+               % (v, ulat, RESET_TP.get("fx_rst2" + v)))
+    _, clat = block_reset("fx_rst2c", "cg_fx_rst2c", [gfile, tfile], [], [good])
+    expect(clat == 1 and "fx_rst2c" not in RESET_WHY and "fx_rst2c" not in RESET_TP,
+           "RST-2 global: a test-port reset the wrapper connects to rst read %s (%r)"
+           % (clat, RESET_WHY.get("fx_rst2c")))
     amod = {"cg_fx_rst2a": ("f", "", 1)}
     fails, _ = policy(list(fa), amod, [ua], [wv("cg_fx_rst2a", "RST-2", "a_q")], {})
     expect(fa and all(f.status == "waived" for f in fa) and not fails,
@@ -5759,6 +6291,8 @@ def selftest():
     heavy_selftest(expect)
     bench_selftest(expect)
     charged_budget_selftest(expect)
+    scenario_charge_selftest(expect)
+    reset_global_selftest(expect)
     reset_or_selftest(expect)
     common_factor_selftest(expect)
     macro_selftest(expect)

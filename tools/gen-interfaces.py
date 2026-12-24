@@ -465,6 +465,44 @@ def hold_errors(d, stages):
 MAX_FANOUT_COPIES = 8
 
 
+# What a level channel cannot also be (schema level; WI-128, TI-962 (b)):
+# each names credit or stall at one end, and a level has neither.
+LEVEL_EXCLUDES = ("credit_on_receipt", "credit_exempt", "credits_param", "no_stall",
+                  "timeout_param", "outstanding", "level_hold")
+
+
+def level_errors(d):
+    """Level channels (schema level; WI-128, MA 688, AR 597 (2), TI-962 (b)):
+    the sender sends its value whenever it changes, from a flop, and the
+    receiver keeps the newest it has taken and reads it as a level. No credit
+    flows either way and the receiver never stalls (so no_stall is implied,
+    never stated): the hosts' Sender ignores credits and counts any it sees,
+    the Receiver keeps only the newest and returns none, gen-top ties the
+    sender's credit and stall inputs low, and the checker bank (LEVEL) holds
+    the wires to it. `level` is the promise, in words. One slot, one copy:
+    a level is one value."""
+    errs = []
+    for c in d["channels"]:
+        if "level" not in c:
+            continue
+        lv = c["level"]
+        e = lambda m: errs.append("channel %s: level %s" % (c["name"], m))
+        if not (isinstance(lv, str) and lv.strip()):
+            e("is the two ends' promise, in words")
+        if c.get("slot_attrs", {}).get("fixed_latency"):
+            e("on a fixed_latency channel, whose receiver still returns a credit at landing")
+        for k in LEVEL_EXCLUDES:
+            if k in c:
+                e("with %s, which a level has no credit or stall for" % k)
+        if c.get("backpressure", "").startswith("held:"):
+            e("on a held channel: a level's receiver never holds it")
+        if "EXTERNAL" in (c["src"], c["dst"]):
+            e("at EXTERNAL: no block of ours holds the promise at that end")
+        if c["rate"] != 1 or c.get("rate_param"):
+            e("on %s slots: a level is one value" % c["rate"])
+    return errs
+
+
 def copy_errors(d):
     """Fanout copies (schema fanout_copies; MA 659, AR-591, TI-947/948): a
     sender's extra copies of a field, each its own flop, so that each bank
@@ -730,6 +768,33 @@ def selftest(d, pv):
             return 1
     print("  fanout copies refuse a malformed declaration (%d kinds; %s)"
           % (len(bad_copies), ", ".join(x["name"] for x in fcs)))
+    # Level channels (WI-128, TI-962 (b)): the schema's own must pass, and
+    # each variant that gives a level a credit, a stall or a second slot be
+    # refused by name.
+    lvs = [c for c in d["channels"] if "level" in c]
+    if not lvs or level_errors(d):
+        sys.stderr.write("selftest: no level channel, or the schema's is refused: %s\n"
+                         % "; ".join(level_errors(d)))
+        return 1
+    c = lvs[0]
+    saved = json.loads(json.dumps(c))
+    bad_levels = [("no why", {"level": ""}),
+                  ("not words", {"level": True}),
+                  ("fixed_latency", {"slot_attrs": dict(c.get("slot_attrs", {}), fixed_latency=True)}),
+                  ("a held backpressure", {"backpressure": "held: x"}),
+                  ("two slots", {"rate": 2}),
+                  ("an EXTERNAL end", {"dst": "EXTERNAL"})]
+    bad_levels += [("with " + k, {k: "x"}) for k in LEVEL_EXCLUDES]
+    for what, ch in bad_levels:
+        c.update(ch)
+        caught = any(c["name"] in m for m in level_errors(d))
+        c.clear()
+        c.update(json.loads(json.dumps(saved)))
+        if not caught:
+            sys.stderr.write("selftest: level with %s went unrefused\n" % what)
+            return 1
+    print("  level channels refuse a credit, a stall or a second slot (%d kinds; %s)"
+          % (len(bad_levels), ", ".join(x["name"] for x in lvs)))
     return 0
 
 
@@ -1016,7 +1081,7 @@ def main():
         pv = {p["name"]: p["value"] for p in json.load(f)["params"]}
     num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
                          {"__builtins__": {}})
-    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d) + copy_errors(d) + hold_errors(d, link_stages()):
+    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d) + copy_errors(d) + level_errors(d) + hold_errors(d, link_stages()):
         sys.stderr.write(e + "\n")
         bad = 1
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more

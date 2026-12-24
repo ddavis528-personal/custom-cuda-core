@@ -35,11 +35,13 @@ python3 tools/lint-rtl.py --schema=rtl/lint/bad_interfaces.json \
 python3 tools/lint-rtl.py rtl/lint/bad_xprop.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_naming.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_feedback.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_copy.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_table4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_compound.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_midx.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
@@ -163,7 +165,7 @@ fi
 # X-determinism rules: a rule that fires on correct code gets switched off, and
 # a rule that is switched off protects nothing. reference_common_xprop.sv exercises all
 # three legal routes on control inputs exactly as suspicious as the fixture's.
-gfail=0
+gfail=0 gn=0   # the count is the lists', not a number kept by hand
 # One fixture per shape the namespace accepts: a block top, its wrapper, a
 # sub-block and two common modules, all of the lint fixtures' own block. And
 # reference_compare.sv: comparisons in a condition and in a macro call with
@@ -171,11 +173,11 @@ gfail=0
 for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/ccv_reference_w.sv rtl/lint/reference_gated_enable.sv \
          rtl/lint/reference_common_yosys.sv rtl/lint/reference_compare.sv \
-         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv \
+         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv rtl/lint/reference_lane.sv \
          rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
          rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
          rtl/lint/reference_table4.sv rtl/lint/reference_table4e.sv \
-         rtl/lint/reference_cmpdd.sv \
+         rtl/lint/reference_cmpdd.sv rtl/lint/reference_midxd.sv \
          rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
          rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
          rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
@@ -194,6 +196,7 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
          rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv \
          rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv; do
+  gn=$((gn + 1))
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -202,12 +205,134 @@ done
 # reference_lkp.sv's sibling has no timing unit: name it a verified unit for
 # this fixture alone (OA-501; the env honours reference_* modules only).
 for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
+  gn=$((gn + 1))
   if ! CCV_LINT_FIXTURE_UNITS=reference_xc python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (58 fixtures)" "PASS"
+[ "$gfail" = "0" ] && say "compliant code is silent ($gn fixtures)" "PASS"
+
+# A block top's port list is two generated headers, <top>_ports.svh then
+# <top>_bist_ports.svh (tools/gen-top.py; ccv_syu has both, SI-35 (2)), and
+# each header's ports are the top's own boundary ports: untagged by design,
+# so a child connected to one is no CCV-L23 finding. Built in $TMP, with its
+# headers named by CCV_LINT_PORTS_DIR, so no second ccv_reference stands in
+# rtl/. Controls: without the BIST header the BIST port is an untagged net
+# again, and a local untagged net between the port and the child still is.
+BT="$TMP/bt"; mkdir -p "$BT/ports"
+cp rtl/lint/reference_rd.sv "$BT/"
+printf '%s\n' '    input  logic core_clk' '  , input  logic ref_rst_r00h' \
+  '  , input  logic a_cy01h' '  , output logic ms_cy03h' '  , output logic q_cy04h' \
+  >"$BT/ports/ccv_reference_ports.svh"
+printf '%s\n' '  , input  logic bist_g1_en' '  , input  logic test_en' \
+  >"$BT/ports/ccv_reference_bist_ports.svh"
+bt_top() {   # $1: what drives u_rd's l0_cy02h; $2: extra declarations
+  cat <<EOF
+// A block top whose port list is two generated headers (check-1d, SI-35 (2)).
+// Spec: docs/rtl-coding-style.md, CCV-L23 across a connection (OA 481 (2))
+\`define CCV_CLK reference_core_clk
+\`define CCV_RST ref_rst_r00h
+module ccv_reference (
+  \`include "ccv_reference_ports.svh"
+  \`include "ccv_reference_bist_ports.svh"
+);
+  logic reference_core_clk;
+  $2
+  ccv_common_clk u_cg (.clk(core_clk), .rst_n(!ref_rst_r00h), .quiesced(1'b0),
+    .stalled(1'b0), .hyst_quiesce(6'd8), .hyst_stall(6'd16), .wake(1'b0),
+    .cg_override(1'b1), .te(test_en), .gclk(reference_core_clk), .gated());
+  reference_rd u_rd (.reference_core_clk, .ref_rst_r00h, .a_cy01h(a_cy01h),
+    .l0_cy02h($1), .ms_cy03h(ms_cy03h));
+  always_ff @(posedge reference_core_clk) begin
+    if (ref_rst_r00h) q_cy04h <= 1'b0;
+    else              q_cy04h <= ms_cy03h;
+  end
+endmodule
+\`undef CCV_CLK
+\`undef CCV_RST
+EOF
+}
+bt_top bist_g1_en "" >"$BT/ccv_reference.sv"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt.log" 2>&1
+btok=$? ; btf=$(grep -m1 'CCV-L' "$TMP/bt.log")
+mv "$BT/ports/ccv_reference_bist_ports.svh" "$BT/bist.svh"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt1.log" 2>&1
+mv "$BT/bist.svh" "$BT/ports/ccv_reference_bist_ports.svh"
+bt_top bist_lo "logic bist_lo; assign bist_lo = bist_g1_en;" >"$BT/ccv_reference.sv"
+CCV_LINT_PORTS_DIR="$BT/ports" python3 tools/lint-rtl.py "$BT/ccv_reference.sv" >"$TMP/bt2.log" 2>&1
+if [ "$btok" != 0 ]; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" "$btf"
+elif ! grep -q "u_rd.l0_cy02h is connected to bist_g1_en, and the net carries no stage" "$TMP/bt1.log"; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" \
+      "control: without the BIST header, bist_g1_en was not an untagged net"
+elif ! grep -q "u_rd.l0_cy02h is connected to bist_lo, and the net carries no stage" "$TMP/bt2.log"; then
+  bad "a block top's BIST header ports are its own (SI-35 (2))" \
+      "control: a local untagged net between the BIST port and u_rd was not flagged"
+else
+  say "a block top's BIST header ports are its own; 2 controls fail (SI-35 (2))" "PASS"
+fi
+
+# CCV-L22 reads an always block on core_clk as its own statement, not the
+# text after it, and passes a block's reset stage by name (SI-36; AR 598 puts
+# the stage on core_clk; Daniel, 2026-12-23: reset flop stages may run on the
+# ungated core_clk, a later stage fed by an earlier one included). Built in $TMP. Controls: a data flop beside the
+# reset copies fails, and a data block followed by wake_ names fails, which
+# passed by position before.
+RS="$TMP/rs"; mkdir -p "$RS"
+rs_top() {   # $1: the core_clk block's statements; $2: text right after it
+  cat <<EOF
+// A block top with a reset stage on core_clk (check-1d, SI-36).
+// Spec: docs/rtl-coding-style.md, CCV-L22
+module ccv_reference (
+  input  logic core_clk,
+  input  logic rst_n,
+  input  logic a_cy00h,
+  output logic q_cy01h
+);
+  (* keep *) logic ref_rst_r01h_n;
+  (* keep *) logic co_rst_r01h_n;
+  (* keep *) logic co_rst_r02h_n;
+  logic d_cy01h;
+  always_ff @(posedge core_clk) begin
+$1
+  end
+$2
+  logic reference_core_clk;
+  ccv_common_clk u_cg (.clk(core_clk), .rst_n(ref_rst_r01h_n), .quiesced(1'b0),
+    .stalled(1'b0), .hyst_quiesce(6'd8), .hyst_stall(6'd16), .wake(1'b0),
+    .cg_override(1'b1), .te(1'b0), .gclk(reference_core_clk), .gated());
+  always_ff @(posedge reference_core_clk) begin
+    if (!co_rst_r02h_n) q_cy01h <= 1'b0;
+    else                q_cy01h <= a_cy00h;
+  end
+endmodule
+EOF
+}
+RS_STAGE='    ref_rst_r01h_n <= rst_n;
+    co_rst_r01h_n  <= rst_n;
+    co_rst_r02h_n  <= co_rst_r01h_n;'
+rs_top "$RS_STAGE" "" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs.log" 2>&1
+rsok=$? ; rsf=$(grep -m1 'CCV-L' "$TMP/rs.log")
+rs_top "$RS_STAGE
+    d_cy01h <= a_cy00h;" "" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs1.log" 2>&1
+rs_top "    ref_rst_r01h_n <= rst_n;
+    co_rst_r01h_n  <= a_cy00h;" "  logic wake_detect_x_cy01h;" >"$RS/ccv_reference.sv"
+python3 tools/lint-rtl.py "$RS/ccv_reference.sv" >"$TMP/rs2.log" 2>&1
+RS_L22="CCV-L22: block 'reference' clocks logic on 'core_clk'"
+if [ "$rsok" != 0 ]; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" "$rsf"
+elif ! grep -qF "$RS_L22" "$TMP/rs1.log"; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" \
+      "control: a data flop beside the reset copies passed"
+elif ! grep -qF "$RS_L22" "$TMP/rs2.log"; then
+  bad "CCV-L22 passes a block's reset stage on core_clk by name (SI-36)" \
+      "control: a data block passed on the wake_ names after it"
+else
+  say "CCV-L22 passes a reset stage by name, reads a block as its own statement; 2 controls fail (SI-36)" "PASS"
+fi
 
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
@@ -229,7 +354,10 @@ done
 # bypass passes too (DA, 2026-10-23; OI-72 (A)), and its if's condition
 # counts; bad_feedback.sv's bypass of another pipeline's register, its bypass
 # at an offset the tags do not give, and a stage-03 read in an if's condition
-# (OI's rev 188) are refused.
+# (OI's rev 188) are refused. reference_lane.sv's loop over a net of two
+# lanes, every member named, passes, and bad_feedback.sv's reference_lanebad,
+# the same with cb_cy06h left out, is refused: lane 0's write comes from it
+# (OA 771 (3)).
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 feedback refused: $what" "PASS"
@@ -252,6 +380,30 @@ a bypass whose source is off the reader's path|offp_cy02h's declared bypass of o
 a table bypass whose same-stage source is another pipeline's|offt_cy02h's declared bypass of otab_cy04h does not hold: otab_cy04h is not loaded, 2 register(s) back
 a bypass at an offset the tags do not give|wofs_cy02h (stage 02) reads w2_cy03h (stage 03), 1 stage(s) ahead, but its bypass is declared 2 ahead
 a stage-03 read in an if's condition|cnd_cy02h is at stage 02 but combinational logic over stage(s) 02,03
+a loop member left out on a net of two lanes (OA 771 (3))|ok_nx_cy02h's declared loop ok_cy03h -> okd_cy04h -> cnt_cy05h for its read of ca_cy06h does not hold: a write to ca_cy06h comes from cb_cy06h, not cnt_cy05h
+...and its stage skip reported|ok_nx_cy02h is at stage 02 but combinational logic over stage(s) 02,06
+WANT
+
+# A declared copy (EI-43): reference_loop.sv's reqc_cy02h, req_cy02h's kept
+# port copy written beside it, takes the loop's verified read and passes
+# (above). bad_copy.sv's are refused, one condition each, and a refused
+# copy's stage skip stays reported.
+while IFS='|' read -r what want; do
+  if grep -qF "$want" "$TMP/bad.log"; then
+    say "CCV-L23 copy refused: $what" "PASS"
+  else
+    bad "CCV-L23 copy refused: $what" "no finding: $want"
+  fi
+done <<'WANT'
+another next value|cd_cy02h's declared copy of o_cy02h is refused: a write is not its original's
+...and its stage skip reported|cd_cy02h is at stage 02 but sequential logic over stage(s) 01,03
+under an if its original is not|ce_cy02h's declared copy of o_cy02h is refused: a write is not beside its original's
+reads of its own listed|cf_cy02h's declared copy of o_cy02h is refused: a copy takes its original's reads
+not an architect's|cu_cy02h's declared copy is not an architect's
+another stage|cs_cy03h's declared copy of o_cy02h is refused: it is not at its original's stage
+an original whose loop does not hold|cn_cy02h's declared copy of nl_cy02h is refused: the original's declared reads do not all hold
+an original with no declared reads|cx_cy02h's declared copy of g_cy03h is refused: 'g_cy03h' has no declared feedback reads
+a write count not the original's|ck_cy02h's declared copy of o_cy02h is refused: it is written 2 time(s), its original 1
 WANT
 
 # CCV-L23's declared table (DA rev 131, OA 452's seven conditions):
@@ -333,6 +485,16 @@ if grep -qF "acc_cy01h is at stage 01 but combinational logic over stage(s) 01,0
   say "CCV-L23 reads a compound assignment's inputs" "PASS"
 else
   bad "CCV-L23 reads a compound assignment's inputs" "no finding for bad_compound.sv's acc_cy01h"
+fi
+
+# A target with two indices, "x[i][j] = y" (EI-43 (1)): bad_midx.sv writes
+# a stage-01 net so over a stage-04 register, and is refused. And
+# reference_midxd.sv builds a D-side net so (DI-303): such a target is no
+# read of it, so the net stays D-side; it is in the compliant list above.
+if grep -qF "m_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04" "$TMP/bad.log"; then
+  say "CCV-L23 reads a write with two indices" "PASS"
+else
+  bad "CCV-L23 reads a write with two indices" "no finding for bad_midx.sv's m_cy01h"
 fi
 
 # reference_cnp.sv: a "from" cone over two listed parent registers (OA-495

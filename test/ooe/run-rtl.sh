@@ -1043,7 +1043,7 @@ fi
 # with the ret hold cancelling after the pick, OA's rev 320: not caught in
 # the first 6). no-rep-lead runs at least 12: since the timed and monitored
 # waits (TI-808) moved the random streams, its first catch is seed 8.
-for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h; do
+for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve rsv-ungated rsv-low; do
   ns=$seeds; [ "$c" = no-rep-lead ] && [ "$ns" -lt 12 ] && ns=12
   if TRIO_CONTROL=$c "$dir/trio_tb" "$ns" >/dev/null 2>&1; then
     say "  control $c (trio)" "MISSED"; fail=1
@@ -1097,6 +1097,26 @@ if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedba
 else
   say "  control offset-edit (ccv_ooe loops)" "caught"
 fi
+# OA 771 (a): P0's credit flag has its own CCV-L23 declaration
+# (cok0_nx_cq02h, OA 772) because its loop holds cb_cq04h, which a declaration
+# shared with P1 to P3 could not check (the lint's loop check reads a net
+# whole). The control lints a copy of ooe_sched with cb_cq04h dropped from
+# that loop, as if it stood in rtl/ooe; the lint must refuse it.
+l23d=$(mktemp -d)
+cp rtl/ooe/ooe_sched.sv "$l23d/"
+python3 - "$l23d/ooe_sched.feedback.json" <<'EOF'
+import json, sys
+d = json.load(open("rtl/ooe/ooe_sched.feedback.json"))
+d["reads"]["cok0_nx_cq02h"]["loop"].remove("cb_cq04h")
+json.dump(d, open(sys.argv[1], "w"), indent=2)
+EOF
+l23o=$(python3 tools/lint-rtl.py --signer-path=rtl/ooe/ooe_sched.sv "$l23d/ooe_sched.sv" 2>&1)
+if grep -q "cok0_nx_cq02h's declared loop .* does not hold: ca0_cq04h does not come from ccnt_cq04h" <<<"$l23o"; then
+  say "  control drop-cb (ooe_sched cok0_nx loop, CCV-L23)" "caught"
+else
+  say "  control drop-cb (ooe_sched cok0_nx loop, CCV-L23)" "MISSED"; fail=1
+fi
+rm -rf -- "${l23d:?}"
 # Several writers of one input (OA-630): the check's own fixture passes and
 # its three controls (a writer dropped, two swapped, one a stage off) fail.
 if python3 test/ooe/check-xloop-lag.py --selftest >/dev/null; then

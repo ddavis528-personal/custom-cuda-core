@@ -123,6 +123,17 @@ GEN_IMPORTS = {   # generator -> the generators that import it
 }
 # The generator phase itself, which runs every one in every gate.
 GEN_PHASE = {"tools/verify.sh", "tools/regen.sh"}
+# TI's schema reader (the scope report's map gap, 2026-12-21): the checks
+# that import tools/ccv_schema.py, each with its sections, and the
+# generators that do (whose own readers then read it). The selftest finds
+# every script that names it in code and fails on one not listed here.
+SCHEMA_READERS = {
+    "tools/check-if.sh": ["iface"],
+    "tools/check-ngd.py": ["ngd"],
+    "tools/check-top-wiring.py": ["top", "links"],
+}
+SCHEMA_GENS = ["tools/gen-interfaces.py", "tools/gen-payload-spec.py", "tools/gen-skel.py",
+               "tools/gen-trust-report.py"]
 
 
 def gen_scope(gen, seen=()):
@@ -194,6 +205,9 @@ MAP = [
     ("tools/check-sv-hosted.sh", ["svh"]),
     ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
     ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
+    # check-skel and check-kernel run it on ccv-skel's port dumps (RA-34);
+    # check-links runs the whole of check-skel.
+    ("tools/check-port-dump.py", ["skel", "kernel", "links"]),
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
@@ -207,6 +221,9 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Its own section only (SW-19's log move, e3d7b4d94, ran ALL; the
+    # 2026-12-24 scope report's map gap).
+    ("tools/check-pca-formal.sh", ["pca_formal"]),
     ("tools/check-syu-rtl.sh", ["syu_rtl"]),
     # The interim tops whose block sums are ruled (MA 630, DI-272): read by
     # check-cg's and check-ngd's block sums and block read alone.
@@ -270,6 +287,8 @@ MAP = [
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
+    ("tools/ccv_schema.py", sorted({j for js in SCHEMA_READERS.values() for j in js}
+                                   | {j for g in SCHEMA_GENS for j in gen_scope(g)})),
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
@@ -303,8 +322,10 @@ MAP = [
                   "rcu_ls"]),
     # SI's SYU model (SI-4, IN-81): its unit tests, and the skeleton, kernels
     # and SV-hosted run once syu_block.cpp joins blocks.list (TI-872); and
-    # syu_rtl, whose bench replays the model's own traces (syu-test --trace)
-    # and builds sim/syu/rtl-wip/ (SI-10; as sim/rau/rtl-wip/ reaches rau_rtl).
+    # syu_rtl, whose bench (test/syu/run-rtl.sh) builds syu-test from here and
+    # replays its traces (SI-10). The RTL itself is rtl/syu/ (the rtl/ rule),
+    # and the benches and ccv_syu's staged top, test/syu/top/ until TI's swap
+    # moves it to rtl/syu/, are test/syu/ (SI-31's nit).
     ("sim/syu/", ["skel", "kernel", "svh", "syu_unit", "syu_rtl"]),
     # FET's model (FA-25, FI-14): its unit tests now, and the skeleton,
     # kernels and SV-hosted run once fet_block.cpp joins blocks.list
@@ -421,6 +442,26 @@ def jobs():
     s = open(os.path.join(ROOT, "tools", "verify.sh")).read()
     m = re.search(r'^ORDER="([^"]*)"', s, re.M)
     return m.group(1).split()
+
+
+def schema_readers(root=ROOT):
+    """Files under tools/, test/, sim/ that name ccv_schema on a line that is
+    not a comment (an import, or a shell line that runs it)."""
+    import glob
+    out = set()
+    for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", "sim/**/*.sh", "sim/**/*.py"):
+        for f in glob.glob(os.path.join(root, pat), recursive=True):
+            rel = os.path.relpath(f, root)
+            if not os.path.isfile(f) or rel in ("tools/ccv_schema.py", "tools/gate-scope.py"):
+                continue
+            try:
+                text = open(f, errors="replace").read()
+            except OSError:
+                continue
+            if any(re.search(r"\bccv_schema\b", l) and not l.lstrip().startswith("#")
+                   for l in text.splitlines()):
+                out.add(rel)
+    return sorted(out)
 
 
 def scope_of(path):
@@ -547,6 +588,9 @@ def selftest():
     expect(scope(["somewhere/new.txt"])[0] == ALL, "a path the map does not name was scoped")
     expect(scope(["tools/verify.sh"])[0] == ALL, "a change to the gate itself was scoped")
     expect(scope(["tools/new-check.py"])[0] == ALL, "a new tool was scoped")
+    s = scope(["tools/check-port-dump.py"])[0]
+    expect(s != ALL and {"skel", "kernel", "links"} <= set(s),
+           "check-port-dump.py did not reach check-skel, check-kernel and check-links: %s" % (s,))
     expect(scope(["test/new/x.sv"])[0] == ALL, "a new test directory was scoped")
     expect(scope(["sim/src/x.cpp"])[0] == ALL, "ccv-sim's side of sim/ was scoped")
     s, _ = scope(["rtl/ooe/ooe_rob_w.sv"])
@@ -626,7 +670,7 @@ def selftest():
     expect(s != ALL and {"cg", "ngd"} <= set(s), "test/dec/cg-units.json skips check-cg or check-ngd: %s" % s)
     for p, j in (("test/dec/run-rtl.sh", "dec_rtl"), ("test/dec/run-formal.sh", "dec_formal"),
                  ("tools/check-dec-rtl.sh", "dec_rtl"), ("tools/check-dec-formal.sh", "dec_formal"),
-                 ("sim/dec/dec_core.cpp", "dec_rtl")):
+                 ("sim/dec/dec_core.cpp", "dec_rtl"), ("tools/check-pca-formal.sh", "pca_formal")):
         s, _ = scope([p])
         expect(s != ALL and j in s, "%s skips %s: %s" % (p, j, s))
     s, _ = scope(["rtl/dec/dec_slot.sv"])
@@ -731,6 +775,21 @@ def selftest():
     expect(s != ALL and {"top", "links"} <= set(s), "check-top-wiring.py skips top or links: %s" % s)
     for p in ("tools/compiler.lock", "tools/gen-oracle.sh"):
         expect(scope([p])[0] == ALL, "the compiler pin was scoped: %s" % p)
+    # tools/ccv_schema.py (2026-12-21): every script that names it in code
+    # is a listed reader or generator, and its change reaches each reader's
+    # sections and each generator's.
+    found = set(schema_readers())
+    expect(found == set(SCHEMA_READERS) | set(SCHEMA_GENS),
+           "ccv_schema.py is read by %s; SCHEMA_READERS/SCHEMA_GENS list %s: map the difference"
+           % (sorted(found), sorted(set(SCHEMA_READERS) | set(SCHEMA_GENS))))
+    s, _ = scope(["tools/ccv_schema.py"])
+    expect(s != ALL, "ccv_schema.py fell to the catch-all")
+    for x in SCHEMA_READERS:
+        expect(s != ALL and set(scope_of(x)) <= set(s),
+               "a ccv_schema.py change skips a section that runs %s: %s" % (x, s))
+    for g in SCHEMA_GENS:
+        expect(s != ALL and set(gen_scope(g)) <= set(s),
+               "a ccv_schema.py change skips a section that reads %s: %s" % (g, s))
     # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
     for x, js in PCA_READERS.items():
         expect(set(js) <= set(PCA_RTL),

@@ -367,6 +367,10 @@ struct Env {
   unsigned mcred_ret = ccv::prov::kLatL1Cmpl + 2;
   std::array<unsigned, 4> mcred{};
   std::multimap<uint64_t, unsigned> mcred_back;
+  /// A bulk discard's credit: MIU takes a discard into no entry and returns
+  /// its credit as it takes it (the stub's and the MIU model's "a discard
+  /// holds no entry"), so no hold (st_hold, lock_spin) keeps it back.
+  std::multimap<uint64_t, unsigned> mcred_back_disc;
   bool mcred_init = false;
   unsigned mcred_over = 0;              ///< memops sent on a slot with no credit
   std::array<unsigned, 4> mcred_sent{}; ///< memops per slot
@@ -374,6 +378,17 @@ struct Env {
   /// lines, MIU frees no other memop's entry (their credits come back once
   /// the hold ends), so only A1's kept entry can take A3.
   bool lock_spin = false;
+  /// OA 752: MIU keeps its memops in order behind a store it holds
+  /// uncommitted (st_ld_wait), so while any store sent is neither committed
+  /// nor discarded, no credit comes back (st_hold).
+  bool st_hold = false;
+  /// OA 765 (3)'s control: this many ordinary memops sent on pipe 0 never
+  /// return their credit (a leaked P0 credit).
+  unsigned leak_p0 = 0;
+  /// The same on every pipe (ordinary memops; the trio's leak-p0 run
+  /// leaks all of P1-P3's, so P0's last credit is the only one).
+  std::array<unsigned, 4> leak_port{};
+  std::set<std::pair<unsigned, unsigned>> st_open;   ///< (warp, rob_tag) of stores at MIU, open
   unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
 
   struct Warp {
@@ -1453,10 +1468,15 @@ struct Env {
       bool held = false;
       if (lock_spin)
         for (const auto &kv : atom) held |= kv.second.hold;
+      held |= st_hold && !st_open.empty();
       for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t;) {
         if (held) { const auto v = *it; it = mcred_back.erase(it); mcred_back.emplace(t + 1, v.second); continue; }
         ++mcred[it->second];
         it = mcred_back.erase(it);
+      }
+      for (auto it = mcred_back_disc.begin(); it != mcred_back_disc.end() && it->first <= t;) {
+        ++mcred[it->second];
+        it = mcred_back_disc.erase(it);
       }
       core.memopCredits(mcred);
     }
@@ -1513,6 +1533,16 @@ struct Env {
     }
     for (const Issue &is : o.issues) onIssue(is);
     for (const Memop &m : o.memops) onMemop(m);
+    if (st_hold) {
+      for (const Memop &m : o.memops)
+        if (m.mem_op == 0xF) {
+          for (auto it = st_open.begin(); it != st_open.end();) it = it->first == m.warp ? st_open.erase(it) : std::next(it);
+        } else if (op_of.count(m.tid) && op_of[m.tid].k == kStore) {
+          st_open.insert({m.warp, m.rob_tag});
+        }
+      for (const Commit &x : o.commits)
+        for (auto it = st_open.begin(); it != st_open.end();) it = it->second == x.rob_tag ? st_open.erase(it) : std::next(it);
+    }
     if (mcred_depth >= 0)
       for (const Memop &m : o.memops) {
         if (m.port >= 4) continue;
@@ -1534,7 +1564,9 @@ struct Env {
           atom[m.tid].cred_port = int(m.port);
           continue;
         }
-        mcred_back.emplace(t + mcred_ret, m.port);
+        if (leak_p0 && m.port == 0 && m.mem_op != 0xF) { --leak_p0; continue; }   // OA 765 (3)
+        if (m.mem_op != 0xF && leak_port[m.port & 3u]) { --leak_port[m.port & 3u]; continue; }
+        (m.mem_op == 0xF ? mcred_back_disc : mcred_back).emplace(t + mcred_ret, m.port);
       }
     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
     // disjoint sections of the four operand ports, each op every section its
@@ -3794,6 +3826,184 @@ void testA3CreditFree() {
   EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
+/// OA 752 (cm128's hang at 2fbae874e, OI-471): MIU keeps memops in order
+/// behind a store it holds uncommitted, so no credit comes back while one is
+/// open (Env st_hold). Warp 0's stores reach MIU behind a missing load and
+/// it is demoted; warps 1-3's loads take every credit they may. The
+/// demotion's discard must still leave (the reserved credit) and every other
+/// warp finish; under the control no-reserve (discard_reserve 0) the loads
+/// take the last credit, the discard waits for good and discard_wait fires.
+/// Returns the cycles the discard took after the demotion (~0u: never).
+// OA 753: two == true demotes warps 0 and 1 in the same cycle, each with
+// stores held behind a missing load, so two bulk discards queue at once and
+// discard_wait must hold across the chain (each new head restarts its wait).
+// OA 760 (b): cond 1 runs it under discard_reserve_cond (the reserve kept
+// only while a pipe holds a memop behind its own warp's uncommitted store);
+// cond 2 is its control, inject_reserve_cond_off, the condition never held
+// (with control true), which must hang as no-reserve does; cond 3 is OA 761
+// (1)'s, inject_reserve_cond_narrow (own-warp-blocked only), which must too.
+unsigned discardReserve(bool sectioned, bool control, unsigned *errs, bool two = false, unsigned cond = 0) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.sectioned = sectioned;
+  c.discard_reserve = control && cond == 0 ? 0 : 1;
+  c.discard_reserve_cond = cond != 0;
+  c.inject_reserve_cond_off = cond == 2;
+  c.inject_reserve_cond_narrow = cond == 3;
+  Env e(c, 7);
+  e.keep_log = true;
+  e.miss_extra = 400;
+  e.mcred_depth = 2;
+  e.st_hold = true;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+  Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+  for (unsigned i = 0; i != 3; ++i) { Op st; st.k = kStore; st.src[0] = 1 + i; st.src[1] = 2; st.nsrc = 2; p.push_back(st); }
+  for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  std::vector<Op> lp;
+  for (unsigned k = 0; k != 12; ++k) { Op l; l.k = kLoad; l.dst = 1 + k % 8; l.nsrc = 1; lp.push_back(l); }
+  lp.push_back(ex);
+  const unsigned nd = two ? 2 : 1;
+  for (unsigned w = 0; w != nd; ++w) e.launch(w, w, p);
+  for (unsigned k = 0; k != 30; ++k) e.step();
+  for (unsigned w = nd; w != 4; ++w) e.launch(w, w, lp);
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  const size_t from = e.log.size();
+  for (unsigned w = 0; w != nd; ++w) e.core.demote(w);
+  g_quiet = control;
+  unsigned took = ~0u;
+  for (unsigned k = 0; k != 3000 && !(took != ~0u && e.done()); ++k) {
+    e.step();
+    if (took == ~0u) {
+      unsigned left = 0;
+      for (unsigned w = 0; w != nd; ++w)
+        for (size_t i = from; i != e.log.size(); ++i) {
+          bool f = false;
+          for (const Memop &m : e.log[i].memops) f = f || (m.mem_op == 0xF && m.warp == w);
+          if (f) { ++left; break; }
+        }
+      if (left == nd) took = unsigned(e.log.size() - 1 - from);
+    }
+  }
+  g_quiet = false;
+  unsigned waited = 0;
+  for (const std::string &x : e.errors) waited += x.find("discard_wait") != std::string::npos;
+  *errs = waited;
+  if (!control) {
+    g_test = std::string("discard reserve (") + (sectioned ? "sectioned" : "unsectioned") + (two ? ", two" : "") + (cond ? ", cond" : "") + ")";
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    EXPECT(took != ~0u, "the demotion's discard%s never left", two ? "s" : "");
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+    for (unsigned w = nd; w != 4; ++w)
+      EXPECT(e.w[w].retired.size() == lp.size(), "warp %u retired %zu of %zu", w, e.w[w].retired.size(), lp.size());
+  }
+  return took;
+}
+
+/// OA 765 (2)-(3), OA 766: a store-less discard (a demotion's of a warp
+/// with only loads) is held to discard_wait_free_max, not discard_wait_max.
+/// Every warp runs loads; warp 0 is demoted. With leak true, every P0 credit
+/// is leaked (MIU never returns it), so the discard can never leave, and
+/// discard_wait_free must fire past the bound (a small one set here, as OA
+/// 766 accepted). Without the leak it leaves and nothing fires. Returns the
+/// discard_wait_free errors; *took the cycles it took (~0u never), *wmax the
+/// run's discard.wait_free_max.
+unsigned discardFree(bool sectioned, bool leak, unsigned *took, uint64_t *wmax) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.sectioned = sectioned;
+  c.discard_wait_free_max = 300;
+  Env e(c, 9);
+  e.keep_log = true;
+  e.miss_extra = 100;
+  e.mcred_depth = 2;
+  e.leak_p0 = leak ? 2 : 0;
+  std::vector<Op> lp;
+  for (unsigned k = 0; k != 12; ++k) { Op l; l.k = kLoad; l.dst = 1 + k % 8; l.nsrc = 1; lp.push_back(l); }
+  Op ex; ex.k = kExit; lp.push_back(ex);
+  for (unsigned w = 0; w != 4; ++w) e.launch(w, w, lp);
+  for (unsigned k = 0; k != 40; ++k) e.step();
+  const size_t from = e.log.size();
+  e.core.demote(0);
+  g_quiet = leak;
+  *took = ~0u;
+  for (unsigned k = 0; k != 1500 && *took == ~0u; ++k) {
+    e.step();
+    for (const Memop &m : e.log.back().memops)
+      if (m.mem_op == 0xF && m.warp == 0) *took = unsigned(e.log.size() - 1 - from);
+  }
+  g_quiet = false;
+  unsigned fired = 0, other = 0;
+  for (const std::string &x : e.errors)
+    (x.find("discard_wait_free") != std::string::npos ? fired : other) += 1;
+  *wmax = e.core.counters["discard.wait_free_max"];
+  if (!leak) {
+    g_test = std::string("discard store-less bound (") + (sectioned ? "sectioned" : "unsectioned") + ")";
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    EXPECT(*took != ~0u, "the demotion's store-less discard never left");
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+  }
+  return fired;
+}
+
+void testDiscardReserve() {
+  // OA 765 (2)-(3): the store-less bound and its leaked-credit control.
+  for (const bool sectioned : {true, false}) {
+    const std::string mode = sectioned ? "sectioned" : "unsectioned";
+    unsigned took = 0, ctook = 0;
+    uint64_t wm = 0, cwm = 0;
+    const unsigned f = discardFree(sectioned, false, &took, &wm);
+    std::printf("  discard store-less %s: left %u cycles after the demotion (wait_free_max %llu)\n", mode.c_str(), took,
+                (unsigned long long)wm);
+    g_test = "discard store-less bound (" + mode + ")";
+    EXPECT(f == 0, "%u discard_wait_free without a leak", f);
+    const unsigned cf = discardFree(sectioned, true, &ctook, &cwm);
+    const bool caught = ctook == ~0u && cf != 0;
+    std::printf("  %-24s %s\n", ("control leak-p0-free-" + mode).c_str(), caught ? "caught" : "MISSED");
+    g_test = "discard store-less bound (control: leak-p0-free-" + mode + ")";
+    EXPECT(caught, "with P0's credits leaked the store-less discard should fire discard_wait_free (left after %d, %u fired)",
+           int(ctook), cf);
+  }
+  for (const bool sectioned : {true, false}) {
+    unsigned errs = 0;
+    const unsigned took = discardReserve(sectioned, false, &errs);
+    unsigned cerrs = 0;
+    const unsigned ctook = discardReserve(sectioned, true, &cerrs);
+    const std::string mode = sectioned ? "sectioned" : "unsectioned";
+    std::printf("  discard reserve %s: discard left %u cycles after the demotion\n", mode.c_str(), took);
+    const bool caught = ctook == ~0u && cerrs != 0;
+    std::printf("  %-24s %s\n", ("control no-reserve-" + mode).c_str(), caught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: no-reserve-" + mode + ")";
+    EXPECT(caught, "without the reserve the discard should wait for good (left after %d, %u discard_wait)",
+           int(ctook), cerrs);
+    // OA 753: two discards queued at once, the second behind the first.
+    unsigned terrs = 0;
+    const unsigned ttook = discardReserve(sectioned, false, &terrs, true);
+    std::printf("  discard reserve %s, two at once: both left %u cycles after the demotions\n", mode.c_str(), ttook);
+    // OA 760 (b): the conditional reserve, one and two at once, and its
+    // control (the condition dropped) must hang as no-reserve does.
+    unsigned qerrs = 0;
+    const unsigned qtook = discardReserve(sectioned, false, &qerrs, false, 1);
+    const unsigned qttook = discardReserve(sectioned, false, &qerrs, true, 1);
+    std::printf("  discard reserve %s, conditional: left %u cycles after, two at once %u\n", mode.c_str(), qtook, qttook);
+    unsigned oerrs = 0;
+    const unsigned otook = discardReserve(sectioned, true, &oerrs, false, 2);
+    const bool ocaught = otook == ~0u && oerrs != 0;
+    std::printf("  %-24s %s\n", ("control reserve-cond-off-" + mode).c_str(), ocaught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: reserve-cond-off-" + mode + ")";
+    EXPECT(ocaught, "with the condition dropped the discard should wait for good (left after %d, %u discard_wait)",
+           int(otook), oerrs);
+    unsigned nerrs = 0;
+    const unsigned ntook = discardReserve(sectioned, true, &nerrs, false, 3);
+    const bool ncaught = ntook == ~0u && nerrs != 0;
+    std::printf("  %-24s %s\n", ("control reserve-cond-narrow-" + mode).c_str(), ncaught ? "caught" : "MISSED");
+    g_test = "discard reserve (control: reserve-cond-narrow-" + mode + ")";
+    EXPECT(ncaught, "with OA 760's narrower condition the discard should wait for good (left after %d, %u discard_wait)",
+           int(ntook), nerrs);
+  }
+}
+
 /// OA 588 (re:MI-95 (A)): a demotion's bulk discard names the youngest
 /// entry as the branch, so rob_tag's index == disp (branch == tail, the
 /// whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
@@ -4230,7 +4440,47 @@ unsigned restoreQueueRun(unsigned lag, bool control, unsigned &maps) {
   return r;
 }
 
+/// OA 709 (B)(i): a restore beside a slot that takes every cycle. Warp 5
+/// in slot 1 runs lane ops alone (no memop, so no MIU credit moves its
+/// timing), and warp 0's restore-allocate into slot 0 arrives at each of
+/// offsets 0..15, so some restore starts in a cycle slot 1 would take: the
+/// rename bench's rbusy-late control (the go reads rbusy a cycle late) must
+/// fire rbusy_no_take there, whatever the random tests' timing. Returns the
+/// offsets whose restore stalled a ready take (stall.restore).
+unsigned restoreBesideTake() {
+  unsigned stalled = 0;
+  for (unsigned d = 0; d != 16; ++d) {
+    Config c = baseConfig();
+    c.l1_spec = false;
+    Env e(c);
+    e.keep_log = true;
+    std::vector<Op> p;
+    for (unsigned k = 0; k != 120; ++k) { Op a; a.k = kLane; a.dst = 1 + k % 12; a.src[0] = 1 + (k + 5) % 12; a.nsrc = 1; p.push_back(a); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(5, 1, p);
+    for (unsigned k = 0; k != 6 + d; ++k) e.step();
+    const uint64_t st = e.core.counters["stall.restore"];
+    Alloc ra; ra.warp = 0; ra.slot = 0; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(0);
+    e.core.alloc(ra);
+    bool got = false;
+    for (unsigned k = 0; k != 40 && !got; ++k) {
+      e.step();
+      for (const RatMap &m : e.log.back().maps) got = got || m.direction == 1;
+    }
+    stalled += e.core.counters["stall.restore"] != st;
+    EXPECT(got, "offset %u: no restore map", d);
+    Alloc act; act.warp = 0; act.slot = 0; act.op = kAllocRestoreActivate;
+    e.core.alloc(act);
+    e.finish();
+    for (const std::string &x : e.errors) EXPECT(false, "offset %u: %s", d, x.c_str());
+  }
+  return stalled;
+}
+
 void testRestoreQueue() {
+  g_test = "restore beside take (OA 709 (B)(i))";
+  const unsigned bt = restoreBesideTake();
+  EXPECT(bt != 0, "no offset's restore stalled a ready take");
   g_test = "restore queue (OA 605 (4))";
   unsigned m0 = 0, m3 = 0, mc = 0;
   const unsigned r0 = restoreQueueRun(0, false, m0), r3 = restoreQueueRun(3, false, m3);
@@ -7361,6 +7611,8 @@ void testLateNames() {
       c.rs_late_lag = 0;
       // And OA 650's rs_free_lag 1, which moves it off late-unfilled-now's dip too.
       c.rs_free_lag = 0;
+      // And OA 752's discard reserve, the same (its hang needs rs_free_lag 1).
+      c.discard_reserve = 0;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -9015,6 +9267,45 @@ int ooeTestCwHooked(void (*hook)(const Core &)) {
   g_cycle_hook = nullptr;
   return g_fail;
 }
+/// OA 762's P0 reserve at the boundary, hooked (the trio's rsv run): four
+/// warps of loads only, so no warp holds an uncommitted store and
+/// discard_reserve_cond 1 keeps no reserve but while a discard is queued;
+/// all but one of P0's credits leak (Env leak_p0), so P0 runs on its last
+/// credit, which an ordinary memop may take only without the reserve (no demotion: a demoted
+/// warp is never restored here, and the reserve's discard side is
+/// testDiscardReserve's). rsv-ungated (trio_tb's control) holds the RTL's reserve up there, and its
+/// grants must diverge from the model's. Returns the failure count.
+int ooeTestLeakP0Hooked(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &)) {
+  g_cycle_hook = hook;
+  g_config_hook = cfg;
+  for (unsigned seed = 1; seed <= seeds; ++seed) {
+    Config c = baseConfig();
+    c.sectioned = true;   // the trio's (sameConfig)
+    Env e(c, 100 + seed);
+    e.miss_extra = 20 + (seed * 37) % 160;
+    e.leak_p0 = unsigned(ccv::prov::kMemopCredits) - 1;   // P0 left one credit: the reserve never grants it
+    // P1-P3 leak all theirs, so the loads end on P0's last credit (with
+    // other pipes credited, select takes them and P0's rule never decides).
+    e.leak_port = {0, unsigned(ccv::prov::kMemopCredits), unsigned(ccv::prov::kMemopCredits),
+                   unsigned(ccv::prov::kMemopCredits)};
+    std::vector<Op> lp;
+    for (unsigned k = 0; k != 48; ++k) {
+      Op l; l.k = kLoad; l.dst = 1 + k % 6; l.nsrc = 1; lp.push_back(l);
+      if (k % 3 == 2) { Op a; a.k = kLane; a.dst = 8; a.src[0] = 1 + k % 6; a.nsrc = 1; lp.push_back(a); }
+    }
+    Op ex; ex.k = kExit; lp.push_back(ex);
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, lp);
+    g_test = "leak-p0 boundary (seed " + std::to_string(seed) + ")";
+    unsigned k = 0;
+    for (; k != 20000 && !e.done(); ++k) e.step();
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    EXPECT(e.done(), "not done after %u cycles", k);
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+  }
+  g_config_hook = nullptr;
+  g_cycle_hook = nullptr;
+  return g_fail;
+}
 int ooeTestDirectedHooked(void (*hook)(const Core &)) {
   g_cycle_hook = hook;
   testWakeTimes();
@@ -9159,6 +9450,10 @@ int ooeTestRestoreQueuePrePostWith(void (*pre)(const Core &), void (*post)(const
   g_pre_cycle_hook = pre;
   g_cycle_hook = post;
   g_config_hook = cfg;
+  // The rename bench's rbusy-late control (OA 709 (B)(i)) needs a take
+  // wanted in a restore's first cycle, which this test makes every run.
+  g_test = "restore beside take, hooked";
+  restoreBesideTake();
   g_test = "restore queue, hooked";
   unsigned m = 0;
   for (const unsigned lag : {0u, 3u}) {
@@ -9326,6 +9621,11 @@ int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--first-bind") {   // OA 709 (A)(2)'s check alone
     restoreFirstBind();
     std::printf("ooe-test --first-bind: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--discard-reserve") {   // OA 752's test alone
+    testDiscardReserve();
+    std::printf("ooe-test --discard-reserve: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
@@ -9539,6 +9839,7 @@ int main(int argc, char **argv) {
   testCtaSlot();
   testFaultOneReg();
   testA3CreditFree();
+  testDiscardReserve();
   testReleaseDrop();
   testLaneCtx();
   testCallLink();

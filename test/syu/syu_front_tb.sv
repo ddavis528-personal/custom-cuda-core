@@ -45,7 +45,8 @@ module syu_front_tb #(
   input  logic                  mcwa_cb00h,
   input  logic [WW-1:0]         mw_cb00h,
   // ans's flop and the slices'.
-  input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved
+  input  logic signed [FW-1:0]  cfree_cb00h,         // cru_wait credits less queued and reserved, but:
+  input  logic                  cfcr_cb00h,          //   the credit landed last cycle (ans's crq, P15)
   input  logic [NW-1:0]         killed_cb00h,        // each context's killed flop
   // fx, the D/X register (bar's X, the slices' lead).
   output logic                  fxv_o_cb01h,
@@ -56,6 +57,7 @@ module syu_front_tb #(
   output logic [SW-1:0]         fxslr_o_cb01h,
   output logic [IW-1:0]         fxid_o_cb01h,
   output logic [IW-1:0]         fxidr_o_cb01h,
+  output logic [IW-1:0]         fxidc_o_cb01h,
   output logic [NI-1:0]         fxio_o_cb01h,
   output logic [2:0]            fxkd_o_cb01h,
   output logic [LM-1:0]         fxis_o_cb01h,

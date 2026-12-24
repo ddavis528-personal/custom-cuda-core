@@ -187,6 +187,21 @@ unsigned Core::plruVictim(size_t set) const {
 /// way, else the tree-PLRU victim (MA-30); if a pending write or store holds
 /// that one, the lowest way none holds (slice 2 sets the held case).
 /// A dirty victim is read from its bank (EvictR) and written back whole.
+void Core::preload(uint64_t pa, const Line &l) {
+  pa &= ~uint64_t(kLineBytes - 1);
+  Way *s = setOf(pa), *w = find(pa);
+  for (unsigned i = 0; i != c_.ways && !w; ++i)
+    if (!s[i].valid) w = &s[i];
+  if (!w) {
+    h_.fail(fmt("dcu: CCV_DCU_WARM: line %llx's set has no free way", pa));
+    return;
+  }
+  w->valid = w->fvalid = true;
+  w->line = pa;
+  w->data = l;
+  w->owned = w->dirty = false;
+}
+
 Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
   Way *w = find(pa);
   if (!w) {
@@ -3422,6 +3437,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   pfClrEdge();
   o.mwake = monCycle();
   nfNext();
+  tp_mask_ = tpEvents(in, fill, prb, o) & ~tp_kill_;
   return o;
 }
 
@@ -3686,14 +3702,18 @@ void Core::monArm(const Req &r, const Way *hit) {
 /// trig set, not one being armed, from the table as it stood this cycle; it
 /// goes out next cycle (mwake_q_) unless a clear takes it now, and either
 /// way its entry clears (the wake frees it: the warp re-arms if it waits
-/// again). rau_dcu_clr wins over a trig, an arm and a pick. Then the arms
+/// again). A clear (mon_clr_q_, rau_dcu_clr a cycle late through dcu_mon's
+/// entry flop) wins over a trig, an arm and a pick. Then the arms
 /// at A+1 write their entries and this cycle's writes land their trig.
 /// CHECK: an armed way, not triggered, holds what it held at its arm (a
 /// write that set no trig is a lost wake). Returns the wake sent now.
 int Core::monCycle() {
   const int out = mwake_q_;
   if (out >= 0) h_.hit("dcu_mwake");
-  const uint32_t clr = ports_ ? ports_->mon_clr : 0;
+  const uint32_t clr = mon_clr_q_;
+  bool cq_en = mon_clr_q_ || !marm_now_.empty() || !marm_q_.empty();
+  for (const Mon &m : mon_) cq_en |= m.valid;
+  if (cq_en) mon_clr_q_ = ports_ ? ports_->mon_clr : 0;
   uint32_t arming = 0;
   for (const MonArm &a : marm_q_) arming |= 1u << a.warp;
   int pk = -1;
@@ -3744,7 +3764,7 @@ int Core::monCycle() {
 }
 
 bool Core::busy() const {
-  if (mon_pend_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) return true;
+  if (mon_pend_ || mon_clr_q_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) return true;
   for (const Mon &m : mon_)
     if (m.trig) return true;
   if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
@@ -3757,6 +3777,49 @@ bool Core::busy() const {
     if (!q.empty()) return true;
   if (!std_at_.empty() || !prb_.empty()) return true;
   return false;
+}
+
+/// MA 637, MA 638: this cycle's test-port classes, the queues holding work
+/// and the events of the cycle, each against its counter's last value.
+unsigned Core::tpEvents(const std::vector<Req> &in, const std::optional<Fill> &fill,
+                        const std::optional<Probe> &prb, const Out &o) {
+  unsigned m = tpQueues();
+  const Stats &s = st_;
+  for (const Req &r : in)
+    if (r.op != Op::Read) m |= kTpStore;
+  if (s.misses != tp_s_.misses || s.merged != tp_s_.merged || o.mlc) m |= kTpMiss;
+  if (fill || s.fills != tp_s_.fills || s.notices != tp_s_.notices || s.held_cycles != tp_s_.held_cycles ||
+      o.fill_release || !o.notices.empty())
+    m |= kTpFill;
+  if (s.store_def != tp_s_.store_def || s.at_stdata != tp_s_.at_stdata) m |= kTpStore;
+  if (s.evicts != tp_s_.evicts) m |= kTpWb;
+  if (prb || o.prb_ack) m |= kTpPrb;
+  if (o.mwake >= 0 || mon_t_arm_ != tp_marm_ || mon_t_touch_ != tp_mtouch_) m |= kTpMon;
+  const Pf::Counters pc = pfCounts();
+  if (pc.issued != tp_pf_.issued || pc.useful != tp_pf_.useful || pc.late != tp_pf_.late ||
+      pc.dropped != tp_pf_.dropped || pc.evicted_unused != tp_pf_.evicted_unused || pc.replaced != tp_pf_.replaced)
+    m |= kTpPf;
+  if (s.ce != tp_s_.ce || o.ue_raise) m |= kTpErr;
+  tp_s_ = s;
+  tp_pf_ = pc;
+  tp_marm_ = mon_t_arm_;
+  tp_mtouch_ = mon_t_touch_;
+  return m;
+}
+
+unsigned Core::tpQueues() const {
+  unsigned m = 0;
+  if (!miss_.empty() || !to_mlc_.empty()) m |= kTpMiss;
+  if (!vpend_.empty() || !promised_.empty()) m |= kTpFill;
+  if (!std_at_.empty()) m |= kTpStore;
+  if (!wbsend_.empty() || !wb_ack_due_.empty()) m |= kTpWb;
+  if (!prb_.empty()) m |= kTpPrb;
+  if (mon_pend_ || mon_clr_q_ || mwake_q_ >= 0 || !marm_q_.empty() || !marm_now_.empty()) m |= kTpMon;
+  for (const Mon &x : mon_)
+    if (x.trig) m |= kTpMon;
+  if (!pf_mlc_.empty()) m |= kTpPf;
+  if (ue_raised_) m |= kTpErr;
+  return m;
 }
 
 /// MA-70: each bank idle this cycle (no access, none booked or given for

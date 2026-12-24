@@ -236,6 +236,16 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
                 hi = mid
         return lo
 
+    # B1's credits are those held less this cycle's send, but a send the
+    # credit landing now pays for (COMB) leaves the held ones whole: the
+    # model's min(avail after the sends, rcu_cred), the RTL's x (pca_eng,
+    # eng_b1_ahead). One more credit in cycle t when one lands then and a
+    # row goes out then (OI-480).
+    sent_at = set(c for c, *_ in sends)
+
+    def landing_spent(t):
+        return 1 if home(t) > held(t) and t in sent_at else 0
+
     def first_home(seq):   # the cycle the seq-th credit is in the count
         return home_at[seq - 1] if seq <= len(home_at) else None
 
@@ -276,8 +286,11 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         t_home = first_home(rs["last_seq"])
         rs["credited"] = t_home
         # A kill taken the cycle row 0 is on the wire cuts the restore too:
-        # the row was decided a cycle ahead, before the kill (SW-14).
-        if t_home is None or killed_between(rs["warp"], rs["t_first"], t_home):
+        # the row was decided a cycle ahead, before the kill (SW-14). The
+        # cycles are the port's kill_valid; the model takes a kill at k+1
+        # (its entry flops), so one at t_home comes after the last credit
+        # is counted and does not cut the restore (TI-977).
+        if t_home is None or killed_between(rs["warp"], rs["t_first"], t_home - 1):
             continue
         # A restore cut short by a ue is credited too; one cut by a kill is not.
         st["valid_to_credit"].append(t_home - rs["t_first"])
@@ -400,7 +413,7 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         # ue, and the depth test.
         return ((p * 17 + r) & 1) in access.get(u - 1, ()) and (u - 1) not in kv \
             and not ue_stopped(u) \
-            and DEPTH + held(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
+            and DEPTH + held(u) + landing_spent(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
 
     turns = 0
     prev_read = {}
@@ -439,7 +452,7 @@ def compute(samples, events, lay, comb=False, r5=False, rx=False):
         ok = ok and (u - 1) not in kv and not ue_stopped(u)
         # c + read_ahead > p + q, as kDepth + credits held + read_ahead >
         # rows read before u less those dropped (the sends cancel).
-        ok = ok and DEPTH + held(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
+        ok = ok and DEPTH + held(u) + landing_spent(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
         if ok:
             turns += 1
         prev_read[w] = t

@@ -241,7 +241,122 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   h=4 (free in S1), else SA accepts 24.4 and records it in P13.
   Answered (SA rev 79; SYU tab rev 158): 24.4 is the drain head loop, not
   P13; accepted, h stays 3, no head retime, ratchet holds 24.4.
-  Next from SA: ccv_syu bench pass -> TI's SA-31 swap; SI's further rows.
+- ccv_syu passes its bench and lints clean (SI b26fd117e; staged in
+  test/syu/top/). SI-32 SIGNED (SA rev 80-81; SYU tab rev 160): stage-2
+  wake hits gated on stage 1; CG-1 lead waivers wake_ooe/wake_rau (RI-15);
+  CG-3 waiver kd_ep/kd_km floors 26/26. Order: IN's SI-31 (check-cg reset
+  through wiring-only syu_bar), then TI's swap with swap.patch.
+- TI-958: swap failed gate on TI-syutop2. P15 first ruled at SA rev 82, then
+  REWRITTEN on SI-33's evidence (SA rev 84; SYU tab rev 164): stall out of
+  ans's go (signed); credits second-kind ends arrival 6 (rcu/pca precedent);
+  kill_warp_mask budgeted input arrival 6 (kill timing unchanged; the
+  cycle-later version broke ack bound 8); twake/mwake valids wake taps;
+  csr_valid out, NWAKE 5. SA-33: AR (A1 wake taps, A2 kill mask exception),
+  TI (B links.json second-kind entries), IN (C WAKE_TAPS, kill-mask list,
+  heavy-units ccv_syu).
+- AR 594/595 accepted (SA rev 85; SYU tab rev 167): A1 wake taps granted;
+  (B) withdrawn: credits take PCA's form (flop at 0 ORed into go, AR 569), no
+  links.json entry; (A2) budgeted kill mask is with Daniel (Q-42 floorplan),
+  awaiting a DA row; if refused, (b): kill a cycle later, SA row to TI for
+  CCV_SYU_KILL_ACK_BOUND 8->9, model change, cnt restructure.
+  Next from SA: the DA row on (A2); SI's credit fix; TI's re-gate of the swap.
+- Daniel's ruling, given in SA's session (2026-12-21), verbatim: "Budgets
+  within a block can be granted by the block architecture owner (you)". So
+  (A2) no longer needs a DA row. SA granted kill_warp_mask's in-side budget
+  at ccv_syu: arrival 9, in-side up to 15.0 (cnt 15.0, front 13.3, pipe 10.5),
+  24.0 in all; P4's timing, kill_ack and the bound of 8 are unchanged (SYU tab
+  P15, rev 170). SA-34 (SA rev 86-87; Needs AR, IN, SI; notices sent):
+  AR carries the ruling and confirms or refuses the 9 outside SYU (RAU's keep
+  flop plus the wire; WA for RAU's side; Q-42); IN builds the check-ngd list
+  at arrival 9; SI writes the budget "by": SA. If AR refuses the out-side,
+  fall back to (b): the kill acts a cycle later, with an SA row to TI for
+  CCV_SYU_KILL_ACK_BOUND 8->9. No in-side credit budget was granted: the
+  credits stay in PCA's form.
+- AR 596 (AR rev 607) answered SA-34: Daniel's DA row is SA's to write (done:
+  DA tab rev 159, row .159013); the 9 outside SYU is confirmed on (a) WA:
+  RAU's own keep flop for SYU's copy, required 0, only SYU's pins; (b) Q-42
+  (TI's open-items.md): SYU within 9 NGD of it, no repeater; (c) fallback (b),
+  bound 8->9, if (b) can't be met. SA-34 agreed; re:AR-596 (SA rev 88)
+  notified TI and WA. SYU tab P15 names the conditions (rev 171).
+- SI did P15 in b84491580 (SI rev 66): credits in PCA's form, REG_LATE ok
+  exact, model and M0 unchanged; kq moved to ans; 2% now 429 vs 431.4
+  (margin 2.4: from here gate or waive, never charge); ans 24.4 flop-flop
+  (21.3 without kq_o's 344-load fanout; split kq_o if it passes 25). SA
+  accepted (re:SI re:P15, SA rev 89; SYU tab rev 172). SI-34 asks TI to
+  re-gate TI-syutop2; SI's re:SI-33 leaves only IN's three items (WAKE_TAPS
+  incl. kill_valid, the kill_warp_mask arrival list, heavy-units for ccv_syu
+  at 3882 MiB).
+- TI-964 (TI rev 951): AR 596 (a) wired at the top as RAU's dedicated output
+  kill_warp_mask_syu -> SYU's kill_warp_mask alone (6e51ee6dd, check-top
+  --mutate-dedicated control); (b) in Q-42 (cd072c5d8). SYU's RTL unchanged;
+  RAU's keep flop on that net is WI's. SA-34 status updated (SA rev 90), P15
+  notes it (SYU tab rev 173). No notice needed (close-out).
+- TI-970 (TI rev 957): the swap gate (e4138cfe8 on gate-scratch/TI-syutop3)
+  is red only on CCV-L23: u_front.cfcr_cb00h (P15's landed credit) not in
+  ccv_syu.feedback.json. IN's items all passed in that gate. SA signed the
+  feedback route (re:TI-970, SA rev 91): from u_ans.cfcr_o_cb03h, ahead 3,
+  assert syu_top_cru_room; the control must break room (FRONT_NOCFCR only
+  under-issues, so add FRONT_CFCR2X unless NOCFCR is caught on ends-cru-room).
+  Notified SI and TI. When SI names the commit, add cfcr to S19's loop list.
+- SI-35 (SI rev 68) drafted the cfcr entry with control FRONT_NOCFCR (caught
+  only by exact compare). re:SI-35 (SA rev 92): signed, with the control
+  changed to an over-count mutant FRONT_CFCR2X (or cfcr held a cycle too
+  long) caught on ends-cru-room; NOCFCR goes into why. SI-35 (2), the second
+  BIST include in lint-rtl.py, is IN's.
+- SI pushed the cfcr entry at b142d8254 (ccr-7261ed1e-8hpg29), control
+  FRONT_CFCRHOLD caught on ends-cru-drip (CFCR2X reached no trace). Finding:
+  syu_top_cru_room fires on no control (FIFO peaks 2, 4 under ANS_NOFRSV,
+  bound 8; over-count waits in ctx). SA (re:SI re:SI-35, SA rev 93; S19 rev
+  175): loops' claim is exactness, held by compare; cru_room is the overflow
+  backstop. After the swap lands, SI: (a) entries' why says so, (b) try
+  syu_top_cru_rsv (credits - queued - reserved >= 0) as the assert, (c) report
+  the FIFO sizing (9 slots vs S16 'depth is the cru credit') for SA to decide a
+  shrink. No bound change now. TI told to re-merge b142d8254 + IN c1e7db5e2.
+- SI rev 70: SA's lower invariant is not one (a reservation covers a 0 and a
+  count, so it hits -1); the upper form syu_top_cru_rsv, cfree + cfcr <= CD,
+  holds and catches ANS_NOFRSV -> the cfree entry's assert after the swap.
+  FIFO: 9 slots = 2 x credits + 1, 46 flops each, ~378 of ans's 564. SA (SA
+  rev 94; S19 rev 176): SI proves the smallest K (count <= K) on syu_ans under
+  the formal flow; if K < 8, S16 takes K+1 slots (9->5 saves ~184 flops).
+- TI-976 (TI rev 963): THE SWAP LANDED, bd1a4b5d4 (SCOPED PASS 40/40);
+  ccv_syu is SYU in the SV top. SA-31 closed (SA rev 95). Next for SI: SYU's
+  block reset stage for CCV_RST_LAT = 2 (AR 598 (a); as RI's 34137a4c4), which
+  holds TI's all-block RST_LAT push; S19 specifies it (rev 177). SA told SI
+  the order: reset stage, then the why rewrite, cru_rsv, the K proof.
+- SI rev 73: no K < 8 holds under ans's port contract (K=7 fails at frame
+  11); K=8 clean in BMC to 40, induction/PDR open. SA (SA rev 96; S16 and
+  S19, SYU tab rev 178-179): the FIFO stays 9 slots, QD 8; no system-level
+  proof asked. Area lever for later: narrow ans's input contract with
+  assumptions front proves as guarantees.
+- SI rev 75 (FYI): (a) and (b) landed, 4545b2b9f on ccr-7261ed1e-8hpg29 at
+  571a5b08c (SCOPED PASS 40/40): syu_top_cru_rsv is the cfree entry's assert
+  (ANS_NOFRSV trips it); the three entries' why names compare + backstop.
+  SYU's reset stage (3 flops, CG-1 waivers per SA rev 89's rule) rides TI's
+  CCV_RST_LAT push. S19 marked done (SYU tab rev 182).
+- SW-18 (SW rev 71): SWEEP-19 red, block syu 496 vs 431 (65 over) under
+  IN's 8095ebff6 (Daniel, 2026-12-23: a block's 2% counts waived flops).
+  Biggest groups: syu_bar_cnt C1 43 (waived CG-3 61%), ccv_syu kd_ep/kd_km 34
+  (waived CG-3 28%), syu_ctx rst 32 (RST-1: one capture flop per module). TI's
+  and SI's branches held from the sweep. SA-35 (SA rev 97, P1, Needs SI):
+  target at least 81 back (margin 16); SI gives the ranked charged list, then
+  costs (1) hoist ctx per-slice ungated flops (x32 each), (2) kd hold readers,
+  (3) C1 enable split, (4) syu_ctx4 last. No new waivers. If cycles or NGD
+  past 25, SA takes it to Daniel with numbers. re:SW-18 (SA rev 98).
+- SI-37 (SI rev 76) answered SA-35 with a measured list (ctx 192 = 6
+  one-flop findings x 32: rst, ev, tw, mw, wdr, wdx; need 68 with TI's reset
+  stage). SA agreed both (re:SI-37, SA rev 100): (1) a bench epoch offset
+  per trace so kd_ep/kd_km's group changes every kill, as the contract says
+  (34; the bench asserts the epoch contract, kill checks still catch);
+  (2) tw/mw join the slice's gated group, led by ev from P14's stage-1 hit
+  (64; same decode as tw_hit, ngd numbers, DCGE >= 75% x3, wake at P+5, a
+  no-ev control). Margin 30. Record in S15/S19 when it lands.
+- SI-37 landed (462372adc, SI rev 77): all conditions met; kd waiver
+  removed; tw/mw gated (slice DCGE 99-100%, ctx 21.1/21.8, S1 +0.000%).
+  Model change: P5's clocked set takes the wake's stage 1. SA accepted
+  (SA rev 102); P5 and S19 record it (SYU tab rev 184). SA-35 closes when
+  SW's redo counts <= 431 with IN's tool (arithmetic 401). SI-38 (PCA formal
+  BMC budget) is PI's/IN's, not SA's.
+  Next from SA: SW's redo count -> close SA-35; WI's keep flop.
 - Before: SA tab rev 11. SA-14 agreed (AR 558: structure accepted; H1 W forward,
   H2 M applies an arrive's completion whole, H3 count 1,024 -> SA-15 (c);
   Q1 flops, Q3 ungated twake/mwake masks, Q4 SYU sends 0 per killed ctx),
@@ -252,8 +367,8 @@ Branch: ccr-13f59c41-m4vsz5 (core). It carries AR's ccr-80102643-4n8bv4 at
   Full row text at rev 2: `SA/first-questions.md`; decisions: `SA/decisions.md`.
 - Bookmarks: AR 589, OA 705, IS 250, TI 861, OI 611, CP 191, RA 217,
   RI 159, MA 586, MI 233, DI 300, WI 143, PI 75, IN 68, SW 50,
-  FA 51, SA 79, SI 59, DA 155, WA 209. 
-- Newest SWEEP source merged: 352776bde (2026-12-20).
+  FA 51, SA 102, SI 78, DA 155, WA 209. 
+- Newest SWEEP source merged: 874a769e3 (2026-12-24, at abfd0745e).
 
 - session-home installed (Daniel approved, 2026-12-17); --check matches.
 
