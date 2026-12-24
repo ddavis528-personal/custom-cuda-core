@@ -136,6 +136,9 @@ struct In {
   std::array<bool, kKillers> ack{};
   std::array<unsigned, kKillers> ack_epoch{};
   std::array<unsigned, kNumChans> credits{};   ///< at the cycle's start
+  /// WI-130 pricing (WA rev 273 (B)): a held send leaves on ooe_alloc /
+  /// syu_alloc this cycle, so a send with no hold may not leave beside it.
+  bool busy_ao = false, busy_sy = false;
 };
 
 // ---- outputs: what RAU launches this cycle -----------------------------------
@@ -220,7 +223,26 @@ struct Knobs {
   /// contexts' join, unexited count and launch candidacy. 0: at the success
   /// (as ruled before); 1: at rau_ctx's capture (adm_ld, Q1); 2: the
   /// reservation at t + 2 (X2). The free map takes them at the success.
-  unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
+  unsigned admit_join = 3;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62;
+                                   ///< 3: the RTL's table (WI-130): adm_v after the search's last cycle, the X2 capture, the row write)
+  /// WI-130 (the RTL's stage table, pricing only): an exited warp's free is
+  /// decided this many cycles after its exit status is seen (rau_ctx's row
+  /// update before afr), and a retiring CTA's syu_alloc free this many after
+  /// the retire (esyv_q after hfr_q). 0 is the model as ruled.
+  unsigned free_lat = 1;           ///< CCV_RAU_FREE_LAT
+  unsigned syu_free_lat = 1;       ///< CCV_RAU_SYU_FREE_LAT
+  /// WI-130: a CTA's drain reaches its spm_zero and its grid's done or
+  /// killed this many cycles later (the retire chain, +3 in the SV-hosted vadd).
+  unsigned retire_lat = 2;         ///< CCV_RAU_RETIRE_LAT (2: table A', WA rev 276, rau_admit's drain capture removed; was 3)
+  /// WI-130 pricing, WA rev 273: the pick bypass (stage 1 reads a context in
+  /// its join cycle, the admission's row write: launch +3, not +4).
+  unsigned pick_bypass = 1;        ///< CCV_RAU_PICK_BYPASS
+  /// WA rev 273 (B1): the restore-activate's ooe_alloc leaves at its decision,
+  /// with its syu_alloc restore, not AOV_LAT cycles on (CCV_RAU_ACT_LEAD).
+  bool act_lead = false;
+  /// WA rev 273 (B2): syu_alloc's restore (op 3) / demote (op 2) wait this
+  /// many cycles, to the cycle of their pair (CCV_RAU_SYU_ACT_LAT, _DM_LAT).
+  unsigned syu_act_lat = 1, syu_dm_lat = 1;   ///< A' with B2d (WA rev 277): 1 each
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
   /// re:PI-24 (WA rev 174, RAU tab rev 184): a restore-allocate waits until
   /// the trio's wake level is this many cycles old (CCV_WAKE_LAT - 1), so its
@@ -253,7 +275,7 @@ struct Knobs {
   /// candidates (the in-flight mask covers the extra cycle); stage 2, the next
   /// cycle, applies the credits, caps and order to them, and loses the cycle
   /// when its winner went stale. 1 is the pick in one cycle.
-  unsigned pick_stages = 1;        ///< CCV_RAU_PICK_STAGES
+  unsigned pick_stages = 2;        ///< CCV_RAU_PICK_STAGES (2: the RTL's two-stage pick, c1q then hpkd; WI-130)
   unsigned fb_view = 1;            ///< CCV_RAU_FB_VIEW: the fallback's order, 1 = 77b (the view less those in flight), 2 = step 77 (the view alone; a pricing comparison)
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
@@ -340,8 +362,10 @@ public:
     uint32_t mask = 0;                       ///< its contexts
     bool cfg_pend = false, cfg_sent = false; ///< miu_cta + syu_alloc alloc
     bool syu_free_pend = false;
+    uint64_t syu_free_vis = 0;               ///< Knobs::syu_free_lat: the cycle the free may be decided
     unsigned dealt = 0;                      ///< admit-per-warp: contexts dealt so far
     bool zero_pend = false;
+    uint64_t zero_vis = 0;                   ///< Knobs::retire_lat: the cycle its spm_zero may be decided
     bool drained = false;
     bool fresh = false;                      ///< a drain freed it this cycle: no search picks it yet (rau_admit's spf)
     uint64_t last_exit = 0;                  ///< drain read from here + kDrainRead
@@ -358,6 +382,7 @@ public:
              const_limit = 0, local_base = 0;
     bool accepted_sent = false;
     bool done_pend = false, killed_pend = false;
+    uint64_t evt_vis = 0;                    ///< Knobs::retire_lat: the cycle a drain's done or killed may be snapshotted
     unsigned kill_cause = 0;
     bool kill_cause_set = false;   ///< a kill took it: killed replaces done
     bool in_kill = false;          ///< its kill still waits for acks
