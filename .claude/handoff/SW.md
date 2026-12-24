@@ -22,9 +22,6 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI watch on release d36e2d27e (run 51429767464): when green with its
-  synth-cache asset, put the run id and times in the SWEEP-19 row's
-  release cell and mark it complete; red, triage at once.
 - Next: the daily task's SWEEP-20. It takes MI ccr-58815650-0ch1hh and DI
   ccr-5e4d6c70-n6402z (MA 702 lifted the hold), SA's moved tip, IN's
   c000244e1 and PI's 023ecba55 (SW-19). TI, SI and the default branch stay
@@ -69,7 +66,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   `/home/user/sw-route.json`.
 - **Last: SWEEP-19** (12-23, regular, attempt 3): release d36e2d27e from
   874a769e3, 11 merged, MI/DI/TI/SI/default skipped (SW-18, SW-19, MA 700),
-  SA moved; row at SW rev 73; CI watch running. Route 12 rang MI (MA 691).
+  SA moved; row at SW rev 73; CI green (run 51429767464, 12-23 20:22 to 12-24 01:30
+  UTC), synth cache published, CI text at SW rev 74; complete. Route 12 rang MI (MA 691).
   Detail in SW/history.md.
 - SWEEP-18 (12-22, regular): release d049e4edb from 3bed903cf,
   16 branches merged (WI's is in), AR dropped on docs/open-items.md (owner
