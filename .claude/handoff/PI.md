@@ -28,7 +28,14 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   register-reader. Next new open PI-38.
 
 ## Runs in flight
-- None. Last push: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
+- None. SW-19: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55;
+  answered rev 104, SW rung. TI-977: ff770e49a (pca_stats kill window
+  [t_first, t_home - 1]; the model takes a kill at k+1), pushed ffe065027;
+  answered rev 105, TI rung to merge it into the CCV_RST_LAT push.
+  SI-38 (the same eng_kill_all timeout, on a branch at SWEEP 874a769e3):
+  answered rev 106, SI rung to merge 00f6d4c08. SWEEP 874a769e3 merged,
+  pushed e7f172df7. PI tab at rev 106. Gates take about 3.5 h.
+- Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
   u_eng/u_pcsr); each child flops once more = CCV_RST_LAT 2. Five per-child
@@ -113,8 +120,9 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
    ports are held straight, not budgeted. Before every push:
    `python3 tools/lint-rtl.py rtl/pca/*.sv test/pca/*.sv` and
    `$S/cgbudget.py <unit>` for an `F open False` line.
-5. Stray files /rtl25.log, /rtl25b.log, /ngd25.log in / (a safety check
-   refused PI's rm): the user deletes them.
+5. Stray logs /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (11 kB;
+   Claude Code's rm safety check refuses them): left in place. Never ask
+   Daniel to clean up PI's disks or files (Daniel, 2026-12-23).
 
 ## Register
 - Bookmarks (12-15): Conventions 24, AR 513, OA 663, IS 217, TI 789,
