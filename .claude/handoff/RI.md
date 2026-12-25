@@ -40,18 +40,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   4,960.3, worst depth rcu_r 24.8. rcu_mem DCGE 74/75 is g_a1[3] (out slot 3's address group, enable |v[s:0]) since RA-268
   (0bf3358fc): reloads zeros when nothing routes to s. Exact enable sel_cr02h is port-derived (CG-5); an own lead copy costs
   ~100 flops to save ~25% of 29 flops' clocks, so it stays on the module's 2% (76 of 251.5). No RTL change.
-- AR 598 (CCV_RST_LAT 2) BLOCKED: RCU's reset stage is 34137a4c4 on gate-scratch/RI-rst (3 kept rst copies on core_clk in
-  ccv_rcu; killsleep --cg settles 8 cycles). Its gate failed only block RST-2: the generated wrapper ccv_rcu_w's repeaters
-  reach reset at 1, u_blk at 2. RI-133 (rev 185) asks TI (wrapper stage, TI-961), AR (which form), IN; all notified.
-   When the wrapper matches,
-  merge gate-scratch/RI-rst and gate-push. AR 600 (rev 611): RCU's own stage is the right form; the repeaters reach 2
-  through TI's ccv_common_rpt change (two reset stages; TI-966). Push RI-rst once that change arrives by a SWEEP or merge.
-  SWEEP c9a0d266a merge pushed (23495f779).
-  TI-972: TI's half is gate-scratch/TI-rst2 (fc4c671c2). RI-134 (rev 186) named 34137a4c4 for TI to merge and gate both
-  in one push; RI pushes none of it itself. Watch TI's row for an RCU failure in the combined gate.
+- AR 598 (CCV_RST_LAT 2) DONE: RCU's reset stage 34137a4c4 landed in TI's 2765f5b60 (SCOPED PASS 40/40) with the
+  repeaters' second stage; merged as 25d16e34c (carries SWEEP source 40eaa31b4). RI-137 (rev 189) closed RI-133/134.
 - RI-135 (rev 187): WI carries the run-lockstep.sh re-pin for RAU's 449f75771 kill timing (kpick-drop 1484/1556,
   kill-k-stop + at:1320; WI-135, RA-278). Reviewed at WI's 213b4419e and closed (RI-136, rev 188). Merged SWEEP source 3bed903cf (371693a13).
-- Next row RI-137; RI tab rev 188.
+- Next row RI-138; RI tab rev 189.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
