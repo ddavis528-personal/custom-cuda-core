@@ -1393,6 +1393,58 @@
    "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-21"
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_ooe_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to OOE (syu_ooe_rel_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_rau's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_rau_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to RAU (syu_rau_ready_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_ooe's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "ca_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 0-15), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "cb_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 16-31), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "co_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (the gate, the CSR header, front, bar, ans), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
   }
- ]
+]
 }

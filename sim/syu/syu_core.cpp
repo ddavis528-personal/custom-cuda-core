@@ -220,9 +220,10 @@ bool Core::holdsCtx(uint32_t mask) const {
 // ev): bar's X with a report that changes its context, front's O1 (op 1
 // its warp mask, op 0 its slot's valid contexts with an op 1 to the slot
 // in O2, ops 2 and 3 the warp), bar's C1 for the slot's contexts with a
-// barrier or phase lane waiting, and the kill's valid for every context
-// valid now or made valid by O2's op 1. All from the state as the cycle
-// starts, as the slices' flops hold it.
+// barrier or phase lane waiting, the kill's valid for every context
+// valid now or made valid by O2's op 1, and a twake's or mwake's context
+// (its stage 1: SI-37). All from the state as the cycle starts, as the
+// slices' flops hold it.
 void Core::p5Leads(const Inputs &in) {
   auto changesCtx = [](unsigned k) { return k == kWait || k == kWaitPhase || k == kNanowait || k == kMwait || k == kArm; };
   auto inSlot = [&](unsigned s) {
@@ -254,6 +255,13 @@ void Core::p5Leads(const Inputs &in) {
     uint32_t v = o2_alloc;
     for (unsigned c = 0; c != kCtx; ++c) v |= uint32_t(ctx_[c].valid) << c;
     l |= v;
+  }
+  // SI-37 (SA, re:SI-37): the twake's and mwake's stage 1, which the slices
+  // take next cycle, clocks its context then: ev leads the wake bit into
+  // the slice's gate (ccv_syu's twake_dec, mwake_dec).
+  if (kn_.p14 && !brk("syu-p14-one-stage")) {
+    if (in.twake) l |= 1u << (in.twake_id % kCtx);
+    if (in.mwake) l |= 1u << (in.mwake_id % kCtx);
   }
   p5_lead_ = l;
 }
