@@ -17,7 +17,9 @@
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
 #            from the sum without rbase << 16) and wnoc (the window compare
-#            without the carry into bit 16 + k); miu_agu8_lc the same at LC = 1,
+#            without the carry into bit 16 + k) and amcopy (miu_snd's copy
+#            of the active lanes at A2 taken as the neighbour lane's, MA 704
+#            (b)); miu_agu8_lc the same at LC = 1,
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
@@ -84,7 +86,8 @@
 #     bank, addr, line, split, fone, win (an ordinary lane in the run's
 #     windows), iblk (an interleaved lane off W's block), align and
 #     passbank (a pass ranked by slot alone, winning a bank over a first
-#     pass: MA rev 224 has every pass lose to every first pass); at 64
+#     pass: MA rev 224 has every pass lose to every first pass), ridsel
+#     (req_id the preselected id on a re-ask too, MA 704 (a)); at 64
 #     sets (miu_a2_s64, MA-33 (3)) control lofold (pa_fold without the
 #     page offset's tag bits),
 #   miu_tlb: test/miu/tlb_tb.cpp, each slot's L0 and the 32-entry TLB's
@@ -172,6 +175,7 @@ control miu_agu8 sext
 control miu_agu8 lane0
 control miu_agu8 noshift
 control miu_agu8 wnoc
+control miu_agu8 amcopy
 bench miu_agu8_lc test/miu/cg-build.sh miu_agu8_lc "$B/miu_agu8_lc" -- "$B/miu_agu8_lc/tb"
 control miu_agu8_lc lcl1
 bench miu_cred test/miu/cg-build.sh miu_cred "$B/miu_cred" -- "$B/miu_cred/tb"
@@ -315,4 +319,5 @@ bench miu_a2_s64 test/miu/cg-build.sh miu_a2_s64 "$B/miu_a2_s64" -- "$B/miu_a2_s
 control miu_a2_s64 lofold
 control miu_a2 align
 control miu_a2 passbank
+control miu_a2 ridsel
 exit $fail

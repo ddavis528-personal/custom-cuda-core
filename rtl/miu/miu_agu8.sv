@@ -24,9 +24,11 @@
 //
 // Flops (tag 06, A2): the 8 lanes' sums and their align faults, ilv, loc,
 // ow (an ordinary .global access) and the lanes' window compares, 419 at
-// the default sizes, one clock gate enabled by this module's flop of miu_cap's
-// valid (CG-5): a new address is in A1 exactly the cycle after it. A lane's
-// sum is held whether or not it is active; A2 reads only active lanes.
+// the default sizes, and the active lanes, a (* keep *) copy per reader
+// (miu_a2, miu_rec_rg, miu_snd; MA 704 (b)), 24 more; one clock gate
+// enabled by this module's flop of miu_cap's valid (CG-5): a new address
+// is in A1 exactly the cycle after it. A lane's sum is held whether or not
+// it is active; A2 reads only active lanes.
 //
 // The forms (MI-21 (a), MI-25 (D); miu_form's flops at H, MI-22): a slot
 // form's base is its window word, every lane's, by a 2:1 ahead of the add,
@@ -111,7 +113,13 @@ module miu_agu8 #(
   output logic [NL-1:0]    we_cm06h,      // each lane's S[47:16+k] == W >> k
   // Lane 0's line, VA[47:7], a (* keep *) copy for miu_grp's far compares
   // (MA rev 209); 0 and no flops at LC = 0.
-  output logic [40:0]      lc_cm06h
+  output logic [40:0]      lc_cm06h,
+  // A2: the octet's active lanes (miu_cap's active_mask a cycle on; MA 704
+  // (b)), a (* keep *) copy per reader: miu_a2's am_cm06h (ama), miu_rec_rg's
+  // am (amr) and miu_snd's am (ams), equal bit for bit.
+  output logic [NL-1:0]    ama_cm06h,
+  output logic [NL-1:0]    amr_cm06h,
+  output logic [NL-1:0]    ams_cm06h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -220,6 +228,26 @@ module miu_agu8 #(
   // ---- Flops: A2's lanes -------------------------------------------------
   logic va_en_cm05h;
   assign va_en_cm05h = v_q_cm05h;
+  // The active lanes at A2 (MA 704 (b)): one register per reader, each
+  // (* keep *) so synthesis merges none of them, under the lanes' enable.
+  // Written here, ahead of the sums' flops: so placed, check-ngd's mapping
+  // holds sh1/sh2's adder paths within 25 at LC 0 and 1.
+  (* keep *) logic [NL-1:0] ama_q_cm06h;
+  (* keep *) logic [NL-1:0] amr_q_cm06h;
+  (* keep *) logic [NL-1:0] ams_q_cm06h;
+  always_ff @(posedge miu_core_clk) begin
+    if (va_en_cm05h) ama_q_cm06h <= am_cm05h;
+  end
+  always_ff @(posedge miu_core_clk) begin
+    if (va_en_cm05h) amr_q_cm06h <= am_cm05h;
+  end
+  always_ff @(posedge miu_core_clk) begin
+    if (va_en_cm05h) ams_q_cm06h <= am_cm05h;
+  end
+  assign ama_cm06h = ama_q_cm06h;
+  assign amr_cm06h = amr_q_cm06h;
+  assign ams_cm06h = ams_q_cm06h;
+
   (* keep *) logic [NL*VW-1:0] va_q_cm06h;   // never merged with lc_q (NGD-7)
   logic [NL-1:0]    fal_q_cm06h;
   logic [NL-1:0]    we_q_cm06h;
