@@ -2385,6 +2385,52 @@ else
 fi
 rm -rf "$cb/o"
 
+# OA 587, OA 589 (2), OA 593 (FA-10 (4), TI-685): OOE's own cycles in a
+# demotion (drain_fixed_max: acceptance to the drained report leaving the
+# block, no explicit term of DRAIN_BOUND holding it) and in a kill
+# (kill_fixed_max: landing to kill_ack), each CHECKed in every run at its
+# provisional bound (CCV_OOE_CONFIG drain_fixed_max 18, kill_fixed_max 16:
+# twice the worst over the corpus and RAU's burst sweep, 9 on contend at
+# CCV_RAU_DEMOTE=at:3000 and 8 on rokill). The decode queue's longest full
+# stall with none leaving (decq_stuck_max) is CHECKed at OA 593's 2 x
+# P_TIMEOUT_MEM + DRAIN_FIXED and pinned here on transp4 (43) under 86; move
+# a pin only by a register row. Controls: each bound at 4 must fire, and
+# rename stalled (inject_rename_stall, its credits never returning) must
+# fire the decode-queue CHECK at its default.
+E0="env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX"
+fx() {   # name log max-bin late-bin lo hi: the run clean, the bin in [lo, hi), none late
+  local w=""
+  [ "$(field "$2" check_failures)" = 0 ] || w="$w check_failures=$(field "$2" check_failures)"
+  [ "$(cover "$2" "$4")" = 0 ] || w="$w $4=$(cover "$2" "$4")"
+  local v; v=$(cover "$2" "$3")
+  [ "${v:-0}" -ge "$5" ] && [ "${v:-0}" -lt "$6" ] || w="$w $3=${v:-none} (want $5..$(($6 - 1)))"
+  echo "$w"
+}
+fc() {   # log late-bin pattern: the control caught
+  [ "$(cover "$1" "$2")" -gt 0 ] 2>/dev/null && grep -aqF "$3" "$1"
+}
+L="$B/kernel_dfix"
+$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 CCV_OOE_CONFIG=drain_fixed_max=4 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.ctl.log" 2>&1
+why=$(fx drain "$L.log" drain_fixed_max drain_fixed_late 1 19)
+fc "$L.ctl.log" drain_fixed_late "over drain_fixed_max 4" || why="$why control-at-4-not-caught"
+if [ -z "$why" ]; then say "contend, RAU burst: DRAIN_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" drain_fixed_max), under 18; control at 4 caught)"
+else bad "contend, RAU burst: DRAIN_FIXED (OA 587)" "failed:$why"; fi
+L="$B/kernel_kfix"
+$E0 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_OOE_CONFIG=kill_fixed_max=4 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl >"$L.ctl.log" 2>&1
+why=$(fx kill "$L.log" kill_fixed_max kill_fixed_late 1 17)
+fc "$L.ctl.log" kill_fixed_late "over kill_fixed_max 4" || why="$why control-at-4-not-caught"
+if [ -z "$why" ]; then say "rokill: KILL_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" kill_fixed_max), under 16; control at 4 caught)"
+else bad "rokill: KILL_FIXED (OA 587)" "failed:$why"; fi
+L="$B/kernel_dqstuck"
+$E0 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_OOE_CONFIG=inject_rename_stall=1 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --cycles 6000 >"$L.ctl.log" 2>&1
+why=$(fx decq "$L.log" decq_stuck_max decq_stuck_late 1 86)
+fc "$L.ctl.log" decq_stuck_late "OA 593: the decode queue full" || why="$why rename-stall-not-caught"
+if [ -z "$why" ]; then say "transp4: decode queue full, none leaving (OA 593)" "PASS (longest $(cover "$L.log" decq_stuck_max), pinned under 86; rename stalled caught)"
+else bad "transp4: decode queue full, none leaving (OA 593)" "failed:$why"; fi
+
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
 # written, so MIU's syndrome finds it. Its control, dcu-ecc-recode, sends

@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"drain_fixed_max", &drain_fixed_max}, {"kill_fixed_max", &kill_fixed_max}, {"decq_stuck_max", &decq_stuck_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -64,7 +64,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_pxfer_narrow", &inject_pxfer_narrow}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_rename_stall", &inject_rename_stall}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_pxfer_narrow", &inject_pxfer_narrow}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
@@ -843,6 +843,21 @@ void Core::cycle(uint64_t now) {
   retire();
   select();
   memopCreditsNext();  // MA-5: ooe_sched's credit flag for the next cycle
+  // OA 593: the decode queue full with no entry leaving it, in a row (its
+  // drift report, held below DRAIN_BOUND).
+  {
+    const uint64_t gone = next_decq_seq_ - decq_.size();
+    decq_stuck_ = decqHeld() >= cfg_.decq && gone == decq_gone_ ? decq_stuck_ + 1 : 0;
+    decq_gone_ = gone;
+    uint64_t &m = counters["decq.full_nofree_max"];
+    if (decq_stuck_ > m) { m = decq_stuck_; ev("decq_stuck_max", 0, m); }
+    if (cfg_.decq_stuck_max && decq_stuck_ == uint64_t(cfg_.decq_stuck_max) + 1) {
+      count("decq.stuck_late");
+      ev("decq_stuck_late", 0, decq_stuck_);
+      err("OA 593: the decode queue full with none leaving for %llu cycles, over decq_stuck_max %u",
+          (unsigned long long)decq_stuck_, cfg_.decq_stuck_max);
+    }
+  }
   // Payload read (OA-1): what select granted leaves on the channels a cycle
   // later, so this cycle's grants wait and last cycle's go out.
   if (cfg_.payload_stages) {
@@ -3785,6 +3800,7 @@ void Core::control() {
     }
     s.st = WarpState::kDemoting;
     s.map_sent = false;
+    s.dm_fix = 1;   // drain_fixed_max: the acceptance's own cycle
     // AR 395: the walk stays open for the warp's stragglers, which carry the
     // epoch the demotion ended, until the slot is released.
     s.walk_open = cfg_.straggler_walk;
@@ -3800,6 +3816,7 @@ void Core::control() {
     sl.kill = true;
     sl.kill_mask = kill_mask_;
     sl.kill_epoch = kill_epoch_;
+    kill_fix_ = 1;   // kill_fixed_max: the landing's own cycle
     for (unsigned si = 0; si != slot_.size(); ++si) {
       Slot &s = slot_[si];
       if (s.st == WarpState::kFree || !((kill_mask_ >> (s.warp % 32)) & 1u)) continue;
@@ -3934,6 +3951,9 @@ void Core::control() {
       s.exited_sent = true;
       count("exited");
     }
+    // drain_fixed_max: a cycle none of the bound's explicit terms holds
+    // (OA 589 (2)) is the demotion's own.
+    if (s.st == WarpState::kDemoting && !held && !s.rewind_pending) ++s.dm_fix;
     if (s.st == WarpState::kDemoting && !held && landed) {
       if (!s.map_sent) {
         RatMap m;
@@ -3976,6 +3996,7 @@ void Core::control() {
         checkBarSent(s.warp, "drained");
         out.drained.push_back({s.warp, s.resume_pc, false, kept});
         sl.drained.push_back({s.warp, false, kept});
+        drain_fix_[s.warp % kWarpIds] = s.dm_fix + (cfg_.inject_verdict_early ? 0 : cfg_.slot_verdict_lag);
         s.st = WarpState::kDrained;
       }
     }
@@ -3991,7 +4012,24 @@ void Core::control() {
       }
     }
   }
+  // kill_fixed_max (OA 587): a cycle no killing slot is held is the kill's own.
+  if (killing) {
+    bool kh = false;
+    for (unsigned si = 0; si != slot_.size(); ++si) kh = kh || (slot_[si].st == WarpState::kKilling && ((sl.held >> si) & 1u));
+    if (!kh) ++kill_fix_;
+  }
   if (killing && kill_done) {
+    const uint64_t kf = kill_fix_ + (cfg_.inject_verdict_early ? 0 : cfg_.slot_verdict_lag);
+    uint64_t &km = counters["kill.fixed_max"];
+    km = std::max(km, kf);
+    ++histograms["kill.fixed"][kf];
+    ev("kill_fixed_max", 0, kf);
+    if (cfg_.kill_fixed_max && kf > cfg_.kill_fixed_max) {
+      count("kill.fixed_late");
+      ev("kill_fixed_late", 0, kf);
+      err("OA 587: kill epoch %u took %llu cycles of OOE's own, over kill_fixed_max %u", kill_epoch_,
+          (unsigned long long)kf, cfg_.kill_fixed_max);
+    }
     for (unsigned w = 0; w != 32; ++w)
       if ((kill_mask_ >> w) & 1u) checkBarSent(w, "kill_ack");
     out.kill_acks.push_back(kill_epoch_);
@@ -6278,6 +6316,7 @@ void Core::restoreStep() {
 
 void Core::rename() {
   restoreDue();   // restore_lag (OI-427)
+  if (cfg_.inject_rename_stall && now_ > 200) return;   // OA 593's control
   // The go's ceiling term (OI-73 (3)): last cycle's registered room and
   // names charged, and this cycle's room, registered now from held.
   {

@@ -447,7 +447,12 @@ struct Kernel {
       // OA 765-766: bulk discards past their wait bound (by kind, 64 with
       // stores at MIU, CCV_P_TIMEOUT_MEMOP without), and the longest a
       // store-less one waited, which check-kernel pins on coremark128.
-      "discard_wait_late", "discard_wait_free_max", "admit_keyed", "cru_script_grid", "cru_script_refused",
+      "discard_wait_late", "discard_wait_free_max",
+      // OA 587, OA 593 (FA-10 (4), TI-685): OOE's own cycles in a demotion
+      // and a kill, the decode queue's longest full stall, and each past its
+      // provisional bound.
+      "drain_fixed_max", "kill_fixed_max", "decq_stuck_max", "drain_fixed_late", "kill_fixed_late", "decq_stuck_late",
+      "admit_keyed", "cru_script_grid", "cru_script_refused",
       "cru_script_launch_off", "cru_script_launch_on",
       // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
       "host_irq",
