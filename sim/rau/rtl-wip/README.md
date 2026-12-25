@@ -16,7 +16,7 @@ step, `wake.py`). From 197327bbf (WA rev 244, the quiesced flop) on,
 modules, and `dproto/build.sh` refuses to run (it would drop those edits).
 `dproto/` stays as the record of how steps 1-173 were made.
 
-`ccv_rau.sv`, the block's parent, with `ccv_rau.feedback.json`, waits here
+`ccv_rau.sv`, the block's parent, with `waivers/ccv_rau.feedback.json`, waits here
 until TI and IN take a hand-written RAU top: in `rtl/rau/` check-cg would
 treat it as the block's partition beside `rtl/top/stubs/ccv_rau.sv`.
 `test/rau/cg-build.sh rau` builds it for `test/rau/rau_tb.cpp`.

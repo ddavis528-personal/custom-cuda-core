@@ -4102,7 +4102,7 @@ def waiver_refusal(w, f, arrivals=None):
 
 def load(path, key):
     """A budget file's entries: for rtl/<name>, each block's
-    rtl/<blk>/budget/<name> merged (tools/ccv_budget.py; Daniel,
+    rtl/<blk>/waivers/<name> merged (tools/ccv_budget.py; Daniel,
     2026-12-25); any other path (a fixture's), that file."""
     if os.path.dirname(os.path.abspath(path)) == os.path.join(ROOT, "rtl") and \
             os.path.basename(path) in budget.FILES:

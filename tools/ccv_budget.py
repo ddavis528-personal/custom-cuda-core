@@ -6,12 +6,20 @@ split the global file into block-scoped files (with appropriate protection
 that only that block can be effected there) that can trigger rerun only
 within that block? Can we do the same with other waivers files? ... Can we
 create a new sub-directory for budget files?" Layout rtl/<blk>/budget/,
-budgets only (the user's picks, the same day).
+budgets only (the user's picks, the same day). "I actually didn't want the
+waivers to be mixed in with the budgets. Should we have another separate
+sub-directory for waivers? This could include all overrides for CG, NGD,
+and lint (including stage feedback)" (the user, the same day): every
+override in rtl/<blk>/waivers/, the budgets alone in rtl/<blk>/budget/.
 
-Every budget lives in the budget directory of the block whose RTL it
-governs, rtl/<blk>/budget/:
+The architect's port budgets, in the budget directory of the block whose
+RTL they govern, rtl/<blk>/budget/:
 
-  <module>.ngd.json          the architect's port budgets (check-ngd, check-cg)
+  <module>.ngd.json          the port budgets (check-ngd, check-cg)
+
+Every override, in the waivers directory beside the RTL it excuses,
+rtl/<blk>/waivers/:
+
   cg-waivers.json            {"waivers": [...]}           (check-cg)
   cg-ratchet.json            {"modules", "findings"}       (check-cg)
   array-cg-ratchet.json      {"instances"}                 (check-cg)
@@ -19,26 +27,40 @@ governs, rtl/<blk>/budget/:
   ngd-ratchet.json           {"modules", "fanout", "macro", "interim", "flow"}
   ngd-fanout-baseline.json   {"modules"}                   (check-ngd)
   macro-waivers.json         {"waivers": [...]}            (check-ngd)
+  stage-ratchet.json         {"modules"}         (the lint, CCV-L29)
+  declare-ratchet.json       {"entries": [...]}  (the lint, CCV-L30)
+  conn-ratchet.json          {"entries": [...]}  (the lint, CCV-L23)
+  v95-ratchet.json           {"entries": [...]}  (the lint, CCV-L31)
+  <module>.feedback.json     CCV-L23's signed declarations (the lint)
 
 A file names only its own block's modules (or, for size-ratchet, units of
-them): problems() refuses an entry for a module whose RTL is not under
-rtl/<blk>/, so a block's budget change can reach only that block's
-measurement, and tools/gate-scope.py runs check-cg and check-ngd on that
-block alone (cg@<blk>, ngd@<blk>). rtl/common/, rtl/clk/ and rtl/macro/
-hold modules every block instances: their budget directories rerun every
-block.
+them; a conn-ratchet entry its "parent"): problems() refuses an entry for
+a module whose RTL is not under rtl/<blk>/, and a <module>.feedback.json
+whose module no .sv beside the waivers directory defines, so a block's
+change can reach only that block's measurement, and tools/gate-scope.py
+runs check-cg and check-ngd on that block alone (cg@<blk>, ngd@<blk>), and
+of those only the sections that read the file. rtl/common/, rtl/clk/ and
+rtl/macro/ hold modules every block instances: their directories rerun
+every block. The lint's own fixtures keep their feedback declarations in
+rtl/lint/waivers/ the same way, and so does any RTL directory outside
+rtl/ that the lint reads (sim/rau/rtl-wip/).
 
 rtl/<name>.json, where each file lived before, stays as an empty index
 (its "_comment" and nothing else), so the docs that name it and a branch
 that still adds to it both land somewhere: problems() fails while it holds
-an entry, and `ccv_budget.py --split` moves its entries, and any
-<module>.ngd.json outside a budget directory, to where they belong.
+an entry, and `ccv_budget.py --split` moves its entries, any
+<module>.ngd.json outside a budget directory and any <module>.feedback.json
+outside a waivers directory to where they belong.
 
 A merge of a branch that still edits rtl/<name>.json conflicts there, the
 other side holding only the index: `ccv_budget.py --resolve` takes the
 full side's change since the merge base (git's stages 1 to 3), applies its
 removals and changed entries to the block files and its additions through
 --split, writes the index back, and stages what it wrote.
+
+A branch made before the move that edits a <module>.ngd.json or a
+<module>.feedback.json beside the RTL merges cleanly: git follows the
+rename.
 
   python3 tools/ccv_budget.py --check      every problem, exit 1 on any
   python3 tools/ccv_budget.py --split      move entries and budgets home
@@ -57,8 +79,11 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUDGET = "budget"
-# A file's keys: "list" entries carry "module"; "module" dicts are keyed by
-# module; "unit" dicts by unit name (test/**/cg-units.json, ngd-units.json).
+WAIVERS = "waivers"
+FEEDBACK = ".feedback.json"
+# A file's keys: "list" entries carry "module" ("list:<field>", that field);
+# "module" dicts are keyed by module; "unit" dicts by unit name
+# (test/**/cg-units.json, ngd-units.json).
 FILES = {
     "cg-waivers.json": {"waivers": "list"},
     "cg-ratchet.json": {"modules": "module", "findings": "module"},
@@ -68,6 +93,10 @@ FILES = {
                          "interim": "module", "flow": "module"},
     "ngd-fanout-baseline.json": {"modules": "module"},
     "macro-waivers.json": {"waivers": "list"},
+    "stage-ratchet.json": {"modules": "module"},
+    "declare-ratchet.json": {"entries": "list"},
+    "conn-ratchet.json": {"entries": "list:parent"},
+    "v95-ratchet.json": {"entries": "list"},
 }
 # Directories of modules every block instances: their budgets rerun all.
 SHARED = ("common", "clk", "macro")
@@ -80,29 +109,38 @@ def index_path(name, root=ROOT):
 
 
 def paths(name, root=ROOT):
-    """Every rtl/<blk>/budget/<name>, sorted."""
-    return sorted(glob.glob(os.path.join(root, "rtl", "*", BUDGET, name)))
+    """Every rtl/<blk>/waivers/<name>, sorted."""
+    return sorted(p for p in glob.glob(os.path.join(root, "rtl", "*", WAIVERS, name))
+                  if os.path.relpath(p, root).replace(os.sep, "/").split("/")[1] not in NOT_BLOCKS)
 
 
-def dir_block(path, root=ROOT):
-    """rtl/<blk>/budget/... -> blk, else None."""
+def dir_block(path, root=ROOT, sub=BUDGET):
+    """rtl/<blk>/<sub>/<file> -> blk, else None."""
     p = os.path.relpath(path, root).replace(os.sep, "/").split("/")
-    return p[1] if len(p) >= 4 and p[0] == "rtl" and p[2] == BUDGET else None
+    return p[1] if len(p) == 4 and p[0] == "rtl" and p[2] == sub else None
+
+
+def _is_list(kind):
+    return kind.split(":")[0] == "list"
+
+
+def _field(kind):
+    return kind.split(":")[1] if ":" in kind else "module"
 
 
 def _default(kind):
-    return [] if kind == "list" else {}
+    return [] if _is_list(kind) else {}
 
 
 def load(name, key, default=None, root=ROOT):
-    """The merge of every block's rtl/<blk>/budget/<name>[key]: a list's
+    """The merge of every block's rtl/<blk>/waivers/<name>[key]: a list's
     entries in file order, a dict's keys (a key is in its own block's file
     only, so no two files share one). The index file rtl/<name> is never read."""
     kind = FILES[name][key]
     out = _default(kind)
     for p in paths(name, root):
         v = json.load(open(p)).get(key, _default(kind))
-        if kind == "list":
+        if _is_list(kind):
             out += v
         else:
             out.update(v)
@@ -148,9 +186,9 @@ def entries(name, data):
     """(key, kind, module-or-unit, entry id) for each entry of a file."""
     for key, kind in FILES[name].items():
         v = data.get(key, _default(kind))
-        if kind == "list":
+        if _is_list(kind):
             for i, e in enumerate(v):
-                yield key, kind, (e.get("module") if isinstance(e, dict) else None), \
+                yield key, kind, (e.get(_field(kind)) if isinstance(e, dict) else None), \
                     "%s[%d]" % (key, i)
         else:
             for k in v:
@@ -181,6 +219,22 @@ def resolver(root=ROOT):
     return where
 
 
+def sv_modules(d):
+    """The modules the .sv and .v files directly in directory d define."""
+    out = set()
+    for f in glob.glob(os.path.join(d, "*.sv")) + glob.glob(os.path.join(d, "*.v")):
+        out |= set(re.findall(r"^\s*module\s+(?:automatic\s+)?(\w+)", strip(
+            open(f, errors="replace").read()), re.M))
+    return out
+
+
+def stray_feedback(root=ROOT):
+    """Every <module>.feedback.json under rtl/ not in a waivers directory."""
+    return sorted(p for p in glob.glob(os.path.join(root, "rtl", "**", "*" + FEEDBACK),
+                                       recursive=True)
+                  if os.path.basename(os.path.dirname(p)) != WAIVERS)
+
+
 def problems(root=ROOT):
     """Every way the tree breaks the layout, as strings."""
     bad = []
@@ -196,10 +250,10 @@ def problems(root=ROOT):
         held = [eid for _, _, _, eid in entries(name, d)]
         extra = sorted(set(d) - {"_comment"} - set(FILES[name]))
         if held or extra:
-            bad.append("rtl/%s holds %s: its entries live in rtl/<blk>/budget/%s now "
+            bad.append("rtl/%s holds %s: its entries live in rtl/<blk>/%s/%s now "
                        "(Daniel, 2026-12-25); run python3 tools/ccv_budget.py --split"
                        % (name, ", ".join(held[:6] + extra) + (" ..." if len(held) > 6 else ""),
-                          name))
+                          WAIVERS, name))
     # Every budget file under a budget directory, and only budget files there.
     for p in sorted(glob.glob(os.path.join(root, "rtl", "**", "*.ngd.json"), recursive=True)):
         rel = os.path.relpath(p, root).replace(os.sep, "/")
@@ -208,6 +262,11 @@ def problems(root=ROOT):
         if dir_block(p, root) is None:
             bad.append("%s: a budget lives in rtl/<blk>/%s/ (Daniel, 2026-12-25); run "
                        "python3 tools/ccv_budget.py --split" % (rel, BUDGET))
+    # Every feedback declaration in the waivers directory beside its RTL.
+    for p in stray_feedback(root):
+        bad.append("%s: a feedback declaration lives in the %s/ directory beside its RTL "
+                   "(the user, 2026-12-25); run python3 tools/ccv_budget.py --split"
+                   % (os.path.relpath(p, root).replace(os.sep, "/"), WAIVERS))
     for d in sorted(glob.glob(os.path.join(root, "rtl", "*", BUDGET))):
         blk = dir_block(os.path.join(d, "x"), root)
         if blk not in blocks:
@@ -215,17 +274,46 @@ def problems(root=ROOT):
                 os.path.relpath(d, root), blk))
         for f in sorted(os.listdir(d)):
             rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-            if f.endswith(".ngd.json"):
-                mod = f[:-len(".ngd.json")]
-                h = where(mod)
-                if h != blk:
-                    bad.append("%s: %s's RTL is %s, not rtl/%s/: a block's budget directory "
-                               "holds its own modules' budgets only" % (
-                                   rel, mod, "under rtl/%s/" % h if h else "nowhere", blk))
+            if not f.endswith(".ngd.json"):
+                bad.append("%s: not a budget (<module>.ngd.json): %s belongs in "
+                           "rtl/%s/%s/ (the user, 2026-12-25)" % (
+                               rel, "an override" if f in FILES or f.endswith(FEEDBACK)
+                               else "anything else", blk, WAIVERS))
                 continue
-            if f not in FILES:
-                bad.append("%s: not a budget file (%s, or <module>.ngd.json)"
-                           % (rel, ", ".join(sorted(FILES))))
+            mod = f[:-len(".ngd.json")]
+            h = where(mod)
+            if h != blk:
+                bad.append("%s: %s's RTL is %s, not rtl/%s/: a block's budget directory "
+                           "holds its own modules' budgets only" % (
+                               rel, mod, "under rtl/%s/" % h if h else "nowhere", blk))
+    for d in sorted(glob.glob(os.path.join(root, "rtl", "**", WAIVERS), recursive=True)):
+        if not os.path.isdir(d):
+            continue
+        parent = os.path.dirname(d)
+        prel = os.path.relpath(parent, root).replace(os.sep, "/").split("/")
+        blk = prel[1] if len(prel) == 2 else None
+        lint = prel[:2] == ["rtl", "lint"]
+        if not lint and blk not in blocks:
+            bad.append("%s: %s/ is not a block's RTL directory" % (
+                os.path.relpath(d, root), "/".join(prel)))
+            continue
+        defined = None
+        for f in sorted(os.listdir(d)):
+            rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+            if f.endswith(FEEDBACK):
+                if defined is None:
+                    defined = sv_modules(parent)
+                mod = f[:-len(FEEDBACK)]
+                if mod not in defined:
+                    bad.append("%s: no .sv in %s/ defines %s: a feedback declaration sits in "
+                               "the waivers directory beside its own module's RTL" % (
+                                   rel, "/".join(prel), mod))
+                continue
+            if lint or f not in FILES:
+                bad.append("%s: not an override (%s, or <module>%s)%s" % (
+                    rel, ", ".join(sorted(FILES)), FEEDBACK,
+                    "; a budget belongs in rtl/%s/%s/" % (blk, BUDGET)
+                    if f.endswith(".ngd.json") else ""))
                 continue
             try:
                 data = json.load(open(os.path.join(d, f)))
@@ -249,8 +337,10 @@ def problems(root=ROOT):
 
 
 def split(root=ROOT, say=print):
-    """Move every index file's entries, and every stray <module>.ngd.json,
-    to its block's budget directory. Returns what it could not place."""
+    """Move every index file's entries to its block's waivers directory,
+    every stray <module>.ngd.json to its block's budget directory, and
+    every stray <module>.feedback.json to the waivers directory beside it.
+    Returns what it could not place."""
     units = unit_modules(root)
     where = resolver(root)
     left = []
@@ -264,52 +354,57 @@ def split(root=ROOT, say=print):
         for key, kind in keys.items():
             v = d.get(key, _default(kind))
             rest = _default(kind)
-            items = enumerate(v) if kind == "list" else v.items()
+            items = enumerate(v) if _is_list(kind) else v.items()
             for k, e in items:
-                mod = e.get("module") if kind == "list" else (
+                mod = e.get(_field(kind)) if _is_list(kind) else (
                     units.get(k) if kind == "unit" else k)
                 b = where(mod) if mod else None
                 if b is None:
                     left.append("rtl/%s %s %s: no block for %s" % (name, key, k, mod))
-                    if kind == "list":
+                    if _is_list(kind):
                         rest.append(e)
                     else:
                         rest[k] = e
                     continue
                 tgt = per[b].setdefault(key, _default(kind))
-                if kind == "list":
+                if _is_list(kind):
                     tgt.append(e)
                 else:
                     tgt[k] = e
             if rest:
                 keep[key] = rest
         for b, data in sorted(per.items()):
-            out = os.path.join(root, "rtl", b, BUDGET, name)
+            out = os.path.join(root, "rtl", b, WAIVERS, name)
             os.makedirs(os.path.dirname(out), exist_ok=True)
             cur = json.load(open(out)) if os.path.exists(out) else {
                 "_comment": "rtl/%s's entries for rtl/%s/ (Daniel, 2026-12-25): the rules "
                             "are in rtl/%s's _comment and tools/ccv_budget.py" % (name, b, name)}
             for key, v in data.items():
-                kind = keys[key]
-                if kind == "list":
+                if _is_list(keys[key]):
                     cur.setdefault(key, []).extend(v)
                 else:
                     cur.setdefault(key, {}).update(v)
             with open(out, "w") as fh:
                 json.dump(cur, fh, indent=2)
                 fh.write("\n")
-            say("  %s: %d entr%s from rtl/%s" % (os.path.relpath(out, root), sum(map(len, data.values())),
-                                                 "y" if sum(map(len, data.values())) == 1 else "ies", name))
+            n = sum(map(len, data.values()))
+            say("  %s: %d entr%s from rtl/%s" % (os.path.relpath(out, root), n,
+                                                 "y" if n == 1 else "ies", name))
         with open(p, "w") as fh:
             json.dump(keep, fh, indent=2)
             fh.write("\n")
+    moves = []
     for p in sorted(glob.glob(os.path.join(root, "rtl", "**", "*.ngd.json"), recursive=True)):
         rel = os.path.relpath(p, root).replace(os.sep, "/")
         if rel.startswith("rtl/lint/") or dir_block(p, root) is not None:
             continue
         mod = os.path.basename(p)[:-len(".ngd.json")]
         b = where(mod) or rel.split("/")[1]
-        out = os.path.join(root, "rtl", b, BUDGET, os.path.basename(p))
+        moves.append((p, os.path.join(root, "rtl", b, BUDGET, os.path.basename(p))))
+    for p in stray_feedback(root):
+        moves.append((p, os.path.join(os.path.dirname(p), WAIVERS, os.path.basename(p))))
+    for p, out in moves:
+        rel = os.path.relpath(p, root).replace(os.sep, "/")
         if os.path.exists(out):
             left.append("%s: %s already exists" % (rel, os.path.relpath(out, root)))
             continue
@@ -332,7 +427,7 @@ def resolve(name, base, full, stub, root=ROOT, say=print):
     for key, kind in keys.items():
         b = base.get(key, _default(kind))
         f = full.get(key, _default(kind))
-        if kind == "list":
+        if _is_list(kind):
             gone = collections.Counter(map(_key, b)) - collections.Counter(map(_key, f))
             new = collections.Counter(map(_key, f)) - collections.Counter(map(_key, b))
             adds[key] = []
@@ -349,7 +444,7 @@ def resolve(name, base, full, stub, root=ROOT, say=print):
             d = json.load(open(path))
             if key not in d:
                 continue
-            if kind == "list":
+            if _is_list(kind):
                 kept = []
                 for e in d[key]:
                     if gone.get(_key(e), 0) > 0:
@@ -396,18 +491,17 @@ def resolve_merge(root=ROOT, say=print):
             continue
         docs = {n: json.loads(v) if v else {} for n, v in st.items()}
         stubs = [n for n in (2, 3) if set(docs[n]) <= {"_comment"} and
-                 "rtl/<blk>/budget/" in docs[n].get("_comment", "")]
+                 "rtl/<blk>/%s/" % WAIVERS in docs[n].get("_comment", "")]
         fulls = [n for n in (2, 3) if n not in stubs]
         if len(stubs) != 1 or len(fulls) != 1:
             left.append("%s: not one index and one full list (stages 2, 3); resolve by hand" % rel)
             continue
         say("  %s: the %s side's change since the merge base, into rtl/<blk>/%s/"
-            % (rel, "ours" if fulls[0] == 2 else "theirs", BUDGET))
+            % (rel, "ours" if fulls[0] == 2 else "theirs", WAIVERS))
         left += resolve(name, docs[1], docs[fulls[0]], docs[stubs[0]], root, say)
         done.append(rel)
     if done:
         _git(root, "add", "--", *done)
-        _git(root, "add", "-A", "--", *glob.glob(os.path.join(root, "rtl", "*", BUDGET)))
         _git(root, "add", "-A", "--", "rtl")
     return done, left
 
@@ -435,65 +529,89 @@ def selftest():
         "rtl/cg-waivers.json": {"_comment": "index"},
     }
     good = dict(base, **{
-        "rtl/aaa/budget/cg-waivers.json": {"waivers": [{"module": "aaa_a", "rule": "CG-1"}]},
-        "rtl/aaa/budget/size-ratchet.json": {"units": {"aaa_a_u": 1}},
+        "rtl/aaa/waivers/cg-waivers.json": {"waivers": [{"module": "aaa_a", "rule": "CG-1"}]},
+        "rtl/aaa/waivers/size-ratchet.json": {"units": {"aaa_a_u": 1}},
         "rtl/aaa/budget/aaa_a.ngd.json": {},
-        "rtl/bbb/budget/ngd-ratchet.json": {"flow": {"bbb_b": [], "bbb_gone": []}},
-        "rtl/common/budget/cg-waivers.json": {"waivers": [{"module": "ccv_common_x"}]},
+        "rtl/aaa/waivers/aaa_a.feedback.json": {"reads": {}},
+        "rtl/aaa/waivers/conn-ratchet.json": {"entries": [{"parent": "aaa_a", "port": "x"}]},
+        "rtl/bbb/waivers/ngd-ratchet.json": {"flow": {"bbb_b": [], "bbb_gone": []}},
+        "rtl/bbb/waivers/stage-ratchet.json": {"modules": {"bbb_b": ["n"]}},
+        "rtl/common/waivers/cg-waivers.json": {"waivers": [{"module": "ccv_common_x"}]},
+        "rtl/lint/lint_m.sv": "module lint_m; endmodule\n",
+        "rtl/lint/waivers/lint_m.feedback.json": {},
     })
     t = tree(good)
     expect(problems(t) == [], "a well-placed tree: %s" % problems(t))
     expect(len(load("cg-waivers.json", "waivers", root=t)) == 2, "load merges the blocks' lists")
     expect(set(load("ngd-ratchet.json", "flow", root=t)) == {"bbb_b", "bbb_gone"},
            "load merges the blocks' dicts")
+    expect(load("conn-ratchet.json", "entries", root=t) == [{"parent": "aaa_a", "port": "x"}],
+           "load reads a lint ratchet")
     shutil.rmtree(t)
     # Each must fail: the controls.
     for what, change in (
-            ("another block's module", {"rtl/bbb/budget/cg-waivers.json":
+            ("another block's module", {"rtl/bbb/waivers/cg-waivers.json":
                                         {"waivers": [{"module": "aaa_a"}]}}),
-            ("a module only a comment names", {"rtl/bbb/budget/cg-waivers.json":
+            ("a module only a comment names", {"rtl/bbb/waivers/cg-waivers.json":
                                                {"waivers": [{"module": "aaa_c"}]}}),
-            ("another block's unit", {"rtl/bbb/budget/size-ratchet.json":
+            ("another block's unit", {"rtl/bbb/waivers/size-ratchet.json":
                                       {"units": {"aaa_a_u": 1}}}),
-            ("an unknown unit", {"rtl/aaa/budget/size-ratchet.json": {"units": {"nope": 1}}}),
+            ("an unknown unit", {"rtl/aaa/waivers/size-ratchet.json": {"units": {"nope": 1}}}),
             ("another block's .ngd.json", {"rtl/bbb/budget/aaa_a.ngd.json": {}}),
             ("a .ngd.json beside the RTL", {"rtl/aaa/aaa_a.ngd.json": {}}),
+            ("a .ngd.json among the waivers", {"rtl/aaa/waivers/aaa_a.ngd.json": {}}),
+            ("an override among the budgets", {"rtl/aaa/budget/cg-waivers.json": {}}),
+            ("a feedback declaration among the budgets", {"rtl/aaa/budget/aaa_a.feedback.json": {}}),
+            ("a feedback declaration beside the RTL", {"rtl/aaa/aaa_a.feedback.json": {}}),
+            ("a lint fixture's feedback beside it", {"rtl/lint/lint_m.feedback.json": {}}),
+            ("another block's feedback declaration", {"rtl/bbb/waivers/aaa_a.feedback.json": {}}),
+            ("a feedback declaration for no module", {"rtl/aaa/waivers/aaa_z.feedback.json": {}}),
+            ("an override among the lint fixtures", {"rtl/lint/waivers/cg-waivers.json": {}}),
+            ("another block's conn-ratchet parent", {"rtl/bbb/waivers/conn-ratchet.json":
+                                                     {"entries": [{"parent": "aaa_a"}]}}),
+            ("another block's stage-ratchet module", {"rtl/aaa/waivers/stage-ratchet.json":
+                                                      {"modules": {"bbb_b": ["n"]}}}),
             ("an entry in the index file", {"rtl/cg-waivers.json":
                                             {"_comment": "x", "waivers": [{"module": "aaa_a"}]}}),
-            ("a stray file in budget/", {"rtl/aaa/budget/notes.json": {}}),
-            ("an unknown key", {"rtl/aaa/budget/cg-ratchet.json": {"modulez": {}}}),
-            ("a budget directory outside a block", {"rtl/generated/budget/cg-waivers.json": {}}),
+            ("a stray file in waivers/", {"rtl/aaa/waivers/notes.json": {}}),
+            ("an unknown key", {"rtl/aaa/waivers/cg-ratchet.json": {"modulez": {}}}),
+            ("a budget directory outside a block", {"rtl/generated/budget/x.ngd.json": {}}),
+            ("a waivers directory outside a block", {"rtl/generated/waivers/cg-waivers.json": {}}),
             # A key in two blocks' files is one block's key in another's:
             # the same-block rule refuses it, so no second check is needed.
-            ("a key in two files", {"rtl/bbb/budget/ngd-ratchet.json": {"flow": {"bbb_b": []}},
-                                    "rtl/aaa/budget/ngd-ratchet.json": {"flow": {"bbb_b": []}}}),
+            ("a key in two files", {"rtl/bbb/waivers/ngd-ratchet.json": {"flow": {"bbb_b": []}},
+                                    "rtl/aaa/waivers/ngd-ratchet.json": {"flow": {"bbb_b": []}}}),
     ):
         t = tree(dict(good, **change))
         expect(problems(t), "a tree with %s passes" % what)
         shutil.rmtree(t)
-    # --split puts entries and budgets home, and leaves a clean tree.
+    # --split puts entries, budgets and declarations home, and leaves a
+    # clean tree.
     t = tree(dict(base, **{
         "rtl/cg-waivers.json": {"_comment": "index", "waivers": [
             {"module": "aaa_a"}, {"module": "bbb_b"}, {"module": "ccv_common_x"}]},
         "rtl/aaa/aaa_a.ngd.json": {"x": 1},
-        "rtl/aaa/budget/cg-waivers.json": {"waivers": [{"module": "aaa_a", "rule": "old"}]},
+        "rtl/aaa/aaa_a.feedback.json": {"reads": {}},
+        "rtl/aaa/waivers/cg-waivers.json": {"waivers": [{"module": "aaa_a", "rule": "old"}]},
     }))
     left = split(t, say=lambda *_: None)
     expect(left == [], "split left %s" % left)
     expect(problems(t) == [], "split leaves problems: %s" % problems(t))
-    expect(len(json.load(open(os.path.join(t, "rtl/aaa/budget/cg-waivers.json")))["waivers"]) == 2,
+    expect(len(json.load(open(os.path.join(t, "rtl/aaa/waivers/cg-waivers.json")))["waivers"]) == 2,
            "split appends to a block's file")
     expect(os.path.exists(os.path.join(t, "rtl/aaa/budget/aaa_a.ngd.json")), "split moves a budget")
+    expect(os.path.exists(os.path.join(t, "rtl/aaa/waivers/aaa_a.feedback.json")),
+           "split moves a feedback declaration")
     expect(json.load(open(os.path.join(t, "rtl/cg-waivers.json"))) == {"_comment": "index"},
            "split empties the index")
     shutil.rmtree(t)
     # --resolve: a branch's edit to the old global list lands in the block
     # files, its removal and its change included; the index stays empty.
     blocks = {
-        "rtl/aaa/budget/cg-waivers.json": {"waivers": [
+        "rtl/aaa/waivers/cg-waivers.json": {"waivers": [
             {"module": "aaa_a", "rule": "CG-1"}, {"module": "aaa_a", "rule": "CG-2"}]},
-        "rtl/bbb/budget/cg-waivers.json": {"waivers": [{"module": "bbb_b", "rule": "CG-1"}]},
-        "rtl/bbb/budget/ngd-ratchet.json": {"flow": {"bbb_b": [1], "bbb_x": [2]}},
+        "rtl/bbb/waivers/cg-waivers.json": {"waivers": [{"module": "bbb_b", "rule": "CG-1"}]},
+        "rtl/bbb/waivers/ngd-ratchet.json": {"flow": {"bbb_b": [1], "bbb_x": [2]}},
     }
     t = tree(dict(base, **blocks))
     old_list = {"_comment": "old", "waivers": [
@@ -520,7 +638,8 @@ def selftest():
     for b in bad:
         sys.stderr.write("ccv_budget selftest: %s\n" % b)
     if not bad:
-        print("  budget layout: an entry or budget outside its own block's rtl/<blk>/budget/, "
+        print("  budget layout: a budget outside its own block's rtl/<blk>/budget/, an "
+              "override or feedback declaration outside its own block's rtl/<blk>/waivers/, "
               "an index entry, a stray file, a key in two files each refused; --split "
               "puts them home; --resolve applies a branch's edit to the old list")
     return 1 if bad else 0
@@ -553,8 +672,8 @@ def main():
     for b in bad:
         print("  " + b)
     if not bad:
-        print("  budget layout: every budget in its own block's rtl/<blk>/%s/ "
-              "(Daniel, 2026-12-25)" % BUDGET)
+        print("  budget layout: every budget in its own block's rtl/<blk>/%s/, every "
+              "override in its rtl/<blk>/%s/ (2026-12-25)" % (BUDGET, WAIVERS))
     return 1 if bad else 0
 
 

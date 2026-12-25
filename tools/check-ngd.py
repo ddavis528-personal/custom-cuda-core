@@ -2515,7 +2515,7 @@ def report(u, verbose=False):
 # == The policy ================================================================
 
 def load(path, key, default):
-    """check-cg's load: rtl/<name> is every block's budget/<name> merged."""
+    """check-cg's load: rtl/<name> is every block's waivers/<name> merged."""
     if os.path.dirname(os.path.abspath(path)) == os.path.join(ROOT, "rtl") and \
             os.path.basename(path) in cg.budget.FILES:
         return cg.budget.load(os.path.basename(path), key, default)

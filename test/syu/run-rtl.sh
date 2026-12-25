@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # syu's RTL benches (rtl/syu/; the units in test/syu/cg-units.json, which
 # check-cg and check-ngd measure, with budgets in rtl/syu/<module>.ngd.json
-# and the signed feedback in rtl/syu/syu_ctx.feedback.json): each built and
+# and the signed feedback in rtl/syu/waivers/syu_ctx.feedback.json): each built and
 # replayed over the model's traces, then each bench control and each
 # CCV_MUT_ mutant built and replayed, which must fail. syu_ctx's traces:
 # `syu-test --trace` (sim/syu/run-tests.sh builds syu-test), into

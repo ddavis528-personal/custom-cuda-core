@@ -726,22 +726,26 @@ else
 fi
 
 # An orphan declaration (MI-44): a <module>.feedback.json beside no .sv
-# defining that module is never read, so it is refused.
-mkdir -p "$TMP/orphan"
-cp rtl/lint/reference_hp.feedback.json "$TMP/orphan/ghost_miu.feedback.json"
+# defining that module is never read, so it is refused; and so is one
+# beside the RTL, outside its waivers directory (the user, 2026-12-25).
+mkdir -p "$TMP/orphan/waivers" "$TMP/orphan2"
+cp rtl/lint/waivers/reference_hp.feedback.json "$TMP/orphan/waivers/ghost_miu.feedback.json"
 python3 tools/lint-rtl.py --orphan-root="$TMP/orphan" rtl/lint/reference_hp.sv >"$TMP/orphan.log" 2>&1
-if grep -q "ghost_miu.feedback.json is declared for module ghost_miu, which no .sv beside it defines" "$TMP/orphan.log"; then
-  say "CCV-L23: an orphan feedback declaration is refused" "PASS"
+cp rtl/lint/reference_hp.sv rtl/lint/waivers/reference_hp.feedback.json "$TMP/orphan2/"
+python3 tools/lint-rtl.py --orphan-root="$TMP/orphan2" rtl/lint/reference_hp.sv >"$TMP/orphan2.log" 2>&1
+if grep -q "ghost_miu.feedback.json is declared for module ghost_miu, which no .sv beside its waivers directory defines" "$TMP/orphan.log" &&
+   grep -q "reference_hp.feedback.json lives in .*/orphan2/waivers/ now" "$TMP/orphan2.log"; then
+  say "CCV-L23: an orphan feedback declaration, and one beside its RTL, are refused" "PASS"
 else
-  bad "CCV-L23: an orphan feedback declaration" "no finding: $(head -2 "$TMP/orphan.log" | tr '\n' ' ')"
+  bad "CCV-L23: an orphan feedback declaration, and one beside its RTL" "no finding: $(head -2 "$TMP/orphan.log" "$TMP/orphan2.log" | tr '\n' ' ')"
 fi
 
 # MA signs a declaration under rtl/miu/ or rtl/dcu/ only (MA-32): the
 # reference table, signed by MA, passes read as a DCU module and is refused
 # read as an OOE one.
-mkdir -p "$TMP/ma"
+mkdir -p "$TMP/ma/waivers"
 cp rtl/lint/reference_table.sv "$TMP/ma/"
-sed 's/"by": "OA"/"by": "MA"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+sed 's/"by": "OA"/"by": "MA"/' rtl/lint/waivers/reference_table.feedback.json >"$TMP/ma/waivers/reference_table.feedback.json"
 python3 tools/lint-rtl.py --signer-path=rtl/dcu "$TMP/ma/reference_table.sv" >"$TMP/ma-dcu.log" 2>&1; ma_dcu=$?
 python3 tools/lint-rtl.py --signer-path=rtl/ooe "$TMP/ma/reference_table.sv" >"$TMP/ma-ooe.log" 2>&1
 if [ "$ma_dcu" = 0 ] && grep -q "table park_cy04h is refused: not an architect's (by 'MA'" "$TMP/ma-ooe.log"; then
@@ -756,10 +760,10 @@ fi
 # both: reference_kp's loop, with its sibling reference_xc placed in the MIU
 # (CCV_LINT_FIXTURE_BLOCKS), is refused signed by OA alone and by OA, MA and
 # AR, and passes signed by OA and MA.
-sed 's/"by": "OA"/"by": "AR"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+sed 's/"by": "OA"/"by": "AR"/' rtl/lint/waivers/reference_table.feedback.json >"$TMP/ma/waivers/reference_table.feedback.json"
 python3 tools/lint-rtl.py --signer-path=rtl/common "$TMP/ma/reference_table.sv" >"$TMP/ar-common.log" 2>&1; ar_common=$?
 python3 tools/lint-rtl.py --signer-path=rtl/ooe "$TMP/ma/reference_table.sv" >"$TMP/ar-ooe.log" 2>&1
-sed 's/"by": "OA"/"by": "RA"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+sed 's/"by": "OA"/"by": "RA"/' rtl/lint/waivers/reference_table.feedback.json >"$TMP/ma/waivers/reference_table.feedback.json"
 python3 tools/lint-rtl.py --signer-path=rtl/rcu "$TMP/ma/reference_table.sv" >"$TMP/ra-rcu.log" 2>&1; ra_rcu=$?
 if [ "$ar_common" = 0 ] && [ "$ra_rcu" = 0 ] &&
    grep -q "table park_cy04h is refused: not an architect's (by 'AR'; it needs OA)" "$TMP/ar-ooe.log"; then
@@ -772,9 +776,9 @@ fi
 ba_bad=""
 for pair in syu:SA lane:RA sfu:RA rau:WA pca:WA fet:FA dec:FA; do
   d=${pair%%:*}; who=${pair#*:}
-  sed "s/\"by\": \"OA\"/\"by\": \"$who\"/" rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  sed "s/\"by\": \"OA\"/\"by\": \"$who\"/" rtl/lint/waivers/reference_table.feedback.json >"$TMP/ma/waivers/reference_table.feedback.json"
   python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/own-$d.log" 2>&1 || ba_bad="$ba_bad $d:$who-refused"
-  sed 's/"by": "OA"/"by": "AR"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+  sed 's/"by": "OA"/"by": "AR"/' rtl/lint/waivers/reference_table.feedback.json >"$TMP/ma/waivers/reference_table.feedback.json"
   python3 tools/lint-rtl.py --signer-path=rtl/$d "$TMP/ma/reference_table.sv" >"$TMP/ar-$d.log" 2>&1
   grep -q "table park_cy04h is refused: not an architect's (by 'AR'; it needs $who)" "$TMP/ar-$d.log" || ba_bad="$ba_bad $d:AR-passed"
 done
@@ -784,14 +788,14 @@ else
   bad "CCV-L23: SA, RA, WA and FA sign their blocks (AR 580)" "$ba_bad"
 fi
 for v in one both extra; do
-  mkdir -p "$TMP/xb-$v"
+  mkdir -p "$TMP/xb-$v/waivers"
   cp rtl/lint/reference_kp.sv rtl/lint/reference_pc.sv rtl/lint/reference_xc.sv "$TMP/xb-$v/"
   case $v in
     one) by='"OA"' ;; both) by='["OA", "MA"]' ;; extra) by='["OA", "MA", "AR"]' ;;
   esac
-  python3 - "$TMP/xb-$v/reference_kp.feedback.json" "$by" <<'PY'
+  python3 - "$TMP/xb-$v/waivers/reference_kp.feedback.json" "$by" <<'PY'
 import json, sys
-d = json.load(open("rtl/lint/reference_kp.feedback.json"))
+d = json.load(open("rtl/lint/waivers/reference_kp.feedback.json"))
 d["reads"]["u_c.v_cy01h"]["by"] = json.loads(sys.argv[2])
 json.dump(d, open(sys.argv[1], "w"), indent=2)
 PY
@@ -809,13 +813,13 @@ fi
 # loop, with reference_lgblk placed in the DCU, is refused signed by OA alone
 # and passes signed by OA and MA.
 for v in one both; do
-  mkdir -p "$TMP/lg-$v"
+  mkdir -p "$TMP/lg-$v/waivers"
   cp rtl/lint/reference_lgtop.sv rtl/lint/reference_lgblk.sv rtl/lint/reference_lgrd.sv \
      rtl/lint/reference_lgsnd.sv rtl/lint/reference_lgcap.sv "$TMP/lg-$v/"
   case $v in one) by='"OA"' ;; both) by='["OA", "MA"]' ;; esac
-  python3 - "$TMP/lg-$v/reference_lgtop.feedback.json" "$by" <<'PY'
+  python3 - "$TMP/lg-$v/waivers/reference_lgtop.feedback.json" "$by" <<'PY'
 import json, sys
-d = json.load(open("rtl/lint/reference_lgtop.feedback.json"))
+d = json.load(open("rtl/lint/waivers/reference_lgtop.feedback.json"))
 d["reads"]["u_rd.q_cy02h"]["by"] = json.loads(sys.argv[2])
 json.dump(d, open(sys.argv[1], "w"), indent=2)
 PY
