@@ -14,7 +14,8 @@ check, the toolchain, lint and the interface checks run every time
 (ALWAYS). The map is a list of path prefixes, the first match wins. A path
 it does not name, and anything under schema/ or params/ or the gate's own
 tools, runs the whole gate: a gap in the map costs a gate's time, never a
-check. The daily sweep's merge, every release and the nightly run the full
+check. Against a base, three of the gate's tools are scoped by what changed
+in them instead (the content-aware scopes, Daniel, 2026-12-25). The daily sweep's merge, every release and the nightly run the full
 clean gate whatever this says.
 """
 import os
@@ -284,6 +285,9 @@ MAP = [
     # shim's fixtures (OI-44) and the ISA-sourced parameters (IS-11, TI's).
     ("tools/check-yosys-strict.sh", []),
     ("tools/check-isa-params.py", []),
+    # The docs check (2026-12-25 scope report): verify.sh's prelude runs it
+    # before any section, and no section reads it.
+    ("tools/check-docs.sh", []),
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
@@ -352,7 +356,13 @@ MAP = [
     # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
     ("rtl/declare-ratchet.json", ["s1d"]),
     ("rtl/v95-ratchet.json", ["s1d"]),
-    ("rtl/lint/", ["s1d"] + RTL),
+    # The lint's fixtures: the lint alone reads them (check-1d, s1d). Every
+    # other walk of rtl/ skips rtl/lint/ (check-cg's DESIGN_SKIP, the lint's
+    # module_index) or cannot see a fixture; LINT_FIXTURE_GUARDS in the
+    # selftest holds the ones that could: no budget or test-port file, no
+    # module named as a design module check-cg would find first, no
+    # ccv_<block> top that ccv_links would count (Daniel, 2026-12-25).
+    ("rtl/lint/", ["s1d"]),
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
     # globs and test/rcu/cg-units.json), RI's benches, and the sections that
     # read the generated wrapper that instantiates ccv_rcu (RI-33,
@@ -471,12 +481,29 @@ def scope_of(path):
     return ALL
 
 
-def scope(paths):
-    """(ALL or a sorted list of sections, per-path detail)."""
+def scope(paths, base=None, base_text=None):
+    """(ALL or a sorted list of sections, per-path detail). With a base, the
+    gate's own tools are scoped by what changed in them (the content-aware
+    scopes below), and a change to this file by the base's map as well.
+    base_text stands for the base's gate-scope.py (the selftest's)."""
+    mb = merge_base(base) if base else None
+    if base and GATE_SCOPE in paths and not os.environ.get(NESTED):
+        text = base_text if base_text is not None else (git_text(mb, GATE_SCOPE) if mb else None)
+        prev = base_scope(text, paths, base) if text else ALL
+        s, detail = _scope(paths, mb)
+        # The base's map's answer is charged to this file, the change that
+        # asks for it (gate-times reads each path's line).
+        detail = [(p, union(js, prev) if p == GATE_SCOPE else js) for p, js in detail]
+        return union(s, prev), detail
+    return _scope(paths, mb)
+
+
+def _scope(paths, mb):
     out, detail = set(ALWAYS), []
     whole = False
     for p in paths:
-        js = scope_of(p)
+        r = refine(p, mb)
+        js = scope_of(p) if r is None else r
         detail.append((p, js))
         if js == ALL:
             whole = True
@@ -521,6 +548,344 @@ def changed(base):
                         capture_output=True, text=True).stdout
     paths |= {l[3:] for l in st.splitlines() if len(l) > 3}
     return sorted(paths)
+
+
+# == Content-aware scopes (Daniel, 2026-12-25: "tighten the scope wherever
+# possible") ==============================================================
+# Three of the gate's own tools are mapped to ALL by path, since a path alone
+# cannot say what changed in them. Against a base, the change itself can:
+# REFINE reads the file at the merge base and on disk and names the sections
+# the difference reaches. With no base (--paths) the map's ALL stands, and
+# anything a refiner cannot read for certain (a file new or gone, a parse
+# failure, a change outside the parts it understands) is ALL too.
+#
+# tools/verify.sh: the prelude and the dispatch (everything outside the
+# job_<name>() bodies) runs in every gate, scoped or not, so a change there
+# is ALL; a change inside job_<name>()'s body reaches that section alone.
+# Full-line comments are not compared. What else reads verify.sh's text does
+# so in the prelude or an ALWAYS section (VERIFY_TEXT_READERS; the selftest
+# fails on a file that reads it and is not listed).
+#
+# tools/lint-rtl.py: run as a script by check-1d (s1d) and OOE's run-rtl.sh
+# (ooe_rtl), read as text by the prelude only (check-docs, the walkthrough's
+# input stamp, check-yosys-strict's link), and imported by check-cg,
+# check-ngd (through check-cg) and ccv_slang for a handful of functions
+# (LINT_API). A change runs the script readers' sections; it runs the
+# importers' sections only when it touches a top-level definition one of
+# their names reaches (the closure over lint-rtl's own top-level names), and
+# ALL when it changes a top-level statement that is not a definition. The
+# selftest fails on an unlisted runner or importer, and on any `lint.<name>`
+# use outside LINT_API's files.
+#
+# tools/gate-scope.py: its selftest runs in iface. A change to the map could
+# narrow its own gate, so its scope is also the merge base's gate-scope.py's
+# answer for the same paths (base_scope), unioned: a change is never gated
+# by less than the map before it allowed.
+VERIFY_TEXT_READERS = {
+    # file: where it runs ("prelude", or the ALWAYS sections)
+    "tools/gate-scope.py": ["iface"],          # jobs(), and this refiner
+    "tools/disk-preflight.py": "prelude",      # its --selftest reads it
+    "tools/gen-walkthrough.py": "prelude",     # section titles: --check-inputs
+    "tools/check-yosys-strict.sh": "prelude",  # names it in its own claim
+}
+LINT_RUNNERS = {"tools/check-1d.sh": ["s1d"], "test/ooe/run-rtl.sh": ["ooe_rtl"]}
+LINT_TEXT = {"tools/check-docs.sh": "prelude", "tools/gen-walkthrough.py": "prelude",
+             "tools/check-yosys-strict.sh": "prelude", "tools/setup-toolchain.sh": "prelude",
+             "tools/gate-scope.py": ["iface"]}
+LINT_API = {"tools/check-cg.py": r"\blint\.(\w+)", "tools/check-ngd.py": r"\bcg\.lint\.(\w+)",
+            "tools/ccv_slang.py": r"\blint\.(\w+)"}
+GATE_SCOPE = "tools/gate-scope.py"
+NESTED = "CCV_GATE_SCOPE_BASE"     # set while the base's map answers
+
+
+def git_text(rev, path):
+    r = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (rev, path)],
+                       capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def disk_text(path):
+    try:
+        with open(os.path.join(ROOT, path)) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def merge_base(base):
+    r = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def sh_split(text):
+    """({job: body}, rest): verify.sh's job_<name>() bodies, and every other
+    line, each without full-line comments (heredoc text kept as is)."""
+    jobs_, rest, cur, end = {}, [], None, None
+    for line in text.splitlines():
+        if end is not None:                       # inside a heredoc
+            (jobs_[cur] if cur else rest).append(line)
+            if line.lstrip("\t") == end:
+                end = None
+            continue
+        m = re.search(r"<<-?\s*['\"]?(\w+)['\"]?", line)
+        if m and not line.lstrip().startswith("#"):
+            end = m.group(1)
+        if cur is None:
+            m = re.match(r"^job_(\w+)\(\) \{\s*$", line)
+            if m:
+                if m.group(1) in jobs_:
+                    return None
+                cur = m.group(1)
+                jobs_[cur] = []
+                rest.append("job_%s" % cur)
+                continue
+            if not line.lstrip().startswith("#"):
+                rest.append(line)
+        else:
+            if re.match(r"^\}\s*$", line):
+                cur = None
+                continue
+            if not line.lstrip().startswith("#"):
+                jobs_[cur].append(line)
+    if cur is not None or end is not None:
+        return None
+    return jobs_, rest
+
+
+def verify_scope(old, new):
+    """The sections a change of verify.sh from old to new text reaches."""
+    a, b = sh_split(old), sh_split(new)
+    if a is None or b is None or a[1] != b[1]:
+        return ALL
+    order = jobs()
+    hit = {j for j in set(a[0]) | set(b[0]) if a[0].get(j) != b[0].get(j)}
+    if any(j not in order for j in hit):
+        return ALL
+    return [j for j in order if j in hit]
+
+
+_PARTS = {}
+
+
+def py_parts(text):
+    """({top-level name: [dumps]}, {name: names it references}, [other
+    statements' dumps]) of a Python module, docstrings dropped; None if it
+    does not parse. Each statement is read once a run, keyed by its source."""
+    import ast
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    lines = text.splitlines(True)
+    defs, refs, other = {}, {}, []
+    for st in tree.body:
+        src = "".join(lines[st.lineno - 1:st.end_lineno])
+        if src not in _PARTS:
+            for x in ast.walk(st):
+                body = getattr(x, "body", None)
+                if (isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                        and body and isinstance(body[0], ast.Expr)
+                        and isinstance(body[0].value, ast.Constant)
+                        and isinstance(body[0].value.value, str)):
+                    x.body = body[1:] or [ast.Pass()]
+            names = []
+            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names = [st.name]
+            elif isinstance(st, ast.Assign) and all(isinstance(t, ast.Name) for t in st.targets):
+                names = [t.id for t in st.targets]
+            elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+                names = [st.target.id]
+            doc = (isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant)
+                   and isinstance(st.value.value, str) and st is tree.body[0])
+            used = {x.id for x in ast.walk(st) if isinstance(x, ast.Name)} if names else set()
+            _PARTS[src] = (names, None if doc else ast.dump(st), used)
+        names, d, used = _PARTS[src]
+        if not names:
+            if d is not None:
+                other.append(d)
+            continue
+        for n in names:
+            defs.setdefault(n, []).append(d)
+            refs.setdefault(n, set()).update(used)
+    return defs, refs, other
+
+
+def lint_api(root=ROOT):
+    """{reader: the lint-rtl names it uses}, from LINT_API's patterns."""
+    out = {}
+    for f, pat in LINT_API.items():
+        t = "\n".join(l for l in (open(os.path.join(root, f)).read().splitlines())
+                      if not l.lstrip().startswith("#"))
+        out[f] = set(re.findall(pat, t))
+    return out
+
+
+def lint_scope(old, new, api=None):
+    """The sections a change of lint-rtl.py from old to new text reaches."""
+    a, b = py_parts(old), py_parts(new)
+    if a is None or b is None or a[2] != b[2]:
+        return ALL
+    hit = {n for n in set(a[0]) | set(b[0]) if a[0].get(n) != b[0].get(n)}
+    out = set()
+    for js in LINT_RUNNERS.values():
+        out |= set(js)
+    api = lint_api() if api is None else api
+    for f, names in api.items():
+        seen, todo = set(), [n for n in names]
+        while todo:                    # the closure, over old and new alike
+            n = todo.pop()
+            if n in seen:
+                continue
+            seen.add(n)
+            for p in (a, b):
+                todo += [m for m in p[1].get(n, ()) if m in p[0] and m not in seen]
+        if seen & hit or names - (set(a[0]) | set(b[0])):
+            s = scope_of(f)
+            if s == ALL:
+                return ALL
+            out |= set(s)
+    return [j for j in jobs() if j in out]
+
+
+def refine(path, mb):
+    """The sections path's change since the merge base mb reaches, or None
+    for the map's own answer."""
+    if path not in ("tools/verify.sh", "tools/lint-rtl.py", GATE_SCOPE) or not mb:
+        return None
+    if path == GATE_SCOPE:
+        return ["iface"]
+    old, new = git_text(mb, path), disk_text(path)
+    if old is None or new is None:
+        return ALL
+    return verify_scope(old, new) if path == "tools/verify.sh" else lint_scope(old, new)
+
+
+def base_scope(text, paths, base):
+    """The scope another gate-scope.py, given as its text, answers for paths:
+    the merge base's, run against today's tree."""
+    ns = {"__file__": os.path.join(ROOT, GATE_SCOPE), "__name__": "gate_scope_base"}
+    old = os.environ.get(NESTED)
+    os.environ[NESTED] = "1"
+    try:
+        exec(compile(text, GATE_SCOPE + "@base", "exec"), ns)
+        try:
+            return ns["scope"](paths, base)[0]
+        except TypeError:
+            return ns["scope"](paths)[0]
+    except Exception:
+        return ALL
+    finally:
+        if old is None:
+            os.environ.pop(NESTED, None)
+        else:
+            os.environ[NESTED] = old
+
+
+def union(a, b):
+    if a == ALL or b == ALL:
+        return ALL
+    s = set(a) | set(b)
+    return [j for j in jobs() if j in s]
+
+
+def code_lines(text):
+    return [l for l in text.splitlines() if not re.match(r"\s*(#|//)", l)]
+
+
+def tracked(root=ROOT):
+    r = subprocess.run(["git", "-C", root, "ls-files", "tools", "test", "sim", ".github", ".claude"],
+                       capture_output=True, text=True)
+    return [f for f in r.stdout.split() if not f.endswith((".md", ".json", ".txt"))]
+
+
+def reader_problems(root=ROOT, files=None):
+    """What the content-aware scopes' reader tables miss: a file that runs,
+    imports or reads lint-rtl.py, or reads verify.sh's text, and is not
+    listed; a listed prelude reader the prelude does not run; a runner its
+    section does not run; an API reader whose pattern finds nothing."""
+    bad = []
+    if files is None:
+        files = {}
+        for f in tracked(root):
+            try:
+                with open(os.path.join(root, f), errors="replace") as fh:
+                    files[f] = fh.read()
+            except OSError:
+                pass
+    known = set(LINT_RUNNERS) | set(LINT_TEXT) | set(LINT_API) | {"tools/lint-rtl.py"}
+    with open(os.path.join(root, "tools", "lint-rtl.py")) as fh:
+        names = set(py_parts(fh.read())[0])
+    for f, t in sorted(files.items()):
+        code = "\n".join(code_lines(t))
+        if "lint-rtl" in code and f not in known:
+            bad.append("%s runs or reads tools/lint-rtl.py and is in no LINT_* table" % f)
+        if f.endswith(".py") and f not in LINT_API and f not in ("tools/lint-rtl.py", GATE_SCOPE):
+            used = set(re.findall(r"\blint\.(\w+)", code)) & names
+            if used:
+                bad.append("%s uses lint-rtl's %s and is not in LINT_API" % (f, ", ".join(sorted(used))))
+        reads = (re.search(r"[\"']verify\.sh[\"']", code) if f.endswith(".py") else
+                 re.search(r"\b(grep|sed|awk|cat|head|tail|diff)\b[^|;\n]*tools/verify\.sh|<\s*tools/verify\.sh", code))
+        if reads and f not in VERIFY_TEXT_READERS:
+            bad.append("%s reads tools/verify.sh's text and is not in VERIFY_TEXT_READERS" % f)
+    v = sh_split(open(os.path.join(root, "tools", "verify.sh")).read())
+    rest = "\n".join(v[1])
+    for table in (LINT_TEXT, VERIFY_TEXT_READERS):
+        for f, where in table.items():
+            if where == "prelude" and os.path.basename(f) not in rest:
+                bad.append("%s is said to run in verify.sh's prelude, which does not name it" % f)
+            elif where != "prelude" and not set(where) <= set(ALWAYS):
+                bad.append("%s is said to run in %s, not all ALWAYS" % (f, where))
+    for f, js in LINT_RUNNERS.items():
+        for j in js:
+            if os.path.basename(f) not in "\n".join(v[0].get(j, [])):
+                bad.append("%s is said to run in %s, whose job does not name it" % (f, j))
+    for f, n in lint_api(root).items():
+        if not n:
+            bad.append("%s: LINT_API's pattern finds no lint-rtl name" % f)
+    return bad
+
+
+def fixture_problems(fx, design, ends):
+    """LINT_FIXTURE_GUARDS: why rtl/lint/ could reach a section other than
+    s1d. fx and design are {path: text} of rtl/lint/ and of the rest of rtl/
+    (.sv files), ends the schema's block types."""
+    bad = []
+    for p in fx:
+        if p.endswith((".ngd.json", ".tp.txt")):
+            bad.append("%s: check-cg and check-ngd read every rtl/** %s" % (p, p[p.index("."):]))
+    first = {}
+    for p in sorted(list(fx) + list(design)):
+        if not p.endswith(".sv"):
+            continue
+        t = (fx.get(p) if p in fx else design[p]) or ""
+        for n in re.findall(r"^\s*module\s+(\w+)", t, re.M):
+            if n not in first:
+                first[n] = p
+            elif first[n].startswith("rtl/lint/") and not p.startswith("rtl/lint/"):
+                bad.append("%s: module %s is %s's too, and check-cg's where() finds the fixture first"
+                           % (first[n], n, p))
+    for p, t in fx.items():
+        for x in re.findall(r"^\s*module\s+ccv_(\w+)", t or "", re.M):
+            if x in ends:
+                bad.append("%s: module ccv_%s would be an RTL top to ccv_links" % (p, x))
+    return bad
+
+
+def fixture_tree(root=ROOT):
+    fx, design = {}, {}
+    for d, _, fs in os.walk(os.path.join(root, "rtl")):
+        for f in fs:
+            p = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+            if p.startswith("rtl/lint/"):
+                fx[p] = open(os.path.join(d, f), errors="replace").read() if f.endswith(".sv") else ""
+            elif f.endswith(".sv") and not p.startswith(("rtl/top/", "rtl/generated/")):
+                design[p] = open(os.path.join(d, f), errors="replace").read()
+    with open(os.path.join(root, "schema", "interfaces.json")) as fh:
+        import json
+        ch = json.load(fh)["channels"]
+    ends = {c[k] for c in ch for k in ("src", "dst") if isinstance(c.get(k), str)}
+    return fx, design, ends
 
 
 def rcu_rtl_readers(root=ROOT, blk="rcu"):
@@ -640,7 +1005,8 @@ def selftest():
     s, _ = scope(["sim/syu/run-tests.sh"])
     expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
            "an SYU model change skips its jobs: %s" % s)
-    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py"):
+    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py",
+              "tools/check-docs.sh"):
         s, _ = scope([t])
         expect(s != ALL and set(s) <= set(ALWAYS),
                "%s (prelude) is scoped past the prelude and ALWAYS: %s" % (t, s))
@@ -910,6 +1276,94 @@ def selftest():
     s = meet([scope(["rtl/ooe/ooe_rob_w.sv"])[0], scope(["sim/ooe/ooe_core.cpp"])[0]])
     expect(s != ALL and "ooe_rtl" in s,
            "a section reading paths changed since different bases was dropped: %s" % s)
+    # == The content-aware scopes (Daniel, 2026-12-25), each a control. ==
+    vtext = open(os.path.join(ROOT, "tools", "verify.sh")).read()
+    vl = vtext.splitlines()
+    first = next(i for i, l in enumerate(vl) if l.startswith("job_"))
+    ngd = next(i for i, l in enumerate(vl) if l.startswith("job_ngd() {"))
+
+    def vedit(i, line, keep=True):
+        return "\n".join(vl[:i] + [line] + vl[i + (0 if keep else 1):]) + "\n"
+    expect(verify_scope(vtext, vtext) == [], "verify.sh unchanged reached a section")
+    s = verify_scope(vtext, vedit(ngd + 1, '  run "planted" true'))
+    expect(s == ["ngd"], "a change inside job_ngd reached other than ngd: %s" % (s,))
+    expect(verify_scope(vtext, vedit(first - 1, "PLANTED=1")) == ALL,
+           "a change in verify.sh's prelude was scoped")
+    expect(verify_scope(vtext, vedit(first - 1, "# a planted comment")) == [],
+           "a comment in verify.sh's prelude reached a section")
+    oi = next(i for i, l in enumerate(vl) if l.startswith("ORDER="))
+    expect(verify_scope(vtext, vedit(oi, vl[oi].replace("s1a ", ""), False)) == ALL,
+           "a change to verify.sh's ORDER was scoped")
+    expect(verify_scope(vtext, vedit(first, "job_planted() {\n  true\n}")) == ALL,
+           "a job verify.sh's ORDER does not run was scoped")
+    expect(verify_scope(vtext, vtext + "job_open() {\n  true\n") == ALL,
+           "an unclosed job was scoped")
+    hd = "x\ncat <<'EOF'\n# inside\nEOF\n"
+    expect(verify_scope(hd + vtext, hd.replace("# inside", "# changed") + vtext) == ALL,
+           "a '#' line inside a heredoc read as a comment")
+    ltext = open(os.path.join(ROOT, "tools", "lint-rtl.py")).read()
+
+    def ledit(name, extra):
+        m = re.search(r"^def %s\(.*\n" % name, ltext, re.M)
+        return ltext[:m.end()] + extra + ltext[m.end():]
+    run_only = [j for j in order if j in {"s1d", "ooe_rtl"}]
+    expect(lint_scope(ltext, ltext) == run_only, "lint-rtl.py unchanged: %s" % (lint_scope(ltext, ltext),))
+    s = lint_scope(ltext, ledit("verify_xloop", "    _planted = 1\n"))
+    expect(s == run_only, "a change to a function no importer reaches ran more than "
+           "the lint's runners: %s" % (s,))
+    s = lint_scope(ltext, ledit("always_blocks", "    _planted = 1\n"))
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "a change to check-cg's always_blocks "
+           "skipped check-cg's sections: %s" % (s,))
+    expect(lint_scope(ltext, ledit("line_of", "    _planted = 1\n")) == ALL,
+           "a change to line_of, which ccv_slang's module_spans reaches, was scoped")
+    expect(lint_scope(ltext, ledit("verify_xloop", '    """planted"""\n')) == run_only,
+           "a docstring alone reached an importer's sections")
+    expect(lint_scope(ltext, "import planted\n" + ltext) == ALL,
+           "a top-level statement that is no definition was scoped")
+    expect(lint_scope(ltext, ltext + "\ndef strip_comments(t):\n    return t\n") == ALL,
+           "a redefinition of an imported name was scoped")
+    expect(lint_scope(ltext, ltext, {"tools/check-cg.py": {"planted_gone"}}) not in (run_only,),
+           "an importer's name lint-rtl does not define was not treated as reached")
+    # The self-union: the base's map answers too, so a narrowed map gates the
+    # change that narrows it with the map before it.
+    me = open(os.path.join(ROOT, GATE_SCOPE)).read()
+    s = scope([GATE_SCOPE], "HEAD", me)[0]
+    expect(s == [j for j in order if j in ALWAYS], "a gate-scope.py change under its own "
+           "map ran more than ALWAYS: %s" % (s,))
+    old = me.replace("    if path == GATE_SCOPE:\n        return [\"iface\"]\n", "")
+    expect(old != me and scope([GATE_SCOPE], "HEAD", old)[0] == ALL,
+           "a base map that ran ALL for gate-scope.py did not hold the change to ALL")
+    expect(scope([GATE_SCOPE], "HEAD", "def scope(:\n")[0] == ALL,
+           "a base map that does not load did not hold the change to ALL")
+    expect(scope(["tools/lint-rtl.py"])[0] == ALL and scope([GATE_SCOPE])[0] == ALL,
+           "a gate tool was scoped with no base to compare")
+    # The reader tables: the tree passes, and a planted reader of each kind fails.
+    for x in reader_problems():
+        bad.append("reader tables: %s" % x)
+    plants = {
+        "tools/planted-run.sh": "python3 tools/lint-rtl.py rtl/\n",
+        "tools/planted-api.py": "x = lint.module_spans(t)\n",
+        "tools/planted-read.py": "t = open(os.path.join(ROOT, 'tools', 'verify.sh')).read()\n",
+        "tools/planted-grep.sh": "grep -c job_ tools/verify.sh\n",
+    }
+    for f, t in plants.items():
+        expect(reader_problems(files={f: t}), "a planted reader went unnoticed: %s" % f)
+    expect(not reader_problems(files={"tools/planted-note.sh": "# lint-rtl.py and tools/verify.sh\n"}),
+           "a comment naming the tools read as a reader")
+    # LINT_FIXTURE_GUARDS: the tree passes, and each planted fixture fails.
+    fx, design, ends = fixture_tree()
+    for x in fixture_problems(fx, design, ends):
+        bad.append("rtl/lint/: %s" % x)
+    some = sorted(design)[-1]
+    name = re.findall(r"^\s*module\s+(\w+)", design[some], re.M)
+    for pfx, why in (({"rtl/lint/x.ngd.json": ""}, "a budget file"),
+                     ({"rtl/lint/x.tp.txt": ""}, "a test-port file"),
+                     ({"rtl/lint/x.sv": "module ccv_%s;\nendmodule\n" % sorted(ends)[0]}, "a block top"),
+                     ({"rtl/lint/x.sv": "module %s;\nendmodule\n" % (name[0] if name else "none")},
+                      "a module shadowing %s's" % some)):
+        f2 = dict(fx)
+        f2.update(pfx)
+        expect(fixture_problems(f2, design, ends), "a planted rtl/lint/ fixture passed: %s" % why)
     for x in bad:
         sys.stderr.write("gate-scope selftest: %s\n" % x)
     if not bad:
@@ -924,12 +1378,13 @@ def main():
     a = sys.argv[1:]
     if a == ["--selftest"]:
         return selftest()
+    base = None
     if a[:1] == ["--paths"]:
         paths = a[1:]
     elif len(a) == 1:
         bases = [b for b in a[0].split(",") if b]
         if len(bases) > 1:
-            each = [(b,) + scope(changed(b)) for b in bases]
+            each = [(b,) + scope(changed(b), b) for b in bases]
             s = meet([x[1] for x in each])
             print(ALL if s == ALL else " ".join(s))
             for b, sb, detail in each:
@@ -937,10 +1392,11 @@ def main():
                 for p, js in detail:
                     print("#   %s: %s" % (p, js if js == ALL else " ".join(js) or "(none)"))
             return 0
-        paths = changed(bases[0])
+        base = bases[0]
+        paths = changed(base)
     else:
         sys.exit(__doc__)
-    s, detail = scope(paths)
+    s, detail = scope(paths, base)
     print(ALL if s == ALL else " ".join(s))
     for p, js in detail:
         print("# %s: %s" % (p, js if js == ALL else " ".join(js) or "(none)"))

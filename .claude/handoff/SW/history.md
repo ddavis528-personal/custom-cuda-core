@@ -186,3 +186,22 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
 - Route 12 (12-23, after SWEEP-19): 77 digest rows; dry run rang MI (MA
   691) and OI (AR 601); the ring check dropped OI (AR 601 asks nothing of
   it), so only MI was rung; 78 rows waiting. Bookmarks as of route 12.
+- SWEEP-20 (12-24, regular, attempt 2): attempt 1 red on MI's stale
+  kernel pin (SW-20); MI and DI skipped, attempt 2 gate PASS. Release
+  d29a212d6 from 40eaa31b4. Merged: SA m4vsz5 7, IN rzr9cy 11, PI 10, MA 2.
+  Dropped: none. Moved: none. TI, SI and the default branch still skipped
+  (SW-18). Row at SW rev 78; SW-20 updated at rev 80 (MI's fix pushed,
+  DI must merge SWEEP-20 and MI's fix, then gate-push), DI notified. A
+  weekly usage-limit outage (reset 22:00 UTC) paused the route read. CI on
+  release: run 51660163016 from 20:19 UTC, being watched.
+- Route 13 (12-24, after SWEEP-20): 19 digest rows; dry run rang TI
+  (WI-136); the ring check dropped it (Info, asks TI nothing); nothing
+  rung; 74 rows waiting. Bookmarks as of route 13.
+
+- SWEEP-20 CI: run 51660163016 cancelled at GitHub's 6 h job cap (12-24 20:18 to 12-25 02:18 UTC) in Verify, no section failed, no synth cache. Triage: margin, not the change (rtl/sim/params/schema unchanged since d36e2d27e). SW-21 to IN at SW rev 82; IN notified.
+
+SWEEP-20 CI: attempt 1 of run 51660163016 cancelled at GitHub's 6 h cap; re-run
+on Daniel's go, attempt 2 green 12-25 05:12 to 10:27 UTC (5 h 15 m), synth cache
+synth-cache-d29a212d6...tgz published. Row CI text at SW rev 84; SW-21 note at
+rev 85 (SW-21 stays open until IN-179's split reaches release). SW-19 stays open:
+IN c000244e1 and PI 023ecba55 are not yet in release.

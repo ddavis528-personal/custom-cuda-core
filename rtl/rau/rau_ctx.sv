@@ -594,7 +594,13 @@ module rau_ctx #(
   assign imd0_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));
   // each tier-1 slot's context id
   logic [WW-1:0] cid_ca02h [NT];
-  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));
+  // WA rev 279 (re:WI-137): the head's id held in flops beside t1h_q, so the
+  // encode is off the bad-head trunk (t1h_q -> cid -> fbbad -> dmd -> act/sy)
+  logic [WW-1:0] cid_q_ca02h [NT];
+  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = cid_q_ca02h[u];
+  for (genvar u = 0; u < NT; u++) begin : g_cidc
+    `CCV_ASSERT(cid_copy, rst_r02h || !t1v_q_ca02h[u] || cid_q_ca02h[u] == enc32(32'(t1h_q_ca02h[u])))
+  end
   logic hdm_en_ca02h;
   logic          trig_ca02h;
   logic          fbpot_ca02h;
@@ -2644,7 +2650,19 @@ module rau_ctx #(
   end
   always_ff @(posedge rau_core_clk) begin   // read only while valid
     if (t1_en_ca02h)
-      for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1h_q_ca02h[u] <= t1h_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
+      for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
+  end
+  // the head and its id load only when a slot takes a new head: one gate per slot
+  // (37 flops). The head takes hpk_q, so all 32 bits share the gate; t1h_v would
+  // leave bit 0 (which enc32 does not read) on a narrower enable outside it.
+  logic [NT-1:0] t1hl_en_ca02h;
+  for (genvar u = 0; u < NT; u++) begin : g_t1hl
+    assign t1hl_en_ca02h[u] = t1_en_ca02h & (|hpk_q_ca02h) & tsoh_q_ca02h[u];
+    always_ff @(posedge rau_core_clk) begin   // read only while valid
+      if (t1hl_en_ca02h[u]) begin
+        t1h_q_ca02h[u] <= hpk_q_ca02h; cid_q_ca02h[u] <= enc32(32'(t1h_v_ca02h[u]));
+      end
+    end
   end
   assign sl_en_ca02h = rtfa_ca02h | ekev_q_ca02h |
                      (esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) | aev_q_ca02h;
@@ -3124,7 +3142,7 @@ module rau_ctx #(
   localparam int CRW = $clog2(CR_DEPTH + 1);
   logic [CRW-1:0] crq_ca02h [8];   // ao, dm, sy, mc, fl, rm, fm, pm
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
-    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .REFUND_W(1)) u_ao (
+    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .THR_OUT(1'b1), .REFUND_W(1)) u_ao (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
     .refund_n(aorf_ca02h), .lead_d(1'b0),
     .pay_d(pdq_u_ao_ca02h),

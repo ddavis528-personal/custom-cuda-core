@@ -1731,8 +1731,9 @@ void testSelfZero() {
   REPORT_FAILS();
 }
 
-/// CCV_RAU_DEMOTE=at:<c>: every warp ACTIVE at cycle c is demoted, one a
-/// cycle (TI-36), with no trigger.
+/// CCV_RAU_DEMOTE=at:<c>: every warp ACTIVE c cycles after the first launch
+/// is demoted, one a cycle (TI-36), with no trigger; the count starts at the
+/// first launch, as the stub's (re:PI-38).
 void testDemoteAt() {
   Knobs k;
   k.demote = "at:40";
@@ -1743,12 +1744,16 @@ void testDemoteAt() {
   g.T = 3 * 32;
   sendGrid(tb, g);
   std::vector<std::pair<uint64_t, unsigned>> dm;
-  for (int i = 0; i != 50; ++i) {
+  uint64_t t0 = ~uint64_t(0);
+  for (int i = 0; i != 120; ++i) {
     const Out &o = tb.step();
+    if (o.alloc && o.alloc->op == kOpLaunch && t0 == ~uint64_t(0)) t0 = tb.at;
     if (o.demote) dm.push_back({tb.at, *o.demote});
   }
+  CHECK(t0 != ~uint64_t(0));
   CHECK(dm.size() == 3);
-  if (dm.size() == 3) CHECK(dm[0].first == 40 && dm[1].first == 41 && dm[2].first == 42 && dm[2].second == 2);
+  if (dm.size() == 3)
+    CHECK(dm[0].first == t0 + 40 && dm[1].first == t0 + 41 && dm[2].first == t0 + 42 && dm[2].second == 2);
   CHECK(tb.fails.empty());
   REPORT_FAILS();
 }

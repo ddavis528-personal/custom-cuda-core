@@ -25,10 +25,13 @@
 #ifndef CCV_SKEL_KERNEL_H
 #define CCV_SKEL_KERNEL_H
 
+#include "ccv_params.h"
 #include "machine.h"
 #include "oracle.h"
 
 #include <algorithm>
+#include <array>
+#include <deque>
 #include <functional>
 #include <map>
 #include <set>
@@ -91,8 +94,97 @@ struct Kernel {
   std::set<unsigned> unbound_said_;        ///< contexts whose unbound use was reported
   const Record *bySeq(uint32_t seq) const {
     const unsigned w = seqWarp(seq);
+    if (const LaneUop *u = laneUop(seq)) return &u->rec;
     return w < orcs.size() ? orcs[w].bySeq(seqIndex(seq)) : nullptr;
   }
+
+  // -- per-lane identity (TI-881; FET F15 (19)-(20)) --------------------------
+  /// FET's model picks its own groups: it may split what ccv-sim issued as
+  /// one record and merge lanes ccv-sim issued in separate records at one
+  /// PC. So the host keeps a next-record cursor per lane, not per record
+  /// group (a), and names each uop FET sends by one identity of its own: its
+  /// warp, PC and mask, and for each lane in the mask that lane's own next
+  /// record. The identity's record (bySeq) is the uop's: every field the
+  /// word decides from any of those records, which all hold the same word
+  /// (asserted, (b): bin fet_merge when the lanes span records), and each
+  /// lane's values, accesses and branch outcome from its own record, an
+  /// inactive lane's from where its own run stands (c). A stub FET follows
+  /// ccv-sim's records, so its uops keep the records' own identities.
+  /// Identities count up from kLaneSeqBase in fetch order, so an identity's
+  /// seq orders a warp's uops as FET fetched them.
+  static constexpr uint32_t kLaneSeqBase = 1u << 23;
+  struct LaneUop {
+    Record rec;                        ///< the uop's record, built from its lanes'
+    unsigned orc = 0;
+    uint32_t mask = 0;                 ///< FET's group
+    uint32_t sim_mask = 0;             ///< the lanes' records' groups, ORed
+    bool differs = false;              ///< not one ccv-sim record's group
+    std::array<int32_t, kLanes> ridx;  ///< each lane's record index, -1 off the mask
+    std::array<uint32_t, kLanes> pos;  ///< the lane cursors before it (a restore's)
+  };
+  struct LaneCursor {
+    bool built = false;
+    std::array<std::vector<uint32_t>, kLanes> recs;   ///< each lane's records, in order
+    std::array<uint32_t, kLanes> pos{};               ///< fetch: each lane's next
+    std::map<std::pair<bool, unsigned>, std::vector<uint32_t>> defs;   ///< a register's def records
+    uint32_t whole_next = 0;   ///< ccv-sim's next record, while FET has followed its order
+    bool departed = false;     ///< FET's order or groups have left ccv-sim's
+  };
+  bool lane_ids = false;                 ///< FET's model names uops per lane (set by it)
+  std::deque<LaneUop> lane_uops;
+  std::map<unsigned, LaneCursor> lane_cur;   ///< by oracle index
+  const LaneUop *laneUop(uint32_t seq) const {
+    const uint32_t i = seqIndex(seq);
+    if (i < kLaneSeqBase || i - kLaneSeqBase >= lane_uops.size()) return nullptr;
+    const LaneUop &u = lane_uops[i - kLaneSeqBase];
+    return u.orc == seqWarp(seq) ? &u : nullptr;
+  }
+  LaneCursor &laneCursor(unsigned orc);
+  /// A launch: every lane's cursor at its first record.
+  void laneLaunch(unsigned orc);
+  /// A restore to the uop `seq` names: the cursors as they stood before it.
+  void laneRestore(uint32_t seq);
+  /// A redirect by the uop `seq` names squashes every uop of its warp FET
+  /// fetched after it: the cursors as they stood after it.
+  void laneRedirect(uint32_t seq);
+  /// The identity of FET's uop at `pc` for `mask` in oracle `orc`, its lanes'
+  /// cursors moved past it. Fails, naming the lane, where a lane's next
+  /// record is not at `pc`, or the lanes' records hold different words (b).
+  uint64_t laneIdentify(unsigned orc, uint64_t pc, uint32_t mask);
+  /// Every lane of warp `orc`'s faulting last record has fetched it.
+  bool laneFaultFetched(unsigned orc);
+  /// Lane l's value of a register before record index `at` of oracle `orc`
+  /// (its own run's, wherever the other lanes stand).
+  uint32_t laneValue(unsigned orc, unsigned l, bool pred, unsigned idx, uint32_t at);
+  /// (d) An instruction whose result depends on which lanes issue together
+  /// (collectives, chwidth's F-WIDTH, a cross-lane read with no barrier),
+  /// issued in a group other than ccv-sim's, whose result differs: the run
+  /// stops here (bin fet_group_dependent), neither a pass nor a FET failure.
+  /// Returns true, and stops the run, when `tid` is such a uop; the caller
+  /// then skips its failure. Later failures are moot and not counted.
+  bool groupDependent(uint64_t tid, const char *what);
+  /// The same for warp `orc`'s latest grouping-dependent uop at `pc` (a
+  /// fault, which names no uop): chwidth's F-WIDTH.
+  bool groupDependentAt(unsigned orc, uint64_t pc, const char *what);
+  /// (d)'s cross-lane read: lane `lane` of uop `tid` loaded a value other
+  /// than ccv-sim's from `addr`, which another lane of its warp writes in
+  /// ccv-sim's run, after FET's order left ccv-sim's. Stops the run as
+  /// groupDependent does, and returns true; else false.
+  bool crossLaneRead(uint64_t tid, unsigned lane, uint64_t addr);
+  /// How a barrier orders lane j's write at record wi against lane l's read
+  /// at record ri, in warp `orc`'s run: 1 the write before, -1 after, 0
+  /// unordered (FA rev 196).
+  int xlaneOrder(unsigned orc, unsigned j, uint32_t wi, unsigned l, uint32_t ri);
+  bool xlane_corrupted = false;   ///< xlane-ordered-corrupt has struck
+  /// A grouping-dependent result held as a check is (failHeld): it stops
+  /// the run only if its last execution stands, at the end (flushHeld), and
+  /// then whatever failed after it is moot (TI-881 (d)).
+  bool groupHeld(const std::string &where, uint64_t tid, const char *what);
+  struct GroupHeld { std::string what; uint64_t failures; };
+  std::map<std::pair<std::string, uint64_t>, GroupHeld> group_held;
+  bool group_stop = false;
+  std::string group_stop_line;           ///< its FETGROUP line
+  uint64_t moot_failures = 0;            ///< failures after the stop
   /// Whether tid is its instruction's last uop: a cracked predicate
   /// transfer retires, as an instruction, with its last uop (TI-36).
   bool lastUop(uint64_t tid);   ///< at retirement: false for a wrong-path uop, named
@@ -189,6 +281,15 @@ struct Kernel {
   ///                  too many, the bank's no_phantom_credit and overCredit
   ///   a1-credit-at-cmpl  MIU returns A1's credit at A1's own completion and
   ///                  again at its A3's (iii): likewise one too many
+  ///   fet-merge-word FET model: each uop's highest lane's record is held to
+  ///                  the uop's word with a byte flipped, so the host's
+  ///                  words-agree assertion refuses it (TI-881 (b))
+  ///   xlane-ordered-corrupt FET model: the first cross-lane read a barrier
+  ///                  orders after another lane's write expects its value
+  ///                  with bit 0 flipped, so the load differs: a failure,
+  ///                  never a grouping-dependent stop (FA rev 196)
+  ///   fet-group-blind FET model: no result is taken as grouping-dependent,
+  ///                  so one that differs fails as a check (TI-881 (d))
   std::string brk = "none";
   /// The run's declared credit exemptions are in force (schema credit_exempt;
   /// AR 436, MA-40, TI-619): an atomic-write is sent credit-free into its
@@ -385,6 +486,9 @@ struct Kernel {
       "fence", "fence_wait", "bar_wait", "bar_arrive", "bar_complete", "bar_release", "bar_ready",
       "syu_ready", "bar_epoch_counted", "bar_wait_guard_false", "syu_timed_wake", "syu_mon_wake", "rau_twake_restore", "rau_mwake_restore", "rau_wake_resident", "wrong_path_fault_padded", "fet_timed_park", "fet_park_idle", "fet_code_bounds", "addr_fault", "narrow_arith", "chw_converged", "chw_diverged", "ret_pass",
       "fet_pred_partial",
+      // FET's model's own groups (TI-881): a uop whose lanes span ccv-sim
+      // records (b), and a grouping-dependent result that stopped the run (d).
+      "fet_merge", "fet_group_dependent",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
       // SPM's read-modify-write passes (AR 371), and the cycles a pass waited
@@ -554,6 +658,12 @@ std::string kernelName(const std::string &oracle_path);
 /// Call once per cycle, after every block has run it; it clears k.busy.
 struct KernelEnd {
   static constexpr uint64_t kReset = 2, kTail = 8;
+  /// The first cycle a block runs: rst_n lets go at kReset, and every
+  /// block's flops, as every repeater's, leave reset CCV_RST_LAT cycles on
+  /// (AR 598 (a), AR 600). Both hosts hold their C++ blocks to it, so a C++
+  /// block and an RTL one beside it start the same cycle. The reset tree's
+  /// stages (block z) are none until it exists.
+  static constexpr uint64_t kRelease = kReset + ccv::kRstLat;
   uint64_t quiet = 0, finish = 0;
   bool finished = false;
   /// Per slot, the cycles its sender saw a stall on a no_stall channel

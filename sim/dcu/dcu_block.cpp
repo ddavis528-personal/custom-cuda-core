@@ -141,6 +141,7 @@ private:
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
     c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
+    c.ce_second_ue = envU("CCV_DCU_CE_SECOND_UE", 0) != 0;   // MI-219, the stub's coverage knob
     // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
     // form stays a comparison knob.
     c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare

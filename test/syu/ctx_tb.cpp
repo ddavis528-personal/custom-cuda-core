@@ -98,6 +98,7 @@ struct Bench {
     d.kmask = 0;
     d.can = 0, d.cxok = 0;
     d.twhit = d.mwhit = 0;
+    d.twl = d.mwl = 0;
   }
   void reset() {
     zero();
@@ -214,6 +215,9 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
       if (R->o2_v) ++g_cov[R->o2_op == 0 ? kOp0 : R->o2_op == 1 ? kOp1 : R->o2_op == 2 ? kOp2 : kOp3].n;
     }
     d.kv = N && N->kill;
+    // The wake hits' leads (SI-37): ccv_syu's stage 1, the cycle before.
+    d.twl = N && N->tw_v ? 1u << N->tw_id : 0u;
+    d.mwl = N && N->mw_v ? 1u << N->mw_id : 0u;
     b.half(0);
     // ans: the winners, from the flops as the cycle starts.
     // P5: a slice clocked this cycle (ev, won-deferred, a wake bit) is no
