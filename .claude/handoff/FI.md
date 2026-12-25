@@ -99,6 +99,17 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
+1b. FA-41 (FA rev 210-211): model F18 (FET rev 190, (2)-(8), (12)) behind
+   CCV_FET_PRED=f18: bins, six microtests with controls, report (floors on
+   six benches, penalty with B's refill, S1 IPC vs BTFN, ckpt_full_warm,
+   BP_LOOP 2 vs 3). F18's text is in the scratchpad (f18.md; re-read the
+   live FET tab after a compaction). Questions first: FI-26 (FA: predsim6
+   normative?, block indexing, rets without OOE's ptgt compare, register
+   jumps absent from the ISA, penalty definition, benches) and FI-27 (TI:
+   F18 params, ptgt gated, coremark128priv N=2 needs 13.9 GB). Plan once
+   answered: slice A (B pipe, FTQ, A following, BTB, L0, RAS, BTFN
+   directions), slice B (TAGE, local, chooser, training, repair, filter),
+   slice C (ptgt, rets), then the benches.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -111,5 +122,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 73, FA 195, AR 625, FET spec tab 152, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 74, FA 211, AR 625, FET spec tab 190, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
