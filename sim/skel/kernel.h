@@ -34,6 +34,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -113,14 +114,23 @@ struct Kernel {
   /// Identities count up from kLaneSeqBase in fetch order, so an identity's
   /// seq orders a warp's uops as FET fetched them.
   static constexpr uint32_t kLaneSeqBase = 1u << 23;
-  struct LaneUop {
-    Record rec;                        ///< the uop's record, built from its lanes'
+  struct LaneUopId {
     unsigned orc = 0;
     uint32_t mask = 0;                 ///< FET's group
     uint32_t sim_mask = 0;             ///< the lanes' records' groups, ORed
     bool differs = false;              ///< not one ccv-sim record's group
     std::array<int32_t, kLanes> ridx;  ///< each lane's record index, -1 off the mask
     std::array<uint32_t, kLanes> pos;  ///< the lane cursors before it (a restore's)
+  };
+  /// A uop FET named. Its record is ccv-sim's own where the one built from
+  /// its lanes' records equals it (every uop that follows ccv-sim's group),
+  /// else the built one, held in `own` (task 64: a copy per fetched uop was
+  /// half of coremark128priv's memory).
+  struct LaneUop : LaneUopId {
+    LaneUop(const LaneUopId &id, std::unique_ptr<Record> o, const Record &r)
+        : LaneUopId(id), own(std::move(o)), rec(r) {}
+    std::unique_ptr<Record> own;       ///< the built record, or null
+    const Record &rec;                 ///< the uop's record, built from its lanes'
   };
   struct LaneCursor {
     bool built = false;
