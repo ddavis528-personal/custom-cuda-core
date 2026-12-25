@@ -450,6 +450,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   local hist (RF), training index, (5) penalty incl. refill; floors prov.;
   flops once full count + S1 %. Owed by FA: AR 614 (prod tracer, S1 %),
   AR 615 (early-training remedy, prod-mw at delays), AR 616.
+- FA .222111 (rev 207; F18 at FET rev 182): filter -> cm128 96.29; floors
+  cm32 96.9 / cm128 96.0 / FE 89.9 / tracer 62.2 / prod 62.7 / prod-mw 62.9;
+  L0 16/slot flops (l0_miss capacity); RAS/ind -> BTB; local repair, ckpt
+  130 b; 34.7 KiB arrays + ~13k flops, est 3.6% core area (2-4%, upper
+  bound). AR 617 (.999539, rev 633; FA notified): accepted at arch; area
+  ASKED DANIEL (rung below: TAGE 1K+local 12 KB, ~1% less, cm32 -0.07
+  under floor). Owed (FI): IPC vs BTFN on S1, penalty incl. B refill.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

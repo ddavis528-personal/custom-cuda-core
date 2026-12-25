@@ -2963,7 +2963,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   | TAGE 4K+local | 43.2 | 96.96 | 97.54 | 90.94 | 62.56 |
   | TAGE 8K+local | 89.5 | 97.30 | 97.83 | 91.02 | 62.55 |
   | TAGE 16K+local | 176.5 | 97.71 | 97.99 | 91.17 | 62.46 |
-  | **Floor** | | **96.9** | **95.2 (provisional)** | **89.9** | **62.2** |
+  | **Floor** | | **96.9** | **96.0** | **89.9** | **62.2** |
 
   The tracer's floor waits on FA's measurement of CP-121's production forms
   (pathtrace-prod and pathtrace-prod-mw, compiler 885d950). The local
@@ -2995,6 +2995,24 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   so its provisional floor is 95.2. F18's first draft (FET rev 157, FA-39)
   was reviewed in AR 616. Every floor is re-based on block indexing and on
   FI's model.
+
+  F18 at FET rev 182 (FA .222111, accepted at architecture by AR 617):
+  - **Late training.** A 16-entry duplicate-update filter joins the
+    same-tag rule, and coremark128 reaches 96.29 at delays 4 and 16.
+  - **Floors, all provisional.** coremark32 96.9, coremark128 96.0, front
+    end 89.9, tracer (CP-118) 62.2, pathtrace-prod 62.7, pathtrace-prod-mw
+    62.9.
+  - **The L0.** A 1-cycle L0 next-block predictor, 16 entries a slot in
+    flops, fills B's 3-cycle gap. An L0 miss is capacity (DA revs 163 and
+    166). taken_bubble on an L0 hit is a defect.
+  - **Fallbacks.** An empty RAS or an indirect miss predicts from the BTB.
+  - **Local history.** It is repaired from the checkpoint, which now holds
+    130 bits.
+  - **Inventory.** 34.7 KiB of arrays (9 KiB SRAM, 25.7 KiB RF) and about
+    13k flops. FA estimates 2 to 4% of core area, an upper bound because
+    lane datapaths are outside the denominator; Daniel decides it.
+  - **Owed.** S1's IPC gain over BTFN and the full mispredict penalty, from
+    FI's model.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
