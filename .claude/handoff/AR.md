@@ -395,6 +395,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (compiler 5d07cbb carries the warm lines); front end BUILT, in CP's gate,
   88,389 warm control records; F-230 (two backend gaps) fixed. Nothing
   owed; FA to measure the front end against the floor.
+  CP-120 (CP rev 196): front end RELEASED, compiler c2b985e, export
+  `frontend`. AR 609/610 closed from CP's side. Nothing owed.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
