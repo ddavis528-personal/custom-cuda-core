@@ -1,10 +1,20 @@
 # §8: "CI is a Stage 1 concern, not a Stage 7 one... On a solo project this is
 # the single piece of infrastructure whose absence compounds fastest."
 #
-# One job, one gate. tools/verify.sh is the whole contract -- this file exists
-# to install the toolchain and run it, and should never accumulate checks of
-# its own. A check that lives only in CI cannot be run before pushing, which
-# is when it would actually save time.
+# One gate. tools/verify.sh is the whole contract -- this file exists to
+# install the toolchain and run it, and should never accumulate checks of its
+# own. A check that lives only in CI cannot be run before pushing, which is
+# when it would actually save time.
+#
+# Two jobs, one gate (SW-21): a GitHub-hosted job ends at 6 h, and the clean
+# gate's two heavy sections never run side by side (tools/heavy-units.json),
+# so ngd then cg alone took 5 h 08 m of SWEEP-19's run, and SWEEP-20's run
+# (d29a212d6, 51660163016) was cancelled at the cap. Each half is the clean
+# gate's own (tools/verify.sh's --skip/--only, OI-101), every netlist built
+# in its job from nothing; the `gate` job joins them with
+# tools/gate-combine.py --clean, which refuses a cached, scoped or
+# part-scoped half, another commit, a gap or a double, and publishes the
+# union of the two halves' caches.
 name: verify
 
 # When (DA, 2026-11-05): a working branch's push is already gated where it is
@@ -26,16 +36,24 @@ on:
     - cron: "17 4 * * 1"
 
 jobs:
-  gate:
+  half:
     # Pinned: setup-toolchain.sh takes cvc5 and clang from apt, so the image
     # IS their version. ubuntu-latest moved to 26.04 on 2026-11-05 and brought
     # cvc5 1.3.2 and clang 21 against pins 1.1.2 and 18; six sections failed
     # on every push. Move it with the pins, together. Yosys is built from its
     # release tag, as Verilator is (2026-12-06).
     runs-on: ubuntu-24.04
-    # contents: write only for the synthesis cache's release asset (below).
     permissions:
-      contents: write
+      contents: read
+    # cg alone (its netlists its own, no longer ngd's), and the rest with ngd.
+    # Both halves run to the end: one's failure is still the other's evidence.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - {name: rest, args: "--skip cg"}
+          - {name: cg, args: "--only cg"}
+    name: gate (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4
 
@@ -72,12 +90,16 @@ jobs:
       # compiler); a runner that started empty spent the gate's C++ time
       # anew. A new entry per run, restored from the newest; 3 GB keeps it,
       # Verilator's and Yosys's within GitHub's 10 GB a repository.
+      # One per half, each restored from its own half's newest (then from any
+      # half's), at half the one job's 3 GB.
       - name: Cache ccache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: ccache-${{ runner.os }}-
+          key: ccache-${{ runner.os }}-${{ matrix.part.name }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ matrix.part.name }}-
+            ccache-${{ runner.os }}-
 
       - name: Install toolchain
         run: >-
@@ -93,24 +115,61 @@ jobs:
       - name: Verify
         env:
           CCV_HEAVY_SERIAL: "1"
-          CCACHE_MAXSIZE: 3G
-        run: ./tools/verify.sh
+          CCACHE_MAXSIZE: 1500M
+        run: ./tools/verify.sh ${{ matrix.part.args }}
 
-      # The clean gate's build/synth-cache, for every session's scoped gate
-      # to start from (DI-152): tools/cache-fetch.py merges it before one.
-      # Only a release push's gate, which is the clean gate on the tree the
-      # sessions carry (gate-push's release_check); a session cannot write
-      # a release, so this step is the cache's one source.
-      - name: Publish synthesis cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/cache-publish.sh
+      # The half's record (each section's log and the manifest that hashes
+      # it) and its netlists, for the `gate` job; kept a few days for triage
+      # whatever the result.
+      - name: Keep the half's record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-${{ matrix.part.name }}
+          path: |
+            build/verify
+            build/synth-cache
+            !build/synth-cache/*.lock
+          retention-days: 3
+          if-no-files-found: error
 
       # Separate job-step rather than part of the gate: re-measuring takes
       # minutes. A changed cell is a finding to read, not a build to fix --
       # and a cell going FAIL -> PASS matters as much as the reverse, because
       # several decisions exist because of a limitation that may have lifted.
       - name: Tool-matrix drift
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: matrix.part.name == 'rest' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: python3 tools/check-matrix-drift.py
+
+  # The gate: both halves joined (SPLIT CLEAN PASS), or this job fails.
+  gate:
+    needs: half
+    runs-on: ubuntu-24.04
+    # contents: write only for the synthesis cache's release asset (below).
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch both halves
+        uses: actions/download-artifact@v4
+        with:
+          pattern: gate-*
+          path: parts
+
+      - name: Join the halves
+        run: >-
+          python3 tools/gate-combine.py --clean --commit "$(git rev-parse HEAD)"
+          --cache-into build/synth-cache parts/gate-rest/verify parts/gate-cg/verify
+
+      # The clean gate's build/synth-cache, for every session's scoped gate
+      # to start from (DI-152): tools/cache-fetch.py merges it before one.
+      # Only a release push's gate, which is the clean gate on the tree the
+      # sessions carry (gate-push's release_check); a session cannot write
+      # a release, so this step is the cache's one source. The union of the
+      # two halves' caches, each built from nothing in its half.
+      - name: Publish synthesis cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/cache-publish.sh
