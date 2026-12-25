@@ -128,7 +128,7 @@ lists every such module.
 
 ## 4. The partition
 
-14 block types, 45 instances, 70 channel types
+14 block types, 45 instances, 71 channel types
 (2 of them to and from the testbench's `EXTERNAL`). Every channel is
 point to point, credited, and declared in `schema/interfaces.json`, which is
 the only place a channel is defined.
@@ -148,7 +148,7 @@ every channel for 2000 cycles, through the same wiring and the same checker
 bank:
 
 ```
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=239077 received=239077 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=194 idle_slots=0 violations=0
+SKEL cycles=2000 blocks=45 chan_types=71 chan_insts=133 slots=198 sent=245129 received=245129 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=198 idle_slots=0 violations=0
 ```
 
 ## 5. One channel, from the schema down
@@ -267,18 +267,18 @@ behavioural C++ blocks, one per block type, that move real values over the
 real channels. It then compares the final state with the oracle's.
 
 ```
-KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0
 XFER events=708 launched=708 match=yes channels_seen=40
 ```
 
 Retired in order, every register, predicate and memory word equal to
 `ccv-sim`'s, and every one of the 708 messages
 launched was seen by the checker bank, which reported nothing. The run
-touches 40/70 channel types. The rest are waiting for
+touches 40/71 channel types. The rest are waiting for
 kernels that need them:
 
 ```
-UNUSED ccv_ooe_fet_redirect ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_syu_cru_wait ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
+UNUSED ccv_ooe_fet_redirect ccv_fet_ooe_ptgt ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_syu_cru_wait ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
 ```
 
 ## 7. One instruction through the machine
@@ -438,7 +438,7 @@ skeleton's:
 
 ```
 SVHOST shims=46/46 skewed=none
-KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0
 TRACES records=816/816 equal=yes byte_identical=no differing_cycles=0
 ```
 
@@ -454,11 +454,11 @@ SV top under `CCV_CHECK`.
 
 | Checker | In the bank | Judges |
 |---|---|---|
-| `ccv_common_chk_credit` | 194 | one slot: credit, stall, payload known when due, bounded response, at the end nothing left uncredited, and on a fixed-latency channel no stall and every credit on landing |
-| `ccv_common_chk_wake` | 132 | one channel instance: wake leads valid toward a gated receiver (sender), the receiver runs `CCV_WAKE_LAT` after a wake (receiver) |
-| `ccv_common_chk_atomic` | 16 | a channel's slots that must move together |
+| `ccv_common_chk_credit` | 198 | one slot: credit, stall, payload known when due, bounded response, at the end nothing left uncredited, and on a fixed-latency channel no stall and every credit on landing |
+| `ccv_common_chk_wake` | 133 | one channel instance: wake leads valid toward a gated receiver (sender), the receiver runs `CCV_WAKE_LAT` after a wake (receiver) |
+| `ccv_common_chk_atomic` | 17 | a channel's slots that must move together |
 | `ccv_common_chk_notice` | 8 | a notice and the message it promises, slot by slot |
-| `ccv_common_chk_binding` | 2 | a slot's group key stays bound |
+| `ccv_common_chk_binding` | 3 | a slot's group key stays bound |
 | `ccv_common_chk_outstanding` | 2 | request / response pairs across two channels |
 | `ccv_common_chk_lockstep` | 2 | copies of a channel that must move in lockstep across the 32 lanes |
 | `ccv_common_chk_hold` | 1 | a channel a level holds back: nothing sent the declared cycles after the level stood at its source (level_hold) |
@@ -466,11 +466,11 @@ SV top under `CCV_CHECK`.
 One of them: slot 0 of the channel from section 5.
 
 ```systemverilog
-  ccv_common_chk_credit #(.PAYLOAD_W(1334), .CHANNEL(16), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
-    .clk(clk), .rst_n(rst_n), .ch_valid(valid[128]), .ch_credit(credit[128]), .ch_stall(stall[128]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[48920:47587])
+  ccv_common_chk_credit #(.PAYLOAD_W(1334), .CHANNEL(17), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
+    .clk(clk), .rst_n(rst_n), .ch_valid(valid[132]), .ch_credit(credit[132]), .ch_stall(stall[132]), .ch_exempt_en(exempt_en),
+    .ch_payload(payload[49084:47751])
 `ifdef CCV_TRACE
-    , .ch_tid(tid[8255:8192])
+    , .ch_tid(tid[8511:8448])
 `endif
   );
 ```
@@ -484,12 +484,12 @@ check:
 
 ```
 [20000] %Error: ccv_common_chk_credit.sv:391: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=228166 received=228166 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=176 idle_slots=0 violations=26
+SKEL cycles=2000 blocks=45 chan_types=71 chan_insts=133 slots=198 sent=234086 received=234086 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=180 idle_slots=0 violations=35
 ```
 
 The C++ receivers count the same leak from their side:
 `credit_leaks=54`, and only
-176 of 194 slots have all
+180 of 198 slots have all
 their credits home at the end.
 
 ## 10. Proved, for all time
@@ -596,4 +596,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: d980db8c1c67026a (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 529c58f96d6538c2 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
