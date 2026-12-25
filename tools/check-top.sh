@@ -135,14 +135,14 @@ if command -v yosys >/dev/null 2>&1; then
     bad "top: only block instances and nets" "$(grep -m1 -E '^  R[0-9]' <<<"$out")"
   fi
   refused=""
-  for m in gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree; do
+  for m in gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree bisttieone bistunlisted; do
     python3 tools/check-top-pure.py --mutate=$m >"$B/top_pure_$m.log" 2>&1
     rc=$?
     [ $rc -eq 1 ] && refused="$refused $m" ||
       bad "top rule refuses a $m" "$(grep -m1 -E 'MUTANT|TOP_PURE ok|mutation' "$B/top_pure_$m.log")"
   done
-  [ "$refused" = " gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree" ] &&
-    say "  ...and refuses 17 impure copies: top, wrapper, reuse, gate, units, credit on receipt, no stall" "PASS"
+  [ "$refused" = " gate tie flop float unloaded wrapgate wraptie dupreuse paramreuse gatetie gateclk rptunits cortie corfree nstieother nstieone nsfree bisttieone bistunlisted" ] &&
+    say "  ...and refuses 19 impure copies: top, wrapper, reuse, gate, units, credit on receipt, no stall, BIST tie" "PASS"
 fi
 
 # -- connectivity: the elaborated SV top IS the C++ skeleton's wiring -------

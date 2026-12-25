@@ -33,7 +33,9 @@
 //
 // Clock gating (S15): one group, enabled by ctx_en = ev | won-deferred
 // (rel, cancel) | the two wake bits, all the slice's own flops (CG-5). ev
-// is flopped from the leads, a cycle ahead of their payloads: bar's X
+// is flopped from the leads, a cycle ahead of their payloads (the wake
+// bits joined the group in SI-37: ev takes ccv_syu's twake and mwake hit
+// decode, the cycle before the hit flops it loads): bar's X
 // (a report that changes C), front's O1 (an op for C), bar's C1 (C's
 // slot completes while a barrier or phase lane waits) and the kill's
 // valid while C is valid (the mask, from front's boundary flop, is on the
@@ -55,7 +57,8 @@
 // masked from the find-first), FFINVERT (the find-first takes the highest
 // context), KILLOP2 (killed does not block op 2), NOKILLED (the kill
 // never sets killed: ccv_syu's syu_top_killed_lag, the declared loop's
-// control).
+// control), NOWLEAD (ev drops the wake hits' lead, so a hit lands on a shut
+// group: syu_ctx_wake_led; SI-37).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK syu_core_clk
@@ -112,6 +115,10 @@ module syu_ctx #(
   input  logic              cxcr_cb02h,     // ans: a cru_wait credit landed
   input  logic              twhit_cb02h,    // ccv_cru_syu_twake for C
   input  logic              mwhit_cb02h,    // ccv_dcu_syu_mwake for C
+  // Their leads (SI-37): the decode ccv_syu loads its hit flops from, the
+  // cycle before each hit, which ev takes so the wake bits sit in the group.
+  input  logic              twl_cb01h,      // next cycle's twhit
+  input  logic              mwl_cb01h,      // next cycle's mwhit
   // Every slice's flops, for the distributed find-first (C's own included).
   input  logic [NW-1:0]     cfet_cb03h,
   input  logic [NW-1:0]     cooe_cb03h,
@@ -196,14 +203,22 @@ module syu_ctx #(
   // cycle): their broadcasts leave every other slice's gate shut (CG-3).
   // Each read of the slice's state is the back edge of the loop ev ->
   // ctx_en -> state -> ev: declared feedback (syu_ctx.feedback.json).
-  logic cl_cb01h, kl_cb01h;
+  logic cl_cb01h, kl_cb01h, wl_cb01h;
   assign cl_cb01h = c1hit_cb01h && (|bpl_cb03h);
   assign kl_cb01h = kv_cb01h && (valid_q_cb03h || op1_cb02h);
+  // A twake or mwake for C: next cycle's hit sets its wake bit (SI-37;
+  // CCV_MUT_NOWLEAD drops it, and syu_ctx_wake_led catches the hit that
+  // lands on a shut group).
+`ifdef CCV_MUT_NOWLEAD
+  assign wl_cb01h = 1'b0;
+`else
+  assign wl_cb01h = twl_cb01h || mwl_cb01h;
+`endif
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
       ev_q_cb02h <= 1'b0;
     end else begin
-      ev_q_cb02h <= xhit_cb01h | o1hit_cb01h | cl_cb01h | kl_cb01h;
+      ev_q_cb02h <= xhit_cb01h | o1hit_cb01h | cl_cb01h | kl_cb01h | wl_cb01h;
     end
   end
 
@@ -481,6 +496,7 @@ module syu_ctx #(
       killed_q_cb03h <= 1'b0; slot_q_cb03h <= '0; pend_q_cb03h <= '0;
       lwk_q_cb03h <= '0; lwi_q_cb03h <= '0; lwe_q_cb03h <= '0;
       cooe_q_cb03h <= 1'b0; crdy_q_cb03h <= 1'b0; t0_q_cb03h <= 1'b0;
+      tw_q_cb03h <= 1'b0; mw_q_cb03h <= 1'b0;
       cfet_k_cb03h <= 1'b0; cooe_k_cb03h <= 1'b0; crdy_k_cb03h <= 1'b0; pend_k_cb03h <= '0;
       valid_k_cb03h <= 1'b0; res_k_cb03h <= 1'b0; held_k_cb03h <= 1'b0; armed_k_cb03h <= 1'b0;
       wp_k_cb03h <= 1'b0; tl_k_cb03h <= 1'b0; cp_k_cb03h <= 1'b0; killed_k_cb03h <= 1'b0;
@@ -493,6 +509,10 @@ module syu_ctx #(
       lwk_q_cb03h <= n_lwk_cb02h; lwi_q_cb03h <= n_lwi_cb02h; lwe_q_cb03h <= n_lwe_cb02h;
       cooe_q_cb03h <= n_cooe_cb02h; crdy_q_cb03h <= n_crdy_cb02h;
       t0_q_cb03h <= n_t0_cb02h;
+      // The wake bits (SI-37): set by the hit, which ev led, and held, with
+      // the group on (ctx_en takes them), until C wins its channel.
+      tw_q_cb03h <= (tw_cb03h[C] && !twin_cb03h) || twhit_cb02h;
+      mw_q_cb03h <= (mw_cb03h[C] && !mwin_cb03h) || mwhit_cb02h;
       cfet_k_cb03h <= n_cfet_cb02h; cooe_k_cb03h <= n_cooe_cb02h; crdy_k_cb03h <= n_crdy_cb02h;
       pend_k_cb03h <= n_pend_cb02h;
       valid_k_cb03h <= n_valid_cb02h; res_k_cb03h <= n_res_cb02h; held_k_cb03h <= n_held_cb02h;
@@ -501,16 +521,12 @@ module syu_ctx #(
     end
   end
 
-  // ---- The ungated flops: the wake bits and the won-deferred pair (S15) ----
+  // ---- The ungated flops: the won-deferred pair (S15) ----
   always_ff @(posedge syu_core_clk) begin
     if (rst_r01h) begin
-      tw_q_cb03h  <= 1'b0;
-      mw_q_cb03h  <= 1'b0;
       wdr_q_cb03h <= 1'b0;
       wdx_q_cb03h <= 1'b0;
     end else begin
-      tw_q_cb03h  <= (tw_cb03h[C] && !twin_cb03h) || twhit_cb02h;
-      mw_q_cb03h  <= (mw_cb03h[C] && !mwin_cb03h) || mwhit_cb02h;
       wdr_q_cb03h <= wfet_cb03h | wooe_cb03h | wrdy_cb03h;
       wdx_q_cb03h <= wcx_cb03h;
     end
@@ -553,6 +569,8 @@ module syu_ctx #(
   `CCV_ASSERT(syu_ctx_mk_onehot, !mhit_cb02h || $onehot({mkw_cb02h, mkp_cb02h, mkn_cb02h, mkm_cb02h, mka_cb02h}))
   `CCV_ASSERT(syu_ctx_op_onehot, !o2hit_cb02h || $onehot({o2f_cb02h, o2a_cb02h, o2d_cb02h, o2r_cb02h}))
   `CCV_ASSERT_KNOWN(syu_ctx_kv_known, kv_cb01h)
+  // SI-37: a wake hit lands only with the group on, ev having led it.
+  `CCV_ASSERT(syu_ctx_wake_led, !((twhit_cb02h || mwhit_cb02h) && !ctx_en_cb03h))
 
 endmodule
 `undef CCV_CLK

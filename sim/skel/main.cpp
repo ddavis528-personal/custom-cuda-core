@@ -247,7 +247,7 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
           if (kChanLevel[m.chanInstOf(s).chan]) m.rx(s).forceCredit();
       });
     else
-      m.step(c < KernelEnd::kReset);
+      m.step(c < KernelEnd::kRelease);
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
