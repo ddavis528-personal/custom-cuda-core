@@ -2232,6 +2232,41 @@ int main(int argc, char **argv) {
       if (mode == 2) EXPECT(lost == 0 && clr == 0 && held == 0, "never-drop: %llu lost, %llu pended", (unsigned long long)lost, (unsigned long long)clr);
     });
 
+  // TI-998: a prefetch whose fill evicts a dirty line. fillWrite takes the
+  // bank's in-flight count back and the entry stays on as the victim's
+  // writeback until MLC acknowledges it; it is no longer the bank's
+  // prefetch, so pfTick's MA-70 CHECK (count == live pf entries) holds.
+  // dcu-pf-evict-keeps-pf, the control, leaves the entry marked pf and
+  // the CHECK fires (coremark128's ECC-7 step at compiler 885d950 met it
+  // as 164 CHECKs on bank 6).
+  for (bool ctl : {false, true})
+    test(ctl ? "pf-evict-keeps-pf-control" : "pf-fill-dirty-victim", [&] {
+      Config c = cfg(9);
+      c.pf.en = true;
+      if (ctl) c.brk = "dcu-pf-evict-keeps-pf";
+      Bench b(c);
+      unsigned id = 1;
+      uint64_t t = 0;
+      const uint64_t set_stride = uint64_t(c.sets) * kLineBytes;
+      for (unsigned w = 0; w != c.ways; ++w)   // every way of sets 0..63 dirty
+        for (unsigned s = 0; s != 64; ++s, t += 2)
+          b.reqs[t].push_back(st(s % 4, id++ & 0xff, w * set_stride + s * kLineBytes, 0, uint8_t(w + s)));
+      b.run(t + 200);
+      EXPECT(b.h.fails.empty(), "dirtying: %s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      t = b.t;
+      for (unsigned s = 0; s != 64; ++s, t += 4)   // a read stream through them, a new tag
+        b.reqs[t].push_back(rd(s % 4, id++ & 0xff, c.ways * set_stride + s * kLineBytes));
+      b.run(t + 400);
+      const uint64_t dv = b.h.bins["dcu_pf_fill_dirty_victim"];
+      EXPECT(dv >= 1, "no prefetch fill evicted a dirty line");
+      if (!ctl)
+        EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      else
+        EXPECT(refused(b, "prefetches in flight"), "an entry kept pf past its fill went unnoticed (%llu dirty-victim fills)",
+               (unsigned long long)dv);
+      if (g_verbose) std::fprintf(stderr, "  pf fills over a dirty victim %llu, fails %zu\n", (unsigned long long)dv, b.h.fails.size());
+    });
+
   // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
   // contended (seeded streams, MIU's side driven here, no A1 gate). Some
   // CE entry is written before its read's late answer parks (so it does
