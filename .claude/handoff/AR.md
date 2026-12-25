@@ -521,6 +521,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA rev 234 (re:CP-124): f8e394b's layout alone moves pathtrace-prod by
   2.2 pts, more than the 12 KB rung's 0.08-0.38 loss; strengthens 12 KB;
   divergent floors re-base per pin (already AR 619 (3)). FYI.
+- FA rev 235 (re:AR 623, FA-44): no HW reconvergence hint needed (min-PC
+  on time at all 7,799 invariant-keeping splits, fairness off); 55% of
+  prod's splits break it (loop-body ipdom=header -> latch at top PC; blocks
+  past join). FAIR_N 48 re-swept after layout. (6) f8e394b cycles: FA-44 to
+  FI, TI. In PF-73.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

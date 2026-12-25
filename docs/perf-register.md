@@ -3229,3 +3229,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   fifths are execution latency). FA says whether any case needs a hardware
   reconvergence hint (an ISA change, a new item for Daniel). f8e394b is
   pinned only once FI's cycles show a gain by the S1 bar.
+- **No hardware hint is needed** (FA rev 235). With fairness off,
+  lowest-PC-first reconverges on time at all 7,799 splits in
+  pathtrace-prod that keep the invariant. Today's layout breaks it for 55%
+  of splits, in two shapes. One is a loop-body branch whose post-dominator
+  is the header (the four traversal branches); a single latch at the
+  loop's top PC fixes it. The other is a block placed past its join.
+  FAIR_N = 48 holds today's layout together (+53% issue groups with
+  fairness off), and is re-swept once CP's layout lands.
