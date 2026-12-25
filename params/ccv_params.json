@@ -2337,23 +2337,6 @@
       "doc": "Chooser entries (global versus local)."
     },
     {
-      "name": "CCV_FET_IND_ENTRIES",
-      "value": 256,
-      "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
-      "decided_at": "FET and DEC architecture session",
-      "require": "2 ** clog2(CCV_FET_IND_ENTRIES) == CCV_FET_IND_ENTRIES",
-      "doc": "Indirect-target table entries."
-    },
-    {
-      "name": "CCV_FET_IND_TAG_BITS",
-      "value": 8,
-      "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
-      "decided_at": "FET and DEC architecture session",
-      "doc": "Indirect-target table tag width, in bits."
-    },
-    {
       "name": "CCV_FET_RAS_ENTRIES",
       "value": 8,
       "status": "arch",
