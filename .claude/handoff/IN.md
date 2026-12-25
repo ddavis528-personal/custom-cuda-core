@@ -54,12 +54,10 @@ state and TI's handover list: search it, don't read it whole).
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
 - DONE: MI-262 / MA 707 outside-leg form pushed (cb3d97065); IN-182 (rev 163) asks MI to declare the ids.qid leg and MA to sign; MA and MI rung. in-leg removed (trial diff: scratchpad in-leg-trial.diff). Later IN task: retire the form once ccv_top checks the loop.
-- BUILT (Daniel 2026-12-25, tighten scope wherever possible; task 91): gate-scope
-  content-aware scopes (verify.sh per job, lint-rtl API closure, gate-scope self
-  -> iface + base map union, rtl/lint -> s1d + fixture guards); selftest + 13
-  mutants killed. GATING with 78fa37874 (check-docs) and af9d9d38b (CI three
-  parts): in-formal job /root/ccv-logs/job-gate-push-20261225-072233-31975.log
-  (runs ALL under the old map). On pass: IN row (FYI, no ring); redispatch CI. Ruling in IN/rules.md.
+- DONE (Daniel 2026-12-25, tighten scope wherever possible; task 91): content-aware
+  gate-scope scopes + check-docs generated-dir fix + CI three parts PUSHED cbe1e0214
+  (SCOPED PASS 40/40). IN-183 (rev 164, last row node m8yvbw8rqgz.169939; FYI, no ring).
+  Ruling in IN/rules.md.
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
@@ -67,7 +65,8 @@ state and TI's handover list: search it, don't read it whole).
   cg half 3h16m (its cg section passed; heavy-lock wait 13549 s summed),
   red only on check-docs `rtl/generated` on a branch's fresh clone (the
   2026-12-21 weekly's cause too; release trees carry generated files).
-  Fix 78fa37874 rides with task 91's push; redispatch after for green.
+  Fix 78fa37874 pushed in cbe1e0214. REDISPATCHED: run 51770492251 on cbe1e0214
+  (three parts, started 10:27Z); watch it.
   Rest half 4h40m (ngd 4h17m of it) -> ngd its own job (three parts,
   committed after 78fa37874). IN row Re SW-21 + ring SW only once the
   redispatched three-part run is green (times, SPLIT CLEAN PASS).
