@@ -4450,6 +4450,9 @@ void Core::retire() {
       ++n;
     }
     ++histograms["retire_per_cycle"][n];
+    // Active slot-cycles (OI-504, FA's PF-73): the head_wait bins' denominator,
+    // a slot whose ROB held a uop at this cycle's retire (before it retired).
+    if (s.count + n) count("retire.slot_cycles");
     // Why the head waits (TI's rev 193): a cycle that retires nothing with
     // an incomplete head, counted once under its first cause: the ROB full,
     // else the head's kind and state. A lane op by its RS entry (TI's rev

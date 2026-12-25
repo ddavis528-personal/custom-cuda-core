@@ -5695,6 +5695,8 @@ void testChwidth() {
     hw += k[std::string("retire.head_wait.") + c];
   EXPECT(hw == k["retire.head_wait"] && hw > 0, "retire.head_wait %llu, its split %llu",
          (unsigned long long)k["retire.head_wait"], hw);
+  EXPECT(k["retire.slot_cycles"] >= hw, "retire.slot_cycles %llu below retire.head_wait %llu",
+         (unsigned long long)k["retire.slot_cycles"], hw);
 }
 
 /// V-41 (FET spec rev 28, TI's rev 199): a branch or ret FET predicts taken
