@@ -1,0 +1,221 @@
+{
+ "module": "ccv_miu",
+ "ports": {
+  "miu_dcu_req_s0_payload.lead_set_index": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k1": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k2": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k3": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k4": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k5": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k6": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k7": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s0_payload.lead_set_index_k8": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k1": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k2": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k3": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k4": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k5": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k6": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k7": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s1_payload.lead_set_index_k8": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k1": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k2": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k3": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k4": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k5": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k6": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k7": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s2_payload.lead_set_index_k8": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k1": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k2": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k3": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k4": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k5": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k6": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k7": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  },
+  "miu_dcu_req_s3_payload.lead_set_index_k8": {
+   "required": 0.0,
+   "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+   "date": "2026-12-20",
+   "why": "MIU's out-side on the zero-cycle end's set lead, every copy: MIU drives lead_set_index and its fanout copies (TI's fanout_copies, AR 591) straight from its kept lead flops (AR 362 (5)), wire only, so required 0, and with DCU's in-side arrival 2.2 (ccv_dcu.ngd.json) 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's default. A change taking the pair past 25 goes to AR, never a waiver."
+  }
+ }
+}

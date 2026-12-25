@@ -256,7 +256,7 @@ CONN = {
     "ids.dp_cm06h":  ("a2.dr_cm07h", "ids: A2's drop (miu_a2's flops, a cycle on; numbered back from its effect)"),
     "ids.rs_cm04h":  ("tp", "ids: 'A response is captured': ?? one bit; miu_rcap's rv_cm12h is one a slot (an OR is logic in the parent)"),
     "ids.qv_cm05h":  ("rcap.cv_cm13h", "ids: rsp slot j's read (miu_rcap's capture, cv)"),
-    "ids.qid_cm05h": ("rcap.rid_cm13h", "ids: its req_id (miu_rcap's capture)"),
+    "ids.qid_cm05h": ("tp", "ids: the response's req_id back, miu_rcap's rid_cm13h; a loop that closes only through DCU (id out at H+2 on the request, DCU's response at R1, rcap's flop at R1+1), which CCV-L23 cannot close inside ccv_miu: a test port until MA and IN rule how it is declared (MI-262)"),
     "ids.rl_cm06h":  ("tp", "ids: releases: the releaser (a response's id-read side) is not built"),
     "ids.rk_cm06h":  ("tp", "ids: re-ask keeps: the releaser is not built"),
     "ids.xg_cm06h":  ("pass.xg_cm02h", "ids: miu_pass picked it"),

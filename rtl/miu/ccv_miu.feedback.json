@@ -1545,28 +1545,6 @@
       "date": "2026-12-24",
       "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg; rec_tb control qtstale (the query's tag read stale); MI: miu_rec_rg's query_live (a query names an allocated record: its pass is at R1), tripped by rec_tb --control qtkeep (the query's tag a cycle staler)"
     },
-    "u_ids.qid_cm05h": {
-      "from": [
-        "u_rcap3.rid_cm13h",
-        "u_rcap2.rid_cm13h",
-        "u_rcap1.rid_cm13h",
-        "u_rcap0.rid_cm13h"
-      ],
-      "ahead": 8,
-      "loop": [
-        "u_ids",
-        "u_rcap{i}"
-      ],
-      "assert": [
-        "rl_live"
-      ],
-      "control": [
-        "qidlate"
-      ],
-      "by": "MA",
-      "date": "2026-12-24",
-      "why": "miu_ids' read side: a read is numbered back from the free vector its release changes, the read 05 (miu_ids header), at R2 from miu_rcap's capture (13). The loop closes through DCU, outside ccv_miu, so no instance chain closes it here: the id leaves at H+2 (miu_a2's rq_cm07h, the req_id on the DCU request), DCU's response brings it back at R1, miu_rcap flops it at R1+1 (rid_cm13h), and miu_ids reads it as qid at its 05. A stale qid releases an id already free: rl_live fires (rs_lead and rd_rng guard the read, not its stage); ids_tb control qidlate (the req_id a cycle late) fires it"
-    },
     "u_mq.cv_cm00h": {
       "from": "u_pass.cv_cm02h",
       "ahead": 4,

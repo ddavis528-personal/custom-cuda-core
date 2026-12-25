@@ -38,6 +38,7 @@ module ccv_miu (
   ,input  logic [127:0] tp_ids_tm_cm06h
   ,input  logic [163:0] tp_ids_tl_cm06h
   ,input  logic [0:0] tp_ids_rs_cm04h
+  ,input  logic [31:0] tp_ids_qid_cm05h
   ,input  logic [3:0] tp_ids_rl_cm06h
   ,input  logic [3:0] tp_ids_rk_cm06h
   ,input  logic [3:0] tp_mq_fv_cm00h
@@ -1252,22 +1253,18 @@ module ccv_miu (
   logic [31:0] rsp_pt_cm13h;
   logic [0:0] rcap0_rv_cm12h;
   logic [0:0] rcap0_cv_cm13h;
-  logic [7:0] rcap0_rid_cm13h;
   logic [1023:0] rcap0_rd_cm13h;
   logic [71:0] rcap0_cb_cm13h;
   logic [0:0] rcap1_rv_cm12h;
   logic [0:0] rcap1_cv_cm13h;
-  logic [7:0] rcap1_rid_cm13h;
   logic [1023:0] rcap1_rd_cm13h;
   logic [71:0] rcap1_cb_cm13h;
   logic [0:0] rcap2_rv_cm12h;
   logic [0:0] rcap2_cv_cm13h;
-  logic [7:0] rcap2_rid_cm13h;
   logic [1023:0] rcap2_rd_cm13h;
   logic [71:0] rcap2_cb_cm13h;
   logic [0:0] rcap3_rv_cm12h;
   logic [0:0] rcap3_cv_cm13h;
-  logic [7:0] rcap3_rid_cm13h;
   logic [1023:0] rcap3_rd_cm13h;
   logic [71:0] rcap3_cb_cm13h;
   logic [255:0] ext0_ld_cm14h;
@@ -2088,7 +2085,7 @@ module ccv_miu (
     .pv_cm06h(),
     .rs_cm04h(tp_ids_rs_cm04h),
     .qv_cm05h({rcap3_cv_cm13h, rcap2_cv_cm13h, rcap1_cv_cm13h, rcap0_cv_cm13h}),
-    .qid_cm05h({rcap3_rid_cm13h, rcap2_rid_cm13h, rcap1_rid_cm13h, rcap0_rid_cm13h}),
+    .qid_cm05h(tp_ids_qid_cm05h),
     .qe_cm06h(),
     .qp_cm06h(),
     .qt_cm06h(),
@@ -3694,7 +3691,7 @@ module ccv_miu (
     .cb_cm12h(dcu_miu_rsp_s0_payload.check_bits),
     .rv_cm12h(rcap0_rv_cm12h),
     .cv_cm13h(rcap0_cv_cm13h),
-    .rid_cm13h(rcap0_rid_cm13h),
+    .rid_cm13h(),
     .rd_cm13h(rcap0_rd_cm13h),
     .hit_cm13h(),
     .own_cm13h(),
@@ -3713,7 +3710,7 @@ module ccv_miu (
     .cb_cm12h(dcu_miu_rsp_s1_payload.check_bits),
     .rv_cm12h(rcap1_rv_cm12h),
     .cv_cm13h(rcap1_cv_cm13h),
-    .rid_cm13h(rcap1_rid_cm13h),
+    .rid_cm13h(),
     .rd_cm13h(rcap1_rd_cm13h),
     .hit_cm13h(),
     .own_cm13h(),
@@ -3732,7 +3729,7 @@ module ccv_miu (
     .cb_cm12h(dcu_miu_rsp_s2_payload.check_bits),
     .rv_cm12h(rcap2_rv_cm12h),
     .cv_cm13h(rcap2_cv_cm13h),
-    .rid_cm13h(rcap2_rid_cm13h),
+    .rid_cm13h(),
     .rd_cm13h(rcap2_rd_cm13h),
     .hit_cm13h(),
     .own_cm13h(),
@@ -3751,7 +3748,7 @@ module ccv_miu (
     .cb_cm12h(dcu_miu_rsp_s3_payload.check_bits),
     .rv_cm12h(rcap3_rv_cm12h),
     .cv_cm13h(rcap3_cv_cm13h),
-    .rid_cm13h(rcap3_rid_cm13h),
+    .rid_cm13h(),
     .rd_cm13h(rcap3_rd_cm13h),
     .hit_cm13h(),
     .own_cm13h(),
