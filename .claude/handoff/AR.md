@@ -397,6 +397,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   owed; FA to measure the front end against the floor.
   CP-120 (CP rev 196): front end RELEASED, compiler c2b985e, export
   `frontend`. AR 609/610 closed from CP's side. Nothing owed.
+- DANIEL 12-25 (DA .164994, rev 166): "A miss in the btb is a
+  sizing/tuning problem". AR 611 (.990617, rev 627; FA notified). STILL
+  WITH DANIEL: the tracer (option a + branch-free slab + multi-warp shape).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

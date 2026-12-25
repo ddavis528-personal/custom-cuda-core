@@ -2900,6 +2900,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   logic itself runs out of entries - we will cover structure sizing there
   as normal performance tuning". ckpt_full (PF-17), return-stack depth and
   table capacity are sized under the S1 bar.
+  "A miss in the btb is a sizing/tuning problem" (Daniel, DA rev 166; AR
+  611), and that includes a branch's first encounter.
 - **Workloads (CP-117).** A compiler run with chibicc or tcc is blocked by
   the compiler as it is: no recursion (no stack pointer), no varargs, libc
   or malloc, and calls reach only 128 KB. A cut-down front end written for
