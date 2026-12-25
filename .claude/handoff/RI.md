@@ -45,9 +45,9 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - RI-135 (rev 187): WI carries the run-lockstep.sh re-pin for RAU's 449f75771 kill timing (kpick-drop 1484/1556,
   kill-k-stop + at:1320; WI-135, RA-278). Reviewed at WI's 213b4419e and closed (RI-136, rev 188). Merged SWEEP source 3bed903cf (371693a13).
 - RI-138 (rev 190): WI carries run-lockstep.sh's 1040 shift (WI-138/PI-38: RAU's DEMOTE now counts from the first
-  launch; 1320/1484/1528/1530/1556 -> 280/444/488/490/516) with 7f4f5f253; review it when a SWEEP carries it.
+  launch; 1320/1484/1528/1530/1556 -> 280/444/488/490/516) with 7f4f5f253; reviewed at b1631fb20 and closed (RI-139, rev 191).
 - AR 598 merge pushed as 7b3cc3d44 (gate passed).
-- Next row RI-139; RI tab rev 190.
+- Next row RI-140; RI tab rev 191.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
