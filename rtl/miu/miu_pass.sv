@@ -1012,6 +1012,51 @@ module miu_pass #(
   `CCV_ASSERT(pick_one, $onehot0(pn_cm02h) && ((pn_cm02h & ~(rg_cm01h | rf_cm01h | rd_cm01h)) == '0))
   // A re-ask pick is one quarter, offering, and never with an entry's.
   `CCV_ASSERT(xpick_one, $onehot0(xn_cm02h) && ((xn_cm02h & ~xv_cm01h) == '0) && !((|xn_cm02h) && (|pn_cm02h)))
+  // The re-asks' stale reads (ccv_miu.feedback.json: miu_ids' offer, read
+  // at its declared lag): miu_ids holds a picked offer until it sees the
+  // pick (xg, this module's flop of it), so the cycle after a pick, when
+  // this module reads the re-ask's line and tag by that flop and masks the
+  // quarter, the offer still stands; miu_ids' xg_off, here at the reader.
+  // An offer read a cycle later than declared is still up the cycle the
+  // mask has passed: the quarter is picked again, and a cycle on, read
+  // here, its offer has fallen.
+  `CCV_ASSERT(xpick_stands, rst_r01h || (px_q_cm02h & ~xv_cm01h) == '0)
+  // The requests' stale reads (ccv_miu.feedback.json: the requester's
+  // level, rm, line, tag and pairs, each read at its declared lag): the
+  // requester's rf counts requests past last-but-one cycle's pick, this
+  // module masks last cycle's (unless rm), so a request is picked once. A
+  // later pass's tag {record, L} names one request (no pass of a (record,
+  // line) stands while another is picked), so a pick, read a cycle on,
+  // reads no tag that a pick of its entry at the TLB still holds. A level
+  // read a cycle later than declared stands past the mask: the request is
+  // picked again while its first pick waits at the TLB.
+  logic [NS-1:0] qv_cm02h;                   // the queue's picks at the TLB
+  logic          dup_cm02h;                  // a pick reads a tag one of them holds
+  always_comb begin
+    dup_cm02h = 1'b0;
+    for (int q = 0; q < NS; q++) begin
+      qv_cm02h[q] = CW'(SB'(SB'(q) - qr_q_cm02h)) < ni_q_cm02h;
+      if (qv_cm02h[q] && !qx_q_cm02h[q] && qk_q_cm02h[q*KW +: KW] == miu_kind_pkg::K_LATER &&
+          qe_q_cm02h[q*EW +: EW] == pe_q_cm02h)
+        dup_cm02h = dup_cm02h || qt_q_cm02h[q*TW +: TW] == ptg_cm02h ||
+                    (qa_q_cm02h[q] && qt1_q_cm02h[q*TW +: TW] == ptg_cm02h) ||
+                    (py_cm02h && (qt_q_cm02h[q*TW +: TW] == pt1_cm02h ||
+                                  (qa_q_cm02h[q] && qt1_q_cm02h[q*TW +: TW] == pt1_cm02h)));
+    end
+  end
+  `CCV_ASSERT(pick_once, rst_r01h || !((|pkr_q_cm02h) && pkd_cm02h == miu_kind_pkg::K_LATER && dup_cm02h))
+  // The take's stale credit reads (ccv_miu.feedback.json: ge2, miu_cred's
+  // flop of the count after last-but-one cycle, and used, miu_lead's flop of
+  // last cycle's launches): a take needs no launch on its bank last cycle
+  // and two cycles' credit, so the spends counted this cycle leave the bank
+  // none, and the cycle after a take (the register still holds its bank)
+  // its bank still reads ge2: the take's pass and the first passes A1
+  // admits beside it fit. A count or used read a cycle staler takes on a
+  // bank whose count has fallen below two cycles' credit.
+  logic [NC-1:0] tc_bad_cm03h;   // take k's bank short of credit
+  always_comb
+    for (int k = 0; k < NC; k++) tc_bad_cm03h[k] = tq_q_cm03h[k] && !ge2_cm01h[cb_q_cm02h[k*BW +: BW]];
+  `CCV_ASSERT(take_credit, rst_r01h || tc_bad_cm03h == '0)
 
 endmodule
 `undef CCV_CLK

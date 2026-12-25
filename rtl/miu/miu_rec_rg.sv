@@ -503,6 +503,37 @@ module miu_rec_rg #(
   // ---- Checks --------------------------------------------------------------------
   `CCV_ASSERT(mv_one, rst_r01h || $countones(mv_cm01h) <= 1)
   `CCV_ASSERT(mark_disjoint, rst_r01h || (mm_cm02h & mm1_cm02h) == '0)
+  // The stale reads ccv_miu.feedback.json declares at this module's ports,
+  // each read a stage or more after its writer's flop: every one names a
+  // record of this group in use (allocated), never one freed since.
+  //   A failure (miu_a2's pd/pdt, miu_pass's tx/tx1): its pass's lanes are
+  //   not back, so the record is not complete.
+  //   A back (miu_rsp's bv/bt): its pass's data goes before the record is
+  //   complete.
+  //   A query (miu_hitq's qv/qt): its pass is at R1, so likewise.
+  //   A free (miu_late's fr): of a complete record, once; it leaves the
+  //   record the cycle after (al falls with fr's flop).
+  // A tag or valid read staler than declared names a record freed since
+  // (or none), and the lanes it fails, marks back or reads are another
+  // memop's; a free read twice frees a record no longer allocated.
+  logic [NRG-1:0] fl_bad_cm02h, bk_bad_cm02h;
+  logic [NQ-1:0]  qy_bad_cm02h;
+  always_comb begin
+    for (int i = 0; i < NRG; i++) begin
+      fl_bad_cm02h[i] = (|fm_q_cm02h[i*NF +: NF]) && !al_q_cm02h[i];
+      bk_bad_cm02h[i] = (|bm_q_cm02h[i*NB +: NB]) && !al_q_cm02h[i];
+    end
+    for (int j = 0; j < NQ; j++) begin
+      logic m;
+      m = 1'b0;
+      for (int i = 0; i < NRG; i++) m |= qtr_q_cm02h[j*RW +: RW] == RW'(R0 + i) && al_q_cm02h[i];
+      qy_bad_cm02h[j] = qg_q_cm02h[j] && !m;
+    end
+  end
+  `CCV_ASSERT(fail_live, rst_r01h || fl_bad_cm02h == '0)
+  `CCV_ASSERT(back_live, rst_r01h || bk_bad_cm02h == '0)
+  `CCV_ASSERT(query_live, rst_r01h || qy_bad_cm02h == '0)
+  `CCV_ASSERT(free_live, rst_r01h || (fr_cm01h & ~al_q_cm02h) == '0)
 
 endmodule
 `undef CCV_CLK

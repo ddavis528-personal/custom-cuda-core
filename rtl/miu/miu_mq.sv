@@ -421,6 +421,14 @@ module miu_mq #(
   // MA-54's free once (MA rev 588): never beside a free port's for one entry,
   // and never the cycle after the entry's free (its snd still live then).
   `CCV_ASSERT(mq_free_once, (rp_cm00h & dn_cm00h & ~hd_cm00h & ~rel_cm01h) == '0)
+  // The held set's stale reads (ccv_miu.feedback.json: every 00 port the
+  // held set reads, each its stage's own lag): a stage of the pass pipe
+  // holds a pass only of an entry in use, never one free or freed now. Each
+  // port's lag lines the stages up so a pass is held without a gap from its
+  // pick to its last stage; a port read a cycle later than declared leaves
+  // a cycle no stage holds it, the entry frees under its pass, and the late
+  // hold then names it here.
+  `CCV_ASSERT(mq_hold_live, (hd_cm00h & (frv_cm01h | rel_cm01h)) == '0)
 
 endmodule
 `undef CCV_CLK

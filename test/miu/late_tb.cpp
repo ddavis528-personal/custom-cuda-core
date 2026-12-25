@@ -73,6 +73,10 @@ struct Bench {
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
+    // An assertion is reported and counted (below), and the run goes on, so
+    // a control the module's back_open trips (early) still meets the bench's
+    // own check (the floor) too.
+    ctx->fatalOnError(false);
     if (vcd_path) ctx->traceEverOn(true);
     dut = std::make_unique<Vmiu_late>(ctx.get());
     if (vcd_path) {
@@ -366,6 +370,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   if (rnd && (!cov_busy || !cov_nocr || !cov_wait || !cov_ml || !cov_two)) {
     std::fprintf(stderr, "late: coverage: busy %u, no credit %u, waits %u, mlc %u, two a slot %u\n",
                  cov_busy, cov_nocr, cov_wait, cov_ml, cov_two);
+    ++b.fails;
+  }
+  if (b.ctx->gotError()) {
+    std::fprintf(stderr, "late: an assertion failed\n");
     ++b.fails;
   }
   std::printf("late%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",

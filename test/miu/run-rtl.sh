@@ -15,7 +15,10 @@
 #     portfree (a port free kept beside the early free: mq_free_held, MA rev 589)
 #     freens (blind to candidate registers past the first NS: MA 704 (c)) and, blind to
 #     each other stage's hold (ccv_miu.feedback.json's stale reads), heldpick, heldq,
-#     heldmiss, heldmiss1, heldlaunch and heldfail
+#     heldmiss, heldmiss1, heldlaunch and heldfail; and, the RTL's own check on
+#     those reads, each port group driven a cycle late (pklate, qlate, cvlate,
+#     txlate, tvlate, lvlate, dplate, dvlate, rflate: mq_hold_live) and dnport (a
+#     done unheld entry sent to a port too: mq_free_once)
 #   miu_agu8: test/miu/agu8_tb.cpp, one lane octet's A1 sums and F-ALIGN,
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
@@ -49,7 +52,7 @@
 #     credits; mlc_miss over its passes, the echo by entry); controls
 #     nobusy (no hold for a first pass), nomlc (mlc_miss dropped) and
 #     nocredit (cr ignored) and early (dn a cycle early: the floor check) and
-#     btlate (a back's tag a cycle late),
+#     btlate (a back's tag a cycle late; back_open fires too),
 #   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
 #     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
 #     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
@@ -61,7 +64,9 @@
 #     with no register to come back to), norm (rf never follows itself:
 #     MA rev 272's rm ignored), bbva (a back-to-back pick reads va),
 #     xorder (a re-ask below rf; MI-85) and xmask (last cycle's re-ask
-#     quarter not masked),
+#     quarter not masked), and the stale reads, the RTL driven a cycle late:
+#     xvlate (xpick_stands), rflate (pick_once), gelate and usedlate
+#     (take_credit),
 #   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
 #     (slice 2) with the MQ entries' send state (miu_snd; MA-53, MI-85),
 #     wired by test/miu/rec_top.sv: reservations, allocation, requests,
@@ -75,7 +80,9 @@
 #     and freelag (a free in the count a cycle on, not two: MI-105) and
 #     dnfe (an entry's done blind to a failure in hand: MA-54), btstale and
 #     qtstale (a back's or query's tag read stale) and qvearly (a query's
-#     valid a cycle early); and
+#     valid a cycle early), and the RTL's checks of the same reads, the RTL
+#     driven stale: ftkeep (fail_live), btkeep (back_live), qtkeep
+#     (query_live) and frkeep (fr_al, free_live); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
 #     while a record holds its entry), and miu_rec_80, the same bench
@@ -87,7 +94,8 @@
 #     not the fixed leader) and passused (a pass's launch left out of used:
 #     MA rev 224's take of miu_pass's candidates); --credit holds every
 #     bank's count at 0 or above with passes taken by miu_pass's gate
-#     (MI-91 (5)), control passrule (rev 235's pass gate),
+#     (MI-91 (5)), control passrule (rev 235's pass gate), and gelate
+#     (ge1/ge2 a cycle late: cred_left),
 #   miu_a2: test/miu/a2_tb.cpp, A2's lookup, PA and drop, controls carry,
 #     bank, addr, line, split, fone, win (an ordinary lane in the run's
 #     windows), iblk (an interleaved lane off W's block), align and
@@ -156,6 +164,15 @@ assert_control() {   # unit, control, assertion label: the module's assertion mu
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+assert_at() {   # unit, control, the assertion's instance path below TOP (a bench with a wrapper top)
+  local u=$1 c=$2 a=$3
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -aqF "Assertion failed in TOP.$a:" "$B/$u.$c.log"; then
+    say "$u control $c ($a)" "caught"
+  else
+    say "$u control $c ($a)" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
+  fi
+}
 bench miu_cap test/miu/cg-build.sh miu_cap "$B/miu_cap" -- "$B/miu_cap/tb"
 control miu_cap early
 bench miu_pair test/miu/cg-build.sh miu_pair "$B/miu_pair" -- "$B/miu_pair/tb"
@@ -175,6 +192,14 @@ control miu_mq heldmiss
 control miu_mq heldmiss1
 control miu_mq heldlaunch
 control miu_mq heldfail
+# The stale reads of ccv_miu.feedback.json at miu_mq's hold ports (MI, on
+# CCV-L23): each port group driven a cycle late, the model on time; a stage
+# then holds an entry freed since, and mq_hold_live must fire.
+for c in pklate qlate cvlate txlate tvlate lvlate dplate dvlate rflate; do
+  assert_control miu_mq "$c" mq_hold_live
+done
+# dnport: a done entry no stage holds sent to a port free too; mq_free_once.
+assert_control miu_mq dnport mq_free_once
 # portfree (MI-212, MA rev 589): a port free kept beside the early free; the
 # module's mq_free_held assertion must fire (the bench stops there).
 if [ -x "$B/miu_mq/tb" ] && ! "$B/miu_mq/tb" --control portfree >"$B/miu_mq.portfree.log" 2>&1 &&
@@ -246,6 +271,9 @@ control miu_late nomlc
 control miu_late nocredit
 control miu_late early
 control miu_late btlate
+# back_open (ccv_miu.feedback.json, u_late.bt): btlate's stale tag names a
+# done record.
+assert_control miu_late btlate back_open
 bench miu_out test/miu/cg-build.sh miu_out "$B/miu_out" -- "$B/miu_out/tb"
 control miu_out collide
 control miu_out stall
@@ -271,6 +299,14 @@ control miu_pass slotfree
 control miu_pass qroom
 control miu_pass rrfixed
 control miu_pass csmap
+# The stale reads of ccv_miu.feedback.json at miu_pass's ports (MI, on
+# CCV-L23), the RTL driven a cycle late, the model on time: xvlate (the
+# re-ask offers: xpick_stands), rflate (the requester's ports: pick_once),
+# gelate and usedlate (the credit gate: take_credit).
+assert_control miu_pass xvlate xpick_stands
+assert_control miu_pass rflate pick_once
+assert_control miu_pass gelate take_credit
+assert_control miu_pass usedlate take_credit
 # pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
 # candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
 # module's a1_fp assertion must fire.
@@ -287,6 +323,9 @@ control miu_lead lowest
 control miu_lead passused
 control miu_lead slotsel
 control miu_lead copyslot
+# gelate (credit mode): ge1/ge2 a cycle late; cred_left must fire
+# (ccv_miu.feedback.json, u_lead.ge1/ge2).
+assert_control miu_lead gelate cred_left
 # The credit count (MI-91 (5), MA rev 324): with ge1/ge2 from an exact count
 # and passes taken by miu_pass's gate, no bank's count goes below 0; rev 235's
 # pass gate (control passrule) must take one below.
@@ -324,6 +363,17 @@ control miu_rec nobypass
 control miu_rec btstale
 control miu_rec qtstale
 control miu_rec qvearly
+# The RTL's own checks on the stale reads of ccv_miu.feedback.json (MI, on
+# CCV-L23), the RTL driven stale, the model on time: ftkeep (a failure's tag
+# of a record freed since: fail_live in miu_rec and miu_rec_rg), btkeep
+# (back_live), qtkeep (query_live), frkeep (a free held two cycles past its
+# own: fr_al and free_live). Each runs to its end.
+assert_at miu_rec ftkeep rec_top.u_rec.fail_live
+assert_at miu_rec ftkeep "rec_top.g_rg[0].u_rg.fail_live"
+assert_at miu_rec btkeep "rec_top.g_rg[0].u_rg.back_live"
+assert_at miu_rec qtkeep "rec_top.g_rg[0].u_rg.query_live"
+assert_at miu_rec frkeep rec_top.u_rec.fr_al
+assert_at miu_rec frkeep "rec_top.g_rg[0].u_rg.free_live"
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0

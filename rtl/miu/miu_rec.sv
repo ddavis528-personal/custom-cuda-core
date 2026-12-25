@@ -528,6 +528,20 @@ module miu_rec #(
   `CCV_ASSERT(av_tg, rst_r01h || (av_cm01h & ~ar_tgv_cm01h) == '0)
   `CCV_ASSERT(fr_al, rst_r01h || (fr_cm01h & ~al_q_cm02h) == '0)
   `CCV_ASSERT(cnt_rng, rst_r01h || CW'(NR) >= cnt_q_cm02h)
+  // The failures' stale reads (ccv_miu.feedback.json: miu_a2's pd and pdt,
+  // each at its lag): a failed pass's lanes are not back, so its record is
+  // not complete, not freed, and a failure's tag names a record in use. A
+  // tag read stale (another failure's) names a record freed since, and the
+  // failure would fail another memop's lanes.
+  logic [NF-1:0] fl_bad_cm01h;    // port j's failure names a record not allocated
+  always_comb
+    for (int j = 0; j < NF; j++) begin
+      logic m;
+      m = 1'b0;
+      for (int r = 0; r < NR; r++) m |= ft_cm01h[j*TW + LW +: RW] == RW'(r) && al_q_cm02h[r];
+      fl_bad_cm01h[j] = fv_q_cm01h[j] && !m;
+    end
+  `CCV_ASSERT(fail_live, rst_r01h || fl_bad_cm01h == '0)
 
 endmodule
 `undef CCV_CLK

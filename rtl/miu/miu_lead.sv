@@ -564,6 +564,15 @@ module miu_lead #(
   // A slot takes one register at most, and only one that stood.
   `CCV_ASSERT(pass_slot, (tq_cm05h & ~cq_q_cm05h) == '0 &&
                          (NC <= NS || $countones(tq_cm05h) == $countones(ts_cm05h)))
+  // The gate's stale count (ccv_miu.feedback.json: ge1, ge2, miu_cred's
+  // flops of the count after last-but-one cycle, read at A1): a bank this
+  // module launched on last cycle (used: at most NS lookups, counted only
+  // now) still had a launch's credit (ge1, LK) before that launch is
+  // counted, as its gate (used ? ge2 : ge1, and miu_pass's ge2 with no
+  // launch) left it, so no count goes below 0 (miu_cred's cred_bound, here
+  // at the reader). A count read a cycle staler misses a cycle's launches
+  // that used does not cover, and the bank launched on reads below LK.
+  `CCV_ASSERT(cred_left, rst_r01h || (used_cm05h & ~ge1_cm05h) == '0)
 
 endmodule
 `undef CCV_CLK
