@@ -276,11 +276,11 @@ CONN = {
     "mq.qx_cm00h":  ("pass.qx_cm02h", "mq: re-ask flags"),
     "mq.qr_cm00h":  ("pass.qr_cm02h", "mq: head"),
     "mq.ni_cm00h":  ("pass.ni_cm02h", "mq: count"),
-    "mq.cv_cm00h":  ("tp", "mq: miu_pass's candidates: ?? mq takes NS (4) candidates, miu_pass has NC = 7 registers since MA 696 (cv_cm02h 7 wide); mq not yet widened"),
-    "mq.cr_cm00h":  ("tp", "mq: candidates' re-ask flags: ?? as cv, pass.cr_cm02h is 7 wide"),
-    "mq.ck_cm00h":  ("tp", "mq: candidates' kinds: ?? as cv, pass.ck_cm02h is 21 wide"),
-    "mq.ce_cm00h":  ("tp", "mq: candidates' entries: ?? as cv, pass.ce_cm02h is 42 wide"),
-    "mq.tq_cm00h":  ("tp", "mq: a candidate taken: ?? as cv, pass.tq_cm03h is 7 wide"),
+    "mq.cv_cm00h":  ("pass.cv_cm02h", "mq: miu_pass's candidate registers, all NC = 7 (MA 704 (c)): MA-54's free rule sees every register holding an entry"),
+    "mq.cr_cm00h":  ("pass.cr_cm02h", "mq: the candidates' re-ask flags (MA 704 (c))"),
+    "mq.ck_cm00h":  ("pass.ck_cm02h", "mq: the candidates' kinds (MA 704 (c))"),
+    "mq.ce_cm00h":  ("pass.ce_cm02h", "mq: the candidates' MQ entries (MA 704 (c))"),
+    "mq.tq_cm00h":  ("pass.tq_cm03h", "mq: a candidate taken (MA 704 (c))"),
     "mq.tx_cm00h":  ("pass.tx_cm03h", "mq: a TLB miss"),
     "mq.te_cm00h":  ("pass.te_cm03h", "mq: its entry"),
     "mq.tv_cm00h":  ("pass.tv_cm04h", "mq: and a cycle on"),
@@ -437,15 +437,18 @@ CONN = {
 
 def _dcu_req(k):
     """ccv_miu_dcu_req_t, first field most significant."""
-    rid = "0:8"    # ?? see the note: tied 0, interim
+    # req_id, pa_fold and drop, each with copies k1 (banks 0-3) and k2
+    # (banks 4-7), from miu_a2's own (* keep *) registers at H+2 (MA 704 (a)):
+    # copy j of slot k at [k*2 + j-1].
+    rid = ["a2.rq_cm07h[%d +: 8]" % (k * 8)] + ["a2.rqk_cm07h[%d +: 8]" % ((k * 2 + j) * 8) for j in range(2)]
+    drp = ["a2.dr_cm07h[%d]" % k] + ["a2.drk_cm07h[%d]" % (k * 2 + j) for j in range(2)]
+    fold = ["a2.pf_cm07h[%d +: 3]" % (k * 3)] + ["a2.pfk_cm07h[%d +: 3]" % ((k * 2 + j) * 3) for j in range(2)]
     lsi = "lead.lsi_cm06h[%d +: 9]" % (k * 9)
-    drp = "a2.dr_cm07h[%d]" % k
-    fold = "a2.pf_cm07h[%d +: 3]" % (k * 3)
     # The copies _k<j>: miu_lead's own (* keep *) flops (qvk, lsik; TI-948).
     lsik = ["lead.lsik_cm06h[%d +: 9]" % ((k * 8 + j) * 9) for j in range(8)]
     vk = ["lead.qvk_cm06h[%d]" % (k * 8 + j) for j in range(8)]
-    return _cat([rid, rid, rid, "a2.pa_cm07h[%d +: 48]" % (k * 48), "0:3", "0:4", "0:1",
-                 "0:1024", "0:128", lsi] + lsik + [drp] * 3 + [fold] * 3 + ["0:1"] + vk)
+    return _cat(rid + ["a2.pa_cm07h[%d +: 48]" % (k * 48), "0:3", "0:4", "0:1",
+                       "0:1024", "0:128", lsi] + lsik + drp + fold + ["0:1"] + vk)
 
 
 def _cmpl(k):

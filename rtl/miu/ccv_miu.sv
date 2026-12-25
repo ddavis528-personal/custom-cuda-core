@@ -42,11 +42,6 @@ module ccv_miu (
   ,input  logic [3:0] tp_ids_rk_cm06h
   ,input  logic [3:0] tp_mq_fv_cm00h
   ,input  logic [23:0] tp_mq_fe_cm00h
-  ,input  logic [3:0] tp_mq_cv_cm00h
-  ,input  logic [3:0] tp_mq_cr_cm00h
-  ,input  logic [11:0] tp_mq_ck_cm00h
-  ,input  logic [23:0] tp_mq_ce_cm00h
-  ,input  logic [3:0] tp_mq_tq_cm00h
   ,input  logic [3:0] tp_rec_rq_cm05h
   ,input  logic [3:0] tp_rec_rr_cm06h
   ,input  logic [3:0] tp_rec_av_cm06h
@@ -472,6 +467,10 @@ module ccv_miu (
   logic [3:0] a2_dr_cm07h;
   logic [3:0] a2_ms_cm07h;
   logic [127:0] a2_vpn_cm07h;
+  logic [31:0] a2_rq_cm07h;
+  logic [63:0] a2_rqk_cm07h;
+  logic [23:0] a2_pfk_cm07h;
+  logic [7:0] a2_drk_cm07h;
   logic [3:0] a2_xc_cm07h;
   logic [3:0] a2_xd_cm07h;
   logic [3:0] a2_pd_cm07h;
@@ -2062,10 +2061,10 @@ module ccv_miu (
     .ms_cm07h(a2_ms_cm07h),
     .vpn_cm07h(a2_vpn_cm07h),
     .nh_cm07h(),
-    .rq_cm07h(),
-    .rqk_cm07h(),
-    .pfk_cm07h(),
-    .drk_cm07h(),
+    .rq_cm07h(a2_rq_cm07h),
+    .rqk_cm07h(a2_rqk_cm07h),
+    .pfk_cm07h(a2_pfk_cm07h),
+    .drk_cm07h(a2_drk_cm07h),
     .xc_cm07h(a2_xc_cm07h),
     .xd_cm07h(a2_xd_cm07h),
     .pd_cm07h(a2_pd_cm07h),
@@ -2121,11 +2120,11 @@ module ccv_miu (
     .qx_cm00h(pass_qx_cm04h),
     .qr_cm00h(pass_qr_cm04h),
     .ni_cm00h(pass_ni_cm04h),
-    .cv_cm00h(tp_mq_cv_cm00h),
-    .cr_cm00h(tp_mq_cr_cm00h),
-    .ck_cm00h(tp_mq_ck_cm00h),
-    .ce_cm00h(tp_mq_ce_cm00h),
-    .tq_cm00h(tp_mq_tq_cm00h),
+    .cv_cm00h(pass_cv_cm04h),
+    .cr_cm00h(pass_cr_cm04h),
+    .ck_cm00h(pass_ck_cm04h),
+    .ce_cm00h(pass_ce_cm04h),
+    .tq_cm00h(pass_tq_cm05h),
     .tx_cm00h(pass_tx_cm05h),
     .te_cm00h(pass_te_cm05h),
     .tv_cm00h(pass_tv_cm06h),
@@ -4012,13 +4011,13 @@ module ccv_miu (
   assign spm_miu_rsp_s3_credit = '0;
   assign spm_miu_rsp_s3_stall = '0;
   assign miu_dcu_req_s0_valid = lead_qv_cm06h[0];
-  assign miu_dcu_req_s0_payload = {8'b0, 8'b0, 8'b0, a2_pa_cm07h[0 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[0 +: 9], lead_lsik_cm06h[0 +: 9], lead_lsik_cm06h[9 +: 9], lead_lsik_cm06h[18 +: 9], lead_lsik_cm06h[27 +: 9], lead_lsik_cm06h[36 +: 9], lead_lsik_cm06h[45 +: 9], lead_lsik_cm06h[54 +: 9], lead_lsik_cm06h[63 +: 9], a2_dr_cm07h[0], a2_dr_cm07h[0], a2_dr_cm07h[0], a2_pf_cm07h[0 +: 3], a2_pf_cm07h[0 +: 3], a2_pf_cm07h[0 +: 3], 1'b0, lead_qvk_cm06h[0], lead_qvk_cm06h[1], lead_qvk_cm06h[2], lead_qvk_cm06h[3], lead_qvk_cm06h[4], lead_qvk_cm06h[5], lead_qvk_cm06h[6], lead_qvk_cm06h[7]};
+  assign miu_dcu_req_s0_payload = {a2_rq_cm07h[0 +: 8], a2_rqk_cm07h[0 +: 8], a2_rqk_cm07h[8 +: 8], a2_pa_cm07h[0 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[0 +: 9], lead_lsik_cm06h[0 +: 9], lead_lsik_cm06h[9 +: 9], lead_lsik_cm06h[18 +: 9], lead_lsik_cm06h[27 +: 9], lead_lsik_cm06h[36 +: 9], lead_lsik_cm06h[45 +: 9], lead_lsik_cm06h[54 +: 9], lead_lsik_cm06h[63 +: 9], a2_dr_cm07h[0], a2_drk_cm07h[0], a2_drk_cm07h[1], a2_pf_cm07h[0 +: 3], a2_pfk_cm07h[0 +: 3], a2_pfk_cm07h[3 +: 3], 1'b0, lead_qvk_cm06h[0], lead_qvk_cm06h[1], lead_qvk_cm06h[2], lead_qvk_cm06h[3], lead_qvk_cm06h[4], lead_qvk_cm06h[5], lead_qvk_cm06h[6], lead_qvk_cm06h[7]};
   assign miu_dcu_req_s1_valid = lead_qv_cm06h[1];
-  assign miu_dcu_req_s1_payload = {8'b0, 8'b0, 8'b0, a2_pa_cm07h[48 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[9 +: 9], lead_lsik_cm06h[72 +: 9], lead_lsik_cm06h[81 +: 9], lead_lsik_cm06h[90 +: 9], lead_lsik_cm06h[99 +: 9], lead_lsik_cm06h[108 +: 9], lead_lsik_cm06h[117 +: 9], lead_lsik_cm06h[126 +: 9], lead_lsik_cm06h[135 +: 9], a2_dr_cm07h[1], a2_dr_cm07h[1], a2_dr_cm07h[1], a2_pf_cm07h[3 +: 3], a2_pf_cm07h[3 +: 3], a2_pf_cm07h[3 +: 3], 1'b0, lead_qvk_cm06h[8], lead_qvk_cm06h[9], lead_qvk_cm06h[10], lead_qvk_cm06h[11], lead_qvk_cm06h[12], lead_qvk_cm06h[13], lead_qvk_cm06h[14], lead_qvk_cm06h[15]};
+  assign miu_dcu_req_s1_payload = {a2_rq_cm07h[8 +: 8], a2_rqk_cm07h[16 +: 8], a2_rqk_cm07h[24 +: 8], a2_pa_cm07h[48 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[9 +: 9], lead_lsik_cm06h[72 +: 9], lead_lsik_cm06h[81 +: 9], lead_lsik_cm06h[90 +: 9], lead_lsik_cm06h[99 +: 9], lead_lsik_cm06h[108 +: 9], lead_lsik_cm06h[117 +: 9], lead_lsik_cm06h[126 +: 9], lead_lsik_cm06h[135 +: 9], a2_dr_cm07h[1], a2_drk_cm07h[2], a2_drk_cm07h[3], a2_pf_cm07h[3 +: 3], a2_pfk_cm07h[6 +: 3], a2_pfk_cm07h[9 +: 3], 1'b0, lead_qvk_cm06h[8], lead_qvk_cm06h[9], lead_qvk_cm06h[10], lead_qvk_cm06h[11], lead_qvk_cm06h[12], lead_qvk_cm06h[13], lead_qvk_cm06h[14], lead_qvk_cm06h[15]};
   assign miu_dcu_req_s2_valid = lead_qv_cm06h[2];
-  assign miu_dcu_req_s2_payload = {8'b0, 8'b0, 8'b0, a2_pa_cm07h[96 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[18 +: 9], lead_lsik_cm06h[144 +: 9], lead_lsik_cm06h[153 +: 9], lead_lsik_cm06h[162 +: 9], lead_lsik_cm06h[171 +: 9], lead_lsik_cm06h[180 +: 9], lead_lsik_cm06h[189 +: 9], lead_lsik_cm06h[198 +: 9], lead_lsik_cm06h[207 +: 9], a2_dr_cm07h[2], a2_dr_cm07h[2], a2_dr_cm07h[2], a2_pf_cm07h[6 +: 3], a2_pf_cm07h[6 +: 3], a2_pf_cm07h[6 +: 3], 1'b0, lead_qvk_cm06h[16], lead_qvk_cm06h[17], lead_qvk_cm06h[18], lead_qvk_cm06h[19], lead_qvk_cm06h[20], lead_qvk_cm06h[21], lead_qvk_cm06h[22], lead_qvk_cm06h[23]};
+  assign miu_dcu_req_s2_payload = {a2_rq_cm07h[16 +: 8], a2_rqk_cm07h[32 +: 8], a2_rqk_cm07h[40 +: 8], a2_pa_cm07h[96 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[18 +: 9], lead_lsik_cm06h[144 +: 9], lead_lsik_cm06h[153 +: 9], lead_lsik_cm06h[162 +: 9], lead_lsik_cm06h[171 +: 9], lead_lsik_cm06h[180 +: 9], lead_lsik_cm06h[189 +: 9], lead_lsik_cm06h[198 +: 9], lead_lsik_cm06h[207 +: 9], a2_dr_cm07h[2], a2_drk_cm07h[4], a2_drk_cm07h[5], a2_pf_cm07h[6 +: 3], a2_pfk_cm07h[12 +: 3], a2_pfk_cm07h[15 +: 3], 1'b0, lead_qvk_cm06h[16], lead_qvk_cm06h[17], lead_qvk_cm06h[18], lead_qvk_cm06h[19], lead_qvk_cm06h[20], lead_qvk_cm06h[21], lead_qvk_cm06h[22], lead_qvk_cm06h[23]};
   assign miu_dcu_req_s3_valid = lead_qv_cm06h[3];
-  assign miu_dcu_req_s3_payload = {8'b0, 8'b0, 8'b0, a2_pa_cm07h[144 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[27 +: 9], lead_lsik_cm06h[216 +: 9], lead_lsik_cm06h[225 +: 9], lead_lsik_cm06h[234 +: 9], lead_lsik_cm06h[243 +: 9], lead_lsik_cm06h[252 +: 9], lead_lsik_cm06h[261 +: 9], lead_lsik_cm06h[270 +: 9], lead_lsik_cm06h[279 +: 9], a2_dr_cm07h[3], a2_dr_cm07h[3], a2_dr_cm07h[3], a2_pf_cm07h[9 +: 3], a2_pf_cm07h[9 +: 3], a2_pf_cm07h[9 +: 3], 1'b0, lead_qvk_cm06h[24], lead_qvk_cm06h[25], lead_qvk_cm06h[26], lead_qvk_cm06h[27], lead_qvk_cm06h[28], lead_qvk_cm06h[29], lead_qvk_cm06h[30], lead_qvk_cm06h[31]};
+  assign miu_dcu_req_s3_payload = {a2_rq_cm07h[24 +: 8], a2_rqk_cm07h[48 +: 8], a2_rqk_cm07h[56 +: 8], a2_pa_cm07h[144 +: 48], 3'b0, 4'b0, 1'b0, 1024'b0, 128'b0, lead_lsi_cm06h[27 +: 9], lead_lsik_cm06h[216 +: 9], lead_lsik_cm06h[225 +: 9], lead_lsik_cm06h[234 +: 9], lead_lsik_cm06h[243 +: 9], lead_lsik_cm06h[252 +: 9], lead_lsik_cm06h[261 +: 9], lead_lsik_cm06h[270 +: 9], lead_lsik_cm06h[279 +: 9], a2_dr_cm07h[3], a2_drk_cm07h[6], a2_drk_cm07h[7], a2_pf_cm07h[9 +: 3], a2_pfk_cm07h[18 +: 3], a2_pfk_cm07h[21 +: 3], 1'b0, lead_qvk_cm06h[24], lead_qvk_cm06h[25], lead_qvk_cm06h[26], lead_qvk_cm06h[27], lead_qvk_cm06h[28], lead_qvk_cm06h[29], lead_qvk_cm06h[30], lead_qvk_cm06h[31]};
   assign miu_dcu_req_wake = '0;
   assign dcu_miu_rsp_s0_credit = '0;
   assign dcu_miu_rsp_s0_stall = '0;

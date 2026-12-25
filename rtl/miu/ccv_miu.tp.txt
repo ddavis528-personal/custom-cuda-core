@@ -26,11 +26,6 @@ tp_ids_rl_cm06h
 tp_ids_rk_cm06h
 tp_mq_fv_cm00h
 tp_mq_fe_cm00h
-tp_mq_cv_cm00h
-tp_mq_cr_cm00h
-tp_mq_ck_cm00h
-tp_mq_ce_cm00h
-tp_mq_tq_cm00h
 tp_rec_rq_cm05h
 tp_rec_rr_cm06h
 tp_rec_av_cm06h

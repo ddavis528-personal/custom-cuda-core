@@ -1375,6 +1375,81 @@
       "by": "MA (pending)",
       "date": "",
       "why": "miu_ids' read side: a read is numbered back from the free vector its release changes, the read 05 (miu_ids header), at R2 from miu_rcap's capture (13). The loop closes through DCU (the id rides the request out and the response brings it back), outside ccv_miu, so no instance chain closes it here; rs_lead and rd_rng guard the read, not its stage"
+    },
+    "u_mq.cv_cm00h": {
+      "from": "u_pass.cv_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [
+        "freens"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages), the free rule (MA-54) reading every one of miu_pass's NC = 7 candidate registers (MA 704 (c)): an entry held in a register its slot is not offering must not free; mq_tb control freens (the reference reads only the first NS registers) fails it"
+    },
+    "u_mq.cr_cm00h": {
+      "from": "u_pass.cr_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [
+        "freens"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages), the free rule (MA-54) reading every one of miu_pass's NC = 7 candidate registers (MA 704 (c)): an entry held in a register its slot is not offering must not free; mq_tb control freens (the reference reads only the first NS registers) fails it"
+    },
+    "u_mq.ck_cm00h": {
+      "from": "u_pass.ck_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [
+        "freens"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages), the free rule (MA-54) reading every one of miu_pass's NC = 7 candidate registers (MA 704 (c)): an entry held in a register its slot is not offering must not free; mq_tb control freens (the reference reads only the first NS registers) fails it"
+    },
+    "u_mq.ce_cm00h": {
+      "from": "u_pass.ce_cm02h",
+      "ahead": 4,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [
+        "freens"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages), the free rule (MA-54) reading every one of miu_pass's NC = 7 candidate registers (MA 704 (c)): an entry held in a register its slot is not offering must not free; mq_tb control freens (the reference reads only the first NS registers) fails it"
+    },
+    "u_mq.tq_cm00h": {
+      "from": "u_pass.tq_cm03h",
+      "ahead": 5,
+      "loop": [
+        "u_mq",
+        "u_pass"
+      ],
+      "assert": [],
+      "control": [
+        "freens"
+      ],
+      "by": "MA (pending)",
+      "date": "",
+      "why": "miu_mq's queue state at 01 (its header, Stages), the free rule (MA-54) reading every one of miu_pass's NC = 7 candidate registers (MA 704 (c)): an entry held in a register its slot is not offering must not free; mq_tb control freens (the reference reads only the first NS registers) fails it"
     }
   }
 }
