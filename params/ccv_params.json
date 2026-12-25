@@ -2235,6 +2235,15 @@
       "doc": "Each BTB control slot's length field: 2, 4, 6 or 8 bytes, for a call's return address and a block's end."
     },
     {
+      "name": "CCV_FET_BTB_HALF_BITS",
+      "value": 1,
+      "status": "arch",
+      "source": "FA re:FI-30 (FET F18 (14))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Each BTB entry's half bit, beside its tag: a window lists its four lowest controls in up to two ways of its set, half 0 the two lowest and half 1 the next two, both read in the one set access.",
+      "require": "CCV_FET_BTB_HALF_BITS * (1 - CCV_FET_BTB_HALF_BITS) == 0"
+    },
+    {
       "name": "CCV_FET_TAGE_BASE_ENTRIES",
       "value": 4096,
       "status": "arch",
