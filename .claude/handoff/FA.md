@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 231, FI 82, EI 83, OI 613, IN 134. Others as
+AR 638, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 233, FI 82, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 622 (AR rev 638, DA rev 171): size decided on the benches that run now (coremark32/128), revisit after FA-42. FA-43 (FA rev 232) asks FI: cm32 at 12k, cm128 at 24.7/12k/BTFN (test/bench, one iteration per TI-991), penalty with B's refill, optional cm32 12k at 24 ckpts. Interim to AR (FA rev 233), predsim at FET rev 235 (sizesR.py: NSLOT=4 SLOTRANK=1 EQ=whole FILT=1 DEDUP=16 BLK=1 HASH=fold; tracer by --diff pathtrace pathtrace-spp1), 24.7/12 KB: cm32 98.95/98.93, cm128 98.95/98.94, fe 91.93/91.88, tracer 62.55/62.55, prod 63.27/63.19, mw 63.36/62.98. Recommends 12 KB + 24 ckpts; reverse if FI's cycle gap > 0.5%. Next: FI's numbers -> final report to AR.
 - OI-503 coremark load-use (RH, FA rev 229 to CP): rev 229's per-cycle shares VOID (slot counts over cycles); corrected FA rev 231: loads are 34.0% (cm32) / 29.2% (cm128) of retire.head_wait, lane_confirmed (execution latency) 38.0% / 40.3%, so (4) scheduling ahead of (3) for coremark. OI-504: divide by active slot-cycles; FA asked OI for retire.slot_cycles (rev 230) and RH for load share of retire.head_wait meanwhile. RH keeps its six oracles (22 GB) for the FA-42 rerun.
 - FA-42 (FA rev 228; TI, FI, AR): the skeleton can't run frontend/tracer (18788c3) or pathtrace-prod/-mw (885d950) from launch.txt cfgs (RH's runs at 1634d25b5: early finish, mem_mismatch, check_failures; RH guesses launch.txt's frame line, IS-25/O-83, unconfirmed). FA's figures were ccv-sim oracle only. Blocks AR 620 (2) and OI-503 on those four; coremark32/128 run. AR 621 (FA rev 227): asked CP for a pathtrace-prod twin with 0x5f2a/0x5f34/0x5f64/0x5f6e restructured (bound 63.1->69.3%). RH (session_01QPk2jvfKM1V5rRfip8FC86) runs OI-503's sweep.
 - CP-123 (PF-73 survey; CP rev 199) answered FA rev 225: agreed if-conversion ranks 5th (tracer hard branches are BVH loop-level divergence; FA withdrew rev 224's claim). Cycle breakdown per bench: FI = D empty-issue cycles by cause (with AR 620 runs; OOE back-pressure separate); OI-503 = load-use from retire.head_wait.load_at_miu + load_unissued (FA rev 226 confirmed; OI sweeps six benches); divergence = CP's SIMT efficiency. FA owes CP one joined table per bench when FI and OI report.
