@@ -142,6 +142,8 @@ code, until they exist.
     shared 32×32 array's tree, about 24 NGD with no slack, after the front
     end (bypass, swizzle, extension, Booth recode) has moved into A+2.
     dp2's Pb shift there is about 26 and is the second risk.
+    The integer multiply's 64-bit add is on the back-end's compound
+    adder in E3 (Daniel's final-adder rule), not in E2.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
     carry-save in E2, then a compound add-round, specials and merge in E3.
     At LAT 8 (if Daniel declines RA 260) it is add and LZA in E3, then
@@ -204,7 +206,11 @@ internal opcode of 9 bits.
   window's.
 - dp4 sums exactly in fixed point (39 bits for E4M3, 67 for E5M2) and
   rounds once.
-- Integer dp4.s8 wraps at 32 bits.
+- Integer dp4.* (4×INT8) and dp8.* (8×INT4) sum with the addend and wrap
+  at 32 bits; .ss, .su, .us and .uu give each operand's signedness (ISA v1.9
+  points 48-51, 56-59). The array's Booth encoding, partition modes and
+  column-aligned dot products are in the spec tab's "Booth encoding and the
+  partitioned array"; .uu is open there (B1).
 - mul.hi uses the whole 32×32 product.
 
 **What it writes.**
