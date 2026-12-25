@@ -124,7 +124,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
-| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; predict-correct at least 97% on each performance workload, warm (DA revs 161, 164), and no fetch stall for want of a branch target (AR 604) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; each performance bench meets its own warm predict-correct floor, the best practical prediction reaches there (DA rev 168, replacing 97%; AR 613), and no fetch stall for want of a branch target (AR 604); gains past the floors are ordinary perf ideas |
 | PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each kernel's 97% floor; per-lane prediction is built where that share is significant (DA revs 160-162, AR 606) |
 
 ## Entries
@@ -2937,6 +2937,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   traversal loop, if-conversion only where a production compiler would
   apply it, and a multi-warp shape. FA then measures it against 97%, with
   PF-72 back in play. If no design meets it, the figures go to Daniel.
+- **Floors reset per bench (Daniel, DA rev 168; AR 613).** "Ok we can
+  reset the floors to match the best that we think we can do with
+  prediction on these benches. We will move forward from there treating
+  prediction improvements along all other perf improvement ideas". This
+  came after FA measured the compiler front end (FA rev 202): 91.2% warm on
+  the large rung, flat with capacity, because the lexer's and the symbol
+  lookup's tests depend on the input text. The 97% floor is replaced. Each
+  bench's floor is the warm predict-correct rate of the best predictor FA
+  judges practical for it (lane splits still count as mispredicts). F18
+  meets every floor. Past them, predictor gains, PF-72 included, are perf
+  ideas under the S1 bar. FA's per-bench table is pending; AR records it
+  here when it lands.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

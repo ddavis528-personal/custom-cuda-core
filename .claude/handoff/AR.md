@@ -413,6 +413,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   some, not the length exits; else only if-conv/dual-path (S1), not for
   v1. TAKEN TO DANIEL (AR 612 (2)); asked: front end to production form
   (CP), and whether the floor should be restated as a cost metric. No row.
+- DANIEL 12-25 (DA .166309, rev 168): "reset the floors to match the best
+  that we think we can do with prediction on these benches ... prediction
+  improvements along all other perf improvement ideas". AR 613 (.992696,
+  rev 629; FA, CP notified): FA's per-bench floor table (design, warm rate,
+  KB) -> record in PF-71; CP's tracer production forms still wanted, no
+  longer gating. The cost-metric and front-end production-form questions
+  are dropped (superseded).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
