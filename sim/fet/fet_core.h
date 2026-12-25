@@ -108,6 +108,9 @@ struct Cfg {
   /// this many cycles are binned. The assertion, CCV_FET_MIG_WAIT_BOUND,
   /// waits for CCV_OOE_DRAIN_BOUND (FA-10).
   unsigned mig_wait_watch = 64;
+  /// CCV_FET_MIG_WAIT_BOUND (TI-991, FA-10 (4)): the most cycles direction
+  /// 0's credit wait may last; past it the run fails (0: no check).
+  unsigned mig_wait_bound = 0;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   /// CCV_FET_PERFECT (F17 (2)): no I-cache or ITLB miss, no port loss. A
   /// line-buffer miss reads its line from here (the kernel's code image by

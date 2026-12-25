@@ -217,6 +217,7 @@ private:
     g.decq_max = int(ccv::prov::kDecqWarpMax);
     g.held_ahead = ccv::prov::kHeldAhead;
     g.kill_ack_bound = ccv::prov::kFetKillAckBound;   // FA-23 (1); FI-24 (2)
+    g.mig_wait_bound = ccv::prov::kFetMigWaitBound;   // FA-10 (4), TI-991
     g.fair_n = getenv("CCV_FAIR_N") ? unsigned(std::strtoul(getenv("CCV_FAIR_N"), nullptr, 0))
                                     : ccv::prov::kFairN;
     g.epoch_bits = ccv::prov::kWFetchEpoch;
@@ -308,8 +309,14 @@ private:
       if (g.l0_rec != 4 && g.l0_rec != 2) k.fail("fet model: CCV_FET_L0_REC=%u: 4 or 2", g.l0_rec);
       if (g.l0_rec != 4) k.hit("fet_l0_rec_knob");
     }
-    // F17 (8)'s warm region for the counters (a check: the oracle answers).
-    warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);
+    // F17 (8)'s warm region for the counters (a check: the oracle answers),
+    // from the kernel's oracle (TI-991, Oracle::warm_pc; 0: all warm);
+    // CCV_FET_WARM_PC overrides it (a knob, out of reported runs).
+    warm_pc_ = k.orcs.empty() ? 0 : k.orcs[0].warm_pc;
+    if (getenv("CCV_FET_WARM_PC")) {
+      warm_pc_ = std::strtoull(getenv("CCV_FET_WARM_PC"), nullptr, 0);
+      k.hit("fet_warm_pc_knob");
+    }
     if (warm_pc_) {
       k.hit("fet_warm_pc");
       g.ck_warm = [this](unsigned s, unsigned c) {

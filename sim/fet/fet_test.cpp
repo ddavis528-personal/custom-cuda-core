@@ -353,7 +353,7 @@ struct Ctx {
     va_end(ap);
     why = b;
   }
-  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; return c; }
+  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; c.mig_wait_bound = ccv::prov::kFetMigWaitBound; return c; }
   void clean(const Harness &h) {
     expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
     std::string w;
@@ -2748,7 +2748,7 @@ const char *const kControls[] = {
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
     "release-ckpt-skip", "idle-unmarked", "release-early", "redirect-target",
     // Slice 3.
-    "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "beat-twice", "held-no-step",
+    "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "mig-bound-zero", "beat-twice", "held-no-step",
     "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
     // F7.
     "noexec-skip",   "bounds-skip",    "window-skip",   "fault-nostop",

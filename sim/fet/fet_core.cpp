@@ -383,6 +383,10 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     if (x.credits >= cfg_.decq_max || brk("mig-before-credits")) { demote(s); continue; }
     bin("mig_credit_wait");
     if (now - x.mig0_at == cfg_.mig_wait_watch) bin("mig_wait_long");
+    const uint64_t bound = brk("mig-bound-zero") ? 0 : cfg_.mig_wait_bound;
+    if ((bound || brk("mig-bound-zero")) && now - x.mig0_at > bound)
+      fail("fet: warp %u has waited %llu cycles since direction 0 for OOE's drain (CCV_FET_MIG_WAIT_BOUND %llu)", x.warp,
+           (unsigned long long)(now - x.mig0_at), (unsigned long long)bound);
   }
 
   // c4: the data leads due now land in their slots, visible to D next cycle.
