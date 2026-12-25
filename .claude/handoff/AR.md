@@ -428,6 +428,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   if-conversion? say if you want one": silence = no; ASKED DANIEL whether
   to open it as a PF row. No register answer.
   CP-122 (CP rev 198): AR 613 (2) crossed CP-121; nothing open from AR 612.
+- FA re:AR-613 (FA rev 203; read alone, FA bookmark STAYS 179): floors from
+  TAGE 2K+local 23.2 KB less 0.3: cm32 96.9, cm128 97.4, FE 89.9, tracer
+  62.3 (CP-118 form). Table in PF-71. AR 614 (.993923, rev 630; FA
+  notified): accepted; tracer provisional until CP-121 forms measured;
+  asked base F18 S1 cost % to place vs bar. NEXT: FA's prod-tracer floors
+  + S1 cost; if 0.2-0.5% -> Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

@@ -2947,8 +2947,28 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   bench's floor is the warm predict-correct rate of the best predictor FA
   judges practical for it (lane splits still count as mispredicts). F18
   meets every floor. Past them, predictor gains, PF-72 included, are perf
-  ideas under the S1 bar. FA's per-bench table is pending; AR records it
-  here when it lands.
+  ideas under the S1 bar.
+- **The floors (FA rev 203, accepted by AR 614).** The design is TAGE 2K
+  plus local (256 local histories, an 8K local table): 23.2 KB of direction
+  predictor, at the knee. Each floor is its warm rate less 0.3 for the
+  model's tolerance. Lane splits count as mispredicts. Warm predict-correct
+  rates (%):
+
+  | Design | KB | coremark32 | coremark128 | front end | tracer (CP-118) |
+  |---|---|---|---|---|---|
+  | TAGE 1K | 9.8 | 95.39 | 96.12 | 90.51 | 63.06 |
+  | TAGE 1K+local | 12.0 | 96.83 | 97.42 | 89.94 | 62.64 |
+  | **TAGE 2K+local (chosen)** | 23.2 | 97.26 | 97.73 | 90.27 | 62.66 |
+  | TAGE 4K | 41.0 | 95.67 | 96.04 | 91.52 | 63.01 |
+  | TAGE 4K+local | 43.2 | 96.96 | 97.54 | 90.94 | 62.56 |
+  | TAGE 8K+local | 89.5 | 97.30 | 97.83 | 91.02 | 62.55 |
+  | TAGE 16K+local | 176.5 | 97.71 | 97.99 | 91.17 | 62.46 |
+  | **Floor** | | **96.9** | **97.4** | **89.9** | **62.3 (provisional)** |
+
+  The tracer's floor waits on FA's measurement of CP-121's production forms
+  (pathtrace-prod and pathtrace-prod-mw, compiler 885d950). The local
+  chooser costs the front end about 1.2 points; a confidence-gated chooser
+  is the first tuning rung. The base F18's S1 cost is asked of FA (AR 614).
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
