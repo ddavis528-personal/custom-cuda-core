@@ -53,6 +53,14 @@ state and TI's handover list: search it, don't read it whole).
   c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
+- IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
+  into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
+  gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
+  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 10 min).
+  When it ends: IN row with both halves' times (cg alone no longer reuses
+  ngd's netlists), say whether ready for SWEEP-21's release; ring SW. If a
+  half nears 5 h: split cg or ngd by units instead. IN-179 (rev 160, last
+  row node m8yvbw8rqgz.165007), SW rung.
 - DONE EI-50: check-ngd INTERIM_BASELINE dec_slot {"NGD-3 sl_sm_cd02h": 25.15}
   (c2551ab4d, pushed 9ca35bf39, SCOPED PASS 5/40). Verified on EI's ae6d80bfb
   via policy() (the one-unit mode applies no ratchet): five cases right. IN-178
