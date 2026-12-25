@@ -18,6 +18,8 @@
 // memop's MQ entry (miu_mq's echo and A1 view, and its lane map) and flops:
 //   - dv, the data valid on data slot a (launch R2, H+8), which is also the
 //     completion's (miu_out gates it with the syndrome, MA-28 (c));
+//   - rr, dv and not ps: a standing hit's data goes out, so miu_rec takes
+//     its reservation back (MA 708);
 //   - ccv_miu_rcu_data's lead fields: active_mask (the issue mask),
 //     phys_dst, dst_pos, dst_width (the memop's chwidth) and phys_pred;
 //   - rob_tag, and the completion state: done_row, rs_idx, the entry;
@@ -154,7 +156,10 @@ module miu_rsp #(
   output logic [NS*RTW-1:0]  pt_cm13h,      //   its tag {record, L}
   // Per lookup slot: a hitting pass that yielded (RA-28 (a)), and its tag.
   output logic [NS-1:0]      yv_cm13h,
-  output logic [NS*RTW-1:0]  yt_cm13h
+  output logic [NS*RTW-1:0]  yt_cm13h,
+  // Per address (data) slot: a standing hit's data goes out, dv and not
+  // ps, its reservation returned to miu_rec (rr; MA 708).
+  output logic [NS-1:0]      rr_cm13h
 );
 
   if (NS != 4 || NL != 32) begin : g_chk
@@ -373,16 +378,25 @@ module miu_rsp #(
   // ---- 13: the flops ------------------------------------------------------
   // The payload a slot, open when a response lands on a lookup slot its
   // memop may own; the valid while it is set or was.
+  // rr (MA 708), under dv's gate: set only with dv, so dv's own term
+  // clears it.
   logic [NS-1:0] dv_q_cm13h;
+  (* keep *) logic [NS-1:0] rr_q_cm13h;
   logic dv_en_cm12h;
   assign dv_en_cm12h = (|rq_q_cm12h) || (|dv_q_cm13h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (dv_en_cm12h) begin
-      if (rst_r01h) dv_q_cm13h <= '0;
-      else          dv_q_cm13h <= dv_d_cm12h;
+      if (rst_r01h) begin
+        dv_q_cm13h <= '0;
+        rr_q_cm13h <= '0;
+      end else begin
+        dv_q_cm13h <= dv_d_cm12h;
+        rr_q_cm13h <= dv_d_cm12h & ~ps_d_cm12h;
+      end
     end
   end
   assign dv_cm13h = dv_q_cm13h;
+  assign rr_cm13h = rr_q_cm13h;
 
   // A pass on any lookup slot may send on slot a, so the payload opens on
   // any response.

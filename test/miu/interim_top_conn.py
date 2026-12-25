@@ -97,8 +97,8 @@ CONN = {
     "form.fc_cm02h":  ("tp", "form: window fill, not built"),
     "form.fm_cm02h":  ("tp", "form: window fill, not built"),
     "form.fw_cm03h":  ("tp", "form: window fill, not built"),
-    "form.pen_cm03h": ("tp", "form: 'a row pairs now' (miu_pair's pairing): ?? miu_pair has no such output (its row read pv_d_cm03h is internal); MI to add pen_cm03h/pe_cm04h to miu_pair, or form to read a1v/a1e"),
-    "form.pe_cm04h":  ("tp", "form: slot k's entry at H-1: ?? miu_pair's pe_q_cm04h is internal (a1e_cm05h is a cycle late)"),
+    "form.pen_cm03h": ("pair.pen_cm03h", "form: 'a row pairs now': miu_pair's pen, its row-rp enable from |mv_q's delay, straight from a flop (MA 706)"),
+    "form.pe_cm04h":  ("pair.pe_cm04h", "form: slot k's entry at H-1: miu_pair's pe, a (* keep *) copy of its pe_q flops (MA 706)"),
     "form.mqa_cm02h": ("mq.a1_cm02h", "form: miu_mq's A1 view"),
     "form.mqi_cm02h": (_cat(["mq.hi_cm02h[%d +: 32]" % (e * 64) for e in reversed(range(NE))]),
                        "form: miu_mq's issue masks, entry e's at [e*IW]: the HI view's low 32 bits (issue_mask)"),
@@ -246,7 +246,7 @@ CONN = {
     "a2.l0pm_cm11h":   ("tlb.l0pm_cm11h", "a2: miu_tlb's L0"),
 
     # ---- miu_ids x1 -----------------------------------------------------------
-    "ids.lv_cm05h":  ("tp", "ids: 'A1: slot k holds a lookup, which may take its id in A2 next cycle': ?? no A1 lookup-slot valid exists (miu_lead's are 06; pair.a1v_cm05h is per address slot)"),
+    "ids.lv_cm05h":  ("tp", "ids: 'A1: slot k holds a lookup, which may take its id in A2 next cycle': ?? no A1 lookup-slot valid exists (miu_lead's are 06; pair.a1v_cm05h is per address slot; miu_pair's footprint flop own_q is H-1, tag 04, not H: unwired under MA 706 (b))"),
     "ids.tk_cm06h":  ("lead.it_cm06h", "ids: the take of slot k's preselected id (miu_lead's it)"),
     "ids.te_cm06h":  ("lead.pe_cm06h", "ids: the lookup's MQ entry ?? miu_lead's pe is a pass's entry only; a first pass's entry has no miu_lead output"),
     "ids.tp_cm06h":  ("lead.pv_cm06h", "ids: whether it is a record's pass ?? miu_lead's pv (any pass, the walker's included)"),
@@ -302,7 +302,7 @@ CONN = {
 
     # ---- miu_rec x1 (NG 1) ----------------------------------------------------
     "rec.rq_cm00h": ("tp", "rec: slot k's load spends one (the lead of its A2): " + NOLEAVE),
-    "rec.rr_cm01h": ("tp", "rec: one returned by a standing hit: ?? no single flop (rsp's dv and not ps)"),
+    "rec.rr_cm01h": ("rsp.rr_cm13h", "rec: one returned by a standing hit: miu_rsp's rr, dv and not ps per data slot, its own flop (MA 708); a loop, rsp's 13 read at rec's 01 (block 06)"),
     "rec.av_cm01h": ("tp", "rec: a load leaves the hit path: " + NOLEAVE),
     "rec.ae_cm01h": ("tp", "rec: its MQ entry: " + NOLEAVE),
     "rec.hi_cm01h": ("mq.hi_cm02h", "rec: miu_mq's echo, by entry (its flops)"),
@@ -348,8 +348,8 @@ CONN = {
     "snd.rq_cm00h": ("tp", "snd: slot k's load spends a reservation: " + NOLEAVE),
     "snd.re_cm00h": ("tp", "snd: its MQ entry: " + NOLEAVE),
     "snd.av_cm01h": ("tp", "snd: it leaves the hit path: " + NOLEAVE),
-    "snd.am_cm01h": (_cat(["agu[%d].ams_cm06h" % i for i in reversed(range(16))]),
-                     "snd: its active lanes, miu_agu8's (* keep *) copy for miu_snd, one copy to all 40 (MA 704 (b))"),
+    "snd.am_cm01h": (_cat(["agu[%d].ams_cm06h[({i}//10)*8 +: 8]" % i for i in reversed(range(16))]),
+                     "snd: its active lanes, miu_agu8's (* keep *) copies for miu_snd: copy g (ams [g*8 +: 8]) to entries g*10 .. g*10 + 9, fanout 10 (MA 704 (b), MA 706)"),
     "snd.vl_cm01h": (_agu_lanes(7, 41), "snd: its lanes' lines (miu_agu8's A2 flops), VA[47:7] of each sum"),
     "snd.ar_cm01h": ("rec.ar_cm01h", "snd: its target record (miu_rec's)"),
     "snd.pk_cm01h": ("pass.pk_cm02h", "snd: the pass picked"),

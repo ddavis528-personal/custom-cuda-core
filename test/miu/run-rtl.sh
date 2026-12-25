@@ -7,8 +7,9 @@
 #   miu_pair: test/miu/pair_tb.cpp, each address paired with its memop by
 #            arrival cycle and lead pipe, and its controls arrival (paired on
 #            the arrival slot), lag (a cycle late) and addr-lead (each address
-#            on its arrival slot: the addr_lead assertion, MA 642), each of
-#            which must fail
+#            on its arrival slot: the addr_lead assertion, MA 642), penlate
+#            (miu_form's pen a cycle late) and peslot (slot k's pe as slot
+#            k + 1's; MA 706), each of which must fail
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
 #     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
@@ -25,7 +26,8 @@
 #            from the sum without rbase << 16) and wnoc (the window compare
 #            without the carry into bit 16 + k) and amcopy (miu_snd's copy
 #            of the active lanes at A2 taken as the neighbour lane's, MA 704
-#            (b)); miu_agu8_lc the same at LC = 1,
+#            (b)) and amgrp (the last of its four copies so, MA 706);
+#            miu_agu8_lc the same at LC = 1,
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
@@ -47,6 +49,8 @@
 #     pass's echo, A1 bits and lane map from its MQ entry, reused under it,
 #     not its record's copy; MI-187) and overlap (a merged pass's mask takes
 #     a lane another pass of its record holds: merge_disjoint, MA 620),
+#     rrpass (rr, a standing hit's reservation back, set for a pass's
+#     data too; MA 708),
 #   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
@@ -178,6 +182,8 @@ control miu_cap early
 bench miu_pair test/miu/cg-build.sh miu_pair "$B/miu_pair" -- "$B/miu_pair/tb"
 control miu_pair arrival
 control miu_pair lag
+control miu_pair penlate
+control miu_pair peslot
 assert_control miu_pair addr-lead addr_lead
 bench miu_mq test/miu/cg-build.sh miu_mq "$B/miu_mq" -- "$B/miu_mq/tb"
 control miu_mq slot
@@ -215,6 +221,7 @@ control miu_agu8 lane0
 control miu_agu8 noshift
 control miu_agu8 wnoc
 control miu_agu8 amcopy
+control miu_agu8 amgrp
 bench miu_agu8_lc test/miu/cg-build.sh miu_agu8_lc "$B/miu_agu8_lc" -- "$B/miu_agu8_lc/tb"
 control miu_agu8_lc lcl1
 bench miu_cred test/miu/cg-build.sh miu_cred "$B/miu_cred" -- "$B/miu_cred/tb"
@@ -264,6 +271,7 @@ control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
 control miu_rsp mq-read-after-free
+control miu_rsp rrpass
 assert_control miu_rsp overlap merge_disjoint
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy

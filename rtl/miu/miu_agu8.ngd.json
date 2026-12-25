@@ -147,9 +147,9 @@
     },
     "ams_cm06h": {
       "required": 0.0,
-      "by": "MA (MA 704 (b))",
-      "date": "2026-12-24",
-      "why": "The active lanes at A2, miu_cap's am_cm05h a cycle on: a (* keep *) copy for miu_snd's am, straight from its flop (out 0; MA 704 (b))."
+      "by": "MA (MA 706)",
+      "date": "2026-12-25",
+      "why": "The active lanes at A2, miu_cap's am_cm05h a cycle on: SC (4) (* keep *) copies for miu_snd's am, one per group of 10 miu_snd instances (MQ entries g*10 .. g*10 + 9), each straight from its flop (out 0; MA 704 (b), MA 706: fanout 10, one INV stage)."
     }
   }
 }
