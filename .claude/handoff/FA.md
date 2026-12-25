@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 156) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 157) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 629, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 204, FI 73, EI 83, OI 613, IN 134. Others as
+AR 629, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 206, FI 73, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- FA-39 (FA rev 206): F18 first draft in FET rev 157, to AR for review (shape: B stage + per-slot FTQ, BTB 1K x2, TAGE 2K+local 24.7 KB, RAS 8, indirect 256, ckpt +106 b). FA rev 205: same-tag allocation rule (predsim5.py, FILT=1) lifts cm128 at delay 16 to 96.03; cm128 floor provisional 95.2. Open (F18 (11)): block-indexed predsim confirm, BP_LOOP 2 vs 3 + FTQ depth, BTB size, F16 placement/NGD. Asks of TI (params) and FI (model) wait on AR's answer.
 - FA rev 204 corrects rev 203: design is 24.7 KB (local hist per slot). Update delay 4/16 (sizes3.py): cm32/fe/tracer hold; cm128 97.73->96.23/94.15 (identical warps each mispredict before a sibling's update lands; TAGE alone 96.20->92.84). Floors: cm32 96.9, fe 89.9, tracer 62.2 firm; cm128 93.8 provisional, re-based on FI's model. TODO before F18 final: price an update filter (no second allocation for a pending (table,index)) in predsim.
 - AR 613 (DA rev 168): 97% replaced by per-bench floors = best practical prediction. FA rev 203 proposed: design TAGE 2K+local (256x16 local hist, 8K lpht, ~23.2 KB direction predictor); floors (rate-0.3) cm32 96.9, cm128 97.4, frontend 89.9, tracer CP-118 form 62.3. Table: FA/sizes.py, sizes2.py (scratch outputs sz_*.err, s2_*.err). Further rungs (bigger, SC-style chooser: chooser costs frontend 1.2 pts, PF-72) by S1 bar. NEXT: write F18 on this basis (task #10, unblocked).
 - AR 612 (DA rev 167): the floor binds realistic workloads, the tracer included (option (a) not adopted). FA measures CP's realistic tracer forms rung by rung, PF-72 included, once released; sizes F18 against coremark32 meanwhile. FA rev 202: front end (release 18788c3, scratch bench/frontend, warm 0x4b42) warm large 91.2%, saturated by capacity (91.0 at 18-bit); misses are lexer/lookup data tests (0x123e, 0x12b0.., 0x1386/92, 0x107e). To Daniel via AR.

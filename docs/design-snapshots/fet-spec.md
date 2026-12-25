@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=156 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 156 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=157 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 157 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -852,6 +852,108 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
 - **Bins.** Every F17 (7) bin has a \_warm twin counted by this rule, and so does each F18 stall bin. The model may take the boundary from the oracle, since a model-only counter is a check: a branch is warm when its oracle seq is at least the seq of its warp’s first record at the boundary PC. CP’s launch.txt carries the boundary as \`warm \<record pc>\` (CP-119, from compiler 5d07cbb). CP’s export finds it as the first record pc where a one-pass and a multi-pass run of the image part, checks that the one-pass run never issues it, and fails below 20,000 warm control records. kernel.cfg’s WARM\_PC equals it (TI). The pc moves with every build, so it is read from launch.txt, never from this spec.
 - **Measured** (predsim2, update delay 0, N = 2, warm region), as BTFN / TAGE / TAGE + local / large: coremark32 63.0 / 95.7 / 96.96 / 97.71; coremark128 63.0 / 96.0 / 97.5 / 97.99, flattered by its identical warps. F18 sizes against the warm figure and reports whole-run and cold-region figures beside it.
 - **The tracer misses the floor at every rung** (rev 153; FA register rev 197, with AR for Daniel). Warm, by difference: BTFN 46.7 / TAGE 63.0 / TAGE + local 62.6 / large 62.5. 28.1% of its resolutions split the warp’s lanes. PF-72’s rungs lower it (53.5 to 59.9), and even a perfect split predictor would reach only 90.6%. Each lane scored as its own thread, a CPU’s view, gets 84.2%. The misses are BVH traversal’s stack-loop exit, leaf test, back edge and slab test. Until Daniel rules, F18 is sized against CoreMark, and the tracer is reported.
+
+### F18. The predictor, v1 (FA, rev 157, a first draft for AR; AR 604, 607, 611, 613; DA revs 162, 166 to 168; FA register revs 191 to 205)
+
+F18 replaces F5’s and F17 (3)’s prediction rules once FI’s model meets the floors in (1). Until then CCV\_FET\_PRED stays btfn. Everything sized here is *prov.*, and every size beyond the floors is tuning under Daniel’s S1 bar (AR 611, 613).
+
+**1) Floors (AR 613, DA rev 168).** Each figure is warm predict-correct by F17 (7) and (8), with a lane split counted as a mispredict (DA rev 162). F18’s design meets every floor in FI’s model. A larger table, a better chooser, PF-72’s per-lane prediction or any other rung goes by the S1 bar like any performance idea.
+
+| Bench | Floor | Status | Basis (FA’s predsim, the design in (3), update delayed 4 and 16 branches) |
+| --- | --- | --- | --- |
+| coremark32 (-priv, N = 2) | 96.9 | firm | 97.25 / 97.20, less 0.3 |
+| coremark128 (-priv, N = 2) | 95.2 | provisional | 95.52 / 96.03 with (6)’s same-tag rule, less 0.3. Its four warps make the figure sensitive to update timing, so it is re-based on FI’s model of this design |
+| front end (CP-120) | 89.9 | firm | 90.32 / 90.31, less 0.3. The misses are the lexer’s and the symbol lookup’s data-dependent tests; no size moves them (FA register rev 202) |
+| tracer (CP-118’s port) | 62.2 | firm | 62.65 / 62.51, less 0.3. 28.1% of its resolutions are lane splits |
+| tracer, production forms (AR 612 (1)) | set the same way when CP releases them |  |  |
+
+The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73). The direction predictor’s storage against its warm rate on the four benches is in FA register rev 203: 9.8 KB to 176.5 KB. The design in (3) is the knee; 176 KB gains under a point.
+
+**2) Shape: a prediction stage B ahead of A, through a fetch-target queue.** This removes D’s taken bubble and the stop behind a ret, which AR 607 calls defects.
+
+- **Blocks.** For each slot, B predicts *fetch blocks*. A block runs from the slot’s predict PC to the end of its 32-byte aligned window, or to the first control instruction predicted taken, whichever comes first. B writes each block to the slot’s fetch-target queue (FTQ, 4 entries). A block holds its start PC, its end, the next PC, and for each control it lists: the offset, the kind, pred\_taken and the predicted target.
+- **A follows the FTQ.** Today A reads chunk + 16 (F1). Under F18, A reads the chunks of the FTQ’s head block in order, one a cycle under the same room rule, and goes from a block’s last chunk to the next block’s first chunk with no lost cycle. A waits only on an empty FTQ. D and U keep their rates and rules. For each control instruction, D takes pred\_taken and the predicted target from its block.
+- **B’s pipe.** B1 indexes and reads the BTB, TAGE, base, chooser and local-history tables. B2 compares tags, reads the local table, the RAS and the indirect table. B3 selects, forms the next PC, updates the history and writes the FTQ. A slot’s next lookup starts the cycle after its B3: a 3-cycle loop per slot (CCV\_FET\_BP\_LOOP, 3; the model also runs 2, to price a faster loop). At up to 32 bytes per block, that is about 10.7 bytes a cycle a slot, against D’s 6.5 at two instructions a cycle.
+- **Two lookups a cycle.** B runs two pipes shared by the four slots, which are picked round-robin among slots with FTQ room. Each structure is banked two ways by a window-address bit, and on a bank conflict the later lookup waits a cycle.
+- **Restarts.** A redirect, switch, launch or restore starts the stream as today: F1’s and F6’s timings are unchanged, and A reads sequentially from the stream PC. B’s first lookup for the new PC starts at A’s first cycle. When that block lands, A follows it. If A has already read past a taken control in it, A’s later chunks leave the queue and A goes to the block’s next PC. D holds a control instruction until its block has landed (issue gate term (5)), so a control is never issued unpredicted. Each cycle D waits for that counts in bp\_late.
+
+**3) Structures.** These are shared by the four slots unless marked per slot, and the RTL holds them in MACRO-1 forms; F16 places them.
+
+| Structure | Size | Notes |
+| --- | --- | --- |
+| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, kind 3 and target 23 (direct only). About 9 KB | Kinds: branch, jump, call, ret, register jump |
+| TAGE base | 4,096 x 2 bits | Indexed by PC |
+| TAGE tagged tables | 5 x 2,048 x (tag 10, counter 3, useful 2) | Histories 4, 8, 16, 32 and 64, plus 16 bits of path |
+| Local histories | per slot, 256 x 16 bits | Indexed by PC |
+| Local table | 8,192 x 2 bits | Indexed by a hash of the PC and the local history |
+| Chooser | 4,096 x 2 bits | Indexed by PC |
+| Indirect target table | 256 x (tag 8, target 23), about 1 KB | Indexed by a hash of the PC and the global history |
+| RAS | per slot, 8 x 23 bits | flops |
+| Global and path history | per slot, 64 + 16 bits | flops |
+| FTQ | per slot, 4 blocks | flops |
+| Checkpoint additions | 16 x 106 bits: history 80, RAS top-of-stack pointer 3 and entry 23 | flops, beside F4’s |
+
+The direction predictor is 24.7 KB (FA register rev 204). Each table row serves both of a window’s control slots, indexed by the window and the history. predsim indexes by branch PC, so FA confirms the floors in this block-indexed form before F18 is final (open, (11)).
+
+**4) Prediction rules.**
+
+- **Branch** (guarded direct) listed in its window: direction from TAGE, the local table and the chooser. If taken, the next PC is the BTB target.
+- **Jump and call** listed: taken. A call pushes its PC + bytes(ilen) onto the slot’s RAS. Overflow drops the oldest entry, and each mispredict that costs counts in ras\_over.
+- **Ret** listed: B pops the RAS, and the next PC is the popped entry. The ret no longer stops its group (F5). The stopped rule stays only for a ret that meets an empty RAS, counted in ret\_stop.
+- **Register jump** listed: an indirect-table hit gives the target. A miss stops the group as a ret does today, counted in ind\_wait.
+- **A control the block did not list** is a BTB miss, and D finds it.
+  - A jump or call: D redirects B and A to its target (the target add of F5). FTQ and queue are flushed, and the lost cycles count in btb\_miss.
+  - A guarded branch: D predicts it by BTFN (F17 (4)), with a decode redirect if backward, also in btb\_miss.
+  - A ret or register jump: D sends B its kind, B pops the RAS or reads the indirect table, and the slot continues there, also in btb\_miss.
+  - D allocates the window’s BTB entry for that control.
+- **A listed control that D does not find** at its offset, or finds of another kind, is a false hit. D invalidates that control slot and redirects to the block’s fall-through, counted in btb\_false.
+
+All BTB misses, a control’s first encounter included, are capacity stalls, measured and sized under the S1 bar (AR 611). A taken prediction is correct only if every active lane of the group took it, and for a ret or register jump only if branch\_target equals the predicted target (AR-24 (b)).
+
+**5) Predicted targets to OOE.** A predicted ret’s or register jump’s target goes to OOE on ccv\_fet\_ooe\_ptgt, as TI-982 defines it. OOE compares it with RCU’s branch\_target, and a difference is a redirect with stay for a ret.
+
+**6) Speculative history, repair and training.**
+
+- **History.** B3 shifts each listed branch’s predicted direction into the slot’s global history, in block order, up to and including a taken one. Each taken control also shifts two PC bits into the path history.
+- **Checkpoint.** A branch’s checkpoint (F4) also holds the slot’s history as of its prediction, and the RAS top-of-stack pointer and entry.
+- **Redirect for checkpoint c.** The slot’s history becomes c’s, shifted by the outcome of the side the redirect picks (F6), and the RAS pointer and top entry come from c. The FTQ is flushed, and B restarts at the picked PC as in (2).
+- **Demotion and restore.** These clear the slot’s history, RAS and FTQ. Nothing of the predictor migrates, so ccv\_fet\_pca\_mig is unchanged.
+- **Training at resolution.** The ckpt\_free or redirect for a branch trains the tables by a read-modify-write. Each checkpoint keeps the branch’s PC and history for this; the PC is FET’s group PC at the checkpoint. A lane split trains nothing. An update queue of 8 a bank takes the writes in cycles when B does not read that bank. A full queue drops the update, counted in upd\_drop.
+- **Allocation.** TAGE allocates on a mispredict, by its usual rule. An allocation that finds its own tag already in the target entry trains that entry instead of re-allocating it (FA register rev 205). Without that rule, coremark128’s sibling warps each re-allocate the same entry.
+- **Local histories** are written at B3 with the predicted direction, and are repaired only by training: a mispredict’s local history stays wrong until its next resolution. The chooser trains when the two halves disagree.
+- **Register jumps.** The indirect table’s target is written on each register jump’s redirect.
+
+**7) Stall bins.** Each bin below has a \_warm twin (F17 (8)).
+
+- *Target class, defects (AR 607).* By design these stay at zero apart from the cases named. FI reports them, and a figure above zero outside those cases is a defect against F18.
+  - taken\_bubble: D lost an issue cycle at a predicted-taken control because the target’s bytes were not in the queue.
+  - ret\_stop: a ret met an empty RAS.
+  - ind\_wait: a register jump missed the indirect table.
+  - bp\_late: D waited for a block’s prediction on a restart.
+- *Capacity class, tuning (AR 607, 611):* btb\_miss, btb\_false, ras\_over, bank\_conflict, upd\_drop and ckpt\_full.
+
+**8) Checkpoints.** ckpt\_full is about 9% of coremark32’s warm cycles under BTFN (FI rev 73). A better predictor lets fetch run further ahead, so ckpt\_full rises. F18 keeps 4 checkpoints a slot. FI reports ckpt\_full\_warm with F18 on, and FA brings it to AR for PF-17 under the S1 bar, with OOE’s RAT checkpoints priced beside FET’s.
+
+**9) What F18 supersedes, once its model meets the floors.**
+
+- F5’s ret rule: a ret stops its group only on an empty RAS.
+- F17 (3) and (4): BTFN at D becomes the BTB-miss fallback for a branch.
+- F1’s A rule: A follows the FTQ, not chunk + 16.
+- F1’s issue gate gains term (5): a control’s block has landed.
+
+**10) Asks that follow once AR accepts F18.**
+
+- TI: params for the sizes in (3), CCV\_FET\_BP\_LOOP, and CCV\_FET\_PRED’s value f18.
+- FI: the model of (2) to (7), with the bins and the microtests, each with a negative control, and the floors’ table on the four benches.
+- AR: the floors, and the 1,696 flops of checkpoint additions.
+- OA: no OOE change beyond ptgt (TI-982).
+
+**11) Open, FA’s.**
+
+- (a) Confirm the floors in predsim with (3)’s block indexing and B3’s local-history write.
+- (b) Price CCV\_FET\_BP\_LOOP 2 against 3, and FTQ depth, on the short-block kernels.
+- (c) Size the BTB against the front end and CP’s larger kernels (AR 611).
+- (d) Place B in F16’s partition, with its NGD per stage, before EI and FI write RTL.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
