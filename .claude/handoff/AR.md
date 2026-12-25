@@ -518,6 +518,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   traversal, then (2); coremark (4) before (3); sel off; f8e394b pinned
   only after FI cycles show gain. WATCH: FA on whether a HW reconvergence
   hint is needed (-> new PF item, Daniel).
+- FA rev 234 (re:CP-124): f8e394b's layout alone moves pathtrace-prod by
+  2.2 pts, more than the 12 KB rung's 0.08-0.38 loss; strengthens 12 KB;
+  divergent floors re-base per pin (already AR 619 (3)). FYI.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
