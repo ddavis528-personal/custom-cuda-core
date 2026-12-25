@@ -2963,12 +2963,30 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   | TAGE 4K+local | 43.2 | 96.96 | 97.54 | 90.94 | 62.56 |
   | TAGE 8K+local | 89.5 | 97.30 | 97.83 | 91.02 | 62.55 |
   | TAGE 16K+local | 176.5 | 97.71 | 97.99 | 91.17 | 62.46 |
-  | **Floor** | | **96.9** | **97.4** | **89.9** | **62.3 (provisional)** |
+  | **Floor** | | **96.9** | **93.8 (provisional)** | **89.9** | **62.2** |
 
   The tracer's floor waits on FA's measurement of CP-121's production forms
   (pathtrace-prod and pathtrace-prod-mw, compiler 885d950). The local
   chooser costs the front end about 1.2 points; a confidence-gated chooser
   is the first tuning rung. The base F18's S1 cost is asked of FA (AR 614).
+
+  Corrected by FA rev 204 (AR 615). In FET a table update lands at
+  resolution, about 28 cycles after fetch. FA reran the chosen design with
+  updates landing 0, 4 and 16 branches late:
+
+  | Delay | coremark32 | coremark128 | front end | tracer (CP-118) |
+  |---|---|---|---|---|
+  | 0 | 97.26 | 97.73 | 90.27 | 62.66 |
+  | 4 | 97.25 | 96.23 | 90.32 | 62.65 |
+  | 16 | 97.20 | 94.15 | 90.31 | 62.51 |
+
+  coremark128's four identical warps each mispredict, and each allocates,
+  before a sibling's update lands. With local histories kept per slot, the
+  design is 24.7 KB. AR 615 holds that identical warps are the normal GPU
+  case, so the base design remedies this, rather than the floor absorbing
+  it. FA prices an allocation filter and an early-training remedy (a
+  speculative update at predict, or a bypass of resolved outcomes) and then
+  sets coremark128's floor. FI's cycle model re-bases it after that.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

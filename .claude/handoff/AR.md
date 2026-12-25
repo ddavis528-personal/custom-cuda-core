@@ -434,6 +434,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   notified): accepted; tracer provisional until CP-121 forms measured;
   asked base F18 S1 cost % to place vs bar. NEXT: FA's prod-tracer floors
   + S1 cost; if 0.2-0.5% -> Daniel.
+- FA rev 204 (.217848; corrects 203): update delay 4/16 -> cm128 96.2/94.15
+  (identical warps all miss+allocate before sibling update); floors cm32
+  96.9, FE 89.9, tracer 62.2 firm, cm128 93.8 provisional; 24.7 KB. AR 615
+  (.995173, rev 631; FA notified): loss is the design's to fix; price
+  allocation filter + early-training (spec update / outcome bypass) in base
+  F18, set cm128 floor from best practical; measure prod-mw tracer with
+  delays; AR 614 asks stand. FA has not yet answered AR 614.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
