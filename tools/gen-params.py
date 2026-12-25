@@ -422,6 +422,12 @@ def selftest(d):
              # OA 778 (3): two stages on the prediction's link reach the
              # instruction's path to rename, and the require refuses it.
              ("link_n('fet_ooe_ptgt')", "links", 2, "CCV_LAT_PTGT_SLACK"),
+             # FA-40 (FET F18 (6)): a sixth table's 128-bit history passes the
+             # 64-bit global history; a 24-byte block is no power of 2; the
+             # predictor flag is a flag.
+             ("CCV_FET_TAGE_TABLES", "value", 6, "CCV_FET_GHIST_BITS"),
+             ("CCV_FET_BLOCK_BYTES", "value", 24, "CCV_FET_BLOCK_BYTES"),
+             ("CCV_FET_PRED_F18", "value", 2, "CCV_FET_PRED_F18"),
              ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
              # MA-62: the kill's completions bound follows the records, and
              # MIU's quiesce and RAU's kill limit follow it; RCU's kill drain

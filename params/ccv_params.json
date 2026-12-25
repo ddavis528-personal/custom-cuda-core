@@ -2134,6 +2134,262 @@
       "doc": "FET's byte queue, the bytes between the I-cache and the length decoder (FET F15 (12)): whole chunks, at least three."
     },
     {
+      "name": "CCV_FET_PRED_F18",
+      "value": 0,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (1))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "CCV_FET_PRED_F18 * (1 - CCV_FET_PRED_F18) == 0",
+      "doc": "1 selects F18's predictor: FET's model reads it in place of its CCV_FET_PRED=f18 knob. The stub never reads it. 0 until FI's model meets F18 (1)'s floors; CCV_FET_PRED_BTFN stays as the predictor for a branch the BTB misses (F18 (4))."
+    },
+    {
+      "name": "CCV_FET_BP_LOOP",
+      "value": 3,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "F18's prediction loop, in cycles (B)."
+    },
+    {
+      "name": "CCV_FET_BP_PIPES",
+      "value": 2,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "F18's prediction pipes (B)."
+    },
+    {
+      "name": "CCV_FET_BP_BANKS",
+      "value": 2,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "F18's predictor banks (B)."
+    },
+    {
+      "name": "CCV_FET_FTQ_BLOCKS",
+      "value": 4,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_FTQ_BLOCKS) == CCV_FET_FTQ_BLOCKS",
+      "doc": "Fetch-target queue depth, in fetch blocks, per slot (B)."
+    },
+    {
+      "name": "CCV_FET_BLOCK_BYTES",
+      "value": 32,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "(2 ** clog2(CCV_FET_BLOCK_BYTES) == CCV_FET_BLOCK_BYTES) * ((CCV_FET_BLOCK_BYTES // CCV_FET_CHUNK_BYTES) * CCV_FET_CHUNK_BYTES == CCV_FET_BLOCK_BYTES) == 1",
+      "doc": "A fetch block, in bytes (B): a power of 2 and whole chunks."
+    },
+    {
+      "name": "CCV_FET_L0_ENTRIES",
+      "value": 16,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_L0_ENTRIES) == CCV_FET_L0_ENTRIES",
+      "doc": "The L0 predictor's entries per slot (B)."
+    },
+    {
+      "name": "CCV_FET_BTB_WINDOWS",
+      "value": 1024,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "(2 ** clog2(CCV_FET_BTB_WINDOWS) == CCV_FET_BTB_WINDOWS) * ((CCV_FET_BTB_WINDOWS // CCV_FET_BTB_WAYS) * CCV_FET_BTB_WAYS == CCV_FET_BTB_WINDOWS) == 1",
+      "doc": "BTB entries, each a fetch block's window (sets are CCV_FET_BTB_WINDOWS / CCV_FET_BTB_WAYS)."
+    },
+    {
+      "name": "CCV_FET_BTB_WAYS",
+      "value": 4,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "BTB ways."
+    },
+    {
+      "name": "CCV_FET_BTB_TAG_BITS",
+      "value": 10,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "BTB tag width, in bits."
+    },
+    {
+      "name": "CCV_FET_BTB_CTRL_SLOTS",
+      "value": 2,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Control-transfer slots per BTB entry. A target is CCV_W_CODE_IMAGE - 1 bits, as CCV_FET_CKPT_PRED_BITS' pc term."
+    },
+    {
+      "name": "CCV_FET_BTB_LEN_BITS",
+      "value": 2,
+      "status": "arch",
+      "source": "FA re:FI-28 (8) (FET F18 (3))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Each BTB control slot's length field: 2, 4, 6 or 8 bytes, for a call's return address and a block's end."
+    },
+    {
+      "name": "CCV_FET_BTB_HALF_BITS",
+      "value": 1,
+      "status": "arch",
+      "source": "FA re:FI-30 (FET F18 (14))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Each BTB entry's half bit, beside its tag: a window lists its four lowest controls in up to two ways of its set, half 0 the two lowest and half 1 the next two, both read in the one set access.",
+      "require": "CCV_FET_BTB_HALF_BITS * (1 - CCV_FET_BTB_HALF_BITS) == 0"
+    },
+    {
+      "name": "CCV_FET_TAGE_BASE_ENTRIES",
+      "value": 4096,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_TAGE_BASE_ENTRIES) == CCV_FET_TAGE_BASE_ENTRIES",
+      "doc": "TAGE's base (bimodal) table entries."
+    },
+    {
+      "name": "CCV_FET_TAGE_TABLES",
+      "value": 5,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "TAGE's tagged tables; table i (from 0) uses CCV_FET_TAGE_HIST_MIN * 2^i bits of global history."
+    },
+    {
+      "name": "CCV_FET_TAGE_ENTRIES",
+      "value": 2048,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_TAGE_ENTRIES) == CCV_FET_TAGE_ENTRIES",
+      "doc": "Entries per TAGE tagged table."
+    },
+    {
+      "name": "CCV_FET_TAGE_TAG_BITS",
+      "value": 10,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "TAGE tag width, in bits."
+    },
+    {
+      "name": "CCV_FET_TAGE_CTR_BITS",
+      "value": 3,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "TAGE prediction counter width, in bits."
+    },
+    {
+      "name": "CCV_FET_TAGE_U_BITS",
+      "value": 2,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "TAGE usefulness counter width, in bits."
+    },
+    {
+      "name": "CCV_FET_TAGE_HIST_MIN",
+      "value": 4,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "The shortest TAGE history, in bits (table 0's)."
+    },
+    {
+      "name": "CCV_FET_GHIST_BITS",
+      "value": 64,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "CCV_FET_TAGE_HIST_MIN * 2 ** (CCV_FET_TAGE_TABLES - 1) <= CCV_FET_GHIST_BITS",
+      "doc": "Global history, in bits: the longest TAGE table's history fits in it."
+    },
+    {
+      "name": "CCV_FET_PATH_HIST_BITS",
+      "value": 16,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "Path history, in bits."
+    },
+    {
+      "name": "CCV_FET_LHT_ENTRIES",
+      "value": 256,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_LHT_ENTRIES) == CCV_FET_LHT_ENTRIES",
+      "doc": "Local history table entries per slot."
+    },
+    {
+      "name": "CCV_FET_LHIST_BITS",
+      "value": 16,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "doc": "A local history, in bits."
+    },
+    {
+      "name": "CCV_FET_LPHT_ENTRIES",
+      "value": 8192,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_LPHT_ENTRIES) == CCV_FET_LPHT_ENTRIES",
+      "doc": "Local pattern table entries."
+    },
+    {
+      "name": "CCV_FET_CHOOSER_ENTRIES",
+      "value": 4096,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_CHOOSER_ENTRIES) == CCV_FET_CHOOSER_ENTRIES",
+      "doc": "Chooser entries (global versus local)."
+    },
+    {
+      "name": "CCV_FET_RAS_ENTRIES",
+      "value": 8,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_RAS_ENTRIES) == CCV_FET_RAS_ENTRIES",
+      "doc": "Return-address stack entries per slot."
+    },
+    {
+      "name": "CCV_FET_UPDQ_ENTRIES",
+      "value": 8,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (12))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_UPDQ_ENTRIES) == CCV_FET_UPDQ_ENTRIES",
+      "doc": "Predictor update queue entries per bank (training rides on ckpt_free and the redirect)."
+    },
+    {
+      "name": "CCV_FET_UPD_DEDUP",
+      "value": 16,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (12))",
+      "decided_at": "FET and DEC architecture session",
+      "require": "2 ** clog2(CCV_FET_UPD_DEDUP) == CCV_FET_UPD_DEDUP",
+      "doc": "The update duplicate filter's entries."
+    },
+    {
+      "name": "CCV_FET_CKPT_PRED_BITS",
+      "value": 141,
+      "status": "arch",
+      "source": "FA-40 (FET F18 (6)), FA re:FI-28 (9), (10)",
+      "decided_at": "FET and DEC architecture session",
+      "derive": "CCV_FET_GHIST_BITS + CCV_FET_PATH_HIST_BITS + clog2(CCV_FET_RAS_ENTRIES) + clog2(CCV_FET_RAS_ENTRIES + 1) + (CCV_W_CODE_IMAGE - 1) + CCV_FET_LHIST_BITS + clog2(CCV_FET_LHT_ENTRIES) + clog2(CCV_FET_TAGE_TABLES + 1) + 4",
+      "doc": "Bits each F4 checkpoint gains for F18: global and path history, the RAS's top-of-stack pointer, valid count and top entry (a pc, CCV_W_CODE_IMAGE - 1 bits, the code image's halfwords), a local history and its table index, the lookup's provider table and its four predictions (provider, alternate, TAGE, local; FA re:FI-28 (9), (10))."
+    },
+    {
       "name": "CCV_SYU_KILL_ACK_BOUND",
       "value": 8,
       "status": "provisional",
