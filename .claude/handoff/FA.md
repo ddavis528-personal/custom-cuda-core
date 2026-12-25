@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 639, OA 778, TI 984, IS 240, CP 200, WA 230, SA 8, FA 238, FI 83, EI 83, OI 613, IN 134. Others as
+AR 639, OA 778, TI 984, IS 240, CP 201, WA 230, SA 8, FA 239, FI 83, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- CP-125 (CP rev 201): layout for reconvergence released 548a464 (default on; sel on). FA rev 239 (AR 623 after + FA-45): recon.py on 548a464 prod (warm 0x4b4a): 0 invariant breaks, 7.58 lanes (base 3.34), 1.41M groups; all late splits are fairness's. FA-45 asks AR: CCV_FAIR_N 48 -> 1024 (prod groups 1.41M@48, 1.62M@256, 1.120M@1024, 1.1198M@4096, 1.1196M off; tracer warm 0x493c 1.96M@48, 1.72M@1024, 1.66M off); FI's sweep-fair.sh confirms cycles before TI moves it. Predsim 548a464 24.7/12: fe 92.03/92.00, tracer 65.83/65.95, prod 48.58/48.61 (split share 40.81%; lane-agreeing 82.1% vs base 81.0%). Proposed floors for divergent benches over lane-agreeing resolutions. Oracles: scratchpad bench/o6 (cfgs k6; cc5 = 548a464 release).
 - TI-997 (TI rev 984): F18 params landed 363fad9fc; FA rev 238 confirmed BTB_WINDOWS = entries (256 sets), CKPT_PRED_BITS 141 derive (12 KB rung gives 140 by itself), HALF_BITS; optional: derive the literal 4 predictions from ways x slots. cm128 one iteration now peaks 8.1 GB in FI's model.
 - FI-33 (FI rev 83) answered FA rev 237, FET rev 239: F18 (9) and (4)'s ret bullet marked as the rule after OI-501 (every ret stops its group until then, per (14)). FI-31 closed (3e91d4b30). FI's FA-43/44 runs: cm32 done, cm128 and release-vs-base running.
 - AR 623 (AR rev 639) answered FA rev 235: (2) recon.py (FA/recon.py <oracle.jsonl> <warm>: CFG from the oracle, ipdoms, each divergent split on time/late at its ipdom, AR's invariant per region). Base pathtrace-prod: with fairness off (CCV_FAIR_N=100000000 gen-oracle into bench/o5) all 7,799 invariant-ok splits on time -> no HW hint, no PF item. Breakers: layout (55% of splits; loop-body arms jumping to header 0x5d96 = the 4 traversal branches, fix single latch at top PC; blocks past join 0x7fda->0x4e54, 0x704c->0x711a) and FAIR_N 48 (3,229 late at ok regions) -- but fairness off costs +53% issue groups today (1.94 vs 3.34 lanes). Keep N 48 until CP's layout lands, then sweep-fair.sh and ask TI to raise it. Before: 3.34 (base) / 3.10 (f8e394b) lanes, 33%/34% on time. After: rerun on CP's flag. (6) FA-44: FI runs coremark32/128 f8e394b kernels/ vs kernels-base/ (after FA-43); TI asked whether S1 can run from an unpinned release's exports.
