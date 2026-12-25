@@ -3045,6 +3045,22 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   and then revisit when we have more to judge" (AR 622). The size is
   decided on coremark32 and coremark128 cycles, with predsim rates on all
   six. It is revisited when the other four run.
+  Interim (FA rev 233, row .253320; predsim, FET rev 235, 16 checkpoints):
+
+  | Bench | 24.7 KB | 12 KB |
+  |---|---|---|
+  | coremark32 | 98.95 | 98.93 |
+  | coremark128 | 98.95 | 98.94 |
+  | front end | 91.93 | 91.88 |
+  | tracer | 62.55 | 62.55 |
+  | pathtrace-prod | 63.27 | 63.19 |
+  | pathtrace-prod-mw | 63.36 | 62.98 |
+
+  FA recommends 12 KB, pending FI's coremark cycles (FA-43); a cycle gap
+  over 0.5% would reverse it. FA would spend some of the saving on 24
+  checkpoints (1,128 flops; coremark32 -5.2% cycles), if OA can take the
+  wider ckpt_id. Coremark32 so far: 2,454,917 cycles at 24.7 KB against
+  3,940,729 under BTFN.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

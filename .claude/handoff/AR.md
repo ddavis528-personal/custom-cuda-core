@@ -501,6 +501,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rungs vs BTFN, penalty, predsim rates on all six, and a recommendation,
   without waiting on FA-42. WHEN FA ANSWERS: take the size to Daniel;
   revisit when the other four benches run. (Answers AR's S1-blind question.)
+- FA rev 233 (interim .253320, FA-43 .252298): predsim, 12 KB within 0.08
+  pt on 5 benches, -0.38 on prod-mw (62.98, under its 63.1 floor). FA recs
+  12 KB + 24 ckpts (1,128 flops, OA's ckpt_id), pending FI cycles (FA-43;
+  >0.5% gap reverses). CHECK AT DECISION: FA proposes prod-mw floor 62.9 at
+  12 KB, but rate - 0.3 gives 62.7; and 24 ckpts are OA/TI's param, not
+  FA's. Take to Daniel when FI's cm32/cm128 cycles land.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
