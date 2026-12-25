@@ -3142,7 +3142,7 @@ module rau_ctx #(
   localparam int CRW = $clog2(CR_DEPTH + 1);
   logic [CRW-1:0] crq_ca02h [8];   // ao, dm, sy, mc, fl, rm, fm, pm
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),
-    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .REFUND_W(1)) u_ao (
+    .PAY_W(2 + WW + WT1 + WCT + 5 + WBC + WSL), .NTHR(2), .THRESH(TH21), .THR_OUT(1'b1), .REFUND_W(1)) u_ao (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(eaov_s_ca02h), .stall(1'b0), .credit_in(aocr_ca01h),
     .refund_n(aorf_ca02h), .lead_d(1'b0),
     .pay_d(pdq_u_ao_ca02h),
