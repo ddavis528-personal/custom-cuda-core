@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 639, OA 778, TI 984, IS 240, CP 201, WA 230, SA 8, FA 239, FI 83, EI 83, OI 613, IN 134. Others as
+AR 640, OA 778, TI 986, IS 240, CP 201, WA 230, SA 8, FA 242, FI 85, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 624 (AR rev 640) on FA-45: FAIR_N goes up if (a) FI sweeps N 48,64,128,256,512,1024,2048,4096 in cycles over S1 + running benches (TI takes best N passing the S1 bar), (b) FA names a forward-progress kernel + worst wait, (c) never off. FA rev 241: test/kernels/spinwait (check-kernel runs it at CCV_FAIR_N; -fairness=0 control hangs); ccv-sim lane 1 first issues at ~2N picks (106/2058/8202 at 48/1024/4096); worst case 32 x N picks (M0 assertion AR 543 (2)); CCV_W_FAIR_CNT = clog2(N) widens by derive. Lane-agreeing floor basis goes to Daniel (departs DA rev 162): FA reports both forms per bench meanwhile (rev 241 has them). FI-34 (2) answered rev 242: AR's eight points, F18 24.7 KB at 16 ckpts (not BTFN), N>63 waits on TI's FAIR_CNT widening (FI-34 (1)). FA-44 amended rev 240: FI measures 548a464 vs base (base twin byte-identical to f8e394b's). TI-999: 548a464 runs from the pin.
 - CP-125 (CP rev 201): layout for reconvergence released 548a464 (default on; sel on). FA rev 239 (AR 623 after + FA-45): recon.py on 548a464 prod (warm 0x4b4a): 0 invariant breaks, 7.58 lanes (base 3.34), 1.41M groups; all late splits are fairness's. FA-45 asks AR: CCV_FAIR_N 48 -> 1024 (prod groups 1.41M@48, 1.62M@256, 1.120M@1024, 1.1198M@4096, 1.1196M off; tracer warm 0x493c 1.96M@48, 1.72M@1024, 1.66M off); FI's sweep-fair.sh confirms cycles before TI moves it. Predsim 548a464 24.7/12: fe 92.03/92.00, tracer 65.83/65.95, prod 48.58/48.61 (split share 40.81%; lane-agreeing 82.1% vs base 81.0%). Proposed floors for divergent benches over lane-agreeing resolutions. Oracles: scratchpad bench/o6 (cfgs k6; cc5 = 548a464 release).
 - TI-997 (TI rev 984): F18 params landed 363fad9fc; FA rev 238 confirmed BTB_WINDOWS = entries (256 sets), CKPT_PRED_BITS 141 derive (12 KB rung gives 140 by itself), HALF_BITS; optional: derive the literal 4 predictions from ways x slots. cm128 one iteration now peaks 8.1 GB in FI's model.
 - FI-33 (FI rev 83) answered FA rev 237, FET rev 239: F18 (9) and (4)'s ret bullet marked as the rule after OI-501 (every ret stops its group until then, per (14)). FI-31 closed (3e91d4b30). FI's FA-43/44 runs: cm32 done, cm128 and release-vs-base running.
