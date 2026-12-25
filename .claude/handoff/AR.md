@@ -507,6 +507,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   >0.5% gap reverses). CHECK AT DECISION: FA proposes prod-mw floor 62.9 at
   12 KB, but rate - 0.3 gives 62.7; and 24 ckpts are OA/TI's param, not
   FA's. Take to Daniel when FI's cm32/cm128 cycles land.
+- TI-993 (TI rev 980, re:FA-42): benches faulted on 19 opcodes missing
+  from ops.json + a folded-source order bug; fixed, frontend, pathtrace,
+  pathtrace-prod run clean; rides TI's next push with pin 885d950. prod-mw
+  not named. When it lands, FA's other-bench cycles follow (AR 622 revisit).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
