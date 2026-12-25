@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 628, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 202, FI 73, EI 83, OI 613, IN 134. Others as
+AR 629, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 203, FI 73, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 613 (DA rev 168): 97% replaced by per-bench floors = best practical prediction. FA rev 203 proposed: design TAGE 2K+local (256x16 local hist, 8K lpht, ~23.2 KB direction predictor); floors (rate-0.3) cm32 96.9, cm128 97.4, frontend 89.9, tracer CP-118 form 62.3. Table: FA/sizes.py, sizes2.py (scratch outputs sz_*.err, s2_*.err). Further rungs (bigger, SC-style chooser: chooser costs frontend 1.2 pts, PF-72) by S1 bar. NEXT: write F18 on this basis (task #10, unblocked).
 - AR 612 (DA rev 167): the floor binds realistic workloads, the tracer included (option (a) not adopted). FA measures CP's realistic tracer forms rung by rung, PF-72 included, once released; sizes F18 against coremark32 meanwhile. FA rev 202: front end (release 18788c3, scratch bench/frontend, warm 0x4b42) warm large 91.2%, saturated by capacity (91.0 at 18-bit); misses are lexer/lookup data tests (0x123e, 0x12b0.., 0x1386/92, 0x107e). To Daniel via AR.
 - AR 611 (DA rev 166): a BTB miss, first encounter included, is a capacity stall (measured, BTB sized under S1), as FA rev 192 read it. Nothing to answer; apply in F18. Tracer question still with Daniel.
 - TI-988 (FA rev 200): coremark128priv back to 1 iteration in the gate; TI to build a streaming oracle load after ptgt, so F18 sizing can measure 128 warm. CP-119 (FA rev 201, FET rev 156): CP adopts the boundary PC for all workloads; launch.txt carries `warm <record pc>` (compiler 5d07cbb), the export fails below 20k; warm-by-difference kept as an unused fallback; WARM_BASE ask withdrawn. NEXT: when CP names the frontend release, measure it with predsim2 (scalar-class; the workload option (a) turns on) and bring it to AR beside the tracer.
