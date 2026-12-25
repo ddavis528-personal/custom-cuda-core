@@ -25,6 +25,13 @@
   `gh api` REST only.
 - Commits end with the session's attribution lines; no model ids in
   commits or artifacts. Record a DA decision only on Daniel's word.
+- Scope (Daniel, 2026-12-25, in chat: "Yes please try to tighten the scope
+  wherever possible"): narrow every gate-scope mapping a reader table and a
+  selftest can hold; don't ask again. Built: verify.sh per job, lint-rtl.py
+  by its importers' API closure, gate-scope.py to iface plus the base's map,
+  rtl/lint/ to s1d (tools/gate-scope.py, the content-aware scopes). Next
+  candidates: tools/shim/ (RTL + ccv_slang's readers), ccv_slang.py by its
+  importers' API closure, check-cg.py per function for ngd.
 
 Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
 container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:

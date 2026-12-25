@@ -59,6 +59,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn12.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn13.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn14.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn15.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
@@ -195,7 +196,9 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv \
          rtl/lint/reference_ktop.sv rtl/lint/reference_ptop.sv \
          rtl/lint/reference_pm.sv rtl/lint/reference_pw.sv \
-         rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv; do
+         rtl/lint/reference_crhp.sv rtl/lint/reference_cdc.sv \
+         rtl/lint/reference_lgtop.sv rtl/lint/reference_lgblk.sv rtl/lint/reference_lgrd.sv \
+         rtl/lint/reference_lgsnd.sv rtl/lint/reference_lgcap.sv; do
   gn=$((gn + 1))
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
@@ -581,6 +584,14 @@ fi
 # the loop written once with {i} as each writer's number (DI-274, MA 633),
 # passes; bad_conn13.sv's are refused: one writer's own loop not closing, a
 # loop short of each writer, and {i} with writers ending in no number.
+# reference_lgtop.sv: a loop that leaves on one channel's field and comes
+# back on another's, through another block's top, its leg declared as
+# "outside" (MA 707 on MI-262), passes; bad_conn15.sv's are refused: the
+# other block not carrying the out field to the back field, a port of
+# another type there, the out field not driven by the loop's instance, the
+# back field reaching no input of the next, a whole-port assignment not one
+# element per field, a malformed leg, a loop not listing the other block,
+# and {i} in a loop not written per writer.
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 connection refused: $what" "PASS"
@@ -631,6 +642,14 @@ a per-writer loop short of each writer|reference_petop.feedback.json: cross-modu
 a per-writer {i} with no writer number|reference_pntop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: "loop" reads {i}, but writer u_wc's name ends in no number
 several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
 a hop's output no assignment drives|reference_urhp.feedback.json: cross-module loop u_c.v_cy01h is refused: hop u_d.a_cy02h>r_cy03h>y_cy03h: reference_udc's output y_cy03h has no assignment the lint reads
+an outside leg the other block does not close|reference_lztop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: in reference_lgblkz, lb_payload.id depends on none of lq_payload.id
+an outside leg on a port of another type|reference_lttop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: lq_payload is of type reference_lgq_t in reference_lttop but reference_lgb_t in reference_lgblkt
+an outside leg whose out field the loop does not drive|reference_lotop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: no output of u_snd reaches lq_payload.id
+an outside leg whose back field reaches no input of the loop|reference_lbtop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: lb_payload.id reaches no input of u_cap
+an outside leg's port assigned whole, not per field|reference_lwtop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: no output of u_snd reaches lq_payload.id (lq_payload is assigned whole from 3 element(s), not one per field (2))
+a malformed outside leg|reference_lmtop.feedback.json: cross-module loop u_rd.q_cy02h is refused: "outside" is {"through": <block top>, "out": "<port>.<field>" or a list of them, "back": "<port>.<field>"}
+an outside leg the loop does not list|reference_lstop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: "loop" lists reference_lgblk once, between the instance whose output leaves on "out" and the one "back" reaches
+an outside leg's {i} outside a per-writer loop|reference_litop.feedback.json: cross-module loop u_rd.q_cy02h is refused: outside leg: lq_payload{i}.id reads {i}, but the loop is not written per writer
 WANT
 python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \
   --conn-baseline=rtl/lint/bad_conn_baseline.json rtl/lint/bad_conn.sv >"$TMP/cratchet.log" 2>&1
@@ -785,6 +804,29 @@ if ! grep -q "CCV-L23" "$TMP/xb-both.log" &&
   say "CCV-L23: a loop across blocks needs both architects" "PASS (OA+MA passes; OA alone and OA+MA+AR refused)"
 else
   bad "CCV-L23: a loop across blocks needs both architects" "both: $(grep -m1 'CCV-L23' "$TMP/xb-both.log"); one: $(grep -m1 'CCV-L23' "$TMP/xb-one.log"); extra: $(grep -m1 'CCV-L23' "$TMP/xb-extra.log")"
+fi
+# The block an outside leg goes through signs too (MA 707): reference_lgtop's
+# loop, with reference_lgblk placed in the DCU, is refused signed by OA alone
+# and passes signed by OA and MA.
+for v in one both; do
+  mkdir -p "$TMP/lg-$v"
+  cp rtl/lint/reference_lgtop.sv rtl/lint/reference_lgblk.sv rtl/lint/reference_lgrd.sv \
+     rtl/lint/reference_lgsnd.sv rtl/lint/reference_lgcap.sv "$TMP/lg-$v/"
+  case $v in one) by='"OA"' ;; both) by='["OA", "MA"]' ;; esac
+  python3 - "$TMP/lg-$v/reference_lgtop.feedback.json" "$by" <<'PY'
+import json, sys
+d = json.load(open("rtl/lint/reference_lgtop.feedback.json"))
+d["reads"]["u_rd.q_cy02h"]["by"] = json.loads(sys.argv[2])
+json.dump(d, open(sys.argv[1], "w"), indent=2)
+PY
+  CCV_LINT_FIXTURE_BLOCKS=reference_lgblk=rtl/dcu python3 tools/lint-rtl.py --signer-path=rtl/ooe \
+    "$TMP/lg-$v/reference_lgtop.sv" >"$TMP/lg-$v.log" 2>&1
+done
+if ! grep -q "CCV-L23" "$TMP/lg-both.log" &&
+   grep -q "is refused: not its block architect's (by 'OA'; it needs MA and OA)" "$TMP/lg-one.log"; then
+  say "CCV-L23: an outside leg needs the other block's architect" "PASS (OA+MA passes; OA alone refused)"
+else
+  bad "CCV-L23: an outside leg needs the other block's architect" "both: $(grep -m1 'CCV-L23' "$TMP/lg-both.log"); one: $(grep -m1 'CCV-L23' "$TMP/lg-one.log")"
 fi
 
 # CCV-L29 (DA, 2026-10-23): an untagged net at module level and one in a

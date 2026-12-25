@@ -48,6 +48,50 @@ state and TI's handover list: search it, don't read it whole).
   ungated core_clk; guide's CCV-L22 + lint takes chained stages) gate-push
   job /root/ccv-logs/job-gate-push-20261223-064056-1450.log in in-formal.
   IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
+- DONE 2026-12-24 sweep: SWEEP-19 source merged and pushed (d17afe234);
+  gate-scope maps tools/check-pca-formal.sh -> pca_formal (d28d59f69, pushed
+  c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
+  m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
+  only if flagged again).
+- DONE: MI-262 / MA 707 outside-leg form pushed (cb3d97065); IN-182 (rev 163) asks MI to declare the ids.qid leg and MA to sign; MA and MI rung. in-leg removed (trial diff: scratchpad in-leg-trial.diff). Later IN task: retire the form once ccv_top checks the loop.
+- SWEEP of 2026-12-25 (Friday): IN-184 (rev 165, close-out Re SI-38: e3d7b4d94 already
+  fixed the empty log, in SWEEP-20's source). IN-185 (rev 165, last row node
+  m8yvbw8rqgz.171286): reach found IS's pushed roster (p8esoz, both repos, 12-17)
+  stale for EI/FA/FI/SA/SI; IS rung. QUEUED next push: be8f88751 gate-scope maps
+  tools/check-docs.sh to the prelude (scope report map-gap; selftest + mutant).
+  Task 69: 71b79cfbc (regated: one git log per record, commit facts cached);
+  old/new equivalence on 107 records running (bg bjnv5yjtd, scratchpad/rg/);
+  push only if old.txt == new.txt, then rerun the full report.
+- DONE (Daniel 2026-12-25, tighten scope wherever possible; task 91): content-aware
+  gate-scope scopes + check-docs generated-dir fix + CI three parts PUSHED cbe1e0214
+  (SCOPED PASS 40/40). IN-183 (rev 164, last row node m8yvbw8rqgz.169939; FYI, no ring).
+  Ruling in IN/rules.md.
+- IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
+  into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
+  gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
+  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 5 min).
+  cg half 3h16m (its cg section passed; heavy-lock wait 13549 s summed),
+  red only on check-docs `rtl/generated` on a branch's fresh clone (the
+  2026-12-21 weekly's cause too; release trees carry generated files).
+  Fix 78fa37874 pushed in cbe1e0214. REDISPATCHED: run 51770492251 on cbe1e0214
+  (three parts, started 10:27Z); watch it.
+  Rest half 4h40m (ngd 4h17m of it) -> ngd its own job (three parts,
+  committed after 78fa37874). IN row Re SW-21 + ring SW only once the
+  redispatched three-part run is green (times, SPLIT CLEAN PASS).
+  When it ends: IN row with both halves' times (cg alone no longer reuses
+  ngd's netlists), say whether ready for SWEEP-21's release; ring SW. If a
+  half nears 5 h: split cg or ngd by units instead. IN-179 (rev 160, last
+  row node m8yvbw8rqgz.165007), SW rung.
+- DONE EI-50: check-ngd INTERIM_BASELINE dec_slot {"NGD-3 sl_sm_cd02h": 25.15}
+  (c2551ab4d, pushed 9ca35bf39, SCOPED PASS 5/40). Verified on EI's ae6d80bfb
+  via policy() (the one-unit mode applies no ratchet): five cases right. IN-178
+  (rev 159, last row node m8yvbw8rqgz.164126), EI rung; EI writes the ratchet
+  entry in its landing after the next SWEEP. Scratch worktree in-ei50 removed.
+- DONE Daniel 2026-12-24: reset stages count in the block 2%; a block over it
+  reviews ungated flops for a clock gate, then goes to Daniel for a
+  provisional waiver. Docs 66654580b (gating, job-gate-push-20261224-170315-2120);
+  IN-177 (rev 158, last row node m8yvbw8rqgz.163021), no ring. QUEUED with the
+  next check-cg change: its over-budget message says review first, then Daniel.
 - DONE SW-19 (IN half): c000244e1 pushed (PCA formal log at
   build/pca-formal.log); IN-175 (rev 155, last row node m8yvbw8rqgz.161706), SW rung.
   SW-18: syu 496/431 under the all-flops 2%; SI/SA's (reported to Daniel).
