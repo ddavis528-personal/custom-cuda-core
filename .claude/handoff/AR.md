@@ -468,6 +468,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   fewer cycles than BTFN. Checkpoints (OA's/TI's): 24 vs 16 -> cm32 -5.2%
   cycles, 32 -> -7.4%; S1 +0.1% either; FA backs 24 if OA affords RAT
   ckpts. AR: no row; watch OA. S1 IPC of F18 vs BTFN still not given.
+- DANIEL 12-25 (DA .167309, rev 169): "Yes we should also look at compiler
+  optimizations in all of our benchmark tests". PF-73 opened. AR 619
+  (.1002839, rev 635; CP, FA notified): CP if-conversion (ISA gap -> IS),
+  per-bench -O2/-O3 survey ranked by cycles, build in order as pinnable
+  releases with old forms kept; FA/FI measure per release; floors re-base
+  per pin. Pong sent to WA's ping 12-25. STILL ASKED: 12 KB vs 24.7 KB.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

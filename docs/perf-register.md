@@ -125,7 +125,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
 | PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; each performance bench meets its own warm predict-correct floor, the best practical prediction reaches there (DA rev 168, replacing 97%; AR 613), and no fetch stall for want of a branch target (AR 604); gains past the floors are ordinary perf ideas |
-| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each kernel's 97% floor; per-lane prediction is built where that share is significant (DA revs 160-162, AR 606) |
+| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each bench's floor; since DA rev 168 a rung past the floors, by the S1 bar (DA revs 160-162, 168; AR 606, 613) |
+| PF-73 | Compiler optimizations across every benchmark: machine if-conversion of short branches first, then what a production -O2/-O3 compiler applies that ours does not | compiler (CP), ISA, FET | open (Daniel, DA rev 169, 2026-12-25): survey and build in order of expected cycles; floors re-base on each pin (AR 619) |
 
 ## Entries
 
@@ -3133,3 +3134,34 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   repeats: the last-mask form's hit rate, a model-only knob. Worth
   building only once divergent mispredicts are a material share of what
   PF-71 leaves.
+
+### PF-73 Compiler optimizations across every benchmark
+
+- **Origin.** Daniel, DA rev 169, 2026-12-25: "Yes we should also look at
+  compiler optimizations in all of our benchmark tests". It answered CP-121
+  (would AR want machine if-conversion?) and AR 619 opened it.
+- **Now:** CCV's compiler (CP, clang -O2 front end, CCV back end) does no
+  machine if-conversion. Only clang's own SimplifyCFG selects survive
+  (CP-121). The benches' worst branches are short data-dependent tests:
+  the lexer's character tests, the symbol lookup's name compare, and BVH
+  traversal (PF-71; FA revs 202 and 203). Every mispredict costs about 25
+  cycles, and a lane split counts as a mispredict (DA rev 162).
+- **Alternative:**
+  1. *Machine if-conversion* of short branches into selects or guarded
+     ops, chosen by block size, predictability and divergence. A
+     converted branch can neither mispredict nor split the warp.
+  2. *A survey, per benchmark,* of the -O2/-O3 optimizations ours lacks:
+     unrolling, scheduling for the warp interleave, strength reduction,
+     inlining, register pressure and others. They are ranked by expected
+     cycles and built in that order. The benchmarks are the check-kernel
+     corpus, coremark32 and coremark128, the front end and the three
+     tracers.
+- **What it costs:** compiler effort (CP), and ISA support where
+  if-conversion needs it (IS, if CP finds a gap). There is no hardware
+  cost unless the ISA changes.
+- **Signal:** per CP release and per bench, predict-correct, lane splits
+  and cycles against the previous form (FA with FI's model, AR 619 (2)).
+  Each current form stays an export beside the optimized one.
+- **Floors:** a floor is measured on the pinned compiler. A pin that
+  changes a bench re-bases its floor from F18's rate on the new form less
+  0.3, recorded in PF-71 (AR 619 (3)).
