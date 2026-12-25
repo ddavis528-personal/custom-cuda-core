@@ -2919,6 +2919,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   write the cut-down compiler front end too": a lexer, an iterative
   expression parser and a symbol hash table over a fixed input, run
   single-threaded with real calls and returns.
+- **The tracer is ported (CP-118, release 9648d59).** It is smallpt-class:
+  a 64-sphere BVH at 16x16, one thread per pixel, 17.2% SIMT efficiency on
+  32 lanes, and bit-exact with the host. Its warm region is samples 2-4
+  (2.26M of 3.0M issue groups). CoreMark's image already loops, so its warm
+  form is iterations 2..k. CP sizes the front end at 1,500-2,500 lines and
+  15-35 KB of code, 2-3x the tracer's effort.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

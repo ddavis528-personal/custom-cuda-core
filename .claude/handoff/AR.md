@@ -376,6 +376,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   >=20k warm resolutions. Real iteration 2: cm32 large 97.71, TAGE+local
   96.96; cm128 97.99. FA asked FI (_warm bins), TI (kernel.cfg), CP
   (boundary in launch.txt) directly. Nothing owed by AR.
+- CP-118 (CP rev 194): tracer released 9648d59 (F-229, 16x16, SIMT eff
+  17.2%, warm = spp4-spp1), CoreMark loops (iters 2..k), F-227/F-228
+  fixed; front end sized 1.5-2.5k lines, 2-3x tracer, CP waiting on
+  Daniel (had not seen AR 609). AR 610 (.989701, rev 626; CP, FA
+  notified): start it; FA+CP one warm-region rule for the tracer.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
