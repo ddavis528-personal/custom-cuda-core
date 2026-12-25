@@ -54,6 +54,14 @@ state and TI's handover list: search it, don't read it whole).
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
 - DONE: MI-262 / MA 707 outside-leg form pushed (cb3d97065); IN-182 (rev 163) asks MI to declare the ids.qid leg and MA to sign; MA and MI rung. in-leg removed (trial diff: scratchpad in-leg-trial.diff). Later IN task: retire the form once ccv_top checks the loop.
+- SWEEP of 2026-12-25 (Friday): IN-184 (rev 165, close-out Re SI-38: e3d7b4d94 already
+  fixed the empty log, in SWEEP-20's source). IN-185 (rev 165, last row node
+  m8yvbw8rqgz.171286): reach found IS's pushed roster (p8esoz, both repos, 12-17)
+  stale for EI/FA/FI/SA/SI; IS rung. QUEUED next push: be8f88751 gate-scope maps
+  tools/check-docs.sh to the prelude (scope report map-gap; selftest + mutant).
+  Task 69: 71b79cfbc (regated: one git log per record, commit facts cached);
+  old/new equivalence on 107 records running (bg bjnv5yjtd, scratchpad/rg/);
+  push only if old.txt == new.txt, then rerun the full report.
 - DONE (Daniel 2026-12-25, tighten scope wherever possible; task 91): content-aware
   gate-scope scopes + check-docs generated-dir fix + CI three parts PUSHED cbe1e0214
   (SCOPED PASS 40/40). IN-183 (rev 164, last row node m8yvbw8rqgz.169939; FYI, no ring).
