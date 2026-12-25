@@ -53,12 +53,13 @@ state and TI's handover list: search it, don't read it whole).
   c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
-- GATING: MI-262 / MA 707 outside-leg CCV-L23 form ("outside": through/out/back; IN-180, IN-181): lint-rtl verify_leg, rtl/lint reference_lg*, bad_conn15, check-1d, style doc. After the push: IN row Re MA 707 (structure only, no cycle sum: DCU latency varies; corrects IN-180), ring MA and MI. Then remove /home/user/in-leg (scratch on gate-scratch/MI-top). MA 709 (rev 700): MA signs ids.qid for both blocks; retire the form once ccv_top checks the loop (a later IN task).
+- DONE: MI-262 / MA 707 outside-leg form pushed (cb3d97065); IN-182 (rev 163) asks MI to declare the ids.qid leg and MA to sign; MA and MI rung. in-leg removed (trial diff: scratchpad in-leg-trial.diff). Later IN task: retire the form once ccv_top checks the loop.
 - BUILT (Daniel 2026-12-25, tighten scope wherever possible; task 91): gate-scope
   content-aware scopes (verify.sh per job, lint-rtl API closure, gate-scope self
   -> iface + base map union, rtl/lint -> s1d + fixture guards); selftest + 13
-  mutants killed. Push after the outside-leg gate (its first push runs ALL under
-  the old map). Then IN row (FYI, no ring). Ruling in IN/rules.md.
+  mutants killed. GATING with 78fa37874 (check-docs) and af9d9d38b (CI three
+  parts): in-formal job /root/ccv-logs/job-gate-push-20261225-072233-31975.log
+  (runs ALL under the old map). On pass: IN row (FYI, no ring); redispatch CI. Ruling in IN/rules.md.
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
