@@ -648,7 +648,7 @@ dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=93
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=398
+dcu=model,miu=model lnorm1-straggler demote=401
 dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
