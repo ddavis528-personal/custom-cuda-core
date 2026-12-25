@@ -62,7 +62,11 @@ state and TI's handover list: search it, don't read it whole).
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
-  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 10 min).
+  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 5 min).
+  cg half 3h16m (its cg section passed; heavy-lock wait 13549 s summed),
+  red only on check-docs `rtl/generated` on a branch's fresh clone (the
+  2026-12-21 weekly's cause too; release trees carry generated files).
+  Fix 78fa37874 rides with task 91's push; redispatch after for green.
   When it ends: IN row with both halves' times (cg alone no longer reuses
   ngd's netlists), say whether ready for SWEEP-21's release; ring SW. If a
   half nears 5 h: split cg or ngd by units instead. IN-179 (rev 160, last
