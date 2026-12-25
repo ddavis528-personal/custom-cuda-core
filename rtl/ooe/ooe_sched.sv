@@ -141,10 +141,13 @@ module ooe_sched #(
   // trio_tb's control regrant (OA 509): select's mask of last cycle's
   // grants removed, so an entry granted then may be granted again; and
   // no-hold (OA 510): select's ret hold removed, so a branch or call may be
-  // granted the cycle after a ret's grant.
+  // granted the cycle after a ret's grant. mgl-drop (OA 780 (m)): mgl
+  // without the MIU class's first entry, so a grant of it alone goes
+  // unled (mgl_covers must name it).
   ,
   input  logic              ctl_regrant,
-  input  logic              ctl_nohold
+  input  logic              ctl_nohold,
+  input  logic              ctl_mgldrop
 `endif
 );
 
@@ -429,12 +432,17 @@ module ooe_sched #(
   (* keep *) logic          force_l_cq04h;
   (* keep *) logic [RW-1:0] rrun_l_cq04h;
   assign gnt_l_cq04h = rq_l_cq03h != '0 || gnt_out_cq04h != '0 || force_l_cq04h || rrun_l_cq04h != '0;
-  // mgl (OA 780 (m)): a request pending in the MIU class, [NR, N), one
-  // register of its own on the request register's enable, so exactly
-  // rq_cq03h[N-1:NR] != 0: no memop is granted without it, and ooe_mempl's
-  // payload gate idles on every other grant.
-  (* keep *) logic mgl_q_cq03h;
-  assign mgl_cq03h = mgl_q_cq03h;
+  // mgl (OA 780 (m)): a request pending in the MIU class, [NR, N),
+  // decoded from rq_l (gnt_l's copy of the request register, so rq's
+  // paths keep their budgets): exactly rq_cq03h[N-1:NR] != 0, so no memop
+  // is granted without it, and ooe_mempl's payload gate idles on every
+  // other grant. A register of its own, loaded from rq_cq02h, lengthened
+  // select's request paths past 25.
+`ifdef CCV_CHECK_SCHED
+  assign mgl_cq03h = (rq_l_cq03h[N-1:NR] & {{(N-NR-1){1'b1}}, !ctl_mgldrop}) != '0;
+`else
+  assign mgl_cq03h = rq_l_cq03h[N-1:NR] != '0;
+`endif
   `CCV_ASSERT(no_regrant, (grant_cq03h & gnt_cq04h) == '0)
   `CCV_ASSERT(ret_holds, (gnt_cq04h[NR-1:0] & rtq_cq04h) == '0 || (grant_cq03h[NR-1:0] & brk_cq03h) == '0)
   `CCV_ASSERT(gnt_l_covers, gnt_l_cq04h || !((rq_cq03h & ready_cq03h) != '0 || gnt_cq04h != '0 || force_cq04h || rrun_cq04h != '0))
@@ -465,13 +473,11 @@ module ooe_sched #(
       ready_cq03h   <= '0;
       rq_cq03h      <= '0;
       rq_l_cq03h    <= '0;
-      mgl_q_cq03h   <= 1'b0;
     end else begin
       if (ready_en_cq02h) ready_cq03h <= ready_cq02h & valid_cq02h;
       if (rq_en_cq02h) begin
         rq_cq03h   <= rq_cq02h;
         rq_l_cq03h <= rq_cq02h;
-        mgl_q_cq03h <= rq_cq02h[N-1:NR] != '0;
       end
     end
   end

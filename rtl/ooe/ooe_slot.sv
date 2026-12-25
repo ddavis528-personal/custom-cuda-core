@@ -137,13 +137,20 @@ module ooe_slot #(
   // model's migInFlight() a cycle ahead (RESTORING, DRAINING or PARKED:
   // kAllocated, kDemoting with its map sent, kDrained). Exact from the
   // next state would need this cycle's inputs (held_rob, lnd) straight to
-  // the output, so the lead is a register of the next state, which covers
-  // every slot staying in flight, OR'd with the two ways in at the next
-  // edge: a restore-allocate (under ev_l, so ev_q) and a demoting slot's
-  // map (a slot DEMOTING now). Over-reporting costs only performance.
-  (* keep *) logic mig_q_cq02h;
-  logic mig_nx_cq01h;
-  assign mig_l_cq02h = mig_q_cq02h || ev_q_cq01h;
+  // the output, so the lead decodes the registered state (sto, the output
+  // copy, so stq's paths keep their budgets): every slot in flight now or
+  // DEMOTING (its map may go at the next edge), OR'd with a
+  // restore-allocate at the next edge (under ev_l, so ev_q). Decoding the
+  // next state into a register of its own put this cycle's inputs 27 NGD
+  // deep. Over-reporting costs only performance.
+  logic mig_st_cq02h;
+  always_comb begin
+    mig_st_cq02h = 1'b0;
+    for (int s = 0; s < S; s++)
+      mig_st_cq02h = mig_st_cq02h || sto_cq02h[s * 3 +: 3] == RESTORING || sto_cq02h[s * 3 +: 3] == DEMOTING ||
+                     sto_cq02h[s * 3 +: 3] == DRAINING || sto_cq02h[s * 3 +: 3] == PARKED;
+  end
+  assign mig_l_cq02h = mig_st_cq02h || ev_q_cq01h;
 
   // The gate: a lead, a slot in progress, a held demote, or a pulse to drop.
   logic [S-1:0] busy_cq02h;
@@ -204,13 +211,6 @@ module ooe_slot #(
   logic [S*WT-1:0] t_nx_cq01h;
   logic [S-1:0] dmh_nx_cq01h, ntc_nx_cq01h, map_nx_cq01h, rel_nx_cq01h, drn_nx_cq01h, ref_nx_cq01h, rsl_nx_cq01h;
   logic [S-1:0] ld_cq01h, klg_cq01h, kdn_cq01h;
-  // mig_l's next state (above).
-  always_comb begin
-    mig_nx_cq01h = 1'b0;
-    for (int s = 0; s < S; s++)
-      mig_nx_cq01h = mig_nx_cq01h || st_nx_cq01h[s * 3 +: 3] == RESTORING || st_nx_cq01h[s * 3 +: 3] == DEMOTING ||
-                     st_nx_cq01h[s * 3 +: 3] == DRAINING || st_nx_cq01h[s * 3 +: 3] == PARKED;
-  end
   always_comb
     for (int s = 0; s < S; s++) begin
       logic [2:0] st;
@@ -321,7 +321,6 @@ module ooe_slot #(
       rsl_cq02h <= '0;
       drn_cq02h <= '0;
       kack_cq02h <= 1'b0;
-      mig_q_cq02h <= 1'b0;
     end else if (sl_en_cq01h) begin
       stq_cq02h <= st_nx_cq01h;
       sto_cq02h <= st_nx_cq01h;
@@ -332,7 +331,6 @@ module ooe_slot #(
       rsl_cq02h <= rsl_nx_cq01h;
       drn_cq02h <= drn_nx_cq01h;
       kack_cq02h <= kack_nx_cq01h;
-      mig_q_cq02h <= mig_nx_cq01h;
     end
   end
   // mig_l leads: this cycle's in flight, as the model reads it at the next

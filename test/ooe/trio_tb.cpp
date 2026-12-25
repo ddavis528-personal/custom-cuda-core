@@ -304,13 +304,6 @@ void tick() {
     r->ooe_trio__DOT__u_sched__DOT__g_rqc__BRA__1__KET____DOT__rqk_cq03h = 0;
     dut->eval();
   }
-  // mgl-drop (OA 780 (m)): ooe_mempl's memop lead without the MIU class's
-  // first entry, so a grant of that entry alone goes unled; ooe_sched's
-  // mgl_covers assertion must name it.
-  if (control == 19) {
-    r->ooe_trio__DOT__u_sched__DOT__mgl_q_cq03h = (r->ooe_trio__DOT__u_sched__DOT__rq_cq03h >> (TR_NR + 1)) != 0;
-    dut->eval();
-  }
   cg.dump();
 }
 
@@ -519,6 +512,10 @@ void hook(const Core &c) {
   dut->ctl = control <= 7 ? control : 0;   // 8 is the bench's alone
   dut->ctl_regrant = control == 13;
   dut->ctl_nohold = control == 14;
+  // mgl-drop (OA 780 (m)): ooe_mempl's memop lead without the MIU class's
+  // first entry (ctl_mgldrop), so a grant of that entry alone goes unled;
+  // ooe_sched's mgl_covers assertion must name it.
+  dut->ctl_mgldrop = control == 19;
   if (const char *tr = std::getenv("TRIO_ROWAT")) {
     // One row of ooe_sched's matrix inputs before this edge: "core,cycle,entry".
     unsigned long long cc = 0, cy = 0;
