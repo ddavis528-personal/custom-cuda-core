@@ -3013,6 +3013,24 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     lane datapaths are outside the denominator; Daniel decides it.
   - **Owed.** S1's IPC gain over BTFN and the full mispredict penalty, from
     FI's model.
+
+  Re-based (FA .233799, F18 (13)'s own XOR-fold hashes and block indexing,
+  replacing predsim's random hash; accepted, provisional, by AR 618). Warm
+  rates at delay 16:
+
+  | Bench | 24.7 KB (F18) | 12 KB (TAGE 1K+local) | Floor |
+  |---|---|---|---|
+  | coremark32 | 98.90 | 98.86 | 98.6 |
+  | coremark128 | 98.68 | 98.52 | 98.4 |
+  | front end | 92.00 | 91.89 | 91.7 |
+  | tracer (CP-118) | 62.53 | 62.55 | 62.2 |
+  | pathtrace-prod | 63.12 | 62.57 | 62.8 |
+  | pathtrace-prod-mw | 63.39 | 62.50 | 63.1 |
+
+  The indirect table is dropped, because the ISA has no register jump;
+  arrays come to 33.75 KiB. Daniel's choice: F18 as written, at about 3.5%
+  of core area, or 12 KB at about 2.5%. If he takes 12 KB, the floors are
+  re-set from it.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

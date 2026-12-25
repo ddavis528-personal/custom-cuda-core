@@ -457,6 +457,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   bound). AR 617 (.999539, rev 633; FA notified): accepted at arch; area
   ASKED DANIEL (rung below: TAGE 1K+local 12 KB, ~1% less, cm32 -0.07
   under floor). Owed (FI): IPC vs BTFN on S1, penalty incl. B refill.
+- FA .233799 (rev 215): re-based on F18 hashes -> floors 98.6/98.4/91.7/
+  62.2/62.8/63.1; 12 KB within 0.2 except prod tracer -0.55/-0.89; ~3.5% vs
+  ~2.5% core; indirect table dropped. AR 618 (.1001574, rev 634; FA
+  notified): accepted prov.; area STILL WITH DANIEL (re-asked with new
+  figures); empty-RAS ret -> BTB held target (FA-41 contradicts itself).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
