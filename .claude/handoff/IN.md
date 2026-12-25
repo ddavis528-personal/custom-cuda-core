@@ -50,9 +50,14 @@ state and TI's handover list: search it, don't read it whole).
   IN-172 (rev 152) recorded the ruling; no ring. On pass: nothing to write.
 - DONE 2026-12-24 sweep: SWEEP-19 source merged and pushed (d17afe234);
   gate-scope maps tools/check-pca-formal.sh -> pca_formal (d28d59f69, pushed
-  c458b6cde; scope report map gap). Last IN row IN-176 (rev 157, node
-  m8yvbw8rqgz.162392). First stale-release flags: WA, WI, SI, PI, MA (row
+  c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
+  m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
+- DONE EI-50: check-ngd INTERIM_BASELINE dec_slot {"NGD-3 sl_sm_cd02h": 25.15}
+  (c2551ab4d, pushed 9ca35bf39, SCOPED PASS 5/40). Verified on EI's ae6d80bfb
+  via policy() (the one-unit mode applies no ratchet): five cases right. IN-178
+  (rev 159, last row node m8yvbw8rqgz.164126), EI rung; EI writes the ratchet
+  entry in its landing after the next SWEEP. Scratch worktree in-ei50 removed.
 - DONE Daniel 2026-12-24: reset stages count in the block 2%; a block over it
   reviews ungated flops for a clock gate, then goes to Daniel for a
   provisional waiver. Docs 66654580b (gating, job-gate-push-20261224-170315-2120);
