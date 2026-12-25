@@ -52,11 +52,11 @@ const char *stallName(Stall s) {
   static const char *const n[] = {"issued", "idle", "kill_mig", "redirect", "switch", "jump",
                                   "no_group", "held_ahead", "port_lost", "ic_read", "ic_miss",
                                   "itlb_walk", "decq_credits", "link_credits", "ckpt_full",
-                                  "fault_stop", "branch_hold", "row_hold"};
+                                  "fault_stop", "branch_hold", "row_hold", "bp_late", "ftq_wait"};
   return n[unsigned(s)];
 }
 
-Core::Core(const Cfg &cfg) : cfg_(cfg) {
+Core::Core(const Cfg &cfg) : cfg_(cfg), dir_(cfg.slots) {
   slot_.resize(cfg_.slots);
   for (Slot &x : slot_) x.lb.assign(cfg_.line, 0);
   epoch_.assign(cfg_.warps, 0);
@@ -335,6 +335,8 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   // D, then A from the occupancy registered at the start of the cycle.
   std::vector<size_t> occ(cfg_.slots);
   for (unsigned s = 0; s != cfg_.slots; ++s) occ[s] = slot_[s].q.size();
+  // F18: blocks that landed this cycle, against what A has read.
+  for (Slot &x : slot_) aSync(x);
   for (unsigned s = 0; s != cfg_.slots; ++s) decode(s, out);
   {
     // F13's priority list, kill, demotion, redirect, launch or restore,
@@ -371,6 +373,7 @@ void Core::step(uint64_t now, const In &in, Out &out) {
   }
   for (unsigned s = 0; s != cfg_.slots; ++s) access(s, occ[s]);
   arbitrate();
+  bStage();
 
   // F4 steps 3 to 6: direction 0 is in and the warp's credits are full
   // (sent less returned zero: OOE walked every uop FET sent it).
@@ -404,6 +407,9 @@ void Core::step(uint64_t now, const In &in, Out &out) {
     }
     bin("br_resolve_cycles", now - x.ck[c].taken_at);
     resolvedBin(x.ck[c], ckWarm(b / cfg_.ckpts, c));
+    // F18 (6): resolved as predicted, it trains on its prediction.
+    if (cfg_.f18 && x.ck[c].kind == Kind::Branch && x.ck[c].listed)
+      bpTrain(x.ck[c], x.ck[c].pred, ckWarm(b / cfg_.ckpts, c));
     freeCkpt(x, c);
     bin("ckpt_free");
   }
@@ -554,6 +560,29 @@ void Core::applyRedirect(unsigned s) {
     binW(c.bwd != brk("bin-sign-swap") ? "mispredict_bwd" : "mispredict_fwd", warm);
     if ((r.taken != 0 && r.taken != c.group) || brk("div-any")) binW("mispredict_div", warm);
   }
+  // F18 (6): the slot's histories become c's, shifted by the outcome of the
+  // side the redirect picks, the RAS comes from c, and the local-history
+  // entry c read is repaired. A guarded branch that did not split trains
+  // (a split trains nothing); a ret's redirect writes its last target.
+  if (cfg_.f18) {
+    const uint32_t el0 = eligible(x);
+    const bool ht = (c.group & r.taken & el0) != 0, hf = (c.group & ~r.taken & el0) != 0;
+    const bool out = ht && (!hf || r.target < fall);
+    x.h = c.h;
+    if (c.kind == Kind::Branch && c.listed) {
+      bp::Dir::shift(x.h, c.br_pc, out);
+      if (!brk("repair-off")) dir_.writeLh(s, c.lh_idx, uint16_t(c.lh << 1 | (out ? 1u : 0u)));
+    }
+    rasRestore(x, c.ras_ptr, c.ras_n, c.ras_top);
+    if (c.kind == Kind::Branch && c.listed && (r.taken == 0 || r.taken == c.group || brk("train-split")))
+      bpTrain(c, r.taken != 0, warm);
+    if (c.kind == Kind::Ret) {
+      btbq_[unsigned(c.br_pc >> 5) & 1u].push_back({2, c.br_pc, r.target, bp::Btb::K::Ret, 0, 0});
+      // Model-only, until slice C predicts rets (F5's stop stands): was the
+      // RAS's target the one OOE resolved?
+      binW(c.ptgt == r.target ? "ret_ras_right" : "ret_ras_wrong", warm);
+    }
+  }
   // A redirect to c frees c and every checkpoint younger (F14 (7)), written
   // at the end of t+1, which this cycle's D cannot see: it issues nothing.
   const uint8_t y = x.younger[r.ckpt];
@@ -632,6 +661,7 @@ void Core::startAt(Slot &x, uint64_t pc, uint32_t g) {
   x.fault_now = x.fault_nx = false;
   x.stream_len = 0;
   x.merge_wait = x.merge_bubble = false;
+  bpRestart(x, pc);   // F18 (2): B's first lookup at A's first cycle
   // F7: a start out of the image block (a redirect's target: the compare of
   // its bits above the lane PC) is F-FETCH at that address.
   if (outWin(x, pc)) faultAt(x, pc, true, false, now_);
@@ -686,6 +716,10 @@ void Core::discardStream(Slot &x) {
   x.pick_at = UINT64_MAX;
   x.fault_at = x.fault_vis = 0;   // a stream's pending fault goes with it
   x.fault_now = x.fault_nx = false;
+  x.bq.clear();   // F18: the FTQ and B's pipe flush with the stream
+  x.a_i = 0;
+  x.a_free = true;
+  x.bp_tb = x.bp_late_false = false;
 }
 
 // ---- D: length, predecode and the issue gate --------------------------------
@@ -789,6 +823,23 @@ void Core::decode(unsigned s, Out &) {
     latHold(x);
     return done();
   }
+  // F18: a block that landed naming a taken control D had already passed
+  // (aSync): the bytes D took were right, so the stream goes on at D's PC
+  // with the FTQ and queue flushed, as a false hit (F18 (4), btb_false).
+  if (cfg_.f18 && x.bp_late_false) {
+    x.bp_late_false = false;
+    binW("btb_false", warmOf(x));
+    if (!x.bq.empty()) { x.h = x.bq.front().h0; rasRestore(x, x.bq.front().ras_ptr, x.bq.front().ras_n, x.bq.front().ras_top); }
+    aRestart(x, x.dpc);
+    why = Stall::Jump;
+    latHold(x);
+    return done();
+  }
+  // F18 (7): the cycle after a predicted-taken control. Its target's bytes
+  // not visible is taken_bubble if its block had landed, else l0_miss (L0
+  // waits on FI-28 (1): every block B's loop delays counts here).
+  const bool tb = x.bp_tb, tb_landed = x.bp_tb_landed;
+  x.bp_tb = false;
   // The min-PC trigger (F1, F14 (4)), from the registered tree: its lane is
   // outside the group. D at d still issues; P runs at d+1. It acts only in
   // a cycle this stream's D issues (F15 (21) (e)), so every stream P starts
@@ -854,9 +905,16 @@ void Core::decode(unsigned s, Out &) {
       return x.fault_at && !x.fault_now && !x.lead.on && now_ >= x.fault_vis &&
              x.dpc + x.q.size() >= x.fault_at && vis(x.q.size());
     };
+    if (tb && i == 0 && !vis(2)) binW(tb_landed ? "taken_bubble" : "l0_miss", warmOf(x));
+    if (cfg_.f18 && !x.q.empty() && x.q[0].va != x.dpc)
+      fail("fet: warp %u's queue head is %llx, D's PC %llx (F18)", x.warp, (unsigned long long)x.q[0].va,
+           (unsigned long long)x.dpc);
     if (!vis(2)) {
       if (faultReached()) { issueFault(i, x.dpc, x.fault_nx ? "f_fetch_noexec" : "f_fetch_window"); break; }
       why = x.start_cause != Stall::Idle ? x.start_cause : missStall(x);
+      if (cfg_.f18 && why == Stall::Idle && x.miss == Miss::None && !x.a_free &&
+          !(x.a_i < x.bq.size() && x.bq[x.a_i].vis <= now_))
+        why = Stall::FtqWait;
       if (x.miss != Miss::None && x.miss != Miss::Read) latHold(x);
       break;
     }
@@ -884,6 +942,33 @@ void Core::decode(unsigned s, Out &) {
     if (!inBounds(x, x.dpc, p.bytes) && !brk("bounds-skip")) {
       issueFault(i, x.dpc, "f_fetch_bounds");
       break;
+    }
+    // F18: D's block. Blocks D has run past (fall-through) leave first.
+    using BK = bp::Btb::K;
+    const BK bk = p.kind == Kind::Branch ? BK::Branch
+                : p.kind == Kind::Ret    ? BK::Ret
+                : p.kind == Kind::Jump   ? (p.call ? BK::Call : BK::Jump)
+                                         : BK::None;
+    const BCtl *lc = nullptr;   // the control as its block lists it
+    const BCtl *lf = nullptr;   // a listed control that is not here (a false hit)
+    const Block *fb = nullptr;
+    if (cfg_.f18) {
+      while (x.a_i > 0 && !x.bq.empty() && x.bq[0].vis <= now_ && !x.bq[0].taken && x.dpc >= x.bq[0].end)
+        bpPopFront(x);
+      if (!x.bq.empty() && x.bq[0].vis <= now_ && x.bq[0].start <= x.dpc && x.dpc < x.bq[0].end) fb = &x.bq[0];
+      // Issue gate term (5): a control waits until its block lands, so none
+      // issues unpredicted (F18 (2), (9)). brk bp-late-skip: it issues.
+      if (bk != BK::None && !fb && !brk("bp-late-skip")) {
+        binW("bp_late", warmOf(x));
+        why = Stall::BpLate;
+        latHold(x);
+        break;
+      }
+      if (fb)
+        for (const BCtl &k : fb->ctl) {
+          if (k.pc == x.dpc && k.kind == bk && !brk("btb-match-off")) lc = &k;
+          else if (k.pc >= x.dpc && k.pc < x.dpc + p.bytes && !lf) lf = &k;
+        }
     }
     // F15 (15)'s interim mode: past a live unresolved guarded branch, only
     // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
@@ -997,7 +1082,7 @@ void Core::decode(unsigned s, Out &) {
       // redirects with taken_mask and the target, and the redirect sends the
       // rest to the checkpoint's fall-through (F6; OA 726).
       // brk btfn-fwd: a forward branch predicted taken too.
-      if (cfg_.pred_btfn && (p.off < 0 || brk("btfn-fwd"))) {
+      if (!cfg_.f18 && cfg_.pred_btfn && (p.off < 0 || brk("btfn-fwd"))) {
         target = next + uint64_t(2 * p.off);
         o.pred_taken = true;
         bin("btfn_taken");
@@ -1045,6 +1130,94 @@ void Core::decode(unsigned s, Out &) {
       break;
     case Kind::None: break;
     }
+    // F18 (4): the block's prediction stands for a control it lists; one it
+    // does not list is a BTB miss, which D allocates and predicts itself; a
+    // listed control not here is a false hit, invalidated. D redirects A and
+    // B (f18_restart) whenever the bytes behind it are not the path it took.
+    bool f18_restart = false;
+    if (cfg_.f18) {
+      // The slot's predictor state at this instruction: the block's at its
+      // start, moved by the controls it lists before it.
+      bp::Hist ph = fb ? fb->h0 : x.h;
+      unsigned rp = 0, rn = 0;
+      uint64_t rt = 0;
+      if (fb) { rp = fb->ras_ptr; rn = fb->ras_n; rt = fb->ras_top; } else rasSnap(x, rp, rn, rt);
+      if (fb)
+        for (const BCtl &q2 : fb->ctl) {
+          if (q2.pc >= x.dpc) break;
+          ph = q2.h;
+          if (q2.kind == BK::Branch) bp::Dir::shift(ph, q2.pc, q2.taken);
+          rp = q2.ras_ptr; rn = q2.ras_n; rt = q2.ras_top;
+        }
+      if (lf && !brk("false-skip")) {
+        binW("btb_false", warmOf(x));
+        btbq_[unsigned(lf->pc >> 5) & 1u].push_back({3, lf->pc, 0, lf->kind, lf->c, 0});
+        f18_restart = true;   // to the fall-through, unless it redirects anyway
+      }
+      const uint64_t dt = next + uint64_t(2 * p.off);   // a direct control's own target
+      bp::Hist ah = ph;
+      if (bk != BK::None && lc) {
+        bin("btb_hit");
+        if (bk == BK::Branch) {
+          o.pred_taken = lc->taken;
+          if (o.pred_taken) target = dt;
+          ah = lc->h;
+          bp::Dir::shift(ah, lc->pc, lc->taken);
+        }
+        if (o.pred_taken && bk != BK::Ret && lc->target != dt) {
+          // A listed direct control whose BTB target is stale: D's own
+          // target stands, rewritten into its slot.
+          bin("btb_stale_target");
+          btbq_[unsigned(x.dpc >> 5) & 1u].push_back({1, x.dpc, dt, bk, 0, p.bytes});
+          f18_restart = true;
+        }
+        rp = lc->ras_ptr; rn = lc->ras_n; rt = lc->ras_top;
+        if (k) {
+          if (bk == BK::Ret) k->ptgt = lc->target;
+          k->listed = true;
+          k->h = lc->h;
+          k->lh = lc->lh;
+          k->lh_idx = lc->lh_idx;
+          k->bc = lc->c;
+          k->btfn = lc->btfn;
+        }
+      } else if (bk != BK::None) {
+        // A BTB miss: D allocates the window's entry; a ret's target is its
+        // fall-through until its redirect writes the last one (FI-26 (5)).
+        binW("btb_miss", warmOf(x));
+        btbq_[unsigned(x.dpc >> 5) & 1u].push_back({1, x.dpc, bk == BK::Ret ? next : dt, bk, 0, p.bytes});
+        // A ret, jump or call ends B's path here (its stop, or D's
+        // redirect): the RAS is the point's, moved by the control itself.
+        if (bk != BK::Branch) rasRestore(x, rp, rn, rt);
+        if (bk == BK::Branch) {
+          // BTFN as the fallback (F18 (9)), a decode redirect if taken.
+          o.pred_taken = p.off < 0 || brk("btfn-fwd");
+          target = o.pred_taken ? dt : next;
+          if (o.pred_taken) { f18_restart = true; bin("btfn_taken"); }
+        } else if (bk == BK::Ret) {
+          // B pops the RAS; on an empty one D's fall-through stands (F18 (4)).
+          uint64_t v = next;
+          if (!rasPop(x, v)) { v = next; bin("ret_ras_empty"); }
+          if (k) k->ptgt = v;
+        } else {
+          if (bk == BK::Call) rasPush(x, next);
+          f18_restart = true;
+        }
+        if (bk != BK::Branch) rasSnap(x, rp, rn, rt);
+        if (k) k->btfn = p.off < 0;
+      }
+      if (k) {
+        k->pred = o.pred_taken;
+        if (!lc) k->h = ph;
+        k->ras_ptr = rp;
+        k->ras_n = rn;
+        k->ras_top = rt;
+      }
+      if (f18_restart) {
+        x.h = ah;
+        rasRestore(x, rp, rn, rt);
+      }
+    }
     if (park) {
       x.waiting |= x.group;
       x.longw = (x.longw & ~x.group) | (len == 4 ? x.group : 0u);
@@ -1074,33 +1247,23 @@ void Core::decode(unsigned s, Out &) {
     if (p.kind == Kind::Jump || o.pred_taken) {
       // F15 (13)'s interim hold applies to a branch predicted taken too.
       if (p.kind == Kind::Branch && cfg_.hold_at_branch && !brk("hold-skip")) x.hold_ck = c;
-      // Nothing after a jump issues in its cycle; the bytes after it and A's
-      // chunks in flight are discarded, and A starts at the target's chunk
-      // next cycle with a head offset of target[3:0] (F14 (9)).
-      x.q.clear();
-      // A slot waits on a line: a target in that line keeps the wait, and
-      // its hit or fill loads the chunk at the target's offset; a target in
-      // another line clears it, and a later hit or fill loads nothing into
-      // the slot (F16 (10) (6), (7)). brk jump-wait-drop: cleared in the
-      // line too; jump-wait-keep: a fill wait kept out of it.
-      const bool waits = x.miss == Miss::Port || x.miss == Miss::Read || x.miss == Miss::Itlb ||
-                         x.miss == Miss::Fill;
-      if (waits && lineOf(target) == x.miss_line && !brk("jump-wait-drop")) {
-        bin("jump_wait_kept");
-      } else if (x.miss == Miss::Fill && brk("jump-wait-keep")) {
-        ++x.tok;
-        x.lead.on = false;
-      } else {
-        dropWait(x);
+      if (!cfg_.f18 || f18_restart) {
+        aRestart(x, target);
+        break;
       }
-      x.a_next = target / cfg_.chunk * cfg_.chunk;
-      x.head_skip = unsigned(target % cfg_.chunk);
-      x.a_go = brk("jump-free") ? now_ : now_ + 1;
-      x.start_cause = Stall::Jump;
-      latArm(x, LatK::Jump, now_);
-      x.fault_at = x.fault_vis = 0;
-      x.fault_now = x.fault_nx = false;
+      // F18: predicted taken by its block. A has gone on to the target, so
+      // the queue's next bytes are the target's: no bubble but the pairing
+      // rule's. D is done with the block.
+      if (lc && lc->taken) bpPopFront(x);
+      x.bp_tb = true;
+      x.bp_tb_landed = !x.bq.empty() && x.bq[0].vis <= now_;
       if (outWin(x, target)) faultAt(x, target, true, false, now_);
+      break;
+    }
+    // F18: a false hit at a control not taken, or at a plain instruction:
+    // the stream goes on at the fall-through, the FTQ and queue flushed.
+    if (cfg_.f18 && f18_restart && p.kind != Kind::Ret && p.kind != Kind::Exit && !park) {
+      aRestart(x, target);
       break;
     }
     // F7: the fall-through's carry out of the image block.
@@ -1378,8 +1541,13 @@ void Core::demote(unsigned s) {
   x.stopped = x.waiting = x.longw = x.timed = 0;
   x.held = false;
   x.ahead = 0;
-  // 5. The slot's checkpoints free.
+  // 5. The slot's checkpoints free. F18 (6): its histories, RAS and FTQ
+  // clear; nothing of the predictor migrates.
   for (unsigned c = 0; c != cfg_.ckpts; ++c) freeCkpt(x, c);
+  x.h = bp::Hist();
+  x.ras_ptr = x.ras_n = 0;
+  x.bq.clear();
+  x.a_i = 0;
   // 6. The pointer moves on to a live lane; the counter is set to N, so
   // lane r's group takes the first pick after the restore (TI-27 (c)).
   MigState m;
@@ -1571,11 +1739,24 @@ Stall Core::missStall(const Slot &x) const {
 
 // ---- A: the line buffer, or a request to fet_ic ----------------------------
 
+/// A's chunk at a_next into the queue, from its first byte at the head
+/// offset, and A on to the next chunk. Under F18 A reads only its block's
+/// bytes: a block that ends at a taken control mid-chunk stops there, and
+/// aSync takes A to its next PC (no lost cycle).
 void Core::pushChunk(Slot &x, uint64_t va, const uint8_t *src, uint64_t vis) {
   const unsigned skip = x.head_skip;
-  x.head_skip = 0;
-  for (unsigned k = skip; k != cfg_.chunk; ++k) x.q.push_back({src[k], vis});
-  (void)va;
+  unsigned lim = cfg_.chunk;
+  if (cfg_.f18 && !x.a_free && x.a_i < x.bq.size()) {
+    const Block &b = x.bq[x.a_i];
+    if (b.end < va + lim) lim = unsigned(b.end - va);
+  }
+  for (unsigned k = skip; k < lim; ++k) x.q.push_back({src[k], vis, va + k});
+  if (lim < cfg_.chunk) {
+    x.head_skip = lim;   // A stands at the block's end until aSync moves it
+  } else {
+    x.head_skip = 0;
+    x.a_next += cfg_.chunk;
+  }
 }
 
 void Core::dropWait(Slot &x) {
@@ -1594,6 +1775,8 @@ bool Core::ownFill(unsigned s) const {
 void Core::access(unsigned s, size_t occ) {
   Slot &x = slot_[s];
   if (!x.active || !x.stream || now_ < x.a_go || x.miss != Miss::None) return;
+  // F18 (2): A follows the FTQ's head block, and waits only on an empty FTQ.
+  if (!aMay(x)) { bin("a_ftq_wait"); return; }
   const uint64_t va = x.a_next, line = lineOf(va);
   // F7: A fetches nothing out of the image block. D faults what needs it.
   if (outWin(x, va)) {
@@ -1612,7 +1795,6 @@ void Core::access(unsigned s, size_t occ) {
     if (occ + cfg_.chunk > cfg_.byteq) { latHold(x); return; }
     if (!x.lw.path) x.lw.path = 1;
     pushChunk(x, va, &x.lb[va % cfg_.line], now_ + 1);
-    x.a_next += cfg_.chunk;
     bin("lb_hit");
     return;
   }
@@ -1851,9 +2033,9 @@ void Core::c4(const std::vector<size_t> &occ) {
     x.lb_at = brk("lb-miss-free") ? now_ + 1 : x.lead.lb_at;
     // A's next chunk, at its current offset: a jump in the line since c0
     // kept the wait (F16 (10) (7)).
-    if (lineOf(x.a_next) == x.lb_line && occ[s] + cfg_.chunk <= cfg_.byteq) {
+    if (lineOf(x.a_next) == x.lb_line && occ[s] + cfg_.chunk <= cfg_.byteq && aMay(x) &&
+        lineOf(x.a_next) == x.lb_line) {
       pushChunk(x, x.a_next, &x.lead.data[x.a_next % cfg_.line], now_ + 1);
-      x.a_next += cfg_.chunk;
     } else {
       bin("lead_no_room");
     }
@@ -1965,9 +2147,9 @@ void Core::fillLanded(const FillIn &f, const std::vector<size_t> &occ) {
     x.lb = l.data;
     x.lb_at = now_ + 1;
     const bool late = brk("fill-d-late");
-    if (lineOf(x.a_next) == x.miss_line && occ[s] + cfg_.chunk <= cfg_.byteq) {
+    if (lineOf(x.a_next) == x.miss_line && occ[s] + cfg_.chunk <= cfg_.byteq && aMay(x) &&
+        lineOf(x.a_next) == x.miss_line) {
       pushChunk(x, x.a_next, &l.data[x.a_next % cfg_.line], late ? now_ + 2 : now_ + 1);
-      x.a_next += cfg_.chunk;
     }
     x.miss = Miss::None;
     bin("fill_load");
@@ -1990,6 +2172,290 @@ void Core::fillWrite() {
   w.data = l.data;
   plruTouch(l.set, l.way);
   landed_.reset();
+}
+
+
+// ---- F18: B, the FTQ, and A following it (FA-41) ---------------------------
+//
+// B's lookup is computed whole at B1 from the tables and the slot's
+// histories then; its block is written to the FTQ at the end of B3 and A
+// and D see it from vis = B1 + CCV_FET_BP_LOOP. The histories and RAS move
+// at B1 here, which is the same as at B3: nothing else of the slot's moves
+// them in between, and a flush discards the lookup in flight. L0 waits on
+// FI-28 (1).
+
+void Core::rasSnap(const Slot &x, unsigned &ptr, unsigned &n, uint64_t &top) const {
+  ptr = x.ras_ptr;
+  n = x.ras_n;
+  top = x.ras[x.ras_ptr];
+}
+
+void Core::rasRestore(Slot &x, unsigned ptr, unsigned n, uint64_t top) {
+  x.ras_ptr = ptr;
+  x.ras_n = n;
+  x.ras[ptr] = top;
+}
+
+void Core::rasPush(Slot &x, uint64_t v) {
+  const unsigned m = std::min<unsigned>(cfg_.ras, unsigned(x.ras.size()));
+  x.ras_ptr = (x.ras_ptr + 1) % m;
+  x.ras[x.ras_ptr] = v;
+  // F18 (4): an overflow drops the oldest. ras_over counts the mispredicts
+  // it costs, once rets are predicted (slice C); this counts the drops.
+  if (x.ras_n == m) binW("ras_overflow", warmOf(x));
+  else ++x.ras_n;
+}
+
+bool Core::rasPop(Slot &x, uint64_t &v) {
+  const unsigned m = std::min<unsigned>(cfg_.ras, unsigned(x.ras.size()));
+  if (!x.ras_n || brk("ras-empty")) return false;
+  v = x.ras[x.ras_ptr];
+  x.ras_ptr = (x.ras_ptr + m - 1) % m;
+  --x.ras_n;
+  return true;
+}
+
+void Core::bpRestart(Slot &x, uint64_t pc) {
+  if (!cfg_.f18) return;
+  x.bq.clear();
+  x.a_i = 0;
+  x.a_free = true;
+  x.b_pc = pc;
+  x.b_at = 0;   // with a_go: B's first lookup at A's first cycle (F18 (2))
+  x.bp_tb = x.bp_late_false = false;
+}
+
+void Core::bpPopFront(Slot &x) {
+  if (x.bq.empty() || x.a_i == 0) {
+    fail("fet: warp %u's D passes a block A has not read (F18)", x.warp);
+    return;
+  }
+  x.bq.pop_front();
+  --x.a_i;
+}
+
+Core::Block Core::bLook(Slot &x, unsigned s) {
+  using K = bp::Btb::K;
+  Block b;
+  b.start = x.b_pc;
+  const uint64_t win = b.start >> 5;
+  b.end = b.next = (win + 1) << 5;
+  b.h0 = x.h;
+  rasSnap(x, b.ras_ptr, b.ras_n, b.ras_top);
+  bp::Btb::Entry *e = brk("btb-off") ? nullptr : btb_.find(win, true);
+  if (!e) return b;
+  unsigned ord[2] = {0, 1};
+  if (e->ctl[1].off < e->ctl[0].off) std::swap(ord[0], ord[1]);
+  for (unsigned c : ord) {
+    const bp::Btb::Ctl &t = e->ctl[c];
+    if (t.kind == K::None) continue;
+    const uint64_t pc = (win << 5) + 2 * t.off;
+    if (pc < b.start) continue;
+    BCtl k;
+    k.pc = pc;
+    k.kind = t.kind;
+    k.c = c;
+    k.len = t.len;
+    k.target = t.target;
+    k.h = x.h;
+    k.btfn = t.target < pc;
+    switch (t.kind) {
+    case K::Branch: {
+      const bp::Look o = dir_.look(s, pc, c, k.btfn, x.h);
+      k.taken = brk("dir-nt") ? false : o.pred;
+      k.lh = o.lh;
+      k.lh_idx = o.lh_idx;
+      bp::Dir::shift(x.h, pc, k.taken);
+      dir_.writeLh(s, o.lh_idx, uint16_t(o.lh << 1 | (k.taken ? 1u : 0u)));
+      bin(o.pred == o.local && o.pred != o.tage ? "bp_pick_local" : "bp_pick_tage");
+      break;
+    }
+    case K::Jump: k.taken = true; break;
+    case K::Call: k.taken = true; rasPush(x, pc + t.len); break;
+    case K::Ret: {
+      k.taken = true;
+      uint64_t v = 0;
+      if (rasPop(x, v)) k.target = v;
+      else binW("ret_btb", warmOf(x));   // F18 (4): the BTB's last target
+      break;
+    }
+    case K::None: break;
+    }
+    rasSnap(x, k.ras_ptr, k.ras_n, k.ras_top);
+    b.ctl.push_back(k);
+    if (k.taken) {
+      b.taken = true;
+      b.end = pc + t.len;
+      b.next = k.target;
+      break;
+    }
+  }
+  return b;
+}
+
+void Core::bpTrain(const Ckpt &c, bool taken, bool warm) {
+  Upd u;
+  u.pc = c.br_pc;
+  u.c = c.bc;
+  u.lh_idx = c.lh_idx;
+  u.btfn = c.btfn;
+  u.taken = taken;
+  u.h = c.h;
+  u.lh = c.lh;
+  auto &q = updq_[unsigned(u.pc >> 5) & 1u];
+  if (q.size() >= cfg_.upd_q) { binW("upd_drop", warm); return; }
+  q.push_back(u);
+}
+
+void Core::bpBtbWrite(const BtbW &w) {
+  if (w.what == 1) {
+    bool bumped = false;
+    btb_.allocate(w.pc, w.kind, w.target, w.len, &bumped);
+    bin("btb_alloc");
+    if (bumped) bin("btb_bump");
+  } else if (w.what == 2) {
+    const int c = btb_.listed(w.pc, w.kind);
+    if (c >= 0) btb_.setTarget(w.pc, unsigned(c), w.target);
+  } else if (w.what == 3) {
+    btb_.invalidate(w.pc, w.c);
+    bin("btb_inval");
+  }
+}
+
+void Core::bStage() {
+  if (!cfg_.f18) return;
+  bool used[2] = {false, false};
+  unsigned pipes = cfg_.bp_pipes;
+  int first = -1;
+  for (unsigned k = 0; k != cfg_.slots; ++k) {
+    const unsigned s = (b_rr_ + k) % cfg_.slots;
+    Slot &x = slot_[s];
+    if (!x.active || !x.stream || x.demoting || x.killed || now_ < x.a_go || now_ < x.b_at) continue;
+    if (x.bq.size() - x.a_i >= cfg_.ftq) { bin("ftq_full"); continue; }
+    if (!pipes) { bin("bp_pipe_busy"); continue; }
+    // F18 (2): each structure banked by win & 1; the later lookup waits.
+    const unsigned bank = unsigned(x.b_pc >> 5) & 1u;
+    if (used[bank] && !brk("bank-free")) { binW("bank_conflict", warmOf(x)); continue; }
+    used[bank] = true;
+    --pipes;
+    if (first < 0) first = int(s);
+    Block b = bLook(x, s);
+    const unsigned loop = brk("bp-loop-1") ? 1 : cfg_.bp_loop;
+    b.vis = now_ + loop;
+    x.b_pc = b.next;
+    x.b_at = now_ + loop;
+    x.bq.push_back(b);
+    bin("bp_lookup");
+  }
+  if (first >= 0) b_rr_ = (unsigned(first) + 1) % cfg_.slots;
+  // Training (F18 (13), ports): the update read last cycle in a bank B left
+  // free is written now, on the write port.
+  // Reads first: a read in the cycle of a write sees the old value.
+  std::vector<bp::Dir::Plan> reads;
+  for (unsigned bank = 0; bank != 2; ++bank) {
+    if (used[bank]) continue;
+    if (!updq_[bank].empty()) {
+      const Upd &u = updq_[bank].front();
+      reads.push_back(dir_.read(u.pc, u.c, u.btfn, u.h, u.lh_idx, u.lh, u.taken, !brk("filter-off"),
+                                !brk("sametag-off")));
+      updq_[bank].pop_front();
+    }
+  }
+  for (const bp::Dir::Plan &w : upd_write_) {
+    const unsigned did = dir_.write(w);
+    bin("bp_train");
+    if (did & 1) bin("bp_filtered");
+    if (did & 2) bin("tage_alloc");
+    if (did & 4) bin("tage_sametag");
+    if (did & 8) bin("tage_age");
+  }
+  upd_write_ = std::move(reads);
+  for (unsigned bank = 0; bank != 2; ++bank)
+    if (!used[bank] && !btbq_[bank].empty()) {
+      bpBtbWrite(btbq_[bank].front());
+      btbq_[bank].pop_front();
+    }
+}
+
+void Core::aGo(Slot &x, uint64_t pc) {
+  x.a_next = pc / cfg_.chunk * cfg_.chunk;
+  x.head_skip = unsigned(pc % cfg_.chunk);
+  // A wait in pc's line is kept, as for D's jump (F16 (10) (7)); another
+  // line's is dropped. A stop at a fault past the block's end is moot.
+  const bool waits = x.miss == Miss::Port || x.miss == Miss::Read || x.miss == Miss::Itlb ||
+                     x.miss == Miss::Fill;
+  if (waits && lineOf(pc) == x.miss_line) bin("a_go_wait_kept");
+  else if (x.miss == Miss::Fault && !x.fault_now) { x.miss = Miss::None; x.fault_at = x.fault_vis = 0; x.fault_nx = false; }
+  else if (waits) dropWait(x);
+}
+
+void Core::aSync(Slot &x) {
+  if (!cfg_.f18 || !x.stream) return;
+  while (x.a_i < x.bq.size()) {
+    Block &b = x.bq[x.a_i];
+    if (b.vis > now_) return;
+    x.a_free = false;
+    const uint64_t pos = x.a_next + x.head_skip;
+    if (pos < b.start) {
+      fail("fet: warp %u's A at %llx, before its block at %llx (F18)", x.warp, (unsigned long long)pos,
+           (unsigned long long)b.start);
+      return;
+    }
+    if (pos < b.end) return;   // A reads on in b
+    ++x.a_i;
+    if (!b.taken) continue;
+    if (pos > b.end && !brk("cut-off")) {
+      // F18 (2): A had read past the taken control before its block landed;
+      // those chunks leave the queue. Bytes D took already mean the control
+      // is not there: a false hit found late.
+      uint64_t cut = 0;
+      while (!x.q.empty() && x.q.back().va >= b.end && x.q.back().va < pos) { x.q.pop_back(); ++cut; }
+      bin("a_cut_bytes", cut);
+      if (cut < pos - b.end) {
+        x.bp_late_false = true;
+        btbq_[unsigned(b.ctl.back().pc >> 5) & 1u].push_back({3, b.ctl.back().pc, 0, b.ctl.back().kind, b.ctl.back().c, 0});
+      }
+    }
+    aGo(x, b.next);
+  }
+}
+
+bool Core::aMay(Slot &x) {
+  if (!cfg_.f18) return true;
+  aSync(x);
+  if (x.a_free) return true;
+  return x.a_i < x.bq.size() && x.bq[x.a_i].vis <= now_;
+}
+
+void Core::aRestart(Slot &x, uint64_t target) {
+  // Nothing after it issues in its cycle; the bytes after it and A's chunks
+  // in flight are discarded, and A starts at the target's chunk next cycle
+  // with a head offset of target[3:0] (F14 (9)).
+  x.q.clear();
+  // A slot waits on a line: a target in that line keeps the wait, and its
+  // hit or fill loads the chunk at the target's offset; a target in another
+  // line clears it, and a later hit or fill loads nothing into the slot
+  // (F16 (10) (6), (7)). brk jump-wait-drop: cleared in the line too;
+  // jump-wait-keep: a fill wait kept out of it.
+  const bool waits = x.miss == Miss::Port || x.miss == Miss::Read || x.miss == Miss::Itlb ||
+                     x.miss == Miss::Fill;
+  if (waits && lineOf(target) == x.miss_line && !brk("jump-wait-drop")) {
+    bin("jump_wait_kept");
+  } else if (x.miss == Miss::Fill && brk("jump-wait-keep")) {
+    ++x.tok;
+    x.lead.on = false;
+  } else {
+    dropWait(x);
+  }
+  x.a_next = target / cfg_.chunk * cfg_.chunk;
+  x.head_skip = unsigned(target % cfg_.chunk);
+  x.a_go = brk("jump-free") ? now_ : now_ + 1;
+  x.start_cause = Stall::Jump;
+  latArm(x, LatK::Jump, now_);
+  x.fault_at = x.fault_vis = 0;
+  x.fault_now = x.fault_nx = false;
+  if (outWin(x, target)) faultAt(x, target, true, false, now_);
+  bpRestart(x, target);
 }
 
 } // namespace fet

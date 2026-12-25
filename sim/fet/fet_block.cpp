@@ -272,11 +272,21 @@ private:
     g.pred_btfn = ccv::prov::kFetPredBtfn != 0;
     const std::string pred = envs("CCV_FET_PRED", "");
     if (!pred.empty()) {
-      if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (4))", pred.c_str());
+      if (pred != "nt" && pred != "btfn" && pred != "f18")
+        k.fail("fet model: CCV_FET_PRED=%s: nt (F5), btfn (F17 (4)) or f18 (F18, FA-41)", pred.c_str());
+      g.f18 = pred == "f18";
       if ((pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
       g.pred_btfn = pred == "btfn";
     }
     if (g.pred_btfn) k.hit("fet_pred_btfn");
+    if (g.f18) {
+      // F18 (FA-41): its sizes are fet_core.h's until TI's params land (FI-27
+      // (1)); CCV_FET_BP_LOOP 3, or 2 to price a faster loop (F18 (2)).
+      k.hit("fet_pred_f18");
+      g.bp_loop = unsigned(std::strtoul(envs("CCV_FET_BP_LOOP", "3").c_str(), nullptr, 0));
+      if (g.bp_loop != 3 && g.bp_loop != 2) k.fail("fet model: CCV_FET_BP_LOOP=%u: 3 or 2", g.bp_loop);
+      if (g.bp_loop != 3) k.hit("fet_bp_loop_knob");
+    }
     // F17 (8)'s warm region for the counters (a check: the oracle answers).
     warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);
     if (warm_pc_) {

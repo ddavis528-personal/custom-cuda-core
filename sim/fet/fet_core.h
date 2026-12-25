@@ -30,6 +30,7 @@
 #ifndef CCV_FET_CORE_H
 #define CCV_FET_CORE_H
 
+#include "fet_bp.h"
 #include "fet_predecode.h"
 
 #include <array>
@@ -123,6 +124,15 @@ struct Cfg {
   /// taken; off, every guarded branch not taken (F5, A-42). The block sets
   /// it from the param (CCV_FET_PRED overrides); the unit tests choose it.
   bool pred_btfn = false;
+  /// CCV_FET_PRED=f18 (FET F18, FA-41): B ahead of A through a per-slot
+  /// FTQ, the BTB, TAGE with the local half and the chooser, and the RAS
+  /// (fet_bp.h). Off, F17 (4)'s rules (pred_btfn) stand.
+  bool f18 = false;
+  unsigned bp_loop = 3;          ///< CCV_FET_BP_LOOP: B1 to the slot's next B1 (F18 (2); 3, or 2 to price it)
+  unsigned ftq = 4;              ///< CCV_FET_FTQ_ENTRIES (F18 (3))
+  unsigned bp_pipes = 2;         ///< CCV_FET_BP_PIPES (F18 (2))
+  unsigned upd_q = 8;            ///< CCV_FET_BP_UPDQ: the update queue a bank (F18 (6))
+  unsigned ras = 8;              ///< CCV_FET_RAS_ENTRIES (F18 (3))
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
   // CCV_FET_ICACHE_SETS in the environment is the sets knob: 32, 64, 128
   // or 256 against the param (F16 (13) (4); fet_block.cpp). At 32 sets a
@@ -217,7 +227,8 @@ struct Out {
 /// F12's stall reasons, the first that holds, one per slot a cycle.
 enum class Stall : uint8_t {
   Issued, Idle, KillMig, Redirect, Switch, Jump, NoGroup, HeldAhead, PortLost, IcRead,
-  IcMiss, ItlbWalk, DecqCredits, LinkCredits, CkptFull, FaultStop, BranchHold, RowHold, kN
+  IcMiss, ItlbWalk, DecqCredits, LinkCredits, CkptFull, FaultStop, BranchHold, RowHold,
+  BpLate, FtqWait, kN
 };
 const char *stallName(Stall s);
 
@@ -253,6 +264,8 @@ public:
   /// per-lane checks, and the tests).
   uint64_t lanePc(unsigned slot, unsigned lane) const { return slot_[slot].pc[lane]; }
   uint32_t liveMask(unsigned slot) const { return slot_[slot].live; }
+  /// F18: a slot's local-history entry (the tests' check of its repair).
+  uint16_t localHist(unsigned slot, unsigned idx) const { return dir_.lhAt(slot, idx); }
   /// The PC FET holds for the lowest of `lanes` of the warp (an own_pc
   /// beat's wait, for the wrapper's check side), or 0.
   uint64_t ownPc(unsigned warp, uint32_t lanes) const {
@@ -290,8 +303,44 @@ private:
     /// negative. The RTL carries no such bit.
     bool bwd = false;
     bool tgt_pred = false;   ///< F17 (7) model-only: a predicted ret target (none before F18)
+    // F18 (3)'s checkpoint additions, and what training reads (F18 (6)).
+    bool listed = false;     ///< the BTB listed it: B predicted it and its histories shifted
+    bool pred = false;       ///< the predicted direction (a branch)
+    unsigned bc = 0;         ///< its BTB control slot (c in (13))
+    bool btfn = false;       ///< its BTFN direction (agree form): target below its PC
+    bp::Hist h;              ///< the slot's histories as of its prediction, before its own shift
+    uint16_t lh = 0;         ///< the local history it read
+    unsigned lh_idx = 0;     ///< and that entry's index
+    unsigned ras_ptr = 0, ras_n = 0;
+    uint64_t ras_top = 0;    ///< the RAS after the control's own push or pop
+    uint64_t ptgt = 0;       ///< model-only: a ret's target as the RAS (or BTB) gave it
   };
-  struct QByte { uint8_t b; uint64_t vis; };
+  /// A byte of the queue. va is the model's, for the assertion that D's PC
+  /// is the head's address; the RTL holds none.
+  struct QByte { uint8_t b; uint64_t vis; uint64_t va = 0; };
+  /// F18: a control a block lists, as B predicted it, with the state a
+  /// checkpoint takes from it.
+  struct BCtl {
+    uint64_t pc = 0, target = 0;
+    bp::Btb::K kind = bp::Btb::K::None;
+    unsigned c = 0, len = 0;
+    bool taken = false, btfn = false;
+    bp::Hist h;                         ///< before its own shift
+    uint16_t lh = 0;
+    unsigned lh_idx = 0;
+    unsigned ras_ptr = 0, ras_n = 0;    ///< after its own push or pop
+    uint64_t ras_top = 0;
+  };
+  /// F18 (2): a fetch block. vis: the first cycle A and D see it (B3 wrote
+  /// the FTQ the cycle before).
+  struct Block {
+    uint64_t start = 0, end = 0, next = 0, vis = 0;
+    bool taken = false;
+    std::vector<BCtl> ctl;
+    bp::Hist h0;                        ///< the histories at its start
+    unsigned ras_ptr = 0, ras_n = 0;
+    uint64_t ras_top = 0;
+  };
   /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
   /// D issues the F-FETCH (F7).
   enum class Miss : uint8_t { None, Port, Read, Itlb, Fill, Fault };
@@ -386,6 +435,20 @@ private:
     uint64_t redirect_at = 0;
     Stall last = Stall::Idle;
     LatW lw;                           ///< F13 (2)'s live check (model only, not a flop)
+    // F18: B, the FTQ and the slot's predictor state. bq holds the blocks
+    // in stream order: those D has not passed, then those A has not read,
+    // then those in B's pipe. a_i is A's block; the FTQ is bq from a_i on.
+    std::deque<Block> bq;
+    unsigned a_i = 0;
+    bool a_free = true;                ///< A reads on from the stream PC until the first block lands (F18 (2))
+    uint64_t b_pc = 0;                 ///< B's next lookup
+    uint64_t b_at = 0;                 ///< B's next B1 no sooner (the loop; A's first cycle)
+    bp::Hist h;                        ///< global and path history (speculative, at B3)
+    std::array<uint64_t, 8> ras{};
+    unsigned ras_ptr = 0, ras_n = 0;   ///< top index, entries held
+    bool bp_tb = false;                ///< a predicted-taken control issued: the next cycle may be a taken bubble
+    bool bp_tb_landed = false;         ///< ... and its next block had landed then
+    bool bp_late_false = false;        ///< a block landed listing a taken control D had already passed
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
@@ -448,6 +511,15 @@ private:
   std::vector<bool> pending_link_;     ///< this cycle's link credits
   uint64_t free_in_ = 0;
   std::array<uint64_t, unsigned(Stall::kN)> stall_count_{};
+  // F18's shared arrays, and their write queues a bank (F18 (6), (13) ports).
+  bp::Dir dir_;
+  bp::Btb btb_;
+  struct Upd { uint64_t pc = 0; unsigned c = 0, lh_idx = 0; bool btfn = false, taken = false; bp::Hist h; uint16_t lh = 0; };
+  std::array<std::deque<Upd>, 2> updq_;
+  std::vector<bp::Dir::Plan> upd_write_;   ///< read last cycle, written now
+  struct BtbW { int what = 0; uint64_t pc = 0, target = 0; bp::Btb::K kind = bp::Btb::K::None; unsigned c = 0, len = 0; };
+  std::array<std::deque<BtbW>, 2> btbq_;
+  unsigned b_rr_ = 0;
 
   void fail(const char *fmt, ...) const;
   void bin(const char *n, uint64_t v = 1) const { if (on_bin) on_bin(n, v); }
@@ -518,6 +590,23 @@ private:
   void latArm(Slot &x, LatK k, uint64_t t0);
   void latHold(Slot &x) { if (x.lw.k != LatK::None) x.lw.held = true; }
   void latCheck(Slot &x, unsigned len, bool fault);
+  // F18.
+  bool aPush(Slot &x, const uint8_t *line_data, uint64_t vis);   ///< A's chunk at a_next, by the FTQ's rules
+  bool aMay(Slot &x);                  ///< A may read a chunk now (F18 (2): an empty FTQ waits)
+  void aSync(Slot &x);                 ///< A against the blocks landed: past a block, to its next PC
+  void aGo(Slot &x, uint64_t pc);      ///< A to pc with no lost cycle, the line wait as a jump keeps it
+  void bpRestart(Slot &x, uint64_t pc);   ///< the FTQ flushes; B's first lookup at A's first cycle
+  void bStage();                       ///< B1 for up to bp_pipes slots, the update and BTB writes
+  Block bLook(Slot &x, unsigned s);    ///< one lookup at B1 (B3's result, written at vis - 1)
+  void rasPush(Slot &x, uint64_t v);
+  bool rasPop(Slot &x, uint64_t &v);
+  void rasSnap(const Slot &x, unsigned &ptr, unsigned &n, uint64_t &top) const;
+  void rasRestore(Slot &x, unsigned ptr, unsigned n, uint64_t top);
+  void bpTrain(const Ckpt &c, bool taken, bool warm);   ///< F18 (6): into the bank's update queue
+  void aRestart(Slot &x, uint64_t pc);   ///< D's redirect of A to pc, at the jump's timing (F14 (9))
+  bool warmOf(const Slot &x) const { return !cfg_.warp_warm || cfg_.warp_warm(x.warp); }
+  void bpBtbWrite(const BtbW &w);
+  void bpPopFront(Slot &x);            ///< D has passed the front block
 };
 
 } // namespace fet
