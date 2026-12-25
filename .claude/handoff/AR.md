@@ -462,6 +462,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   ~2.5% core; indirect table dropped. AR 618 (.1001574, rev 634; FA
   notified): accepted prov.; area STILL WITH DANIEL (re-asked with new
   figures); empty-RAS ret -> BTB held target (FA-41 contradicts itself).
+  FA rev 218 (FET rev 209): AR 618 done; 12 KB sizes in F18 (3), arrays
+  21.75 vs 33.75 KiB; empty-RAS ret -> BTB target; ind_btb dropped. FYI.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
