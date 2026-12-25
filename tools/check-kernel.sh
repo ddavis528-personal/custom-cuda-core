@@ -143,6 +143,14 @@
 #     send order (task 118, WA-27)               refuses an overtaking done
 #   the kill's watchdog at kill_limit        withheld-ack (rokill), limit 300
 #     (AR 469 (18))                              and the param: it fires
+#   FET's model's groups are its own (F15     fet-merge-word (div, FET model):
+#     (19)-(20), TI-881): a cursor per lane,     a lane's record a word off, and
+#     each lane held to its own records; a       the host refuses the uop;
+#     grouping-dependent result that differs     fet-group-blind (spinwait, FET
+#     stops the run (fet_group_dependent),       model): the stop unseen, the
+#     neither a pass nor a failure; a            cross-lane read fails;
+#     barrier-ordered cross-lane read's          xlane-ordered-corrupt (lnorm1,
+#     difference fails (FA rev 196)              FET model): a FAIL, no STOP
 #   OOE ends a warp at the exit FET marks     early-mark (div): the warp ends
 #     final (TI-27)                              with lanes live, and the rest
 #                                                of its uops find no slot
@@ -1097,6 +1105,10 @@ fi
 # its DCU bank, which the fill yields to under MIU's model
 # (window_fill_bank_wait).
 cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+# gstop: a run FET's model stopped at a grouping-dependent result (TI-881
+# (d); FET F15 (19)): its diagnostic, the warp, pc and both masks, else
+# nothing. Such a run is its own outcome, STOP, neither a pass nor a fail.
+gstop() { sed -n 's/^FETGROUP //p' "$1" | head -1; }
 # ok: a run ended clean (field checks) and each named cover bin holds its
 # value; it prints why not, or nothing. Defined before its first use, the
 # dcu_drops check (DI-145 (3)): called before it, bash ran no function and
@@ -1143,7 +1155,9 @@ while read -r k want; do
       *)     [ "$have" = "${w#*=}" ] || why="$why $bin=$have (want ${w#*=})" ;;
     esac
   done
-  if [ -z "$why" ]; then
+  if g=$(gstop "$log"); [ -n "$g" ]; then
+    say "$k: == ccv-sim, reaches its bins" "STOP fet_group_dependent ($g)"
+  elif [ -z "$why" ]; then
     say "$k: == ccv-sim, reaches its bins" "PASS ($(cycles "$log"); $want)"
   else
     bad "$k: == ccv-sim, reaches its bins" "${why# }"
@@ -1817,6 +1831,70 @@ if grep -q "^CHECK fet: warp 1 picks 1000 for lanes ffffffff; ccv-sim issued 100
   say "--break whole-cta-mask: warp 1 takes 32 lanes" "PASS (divtail2)"
 else
   bad "--break whole-cta-mask" "a mask not per warp went unnoticed: $(grep '^KERNEL' "$B/kernel_whole-cta-mask.log")"
+fi
+# FET's model picks its own groups (FET F15 (19)-(20), TI-881): it splits
+# what ccv-sim issued as one record and may merge lanes ccv-sim issued apart
+# at one PC. The host keeps a record cursor per lane and names each uop by
+# its PC, its mask and each lane's own next record; every lane's record must
+# hold the uop's word (b: bin fet_merge where they span records), each
+# lane's results and retire order are its own record's (c), and a
+# grouping-dependent result, from a group or an order other than ccv-sim's,
+# that differs stops the run with bin fet_group_dependent (d): STOP, neither
+# a pass nor a FET failure. The divergent kernels under FET's model, each
+# a PASS or a STOP; spinwait's flag, which lane 1 sets with no barrier, is
+# read in FET's order (d).
+#   fet-merge-word (div): each uop's highest lane's record held to the word
+#     with a byte flipped, as a merged uop's lanes at another word: refused
+#   fet-group-blind (spinwait): the host does not see the grouping, and the
+#     cross-lane read fails as a check where the clean run stopped
+FMK="div divtail divtail2 spinwait callret retmiss pmovdiv lnorm1 ropediv"
+fm_pass=0; fm_stop=""; fm_bad=""
+for k in $FMK; do
+  log="$B/kernel_${k}_fetmodel.log"
+  CCV_FET_IMPL=model "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+  if g=$(gstop "$log"); [ -n "$g" ]; then
+    [ "$(cover "$log" fet_group_dependent)" = 1 ] || fm_bad="$fm_bad $k(FETGROUP without its bin)"
+    fm_stop="$fm_stop $k(${g%% what=*})"
+  elif w=$(ok "$log"); [ -z "$w" ]; then
+    fm_pass=$((fm_pass + 1))
+  else
+    fm_bad="$fm_bad $k($w)"
+  fi
+done
+if [ -z "$fm_bad" ]; then
+  say "FET model, per-lane identity (TI-881)" "PASS ($fm_pass pass${fm_stop:+; STOP fet_group_dependent:$fm_stop})"
+else
+  bad "FET model, per-lane identity (TI-881)" "${fm_bad# }"
+fi
+CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/div/oracle.jsonl --break fet-merge-word >"$B/kernel_fet-merge-word.log" 2>&1
+n=$(grep -c "^CHECK fet: warp 0's uop at [0-9a-f]* for lanes [0-9a-f]* decodes from seq [0-9]* (.*), but lanes of it are at seq [0-9]*, whose word differs (TI-881 (b))" "$B/kernel_fet-merge-word.log")
+if [ "$n" -gt 0 ]; then
+  say "--break fet-merge-word: a lane's word refused" "PASS (div, FET model: $n uops)"
+else
+  bad "--break fet-merge-word" "a uop whose lanes' words differ went unnoticed: $(grep '^KERNEL' "$B/kernel_fet-merge-word.log")"
+fi
+if [ -n "$(gstop "$B/kernel_spinwait_fetmodel.log")" ]; then
+  CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/spinwait/oracle.jsonl --break fet-group-blind >"$B/kernel_fet-group-blind.log" 2>&1
+  if [ -z "$(gstop "$B/kernel_fet-group-blind.log")" ] &&
+     grep -q "^CHECK miu: seq [0-9]* lane [0-9]* loaded [0-9a-f]*, oracle [0-9a-f]*" "$B/kernel_fet-group-blind.log"; then
+    say "--break fet-group-blind: the read fails instead" "PASS (spinwait, FET model)"
+  else
+    bad "--break fet-group-blind" "the cross-lane read neither stopped nor failed: $(grep '^KERNEL' "$B/kernel_fet-group-blind.log")"
+  fi
+else
+  say "--break fet-group-blind" "n/a (spinwait did not stop under FET's model)"
+fi
+# A barrier orders a cross-lane read (FA rev 196): a difference there is a
+# FAIL, never a STOP. xlane-ordered-corrupt (lnorm1, whose tree reduction
+# reads across bar.sync with FET's order departed from ccv-sim's): the first
+# such read's value made to differ fails as MIU's check, with no FETGROUP.
+CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break xlane-ordered-corrupt >"$B/kernel_xlane-ordered-corrupt.log" 2>&1
+if grep -q "^XLANE .*(FET's order has left ccv-sim's)" "$B/kernel_xlane-ordered-corrupt.log" &&
+   grep -q "^CHECK miu: seq [0-9]* lane [0-9]* loaded [0-9a-f]*, oracle [0-9a-f]*" "$B/kernel_xlane-ordered-corrupt.log" &&
+   [ -z "$(gstop "$B/kernel_xlane-ordered-corrupt.log")" ]; then
+  say "--break xlane-ordered-corrupt: FAIL, not STOP" "PASS (lnorm1, FET model: $(sed -n 's/^XLANE //p' "$B/kernel_xlane-ordered-corrupt.log" | sed 's/ (FET.*//'))"
+else
+  bad "--break xlane-ordered-corrupt" "a barrier-ordered read's difference was not a failure: $(grep -E '^(FETGROUP|KERNEL)' "$B/kernel_xlane-ordered-corrupt.log" | xargs)"
 fi
 # F-RO (AR's responses TI-26): MIU refuses a store any byte of which lies in
 # the CTA's .const range or the launch window, and the fault reaches CRU,

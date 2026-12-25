@@ -22,8 +22,9 @@
 //     displacement and scale enable on the memop to MIU's AGU, an ALU
 //     immediate on the issue to RCU, which substitutes it into an operand.
 //
-// The instruction's trace identity (uid seq == record seq) is how a checker
-// finds the record. It is trace-only, so no block may use it to decide what
+// The instruction's trace identity (uid seq == record seq; under FET's model
+// a uop's own, whose record is built from its lanes' records: Kernel::
+// laneIdentify, TI-881) is how a checker finds the record. It is trace-only, so no block may use it to decide what
 // to DO -- only to check what it did.
 //===----------------------------------------------------------------------===//
 #ifndef CCV_SKEL_ORACLE_H

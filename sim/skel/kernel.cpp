@@ -32,6 +32,8 @@ void Kernel::fail(const char *fmt, ...) {
   // tools/check-kernel.sh grep for one instruction's line, and with an
   // out-of-order OOE (sim/ooe/) which instruction fails first is a matter
   // of issue order, not of which check fired.
+  // Past a grouping-dependent stop (TI-881 (d)) nothing more is judged.
+  if (group_stop) { ++moot_failures; return; }
   if (failures < 10000) {
     va_list ap;
     va_start(ap, fmt);
@@ -41,6 +43,316 @@ void Kernel::fail(const char *fmt, ...) {
     va_end(ap);
   }
   ++failures;
+}
+
+// -- per-lane identity (TI-881; FET F15 (19)-(20)) ---------------------------
+
+Kernel::LaneCursor &Kernel::laneCursor(unsigned orc) {
+  LaneCursor &c = lane_cur[orc];
+  if (c.built || orc >= orcs.size()) return c;
+  c.built = true;
+  const auto &recs = orcs[orc].recs;
+  for (uint32_t i = 0; i != recs.size(); ++i) {
+    for (unsigned l = 0; l != kLanes; ++l)
+      if (recs[i].mask >> l & 1u) c.recs[l].push_back(i);
+    for (const RegVal &d : recs[i].defs) c.defs[{d.pred, d.idx}].push_back(i);
+  }
+  return c;
+}
+
+void Kernel::laneLaunch(unsigned orc) {
+  LaneCursor &c = laneCursor(orc);
+  c.pos.fill(0);
+  c.whole_next = 0;
+  c.departed = false;
+}
+
+void Kernel::laneRestore(uint32_t seq) {
+  if (const LaneUop *u = laneUop(seq)) laneCursor(u->orc).pos = u->pos;
+}
+
+bool Kernel::laneFaultFetched(unsigned orc) {
+  if (orc >= orcs.size() || orcs[orc].recs.empty() || orcs[orc].recs.back().kind != "fault") return false;
+  const LaneCursor &c = laneCursor(orc);
+  const Record &f = orcs[orc].recs.back();
+  for (unsigned l = 0; l != kLanes; ++l)
+    if (f.mask >> l & 1u && c.pos[l] < c.recs[l].size()) return false;
+  return true;
+}
+
+void Kernel::laneRedirect(uint32_t seq) {
+  const LaneUop *u = laneUop(seq);
+  if (!u) return;
+  // The warp's next uop FET fetched after it, if any: its cursors are the
+  // ones after the redirecting uop.
+  for (size_t i = seqIndex(seq) - kLaneSeqBase + 1; i < lane_uops.size(); ++i)
+    if (lane_uops[i].orc == u->orc) {
+      laneCursor(u->orc).pos = lane_uops[i].pos;
+      return;
+    }
+}
+
+uint32_t Kernel::laneValue(unsigned orc, unsigned l, bool pred, unsigned idx, uint32_t at) {
+  LaneCursor &c = laneCursor(orc);
+  const auto &recs = orcs[orc].recs;
+  auto bit = [&](const RegVal &v) { return pred ? (v.p >> l & 1u) : v.v[l]; };
+  // The last record before `at` that wrote it, any lane's: an inactive
+  // lane's value there is the lane's own, unchanged since its last record.
+  auto d = c.defs.find({pred, idx});
+  uint32_t first_def = uint32_t(recs.size());
+  if (d != c.defs.end() && !d->second.empty()) {
+    first_def = d->second.front();
+    auto it = std::lower_bound(d->second.begin(), d->second.end(), at);
+    if (it != d->second.begin())
+      for (const RegVal &v : recs[*std::prev(it)].defs)
+        if (v.pred == pred && v.idx == idx) return bit(v);
+  }
+  // Never written before it: the value it began with, from a read before
+  // any write.
+  for (uint32_t i = 0; i <= first_def && i < recs.size(); ++i)
+    for (const RegVal &v : recs[i].uses)
+      if (v.pred == pred && v.idx == idx) return bit(v);
+  return 0;
+}
+
+uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
+  if (orc >= orcs.size()) return 0;
+  LaneCursor &c = laneCursor(orc);
+  const auto &recs = orcs[orc].recs;
+  LaneUop u;
+  u.orc = orc;
+  u.mask = mask;
+  u.pos = c.pos;
+  u.ridx.fill(-1);
+  int prim = -1;
+  std::set<uint32_t> distinct;
+  for (unsigned l = 0; l != kLanes; ++l) {
+    if (!(mask >> l & 1u)) continue;
+    if (c.pos[l] >= c.recs[l].size()) {
+      fail("fet: warp %u fetched %llx for lanes %08x; lane %u is past its last record", orc,
+           (unsigned long long)pc, mask, l);
+      continue;
+    }
+    const uint32_t ri = c.recs[l][c.pos[l]++];
+    const Record &r = recs[ri];
+    if (r.pc != pc) {
+      fail("fet: warp %u fetched %llx for lanes %08x; lane %u's next record, ccv-sim's seq %llu, "
+           "is %s at %llx for %08x (FI-15: FET's pick order is not ccv-sim's)",
+           orc, (unsigned long long)pc, mask, l, (unsigned long long)r.seq, r.op.c_str(),
+           (unsigned long long)r.pc, r.mask);
+      continue;
+    }
+    u.ridx[l] = int32_t(ri);
+    distinct.insert(ri);
+    if (prim < 0) prim = int32_t(ri);
+  }
+  if (prim < 0) return 0;
+  const Record &p = recs[uint32_t(prim)];
+  // (b): every lane's record at this PC holds the same word, so any one
+  // decodes the uop. fet-merge-word, the control: the uop's highest lane's
+  // record is held to it with one byte flipped, as a merged uop's lanes at
+  // another word would be (no kernel at the pin merges).
+  const uint32_t hi = uint32_t(u.ridx[31 - __builtin_clz(mask)]);
+  for (uint32_t ri : distinct) {
+    std::vector<uint8_t> b = recs[ri].bytes;
+    if (brk == "fet-merge-word" && ri == hi && !b.empty()) b[0] ^= 1;
+    if (b != p.bytes || recs[ri].size != p.size || recs[ri].op != p.op)
+      fail("fet: warp %u's uop at %llx for lanes %08x decodes from seq %llu (%s), but lanes of it "
+           "are at seq %llu, whose word differs (TI-881 (b))",
+           orc, (unsigned long long)pc, mask, (unsigned long long)p.seq, p.op.c_str(),
+           (unsigned long long)recs[ri].seq);
+    u.sim_mask |= recs[ri].mask;
+  }
+  if (distinct.size() > 1) hit("fet_merge");
+  u.differs = distinct.size() > 1 || p.mask != mask;
+  if (u.differs || uint32_t(prim) != c.whole_next) c.departed = true;
+  else c.whole_next = uint32_t(prim) + 1;
+  // (c): the uop's record, each lane's from its own record. A lane off the
+  // mask keeps what its own run holds before its next record.
+  Record &x = u.rec;
+  x = p;
+  x.mask = mask;
+  x.taken = 0;
+  x.mem.clear();
+  x.stalls_before.clear();
+  bool have_target = false;
+  for (unsigned l = 0; l != kLanes; ++l) {
+    if (u.ridx[l] < 0) continue;
+    const Record &r = recs[uint32_t(u.ridx[l])];
+    if (r.taken >> l & 1u) {
+      if (have_target && r.target != x.target)
+        fail("fet: warp %u's uop at %llx for lanes %08x: its lanes' records go to %llx and %llx",
+             orc, (unsigned long long)pc, mask, (unsigned long long)x.target,
+             (unsigned long long)r.target);
+      x.target = r.target;
+      have_target = true;
+    }
+    x.taken |= r.taken & (1u << l);
+    for (const MemAcc &a : r.mem)
+      if (a.lane == l && !p.predXfer()) x.mem.push_back(a);
+  }
+  // A predicate transfer's accesses are its words, at lane 0's address
+  // whether lane 0 is in the group or not (O-62, TI-36): the record's own.
+  if (p.predXfer()) x.mem = p.mem;
+  // xlane-ordered-corrupt, the control (FA rev 196): the first read a
+  // barrier orders after another lane's write expects another value, so
+  // what the lane loads differs where FET's order cannot explain it.
+  if (brk == "xlane-ordered-corrupt" && !xlane_corrupted)
+    for (MemAcc &a : x.mem) {
+      if (a.write || u.ridx[a.lane] < 0 || xlane_corrupted) continue;
+      for (uint32_t i = 0; i != recs.size() && !xlane_corrupted; ++i)
+        for (const MemAcc &w : recs[i].mem)
+          if (w.write && w.lane != a.lane && w.shared == a.shared && w.addr < a.addr + 4 &&
+              a.addr < w.addr + w.bytes && xlaneOrder(orc, w.lane, i, a.lane, uint32_t(u.ridx[a.lane])) == 1) {
+            a.val ^= 1u;
+            xlane_corrupted = true;
+            std::fprintf(stderr, "XLANE seq %llu lane %u reads %llx, which lane %u wrote at seq %llu before a barrier "
+                         "(FET's order %s ccv-sim's)\n",
+                         (unsigned long long)p.seq, a.lane, (unsigned long long)a.addr, w.lane,
+                         (unsigned long long)recs[i].seq, c.departed ? "has left" : "still follows");
+            break;
+          }
+    }
+  auto lanes = [&](std::vector<RegVal> &vals, bool defs) {
+    for (RegVal &v : vals)
+      for (unsigned l = 0; l != kLanes; ++l) {
+        const RegVal *own = nullptr;
+        if (u.ridx[l] >= 0) {
+          const Record &r = recs[uint32_t(u.ridx[l])];
+          for (const RegVal &o : defs ? r.defs : r.uses)
+            if (o.pred == v.pred && o.idx == v.idx) { own = &o; break; }
+        }
+        uint32_t val;
+        if (own) val = v.pred ? (own->p >> l & 1u) : own->v[l];
+        else
+          val = laneValue(orc, l, v.pred, v.idx,
+                          u.pos[l] < c.recs[l].size() ? c.recs[l][u.pos[l]] : uint32_t(recs.size()));
+        if (v.pred) v.p = (v.p & ~(1u << l)) | (val & 1u) << l;
+        else v.v[l] = val;
+      }
+  };
+  lanes(x.uses, false);
+  lanes(x.defs, true);
+  lane_uops.push_back(std::move(u));
+  return instrUid(warpSeq(orc, kLaneSeqBase + uint32_t(lane_uops.size() - 1)));
+}
+
+bool Kernel::groupDependent(uint64_t tid, const char *what) {
+  if (brk == "fet-group-blind") return false;   // the control: the grouping unseen
+  const LaneUop *u = uidClass(tid) == IdClass::kInstr ? laneUop(uidSeq(tid)) : nullptr;
+  if (!u || !u->differs) return false;
+  if (!group_stop) {
+    group_stop = true;
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "FETGROUP warp=%u pc=%llx fet_mask=%08x sim_mask=%08x seq=%llu op=%s what=%s",
+                  u->orc, (unsigned long long)u->rec.pc, u->mask, u->sim_mask,
+                  (unsigned long long)u->rec.seq, u->rec.op.c_str(), what);
+    group_stop_line = buf;
+    std::fprintf(stderr, "%s\n", buf);
+    hit("fet_group_dependent");
+  }
+  return true;
+}
+
+bool Kernel::groupDependentAt(unsigned orc, uint64_t pc, const char *what) {
+  for (size_t i = lane_uops.size(); i-- != 0;) {
+    const LaneUop &u = lane_uops[i];
+    if (u.orc != orc || u.rec.pc != pc) continue;
+    const OpInfo *op = opByName(u.rec.op);
+    if (!op || !op->chw) return false;
+    return groupDependent(instrUid(warpSeq(orc, kLaneSeqBase + uint32_t(i))), what);
+  }
+  return false;
+}
+
+int Kernel::xlaneOrder(unsigned orc, unsigned j, uint32_t wi, unsigned l, uint32_t ri) {
+  // Barriers order lanes of a warp by phase (FA rev 196, TI-881 (d)). A
+  // record names its barrier in imms[0], so phases are counted per barrier
+  // id. bar.sync is two records, C_BAR_ARRIVE then C_BAR_WAIT; a wait with
+  // no arrival of its own pending (BAR_WAIT_PHASE, or a lone wait) arrives
+  // too. Lane x's k-th arrival on id is its part in phase k, and its k-th
+  // wait completes phase k, which no lane leaves before every lane arrived.
+  LaneCursor &c = laneCursor(orc);
+  const auto &recs = orcs[orc].recs;
+  // Lane x's arrivals and completed waits on each id before record `at`.
+  auto count = [&](unsigned x, uint32_t at) {
+    std::map<int64_t, std::pair<uint32_t, uint32_t>> n;   // id -> (arrivals, waits)
+    for (uint32_t i : c.recs[x]) {
+      if (i >= at) break;
+      const Record &r = recs[i];
+      const bool arrive = r.op == "C_BAR_ARRIVE";
+      const bool wait = r.op == "C_BAR_WAIT" || r.op == "BAR_WAIT_PHASE";
+      if (!arrive && !wait) continue;
+      auto &p = n[r.imms.empty() ? 0 : r.imms[0]];
+      if (arrive || p.first <= p.second) ++p.first;
+      if (wait) ++p.second;
+    }
+    return n;
+  };
+  const uint32_t end = uint32_t(recs.size());
+  const auto wj = count(j, wi), rl = count(l, ri), tj = count(j, end), tl = count(l, end);
+  auto get = [](const std::map<int64_t, std::pair<uint32_t, uint32_t>> &m, int64_t id) {
+    auto it = m.find(id);
+    return it == m.end() ? std::make_pair(0u, 0u) : it->second;
+  };
+  std::set<int64_t> ids;
+  for (const auto &x : wj) ids.insert(x.first);
+  for (const auto &x : rl) ids.insert(x.first);
+  for (int64_t id : ids) {
+    // W before R: lane j's next arrival after W is phase aw + 1, and lane l
+    // has completed that phase's wait before R.
+    const uint32_t aw = get(wj, id).first, wr = get(rl, id).second;
+    if (wr >= aw + 1 && get(tj, id).first >= aw + 1) return 1;
+    // R before W: lane l's next arrival after R is phase ar + 1, and lane j
+    // has completed it before W.
+    const uint32_t ar = get(rl, id).first, ww = get(wj, id).second;
+    if (ww >= ar + 1 && get(tl, id).first >= ar + 1) return -1;
+  }
+  return 0;
+}
+
+bool Kernel::crossLaneRead(uint64_t tid, unsigned lane, uint64_t addr) {
+  if (brk == "fet-group-blind") return false;
+  const LaneUop *u = uidClass(tid) == IdClass::kInstr ? laneUop(uidSeq(tid)) : nullptr;
+  if (!u || u->ridx[lane] < 0 || !laneCursor(u->orc).departed) return false;
+  // The read's own access, for its space.
+  bool shared = false;
+  for (const MemAcc &a : u->rec.mem)
+    if (a.lane == lane && !a.write && a.addr == addr) shared = a.shared;
+  // Another lane's write to it that no barrier orders against the read
+  // (FA rev 196): FET's order decides the value. A barrier-ordered one does
+  // not, and a difference there is a failure.
+  bool unordered = false;
+  const auto &recs = orcs[u->orc].recs;
+  for (uint32_t i = 0; i != recs.size() && !unordered; ++i)
+    for (const MemAcc &a : recs[i].mem)
+      if (a.write && a.lane != lane && a.shared == shared && a.addr < addr + 4 && addr < a.addr + a.bytes &&
+          xlaneOrder(u->orc, a.lane, i, lane, uint32_t(u->ridx[lane])) == 0) {
+        unordered = true;
+        break;
+      }
+  if (!unordered) return false;
+  if (!group_stop) {
+    group_stop = true;
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "FETGROUP warp=%u pc=%llx fet_mask=%08x sim_mask=%08x seq=%llu op=%s "
+                  "what=lane %u's read of %llx, which another lane writes",
+                  u->orc, (unsigned long long)u->rec.pc, u->mask,
+                  orcs[u->orc].recs[uint32_t(std::max(u->ridx[lane], 0))].mask,
+                  (unsigned long long)u->rec.seq, u->rec.op.c_str(), lane, (unsigned long long)addr);
+    group_stop_line = buf;
+    std::fprintf(stderr, "%s\n", buf);
+    hit("fet_group_dependent");
+  }
+  return true;
+}
+
+bool Kernel::groupHeld(const std::string &where, uint64_t tid, const char *what) {
+  if (brk == "fet-group-blind") return false;
+  const LaneUop *u = uidClass(tid) == IdClass::kInstr ? laneUop(uidSeq(tid)) : nullptr;
+  if (!u || !u->differs) return false;
+  group_held.try_emplace({where, tid}, GroupHeld{what, failures});
+  return true;
 }
 
 bool Kernel::lastUop(uint64_t tid) {
@@ -68,19 +380,39 @@ void Kernel::failHeld(const std::string &where, uint64_t tid, const char *fmt, .
 void Kernel::executing(const std::string &where, uint64_t tid) {
   if (!executed.insert({where, tid}).second) {
     held.erase({where, tid});      // a replay: the earlier execution is moot
+    group_held.erase({where, tid});
     if (reexecuted.insert(tid).second) hit("reexec");
   }
 }
 
 void Kernel::flushHeld() {
+  // A grouping-dependent result whose last execution stands (TI-881 (d)):
+  // the run stopped there. What failed after it is moot, held or not.
+  if (!group_held.empty() && !group_stop) {
+    auto first = group_held.begin();
+    for (auto it = group_held.begin(); it != group_held.end(); ++it)
+      if (it->second.failures < first->second.failures) first = it;
+    const uint64_t at = first->second.failures;
+    groupDependent(first->first.second, first->second.what.c_str());
+    moot_failures += failures - at;
+    failures = at;
+    held.clear();
+  }
+  group_held.clear();
   // A check held for a replay that a demotion's squash made moot: the
   // instruction is past its warp's retirement boundary, so it re-executes
   // from the resume PC after a restore, not here (TI-24). Dropped, and only
   // for a parked warp past the instructions it retired.
   std::map<unsigned, uint32_t> nret;
   for (uint64_t s : retire_order) ++nret[seqWarp(uint32_t(s))];
+  // A per-lane identity (TI-881) is past what its warp retired when it has
+  // not retired: identities count in fetch order, not by record.
+  std::set<uint32_t> lane_ret;
+  for (uint64_t s : retire_order)
+    if (laneUop(uint32_t(s))) lane_ret.insert(uint32_t(s));
   for (const auto &h : held) {
-    const uint32_t seq = uidSeq(h.first.second);
+    const uint32_t seq0 = uidSeq(h.first.second);
+    const uint32_t seq = laneUop(seq0) ? warpSeq(seqWarp(seq0), lane_ret.count(seq0) ? 0u : ~0u) : seq0;
     if (parkedNow(seqWarp(seq)) && seqIndex(seq) >= nret[seqWarp(seq)]) continue;
     // Likewise for a run cut at its cycle cap (cut_short): an unretired
     // instruction's replay may simply not have come yet.
@@ -3465,7 +3797,7 @@ private:
         // What came back from memory, against what ccv-sim loaded.
         if (r && !k_.mce_raised)   // DI-98: none past a core-fatal UE
           for (const MemAcc &a : r->mem)
-            if (a.lane == l && !a.write && a.val != v)
+            if (a.lane == l && !a.write && a.val != v && !k_.crossLaneRead(job_.tid, l, a.addr))
               loadFail(job_, "miu: seq %llu lane %u loaded %08x, oracle %08x",
                        (unsigned long long)r->seq, l, v, a.val);
         // A sized load is zero- or sign-filled to rdata's width (O-80; MIU
@@ -4783,8 +5115,11 @@ private:
           if (const RegVal *d = r->gprDef())
             for (unsigned l = 0; l != kLanes; ++l)
               if (((active >> l) & 1u) && k_.gpr[pd][l] != (d->v[l] & em)) {
-                k_.failHeld("rcu", m.tid, "rcu: seq %llu R%u lane %u = %08x, oracle %08x",
-                            (unsigned long long)r->seq, d->idx, l, k_.gpr[pd][l], d->v[l]);
+                // Issued in a group other than ccv-sim's: grouping-dependent
+                // (TI-881 (d)), not a failure.
+                if (!k_.groupHeld("rcu", m.tid, "collective result"))
+                  k_.failHeld("rcu", m.tid, "rcu: seq %llu R%u lane %u = %08x, oracle %08x",
+                              (unsigned long long)r->seq, d->idx, l, k_.gpr[pd][l], d->v[l]);
                 break;
               }
       } else {
@@ -4809,7 +5144,7 @@ private:
         k_.pred[ppd] = ((merge ? k_.pred[ppold] : 0u) & ~part) | (v & part);
         if (r)
           if (const RegVal *d = r->predDef())
-            if (k_.pred[ppd] != d->p)
+            if (k_.pred[ppd] != d->p && !k_.groupHeld("rcu", m.tid, "collective result"))
               k_.failHeld("rcu", m.tid, "rcu: seq %llu P%u = %08x, oracle %08x",
                           (unsigned long long)r->seq, d->idx, k_.pred[ppd], d->p);
       }
@@ -8618,6 +8953,11 @@ private:
     if (k_.faults.count(w)) k_.fail("cru: warp %u faults twice", w);
     k_.faults[w] = f;
     k_.hit("fault");
+    // chwidth's F-WIDTH from a group other than ccv-sim's (TI-881 (d)).
+    if (f.cause == code("F-WIDTH") && (w >= k_.orcs.size() || !k_.orcs[w].faults ||
+                                       code(k_.orcs[w].fault.cause) != f.cause || k_.orcs[w].fault.pc != f.pc) &&
+        k_.groupDependentAt(w, f.pc, "chwidth's F-WIDTH"))
+      return;
     if (w >= k_.orcs.size() || !k_.orcs[w].faults) {
       k_.fail("cru: warp %u faults (cause %u at pc %llx), but ccv-sim ran it to its end", w,
               f.cause, (unsigned long long)f.pc);
@@ -9442,12 +9782,50 @@ KernelReport compareFinal(Kernel &k) {
   // A faulting instruction counts in ccv-sim's issue groups and never retires.
   for (unsigned w = 0; w != k.orcs.size(); ++w)
     groups += isParked(w) || cut(w) ? nret[w] : k.orcs[w].issue_groups - (k.orcs[w].faults ? 1 : 0);
-  r.order_ok = k.retired == groups;
+  bool whole = k.retired == groups;
   std::vector<uint32_t> next(k.orcs.size(), 0);
   for (uint64_t s : k.retire_order) {
     const unsigned w = seqWarp(uint32_t(s));
-    r.order_ok = r.order_ok && w < next.size() && seqIndex(uint32_t(s)) == next[w]++;
+    whole = whole && w < next.size() && seqIndex(uint32_t(s)) == next[w]++;
   }
+  // Per lane (TI-881 (a), FET F15 (19)): each lane retires its own records,
+  // in their order. A stub FET follows ccv-sim's groups, so the order of the
+  // records as wholes holds as well; FET's model picks its own groups, and
+  // the lanes alone are held, each to every record it ran.
+  bool per_lane = true;
+  std::map<unsigned, std::array<uint32_t, kLanes>> rpos;
+  for (uint64_t s : k.retire_order) {
+    const unsigned w = seqWarp(uint32_t(s));
+    if (w >= k.orcs.size()) { per_lane = false; continue; }
+    const Kernel::LaneCursor &c = k.laneCursor(w);
+    auto &rp = rpos.try_emplace(w).first->second;
+    auto step = [&](unsigned l, int64_t ri) {
+      per_lane = per_lane && ri >= 0 && rp[l] < c.recs[l].size() && c.recs[l][rp[l]] == uint64_t(ri);
+      ++rp[l];
+    };
+    if (const Kernel::LaneUop *u = k.laneUop(uint32_t(s))) {
+      for (unsigned l = 0; l != kLanes; ++l)
+        if (u->mask >> l & 1u) step(l, u->ridx[l]);
+    } else if (seqIndex(uint32_t(s)) < k.orcs[w].recs.size()) {
+      const uint32_t i = seqIndex(uint32_t(s));
+      for (unsigned l = 0; l != kLanes; ++l)
+        if (k.orcs[w].recs[i].mask >> l & 1u) step(l, i);
+    } else {
+      per_lane = false;
+    }
+  }
+  if (k.lane_ids)
+    for (unsigned w = 0; w != k.orcs.size(); ++w) {
+      if (isParked(w) || cut(w)) continue;
+      const Kernel::LaneCursor &c = k.laneCursor(w);
+      const auto &recs = k.orcs[w].recs;
+      auto &rp = rpos.try_emplace(w).first->second;
+      for (unsigned l = 0; l != kLanes; ++l) {
+        const bool f = k.orcs[w].faults && !recs.empty() && recs.back().mask >> l & 1u;
+        per_lane = per_lane && rp[l] + (f ? 1u : 0u) == c.recs[l].size();
+      }
+    }
+  r.order_ok = per_lane && (k.lane_ids || whole);
   for (unsigned c = 0; c != kNumChans; ++c) {
     if (k.rx_per_chan[c]) ++r.channels_used;
     else r.unused += std::string(r.unused.empty() ? "" : " ") + kChans[c].name;
@@ -9584,6 +9962,8 @@ std::string kernelName(const std::string &path) {
 }
 
 bool KernelEnd::after(uint64_t c, Kernel &k, Machine &m) {
+  // A grouping-dependent result (TI-881 (d)): the run stops where it is.
+  if (k.group_stop) return true;
   // A no_stall channel's receiver never stalls (WA-40): count what the
   // sender sees, per slot; printKernelReport fails each slot that saw one.
   if (nostall.empty()) nostall.assign(kNumSlots, 0);
