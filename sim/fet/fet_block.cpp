@@ -203,6 +203,13 @@ private:
     g.lanes = kLanes;
     g.line = kLine;
     g.ckpts = ccv::prov::kBrCkpts;
+    // A knob to price fewer checkpoints than the interface carries (FA,
+    // FET rev 234: 24 and 32 in all, under a CCV_P_BR_CKPTS of 8).
+    if (getenv("CCV_FET_CKPTS")) {
+      g.ck_use = unsigned(std::strtoul(getenv("CCV_FET_CKPTS"), nullptr, 0));
+      if (g.ck_use == 0 || g.ck_use > g.ckpts) k.fail("fet model: CCV_FET_CKPTS=%u: 1 to %u", g.ck_use, g.ckpts);
+      k.hit("fet_ckpts_knob");
+    }
     g.decq_max = int(ccv::prov::kDecqWarpMax);
     g.held_ahead = ccv::prov::kHeldAhead;
     g.kill_ack_bound = ccv::prov::kFetKillAckBound;   // FA-23 (1); FI-24 (2)
@@ -291,6 +298,14 @@ private:
       if (rung != "24k" && rung != "12k") k.fail("fet model: CCV_FET_BP_RUNG=%s: 24k or 12k", rung.c_str());
       g.bp_small = rung == "12k";
       if (g.bp_small) k.hit("fet_bp_rung_12k");
+      // FI-29 (6), rev 233: L0's history record, 4 branches, or 2 to price
+      // it; CCV_FET_L0_REC_REFRESH=1 prices a confirm that rewrites a stale
+      // record (FI-31). Knobs: neither is in a reported run's defaults.
+      g.l0_rec = unsigned(std::strtoul(envs("CCV_FET_L0_REC", "4").c_str(), nullptr, 0));
+      if (g.l0_rec != 4 && g.l0_rec != 2) k.fail("fet model: CCV_FET_L0_REC=%u: 4 or 2", g.l0_rec);
+      if (g.l0_rec != 4) k.hit("fet_l0_rec_knob");
+      g.l0_rec_refresh = envs("CCV_FET_L0_REC_REFRESH", "0") == "1";
+      if (g.l0_rec_refresh) k.hit("fet_l0_rec_refresh_knob");
     }
     // F17 (8)'s warm region for the counters (a check: the oracle answers).
     warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);

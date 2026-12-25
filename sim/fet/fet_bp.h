@@ -19,6 +19,7 @@
 
 #include "fet_predecode.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -285,10 +286,14 @@ private:
 class Btb {
 public:
   enum class K : uint8_t { None, Branch, Jump, Call, Ret };
-  /// len: the control's bytes, for a taken block's end and a call's push.
-  /// F18 (3)'s slot has no length field: FI-28 (8).
+  /// len: the control's bytes, for a taken block's end and a call's push
+  /// (FI-28 (8)).
   struct Ctl { K kind = K::None; unsigned off = 0; uint64_t target = 0; unsigned len = 0; };
-  struct Entry { bool valid = false; unsigned tag = 0; std::array<Ctl, 2> ctl{}; };
+  /// half: 0 lists the window's two lowest-offset controls, 1 the next two
+  /// (F18 (3), (14); FET rev 227, FI-30).
+  struct Entry { bool valid = false; unsigned tag = 0; unsigned half = 0; std::array<Ctl, 2> ctl{}; };
+  /// A window's listed controls, in offset order (at most four).
+  struct List { unsigned n = 0; std::array<Ctl, 4> c{}; };
 
   Btb() : sets_(kBtbSets) {}
   void reset() { sets_.assign(kBtbSets, Set()); }
@@ -297,70 +302,95 @@ public:
   static unsigned tagOf(uint64_t win) { return unsigned((win / kBtbSets) % 1024); }
   static unsigned offOf(uint64_t pc) { return unsigned((pc >> 1) & 15); }
 
-  /// The window's entry, or null (a lookup touches the LRU only when asked).
-  Entry *find(uint64_t win, bool touch) {
+  /// The window's controls from both its ways, read in one set access; a
+  /// lookup touches each way's LRU only when asked.
+  List list(uint64_t win, bool touch) {
     Set &s = sets_[setOf(win)];
-    for (unsigned w = 0; w != kBtbWays; ++w)
-      if (s.e[w].valid && s.e[w].tag == tagOf(win)) {
-        if (touch) s.touch(w);
-        return &s.e[w];
-      }
-    return nullptr;
+    List l;
+    for (unsigned h = 0; h != 2; ++h) {
+      const int w = way(s, win, h);
+      if (w < 0) continue;
+      if (touch) s.touch(unsigned(w));
+      for (const Ctl &c : s.e[unsigned(w)].ctl)
+        if (c.kind != K::None && l.n < 4) l.c[l.n++] = c;
+    }
+    for (unsigned i = 1; i < l.n; ++i)   // at most four: an insertion sort
+      for (unsigned j = i; j > 0 && l.c[j].off < l.c[j - 1].off; --j) std::swap(l.c[j], l.c[j - 1]);
+    return l;
   }
 
-  /// The control slot listing the control at pc, or -1.
-  int listed(uint64_t pc, K kind) {
-    Entry *e = find(pc >> 5, false);
-    if (!e) return -1;
-    for (unsigned c = 0; c != 2; ++c)
-      if (e->ctl[c].kind == kind && e->ctl[c].off == offOf(pc)) return int(c);
+  /// Whether the control at pc is listed.
+  bool listed(uint64_t pc, K kind) {
+    const List l = list(pc >> 5, false);
+    for (unsigned i = 0; i != l.n; ++i)
+      if (l.c[i].kind == kind && l.c[i].off == offOf(pc)) return true;
+    return false;
+  }
+
+  /// D allocates a control it found unlisted (F18 (4), (14)). The row is
+  /// rewritten with the window's controls in offset order, its four lowest
+  /// kept: a new lower control moves the higher ones up, into half 1, and a
+  /// fifth above them all is never listed (-1). keep_low false (a control,
+  /// btb-keep-any): the new control displaces the highest instead. bumped
+  /// reports a listed control dropped.
+  int allocate(uint64_t pc, K kind, uint64_t target, unsigned len, bool *bumped = nullptr, bool keep_low = true) {
+    const uint64_t win = pc >> 5;
+    const unsigned off = offOf(pc);
+    List l = list(win, false);
+    std::vector<Ctl> v;
+    for (unsigned i = 0; i != l.n; ++i)
+      if (l.c[i].off != off) v.push_back(l.c[i]);   // the same offset of another kind: a false hit, replaced
+    const Ctl nc{kind, off, target, len};
+    v.push_back(nc);
+    std::sort(v.begin(), v.end(), [](const Ctl &a, const Ctl &b) { return a.off < b.off; });
+    if (bumped) *bumped = false;
+    if (v.size() > 4) {
+      if (v.back().off == off && keep_low) return -1;
+      if (!keep_low) {
+        // Displace the highest listed control other than the new one.
+        for (size_t i = v.size(); i-- > 0;)
+          if (v[i].off != off) { v.erase(v.begin() + long(i)); break; }
+      } else {
+        v.pop_back();
+      }
+      if (bumped) *bumped = true;
+    }
+    Set &s = sets_[setOf(win)];
+    int w0 = way(s, win, 0), w1 = way(s, win, 1);
+    auto fill = [&](int &w, unsigned h, int other) {
+      if (w < 0) {
+        w = int(s.victim(other));
+        s.e[unsigned(w)] = Entry();
+      }
+      Entry &e = s.e[unsigned(w)];
+      e.valid = true;
+      e.tag = tagOf(win);
+      e.half = h;
+      e.ctl = {};
+      for (unsigned k = 0; k != 2 && 2 * h + k < v.size(); ++k) e.ctl[k] = v[2 * h + k];
+      s.touch(unsigned(w));
+    };
+    fill(w0, 0, w1);
+    if (v.size() > 2) fill(w1, 1, w0);
+    else if (w1 >= 0) s.e[unsigned(w1)].valid = false;
+    for (unsigned i = 0; i != v.size(); ++i)
+      if (v[i].off == off) return int(i);
     return -1;
   }
 
-  /// D allocates a control it found unlisted (F18 (4)). A window keeps its
-  /// two lowest-offset controls (F18 (14)): a third below one of them
-  /// replaces the higher, and one above both is never listed (-1). Returns
-  /// its slot. bumped reports a valid control replaced.
-  int allocate(uint64_t pc, K kind, uint64_t target, unsigned len, bool *bumped = nullptr, bool keep_low = true) {
-    const uint64_t win = pc >> 5;
-    Entry *e = find(win, true);
-    if (!e) {
-      Set &s = sets_[setOf(win)];
-      const unsigned w = s.victim();
-      s.e[w] = Entry();
-      s.e[w].valid = true;
-      s.e[w].tag = tagOf(win);
-      s.touch(w);
-      e = &s.e[w];
-    }
-    const unsigned off = offOf(pc);
-    unsigned c = 0;
-    // The same offset of another kind (a false hit), then a free slot, else
-    // the higher offset's.
-    int same = -1, freec = -1;
-    for (unsigned k = 0; k != 2; ++k) {
-      if (e->ctl[k].kind != K::None && e->ctl[k].off == off) same = int(k);
-      if (e->ctl[k].kind == K::None && freec < 0) freec = int(k);
-    }
-    if (same >= 0) c = unsigned(same);
-    else if (freec >= 0) c = unsigned(freec);
-    else {
-      c = e->ctl[0].off > e->ctl[1].off ? 0 : 1;
-      if (off > e->ctl[c].off && keep_low) return -1;
-    }
-    if (bumped) *bumped = same < 0 && freec < 0;
-    e->ctl[c] = Ctl{kind, off, target, len};
-    return int(c);
-  }
-
   /// A ret's last resolved target, written on its redirect.
-  void setTarget(uint64_t pc, unsigned c, uint64_t target) {
-    if (Entry *e = find(pc >> 5, false))
-      if (e->ctl[c].kind != K::None && e->ctl[c].off == offOf(pc)) e->ctl[c].target = target;
+  void setTarget(uint64_t pc, K kind, uint64_t target) {
+    if (Ctl *c = at(pc, kind)) c->target = target;
   }
-  /// A false hit: D invalidates that control slot.
-  void invalidate(uint64_t pc, unsigned c) {
-    if (Entry *e = find(pc >> 5, false)) e->ctl[c] = Ctl();
+  /// A false hit: D invalidates that control.
+  void invalidate(uint64_t pc, K kind) {
+    if (Ctl *c = at(pc, kind)) *c = Ctl();
+  }
+  /// The model's test hook: drop the window's half h (its way aged out).
+  void evictHalf(uint64_t win, unsigned h) {
+    Set &s = sets_[setOf(win)];
+    const int w = way(s, win, h);
+    if (w >= 0) s.e[unsigned(w)].valid = false;
   }
 
 private:
@@ -371,13 +401,30 @@ private:
       if (w < 2) { plru |= 1; plru = uint8_t(w == 0 ? (plru | 2) : (plru & ~2)); }
       else { plru &= ~1; plru = uint8_t(w == 2 ? (plru | 4) : (plru & ~4)); }
     }
-    unsigned victim() const {
+    /// The pseudo-LRU victim, never way `keep` (the window's other half).
+    unsigned victim(int keep = -1) const {
       for (unsigned w = 0; w != kBtbWays; ++w)
-        if (!e[w].valid) return w;
-      if (plru & 1) return (plru & 4) ? 3 : 2;
-      return (plru & 2) ? 1 : 0;
+        if (!e[w].valid && int(w) != keep) return w;
+      unsigned v = (plru & 1) ? ((plru & 4) ? 3 : 2) : ((plru & 2) ? 1 : 0);
+      if (int(v) == keep) v ^= 1;   // its pair in the same half of the tree
+      return v;
     }
   };
+  static int way(const Set &s, uint64_t win, unsigned h) {
+    for (unsigned w = 0; w != kBtbWays; ++w)
+      if (s.e[w].valid && s.e[w].tag == tagOf(win) && s.e[w].half == h) return int(w);
+    return -1;
+  }
+  Ctl *at(uint64_t pc, K kind) {
+    Set &s = sets_[setOf(pc >> 5)];
+    for (unsigned h = 0; h != 2; ++h) {
+      const int w = way(s, pc >> 5, h);
+      if (w < 0) continue;
+      for (Ctl &c : s.e[unsigned(w)].ctl)
+        if (c.kind == kind && c.off == offOf(pc)) return &c;
+    }
+    return nullptr;
+  }
   std::vector<Set> sets_;
 };
 

@@ -2620,11 +2620,12 @@ void tF18Split(Ctx &c) {
 }
 
 
-/// F18 (14): a window keeps its two lowest-offset controls. Three
-/// not-taken branches in one window, run in a loop: the first two are
-/// listed from the second pass, the third is never listed, and each of its
-/// encounters is a btb_miss. Control btb-keep-any (the third replaces one).
-void tF18Btb3(Ctx &c) {
+/// F18 (3), (14), rev 227: a window lists its four lowest-offset controls
+/// in up to two ways of its set. Five not-taken branches in one window, run
+/// in a loop: the first four are listed from the second pass, the fifth is
+/// never listed, and each of its encounters is a btb_miss. Control
+/// btb-keep-any (the fifth displaces one).
+void tF18Btb5(Ctx &c) {
   using ull = unsigned long long;
   Cfg cfg = c.cfg();
   cfg.f18 = true;
@@ -2632,24 +2633,53 @@ void tF18Btb3(Ctx &c) {
   Asm a(0x1c0000);
   a.alu(1);
   a.padTo(0x1c0020);
-  const uint64_t top = a.pc(), b0 = a.braPred(0x1c0040), b1 = a.braPred(0x1c0040), b2 = a.braPred(0x1c0040);
+  const uint64_t top = a.pc();
+  uint64_t b4 = 0;
+  for (unsigned k = 0; k != 5; ++k) b4 = a.braPred(0x1c0040);
   a.padTo(0x1c0040);
   const uint64_t lb = a.braPred(top);
   a.alu(2);
   a.exit();
-  (void)b0;
-  (void)b1;
   h.load(a);
   const unsigned kN = 8;
   h.outcome = [=](uint64_t pc, uint64_t n) { return pc == lb ? n < kN - 1 : false; };
   h.launch(0, 1, 0, a.base);
   h.run(3000);
   c.clean(h);
-  c.expect(h.execs[b2] == kN && h.core.liveMask(0) == 0, "the third branch resolved %llu times (%u)", (ull)h.execs[b2], kN);
-  // Misses: b0, b1 and lb once each, b2 every pass, and once more on the
-  // wrong path after the loop's exit (lb predicted taken).
-  c.expect(h.bins["btb_miss"] == 4 + kN && h.bins["btb_unlisted"] == kN + 1, "btb_miss %llu (%u), btb_unlisted %llu (%u)",
-           (ull)h.bins["btb_miss"], 4 + kN, (ull)h.bins["btb_unlisted"], kN + 1);
+  c.expect(h.execs[b4] == kN && h.core.liveMask(0) == 0, "the fifth branch resolved %llu times (%u)", (ull)h.execs[b4], kN);
+  // Misses: the four and lb once each, and the fifth every pass (and once
+  // more if the wrong path after the loop's exit reaches it).
+  const ull un = h.bins["btb_unlisted"];
+  c.expect((un == kN || un == kN + 1) && h.bins["btb_miss"] == 5 + un, "btb_miss %llu (5 + unlisted), btb_unlisted %llu (%u)",
+           (ull)h.bins["btb_miss"], un, kN);
+}
+
+/// The BTB's two halves directly (rev 227): controls allocated out of
+/// order are listed in offset order; a fifth above four is refused; a new
+/// lower one moves the highest out; a window that loses half 0 keeps half
+/// 1's controls. Control btb-keep-any.
+void tBtbHalves(Ctx &c) {
+  using K = bp::Btb::K;
+  const bool any = c.brk.find("btb-keep-any") != std::string::npos;
+  bp::Btb b;
+  const uint64_t base = 0x1f0000, win = base >> 5;
+  auto offs = [&] {
+    std::string s;
+    const bp::Btb::List l = b.list(win, false);
+    for (unsigned i = 0; i != l.n; ++i) s += std::to_string(l.c[i].off) + (i + 1 != l.n ? "," : "");
+    return s;
+  };
+  auto alloc = [&](unsigned off) { return b.allocate(base + 2 * off, K::Branch, base, 4, nullptr, !any); };
+  for (unsigned off : {6u, 2u, 4u, 1u}) alloc(off);
+  c.expect(offs() == "1,2,4,6", "listed %s, expected 1,2,4,6", offs().c_str());
+  const int r = alloc(7);
+  c.expect(r < 0 && offs() == "1,2,4,6", "a fifth above four: %d, listed %s", r, offs().c_str());
+  alloc(0);
+  c.expect(offs() == "0,1,2,4", "a new lowest: listed %s, expected 0,1,2,4", offs().c_str());
+  b.evictHalf(win, 0);
+  c.expect(offs() == "2,4", "half 0 lost: listed %s, expected 2,4", offs().c_str());
+  alloc(1);
+  c.expect(offs() == "1,2,4", "after it: listed %s, expected 1,2,4", offs().c_str());
 }
 
 struct Test { const char *name; void (*fn)(Ctx &); };
@@ -2658,7 +2688,7 @@ const Test kTests[] = {
     {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
     {"redirect", tRedirect},         {"btfn", tBtfn},         {"f18_loop", tF18Loop}, {"f18_l0", tF18L0}, {"f18_l0_over", tF18L0Over},
     {"f18_ras", tF18Ras},          {"f18_false", tF18False},     {"f18_repair", tF18Repair},  {"f18_filter", tF18Filter},
-    {"f18_split", tF18Split},     {"f18_btb3", tF18Btb3},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"f18_split", tF18Split},     {"f18_btb5", tF18Btb5}, {"btb_halves", tBtbHalves},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -2693,7 +2723,7 @@ const char *const kControls[] = {
     "kill-eats-notice", "kill-eats-fill",  "end-skip",
     // F18 (FA-41).
     "btb-off", "dir-nt", "ras-empty", "false-skip", "btb-match-off", "repair-off", "filter-off", "bp-late-skip",
-    "cut-off", "bank-free", "bp-loop-1", "train-split", "ret-btb-plant", "steal-off", "sametag-off", "btb-keep-any", "l0-off", "l0-override-off",
+    "cut-off", "bank-free", "bp-loop-1", "train-split", "ret-btb-plant", "steal-off", "sametag-off", "btb-keep-any", "l0-off", "l0-override-off", "l0-rec-off", "l0-rec-nopath",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

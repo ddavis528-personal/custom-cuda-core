@@ -78,6 +78,7 @@ struct Cfg {
   unsigned chunk = 16;           ///< CCV_FET_CHUNK_BYTES (prov.)
   unsigned byteq = 48;           ///< CCV_FET_BYTEQ_BYTES (prov.)
   unsigned ckpts = 4;            ///< CCV_P_BR_CKPTS
+  unsigned ck_use = 0;           ///< CCV_FET_CKPTS: checkpoints a slot allocates, at most ckpts (0: ckpts); prices FA's 24/32 (6/8 a slot) under a wider CCV_P_BR_CKPTS
   int decq_max = 7;              ///< CCV_P_DECQ_WARP_MAX
   unsigned held_ahead = 2;       ///< CCV_P_HELD_AHEAD
   unsigned fair_n = 48;          ///< CCV_FAIR_N
@@ -134,6 +135,8 @@ struct Cfg {
   unsigned ftq = 4;              ///< CCV_FET_FTQ_ENTRIES (F18 (3))
   unsigned bp_pipes = 2;         ///< CCV_FET_BP_PIPES (F18 (2))
   unsigned l0 = 16;              ///< F18 (2)'s L0 entries a slot (16; 0 off, for BP_LOOP's own test)
+  unsigned l0_rec = 4;           ///< CCV_FET_L0_REC: branches an L0 entry's history record holds (4; 2 to price it, rev 233)
+  bool l0_rec_refresh = false;   ///< CCV_FET_L0_REC_REFRESH: a confirming B3 rewrites a stale record (priced for FI-31; off is the spec)
   unsigned upd_q = 8;            ///< CCV_FET_BP_UPDQ: the update queue a bank (F18 (6))
   unsigned ras = 8;              ///< CCV_FET_RAS_ENTRIES (F18 (3))
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
@@ -357,6 +360,8 @@ private:
     std::vector<BCtl> ctl0;
     std::shared_ptr<L0Alt> alt;
     bool l0_write = false;              ///< a block whose start missed L0: written to L0 at vis
+    uint64_t lhpos = 0;                 ///< the slot's local-history log at its start (an override's undo)
+    bool rec_stale = false;             ///< an L0 hit whose record lists other branches than B3's block
   };
   /// A local-history write B made at a lookup (the model's undo record).
   struct LhW { unsigned idx = 0; uint16_t was = 0, now = 0; };
@@ -370,6 +375,9 @@ private:
     uint64_t ras_top = 0;
     std::vector<LhW> lhw;
   };
+  /// FI-29 (6), rev 233: an L0 entry's history record, a guarded branch
+  /// its block lists, with its direction (not taken, but the end taken).
+  struct RecB { uint64_t pc = 0; unsigned lh_idx = 0; bool taken = false; };
   /// F18 (2), (14): an L0 entry, a slot's next-block predictor.
   struct L0E {
     bool v = false;
@@ -377,6 +385,8 @@ private:
     bp::Btb::K kind = bp::Btb::K::None;
     unsigned len = 0;
     uint64_t lru = 0;
+    std::array<RecB, 4> rec{};
+    unsigned nrec = 0;
   };
   /// The forced walk's end: L0's taken control (FI-29 (2)).
   struct Force { uint64_t cpc = 0, end = 0, next = 0; bp::Btb::K kind = bp::Btb::K::None; unsigned len = 0; };
@@ -493,6 +503,10 @@ private:
     bool l0p = false;                  ///< an L0 hit's paired lookup enters B1 this cycle
     unsigned l0p_bank = 0;
     std::deque<Block> l0_done;         ///< L0 blocks D passed before their B3
+    /// B's local-history writes since the oldest block an override can
+    /// undo (model only: the RTL restores from its own record).
+    std::deque<LhW> lhlog;
+    uint64_t lhlog_base = 0;
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
@@ -641,9 +655,13 @@ private:
   void aGo(Slot &x, uint64_t pc);      ///< A to pc with no lost cycle, the line wait as a jump keeps it
   void bpRestart(Slot &x, uint64_t pc);   ///< the FTQ flushes; B's first lookup at A's first cycle
   void bStage();                       ///< B1 for up to bp_pipes slots, the update and BTB writes
-  Block bLook(Slot &x, unsigned s, const Force *f = nullptr, std::vector<LhW> *rec = nullptr);   ///< one lookup at B1 (B3's result, written at vis - 1)
+  Block bLook(Slot &x, unsigned s, const Force *f = nullptr);   ///< one lookup at B1 (B3's result, written at vis - 1)
   void l0Check(Slot &x);               ///< B3 of L0 blocks due now: confirm, override or stand; L0 writes
-  void l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bp::Btb::K kind, uint64_t cpc, unsigned len);
+  void l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bool taken, const std::vector<BCtl> &ctl);
+  void bLh(Slot &x, unsigned s, unsigned idx, uint16_t v);   ///< B's local-history write, logged
+  uint64_t lhMark(const Slot &x) const { return x.lhlog_base + x.lhlog.size(); }
+  void lhUndo(Slot &x, unsigned s, uint64_t mark);
+  void lhTrim(Slot &x);
   int l0Find(const Slot &x, uint64_t start) const;
   void bqFlush(Slot &x);               ///< the FTQ, B's pipe and L0's lookups in flight
   const std::vector<BCtl> &vctl(const Block &b) const { return b.l0 && now_ < b.full_vis ? b.ctl0 : b.ctl; }

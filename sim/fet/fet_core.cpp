@@ -747,7 +747,8 @@ bool Core::ckWarm(unsigned s, unsigned c) const {
 }
 
 int Core::allocCkpt(Slot &x) {
-  for (unsigned c = 0; c != cfg_.ckpts; ++c)
+  const unsigned n = cfg_.ck_use ? std::min(cfg_.ck_use, cfg_.ckpts) : cfg_.ckpts;
+  for (unsigned c = 0; c != n; ++c)
     if (!x.ck[c].live) return int(c);
   return brk("ckpt-over") ? int(cfg_.ckpts - 1) : -1;
 }
@@ -2245,9 +2246,10 @@ void Core::bpPopFront(Slot &x) {
   if (x.bq.front().l0) x.l0_done.push_back(x.bq.front());   // passed before its B3
   x.bq.pop_front();
   --x.a_i;
+  lhTrim(x);
 }
 
-Core::Block Core::bLook(Slot &x, unsigned s, const Force *f, std::vector<LhW> *rec) {
+Core::Block Core::bLook(Slot &x, unsigned s, const Force *f) {
   // f: the walk along L0's path (FI-29 (2)): the controls before L0's taken
   // control go on not taken, it is taken to L0's next PC, and the walk ends
   // there. Its bins are the full walk's, so it counts none.
@@ -2258,7 +2260,8 @@ Core::Block Core::bLook(Slot &x, unsigned s, const Force *f, std::vector<LhW> *r
   b.end = b.next = (win + 1) << 5;
   b.h0 = x.h;
   rasSnap(x, b.ras_ptr, b.ras_n, b.ras_top);
-  bp::Btb::Entry *e = brk("btb-off") ? nullptr : btb_.find(win, !f);
+  bp::Btb::List e;
+  if (!brk("btb-off")) e = btb_.list(win, !f);
   bool forced = false;
   auto act = [&](BCtl &k, bool taken) {
     switch (k.kind) {
@@ -2271,8 +2274,7 @@ Core::Block Core::bLook(Slot &x, unsigned s, const Force *f, std::vector<LhW> *r
       k.lk = o;
       bp::Dir::shift(x.h, k.pc, k.taken);
       const uint16_t v = uint16_t(o.lh << 1 | (k.taken ? 1u : 0u));
-      if (rec) rec->push_back({o.lh_idx, dir_.lhAt(s, o.lh_idx), v});
-      dir_.writeLh(s, o.lh_idx, v);
+      bLh(x, s, o.lh_idx, v);
       if (!f) bin(o.pred == o.local && o.pred != o.tage ? "bp_pick_local" : "bp_pick_tage");
       break;
     }
@@ -2290,12 +2292,12 @@ Core::Block Core::bLook(Slot &x, unsigned s, const Force *f, std::vector<LhW> *r
     if (f && k.pc == f->cpc) k.target = f->next;
     rasSnap(x, k.ras_ptr, k.ras_n, k.ras_top);
   };
-  if (e) {
-    unsigned ord[2] = {0, 1};
-    if (e->ctl[1].off < e->ctl[0].off) std::swap(ord[0], ord[1]);
-    for (unsigned c : ord) {
-      const bp::Btb::Ctl &t = e->ctl[c];
-      if (t.kind == K::None) continue;
+  {
+    // F18 (13), rev 227: c is 0 for the lowest control the window's
+    // entries list, and 1 for the rest.
+    for (unsigned i = 0; i != e.n; ++i) {
+      const bp::Btb::Ctl &t = e.c[i];
+      const unsigned c = i == 0 ? 0u : 1u;
       const uint64_t pc = (win << 5) + 2 * t.off;
       if (pc < b.start) continue;
       if (f && f->kind != K::None && pc > f->cpc) break;
@@ -2343,8 +2345,27 @@ int Core::l0Find(const Slot &x, uint64_t start) const {
   return -1;
 }
 
-void Core::l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bp::Btb::K kind, uint64_t cpc,
-                   unsigned len) {
+void Core::bLh(Slot &x, unsigned s, unsigned idx, uint16_t v) {
+  x.lhlog.push_back({idx, dir_.lhAt(s, idx), v});
+  dir_.writeLh(s, idx, v);
+}
+
+void Core::lhUndo(Slot &x, unsigned s, uint64_t mark) {
+  while (lhMark(x) > mark && !x.lhlog.empty()) {
+    dir_.writeLh(s, x.lhlog.back().idx, x.lhlog.back().was);
+    x.lhlog.pop_back();
+  }
+}
+
+void Core::lhTrim(Slot &x) {
+  const uint64_t keep = x.bq.empty() ? lhMark(x) : x.bq.front().lhpos;
+  while (x.lhlog_base < keep && !x.lhlog.empty()) {
+    x.lhlog.pop_front();
+    ++x.lhlog_base;
+  }
+}
+
+void Core::l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bool taken, const std::vector<BCtl> &ctl) {
   const unsigned n = std::min<unsigned>(cfg_.l0, unsigned(x.l0.size()));
   if (!n) return;
   int i = l0Find(x, start);
@@ -2356,19 +2377,28 @@ void Core::l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bp::Btb
     }
   }
   L0E &e = x.l0[unsigned(i)];
+  const BCtl *k = taken && !ctl.empty() ? &ctl.back() : nullptr;
   e.v = true;
   e.start = start;
   e.end = end;
   e.next = next;
-  e.kind = kind;
-  e.cpc = cpc;
-  e.len = len;
+  e.kind = k ? k->kind : bp::Btb::K::None;
+  e.cpc = k ? k->pc : 0;
+  e.len = k ? k->len : 0;
+  // FI-29 (6), rev 233: the history record, the block's guarded branches
+  // as B3 made them (the lowest l0_rec of them when pricing a short one).
+  e.nrec = 0;
+  for (const BCtl &q : ctl)
+    if (q.kind == bp::Btb::K::Branch && e.nrec < std::min<unsigned>(cfg_.l0_rec, 4))
+      e.rec[e.nrec++] = {q.pc, q.lh_idx, q.taken};
   e.lru = ++x.l0_clock;
   bin("l0_write");
 }
 
 void Core::bqFlush(Slot &x) {
   x.bq.clear();
+  x.lhlog_base += x.lhlog.size();   // the local histories stand as written (repair is the checkpoint's)
+  x.lhlog.clear();
   x.l0_done.clear();   // a flush discards the lookups in flight
   x.l0p = false;
 }
@@ -2380,12 +2410,10 @@ void Core::bqFlush(Slot &x) {
 // (l0_stand). Either way L0 is rewritten with B3's result. Blocks whose
 // start missed L0 are written to it as they land.
 void Core::l0Check(Slot &x) {
-  using K = bp::Btb::K;
-  auto kindOf = [](const BCtl *k) { return k ? k->kind : K::None; };
+  const unsigned s = unsigned(&x - slot_.data());
   auto writeAlt = [&](const Block &b) {
     const L0Alt &a = *b.alt;
-    const BCtl *k = a.taken && !a.ctl.empty() ? &a.ctl.back() : nullptr;
-    l0Write(x, b.start, a.end, a.next, kindOf(k), k ? k->pc : 0, k ? k->len : 0);
+    l0Write(x, b.start, a.end, a.next, a.taken, a.ctl);
   };
   while (!x.l0_done.empty() && x.l0_done.front().full_vis <= now_) {
     const Block &b = x.l0_done.front();
@@ -2396,6 +2424,7 @@ void Core::l0Check(Slot &x) {
       const int i = l0Find(x, b.start);
       if (i >= 0) x.l0[unsigned(i)].lru = ++x.l0_clock;
       bin("l0_confirm");
+      if (b.rec_stale && cfg_.l0_rec_refresh) l0Write(x, b.start, b.end, b.next, b.taken, b.ctl);
     }
     x.l0_done.pop_front();
   }
@@ -2403,8 +2432,7 @@ void Core::l0Check(Slot &x) {
     Block &b = x.bq[i];
     if (b.l0_write && b.vis <= now_) {
       b.l0_write = false;
-      const BCtl *k = b.taken && !b.ctl.empty() ? &b.ctl.back() : nullptr;
-      l0Write(x, b.start, b.end, b.next, kindOf(k), k ? k->pc : 0, k ? k->len : 0);
+      l0Write(x, b.start, b.end, b.next, b.taken, b.ctl);
     }
     if (!b.l0 || b.full_vis > now_) continue;
     b.l0 = false;
@@ -2412,6 +2440,7 @@ void Core::l0Check(Slot &x) {
       const int e = l0Find(x, b.start);
       if (e >= 0) x.l0[unsigned(e)].lru = ++x.l0_clock;
       bin("l0_confirm");
+      if (b.rec_stale && cfg_.l0_rec_refresh) l0Write(x, b.start, b.end, b.next, b.taken, b.ctl);
       continue;
     }
     if (brk("l0-override-off")) { binW("l0_stand", warmOf(x)); writeAlt(b); continue; }
@@ -2440,9 +2469,12 @@ void Core::l0Check(Slot &x) {
     b.differ = false;
     x.bq.erase(x.bq.begin() + long(i) + 1, x.bq.end());
     x.l0p = false;
+    // The histories go back to the block's start and take B3's block
+    // (rev 233); every younger lookup of the slot restarts.
+    lhUndo(x, s, b.lhpos);
+    for (const LhW &w : a.lhw) bLh(x, s, w.idx, w.now);
     x.h = a.h;
     rasRestore(x, a.ras_ptr, a.ras_n, a.ras_top);
-    for (const LhW &w : a.lhw) dir_.writeLh(unsigned(&x - slot_.data()), w.idx, w.now);
     x.b_pc = a.next;
     x.b_at = now_;
     break;
@@ -2474,10 +2506,9 @@ void Core::bpBtbWrite(const BtbW &w) {
     else bin("btb_alloc");
     if (bumped) bin("btb_bump");
   } else if (w.what == 2) {
-    const int c = btb_.listed(w.pc, w.kind);
-    if (c >= 0) btb_.setTarget(w.pc, unsigned(c), w.target);
+    btb_.setTarget(w.pc, w.kind, w.target);
   } else if (w.what == 3) {
-    btb_.invalidate(w.pc, w.c);
+    btb_.invalidate(w.pc, w.kind);
     bin("btb_inval");
   }
 }
@@ -2532,12 +2563,21 @@ void Core::bStage() {
     if (li >= 0) {
       if (res_next >= cfg_.bp_pipes) { bin("l0_pipe_wait"); continue; }
       const L0E e = x.l0[unsigned(li)];
-      std::vector<LhW> rec;
-      Block fb = bLook(x, s, nullptr, &rec);
+      // The full lookup (its tables read now in the model), then back to
+      // the block's start: B goes on with L0's history record (rev 233).
+      const uint64_t mark = lhMark(x);
+      Block fb = bLook(x, s);
       const BCtl *fk = fb.taken && !fb.ctl.empty() ? &fb.ctl.back() : nullptr;
       const bool same = fb.end == e.end && fb.next == e.next && (fk ? fk->kind : bp::Btb::K::None) == e.kind;
+      auto back = [&] {
+        lhUndo(x, s, mark);
+        x.h = fb.h0;
+        rasRestore(x, fb.ras_ptr, fb.ras_n, fb.ras_top);
+      };
+      const bp::Hist h_full = x.h;   // what B3's block leaves (the record's check)
       Block b;
       if (same) {
+        back();
         b = std::move(fb);
       } else {
         auto a = std::make_shared<L0Alt>();
@@ -2547,21 +2587,51 @@ void Core::bStage() {
         a->ctl = fb.ctl;
         a->h = x.h;
         rasSnap(x, a->ras_ptr, a->ras_n, a->ras_top);
-        a->lhw = rec;
-        // Undo the full walk; B goes on along L0's path until B3.
-        for (auto w = rec.rbegin(); w != rec.rend(); ++w) dir_.writeLh(s, w->idx, w->was);
-        x.h = fb.h0;
-        rasRestore(x, fb.ras_ptr, fb.ras_n, fb.ras_top);
+        a->lhw.assign(x.lhlog.begin() + long(mark - x.lhlog_base), x.lhlog.end());
+        back();
+        // D's view of L0's block: its controls along L0's path.
         Force f;
         f.cpc = e.cpc;
         f.end = e.end;
         f.next = e.next;
         f.kind = e.kind;
         f.len = e.len;
-        b = bLook(x, s, &f, nullptr);
+        b = bLook(x, s, &f);
+        lhUndo(x, s, mark);
+        x.h = b.h0;
+        rasRestore(x, b.ras_ptr, b.ras_n, b.ras_top);
         b.alt = a;
         b.differ = true;
       }
+      // The record, applied at B0: each branch's global, path and local
+      // shift, then the end control's RAS push or pop.
+      for (unsigned r = 0; r != (brk("l0-rec-off") ? 0u : e.nrec); ++r) {
+        bp::Dir::shift(x.h, brk("l0-rec-nopath") ? 0 : e.rec[r].pc, e.rec[r].taken);
+        bLh(x, s, e.rec[r].lh_idx, uint16_t(dir_.lhAt(s, e.rec[r].lh_idx) << 1 | (e.rec[r].taken ? 1u : 0u)));
+      }
+      // A confirming hit whose record lists B3's branches leaves the
+      // histories B3's block would (rev 233). One written before the BTB
+      // listed a branch the block now has is stale: a confirm keeps it
+      // (FI-31); a short record (l0_rec 2, priced) may also differ.
+      if (same) {
+        unsigned nb = 0;
+        bool match = true;
+        for (const BCtl &q : b.ctl) {
+          if (q.kind != bp::Btb::K::Branch) continue;
+          if (nb < e.nrec && (e.rec[nb].pc != q.pc || e.rec[nb].taken != q.taken || e.rec[nb].lh_idx != q.lh_idx)) match = false;
+          ++nb;
+        }
+        const unsigned want = std::min(nb, std::min<unsigned>(cfg_.l0_rec, 4));
+        if (want != e.nrec) match = false;
+        b.rec_stale = !match;
+        if (!match) binW("l0_rec_stale", warmOf(x));
+        else if (nb > e.nrec) bin("l0_rec_short");
+        if (match && nb <= e.nrec && !(x.h == h_full) && !brk("l0-rec-off"))
+          fail("fet: L0 hit at %#llx: its history record leaves other histories than B3's block", (unsigned long long)e.start);
+      }
+      if (e.kind == bp::Btb::K::Call) rasPush(x, e.cpc + e.len);
+      if (e.kind == bp::Btb::K::Ret) { uint64_t v = 0; rasPop(x, v); }
+      b.lhpos = mark;
       b.l0 = true;
       if (b.taken && !b.ctl.empty()) b.ctl0.push_back(b.ctl.back());
       b.vis = now_ + 1;
@@ -2586,7 +2656,9 @@ void Core::bStage() {
     used[bank] = true;
     --pipes;
     if (first < 0) first = int(s);
+    const uint64_t mark = lhMark(x);
     Block b = bLook(x, s);
+    b.lhpos = mark;
     b.vis = now_ + loop;
     b.l0_write = cfg_.l0 != 0;
     x.b_pc = b.next;
