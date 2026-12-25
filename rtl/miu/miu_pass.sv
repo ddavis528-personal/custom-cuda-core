@@ -178,10 +178,16 @@ module miu_pass #(
   input  logic [NE*TW-1:0]   tn_cm01h,      //   and tag
   // Pairs (cap 2): way 1 beside va (p1) and beside vn (pn1), on its page.
   input  logic [NE-1:0]      p1_cm01h,
-  input  logic [NE*OW-1:0]   va1_cm01h,     // its line in page, VA[15:7]
+  // va1 and vn1 are miu_snd's whole lines, VA[47:7] (MA 705 (f): each port
+  // one whole net, so ccv_miu wires each writer's net with no slice); only
+  // the line in page, VA[15:7] ([OW-1:0]), is read here, the page being
+  // way 0's. Widening the port, not narrowing miu_snd's out copies, leaves
+  // miu_snd's netlist as it was: narrowed, its flop to flop mapped 0.5 NGD
+  // deeper (25.3, ABC's map -r on an unchanged S1 path).
+  input  logic [NE*AW-1:0]   va1_cm01h,     // its line, VA[47:7]: [OW-1:0] read
   input  logic [NE*TW-1:0]   rt1_cm01h,
   input  logic [NE-1:0]      pn1_cm01h,
-  input  logic [NE*OW-1:0]   vn1_cm01h,
+  input  logic [NE*AW-1:0]   vn1_cm01h,     //   likewise
   input  logic [NE*TW-1:0]   tn1_cm01h,
   // ---- re-asks (MI-85): miu_ids' offers, one a quarter (its flops) -------
   input  logic [NS-1:0]      xv_cm01h,      // quarter k offers a pending id
@@ -538,8 +544,8 @@ module miu_pass #(
     for (int e = 0; e < NE; e++) begin
       y |= pkp_q_cm02h[e] && p1_cm01h[e];
       z |= pkp_q_cm02h[e] && pn1_cm01h[e];
-      o |= {OW{pkp_q_cm02h[e]}} & va1_cm01h[e*OW +: OW];
-      w |= {OW{pkp_q_cm02h[e]}} & vn1_cm01h[e*OW +: OW];
+      o |= {OW{pkp_q_cm02h[e]}} & va1_cm01h[e*AW +: OW];
+      w |= {OW{pkp_q_cm02h[e]}} & vn1_cm01h[e*AW +: OW];
       g |= {TW{pkp_q_cm02h[e]}} & rt1_cm01h[e*TW +: TW];
       m |= {TW{pkp_q_cm02h[e]}} & tn1_cm01h[e*TW +: TW];
     end

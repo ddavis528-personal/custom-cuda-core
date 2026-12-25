@@ -80,7 +80,9 @@ namespace {
 #define REC_NR ccv::kMiuMemopsInflight
 #endif
 constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
-constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
+// kNF: the failure ports, miu_a2's four (pd) and miu_pass's two (tx, tx1),
+// one port a source since MA 705 (f); rec_top splits the bench's list.
+constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = kNS + 2, kNB = 4, kNQ = 4;
 // miu_rec's record groups (MA revs 572, 573; rec_top's NG, none split at 8
 // records): each puts out a query's lanes, zero but the query's record's
 // group, and the reader ORs them (qmo).
