@@ -249,9 +249,10 @@ struct Bench {
       setb(dut->tg_cm01h, e * kTW, kTW, in.tg[e]);
       setb(dut->vn_cm01h, e * kAW, kAW, in.vn[e]);
       setb(dut->tn_cm01h, e * kTW, kTW, in.tn[e]);
-      setb(dut->va1_cm01h, e * kOW, kOW, in.va1[e]);
+      // va1, vn1: miu_snd's whole line (MA 705 (f)), way 0's page over the offset.
+      setb(dut->va1_cm01h, e * kAW, kAW, (in.va[e] >> kOW << kOW) | in.va1[e]);
       setb(dut->rt1_cm01h, e * kTW, kTW, in.rt1[e]);
-      setb(dut->vn1_cm01h, e * kOW, kOW, in.vn1[e]);
+      setb(dut->vn1_cm01h, e * kAW, kAW, (in.vn[e] >> kOW << kOW) | in.vn1[e]);
       setb(dut->tn1_cm01h, e * kTW, kTW, in.tn1[e]);
     }
     dut->p1_cm01h = in.p1;

@@ -35,9 +35,10 @@
 // record a load targets goes out on ar as it is chosen, which its entry
 // takes when it spends (MA rev 381) and its tags carry.
 //
-// A failure of {record, L} (NF ports, 8) raises fe for the record's entry a
-// cycle ahead of the groups' failed lanes (fl), which clear the entry's sent
-// bits so they are asked again.
+// A failure of {record, L} (NF ports, 6: miu_a2's four, miu_pass's two;
+// MA 705 (f) split them by source) raises fe for the record's entry a cycle
+// ahead of the groups' failed lanes (fl), which clear the entry's sent bits
+// so they are asked again.
 //
 // The copy (MI-187): what a response or completion reads once the entry may
 // be gone, written with the record at A2 and read by record (cp): the
@@ -67,8 +68,9 @@ module miu_rec #(
   parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT,                         // records, 8
   parameter  int NL = ccv_params_pkg::CCV_WARP_LANES,                                  // lanes, 32
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
-  parameter  int NF = 2 * ccv_params_pkg::CCV_MIU_PIPES,                               // failure ports, 8
+  parameter  int NA = ccv_params_pkg::CCV_MIU_PIPES,                                   // miu_a2's failure ports (its pd), 4
   parameter  int NG = 4,                                                               // record groups (miu_rec_rg; MA revs 572, 573)
+  localparam int NF = NA + 2,                                                          // failure ports: miu_a2's NA, miu_pass's tx and tx1
   localparam int LW = $clog2(NL),
   localparam int RW = $clog2(NR),
   localparam int TW = RW + LW,                                                         // a tag {record, L}
@@ -102,8 +104,13 @@ module miu_rec #(
   input  logic [NE*HW-1:0]   hi_cm01h,      // miu_mq's echo, by entry (its flops)
   input  logic [NE*XA-1:0]   xa_cm01h,      // miu_mq's A1 bits, by entry (its flops)
   // ---- failures, by tag: each valid leads its tag by a cycle ---------------
-  input  logic [NF-1:0]      fv_cm00h,      // a pass failed at A1 or A2
-  input  logic [NF*TW-1:0]   ft_cm01h,
+  // MA 705 (f): one port a source, each a whole net at one lag.
+  input  logic [NA-1:0]      fva_cm00h,     // miu_a2's pd: a pass dropped at A2, one a slot
+  input  logic [NA*TW-1:0]   fta_cm01h,     //   their tags (its pdt)
+  input  logic               fvp_cm00h,     // miu_pass's tx: a pick missed the TLB
+  input  logic [TW-1:0]      ftp_cm01h,     //   its tag (tt_cm04h)
+  input  logic               fvp1_cm00h,    // miu_pass's tx1: a pair's way 1 failed
+  input  logic [TW-1:0]      ftp1_cm01h,    //   its tag (tt1_cm04h)
   // ---- the entries with failed lanes (miu_snd's fe; the lanes are the groups') --
   output logic [NE-1:0]      fe_cm02h,      // entry e has lanes to clear, a cycle ahead
   // ---- the records, to miu_late --------------------------------------------
@@ -402,6 +409,13 @@ module miu_rec #(
   assign ar_cm01h = tgb_q_cm01h;
 
   // ---- The failure ports' valids ----------------------------------------------
+  // The failure ports as one list (wires, no logic): port 0 miu_pass's tx,
+  // 1 its tx1, 2 to NF-1 miu_a2's pd, the order the unsplit port had (MA 705
+  // (f) split it by source; its two spare ports, tied low, are gone).
+  logic [NF-1:0]    fv_cm00h;
+  logic [NF*TW-1:0] ft_cm01h;
+  assign fv_cm00h = {fva_cm00h, fvp1_cm00h, fvp_cm00h};
+  assign ft_cm01h = {fta_cm01h, ftp1_cm01h, ftp_cm01h};
   logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) fv_q_cm01h <= '0;
@@ -409,9 +423,10 @@ module miu_rec #(
   end
   logic ft_en_cm02h;
   assign ft_en_cm02h = (|fv_q_cm01h) || (|fv_q_cm02h) || rst_r01h;
-  always_ff @(posedge miu_core_clk) begin
-    if (ft_en_cm02h) fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
-  end
+  // fv_q_cm02h (NF flops, 6 since the split) shares fe's gate below: alone
+  // its gate would be under 8 flops (CG-4). Written under fe_en, which holds
+  // ft_en, it is the same register: where fe_en stands and ft_en does not,
+  // fv_q_cm01h and fv_q_cm02h are both zero, and it is written zero.
 
   // The copy each slot writes (MI-187): its A2 entry's echo and A1 bits, a
   // 40:1 AND-OR on miu_mq's flops.
@@ -494,7 +509,10 @@ module miu_rec #(
   logic fe_en_cm01h;
   assign fe_en_cm01h = ft_en_cm02h || (|fe_q_cm02h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (fe_en_cm01h) fe_q_cm02h <= rst_r01h ? '0 : fe_d_cm01h;
+    if (fe_en_cm01h) begin
+      fe_q_cm02h <= rst_r01h ? '0 : fe_d_cm01h;
+      fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
+    end
   end
   assign fe_cm02h = fe_q_cm02h;
 

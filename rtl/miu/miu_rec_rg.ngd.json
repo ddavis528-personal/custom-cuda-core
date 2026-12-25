@@ -19,7 +19,19 @@
       "date": "2026-12-02",
       "why": "As on miu_rec's port of the same name, the same sender's flop (MA rev 572: the record split, ruling MI-205 and reversing rev 570; each record group takes the senders' flops itself, arrival as MA signed it at rev 570, MI-204). miu_rec's reason: The records freed, miu_late's fr_q_cm04h flop out as it stands; the quarter counts take the rest (24.7 measured at 80, tight: the fallback counts from fr_q) (MA rev 396, re:MI-130; drivers confirmed by MI)."
     },
-    "ft_cm01h": {
+    "fta_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "As on miu_rec's port of the same name, the same sender's flop (MA rev 572: the record split, ruling MI-205 and reversing rev 570; each record group takes the senders' flops itself, arrival as MA signed it at rev 570, MI-204). miu_rec's reason: The A1/A2 failure tags, miu_pass's tt_q_cm03h and miu_a2's pdt_q_cm08h flops out as they stand (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    },
+    "ftp_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "As on miu_rec's port of the same name, the same sender's flop (MA rev 572: the record split, ruling MI-205 and reversing rev 570; each record group takes the senders' flops itself, arrival as MA signed it at rev 570, MI-204). miu_rec's reason: The A1/A2 failure tags, miu_pass's tt_q_cm03h and miu_a2's pdt_q_cm08h flops out as they stand (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    },
+    "ftp1_cm01h": {
       "arrival": 2.0,
       "by": "MA",
       "date": "2026-12-02",

@@ -837,7 +837,7 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is a slice ([8:0]) of each writer's net, which a list 'from' cannot name (whole nets only): refused until the port or the net is whole"
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is each writer's whole net since MA 705 (f) (miu_pass takes the whole line and reads its low 9 bits inside)"
     },
     "u_pass.vn1_cm01h": {
       "from": [
@@ -894,7 +894,7 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is a slice ([8:0]) of each writer's net, which a list 'from' cannot name (whole nets only): refused until the port or the net is whole"
+      "why": "the request/pick (miu_pass header, 'What asks'; miu_snd's request stages, MA rev 272): an entry's level stands until miu_pass names it in pe, the requester lowers it by its next edge and holds va and kind a cycle more; rm lets a back-to-back pick read vn/tn. No miu_pass assertion covers the stale level (pick_one checks the input itself); pass_tb controls norm and bbva; way 1's line is each writer's whole net since MA 705 (f) (miu_pass takes the whole line and reads its low 9 bits inside)"
     },
     "u_mq.pk_cm00h": {
       "from": "u_pass.pk_cm02h",
@@ -1229,7 +1229,7 @@
       "date": "",
       "why": "the record free: miu_late frees the record with its completion (fr, its 04, block 13; miu_late header), and miu_rec drops it the cycle after; no assertion in miu_rec_rg"
     },
-    "u_rec.fv_cm00h": {
+    "u_rec.fva_cm00h": {
       "from": "u_a2.pd_cm07h",
       "ahead": 7,
       "loop": [
@@ -1245,9 +1245,9 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame, on their own ports (fvp, fvp1; MA 705 (f) split the ports by source), so this port is miu_a2's alone, one whole net at one lag; rec_tb controls nofail and markcount; no assertion in the reader"
     },
-    "u_rec.ft_cm01h": {
+    "u_rec.fta_cm01h": {
       "from": "u_a2.pdt_cm08h",
       "ahead": 7,
       "loop": [
@@ -1263,9 +1263,9 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame, on their own ports (fvp, fvp1; MA 705 (f) split the ports by source), so this port is miu_a2's alone, one whole net at one lag; rec_tb controls nofail and markcount; no assertion in the reader"
     },
-    "u_rg.fv_cm00h": {
+    "u_rg.fva_cm00h": {
       "from": "u_a2.pd_cm07h",
       "ahead": 7,
       "loop": [
@@ -1281,9 +1281,9 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame, on their own ports (fvp, fvp1; MA 705 (f) split the ports by source), so this port is miu_a2's alone, one whole net at one lag; rec_tb controls nofail and markcount; no assertion in the reader"
     },
-    "u_rg.ft_cm01h": {
+    "u_rg.fta_cm01h": {
       "from": "u_a2.pdt_cm08h",
       "ahead": 7,
       "loop": [
@@ -1299,7 +1299,7 @@
       ],
       "by": "MA (pending)",
       "date": "",
-      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame. The port is a concatenation with zero spares and mixed lags, which neither a single nor a list 'from' names: refused until the ports split by source; rec_tb controls nofail and markcount; no assertion in the reader"
+      "why": "failures at A1 or A2 reach the record's failure ports at its 00 (miu_snd and miu_rec headers): miu_a2's pd (the requester's failure lead, 07) and pdt a cycle on; miu_pass's tx/tx1 land in frame, on their own ports (fvp, fvp1; MA 705 (f) split the ports by source), so this port is miu_a2's alone, one whole net at one lag; rec_tb controls nofail and markcount; no assertion in the reader"
     },
     "u_rg.bt_cm01h": {
       "from": "u_rsp.pt_cm13h",

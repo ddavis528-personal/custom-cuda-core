@@ -53,13 +53,14 @@ module miu_rec_rg #(
   parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT,                         // records, 8
   parameter  int NL = ccv_params_pkg::CCV_WARP_LANES,                                  // lanes, 32
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
-  parameter  int NF = 2 * ccv_params_pkg::CCV_MIU_PIPES,                               // failure ports, 8
+  parameter  int NA = ccv_params_pkg::CCV_MIU_PIPES,                                   // miu_a2's failure ports (its pd), 4
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,                                   // back ports, 4
   parameter  int NQ = ccv_params_pkg::CCV_MIU_PIPES,                                   // query ports, 4
   parameter  int NG = 4,                                                               // record groups (MA rev 572)
   parameter  int GI = 0,                                                               // this group
   localparam int NRG = NR / NG,                                                        // its records, 20 at 80
   localparam int R0 = GI * NRG,                                                        // its first
+  localparam int NF = NA + 2,                                                          // failure ports: miu_a2's NA, miu_pass's tx and tx1
   localparam int LW = $clog2(NL),
   localparam int RW = $clog2(NR),
   localparam int TW = RW + LW,                                                         // a tag {record, L}
@@ -85,8 +86,13 @@ module miu_rec_rg #(
   input  logic [NE*TW-1:0]   mt1_cm02h,     // a pick's second line (cap 2, MA 627): its {record, L}
   input  logic [NE*NL-1:0]   ml1_cm02h,     //   and lanes, zero likewise
   // ---- outcomes, by tag: each valid leads its tag by a cycle ---------------
-  input  logic [NF-1:0]      fv_cm00h,
-  input  logic [NF*TW-1:0]   ft_cm01h,
+  // failures, as miu_rec's (MA 705 (f): one port a source, each a whole net at one lag)
+  input  logic [NA-1:0]      fva_cm00h,     // miu_a2's pd: a pass dropped at A2, one a slot
+  input  logic [NA*TW-1:0]   fta_cm01h,     //   their tags (its pdt)
+  input  logic               fvp_cm00h,     // miu_pass's tx: a pick missed the TLB
+  input  logic [TW-1:0]      ftp_cm01h,     //   its tag (tt_cm04h)
+  input  logic               fvp1_cm00h,    // miu_pass's tx1: a pair's way 1 failed
+  input  logic [TW-1:0]      ftp1_cm01h,    //   its tag (tt1_cm04h)
   input  logic [NB-1:0]      bv_cm00h,
   input  logic [NB*TW-1:0]   bt_cm01h,
   input  logic [NQ-1:0]      qv_cm00h,
@@ -181,6 +187,13 @@ module miu_rec_rg #(
   assign al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
 
   // ---- The input ports' flops ------------------------------------------------
+  // The failure ports as one list (wires, no logic): port 0 miu_pass's tx,
+  // 1 its tx1, 2 to NF-1 miu_a2's pd, the order the unsplit port had (MA 705
+  // (f) split it by source; its two spare ports, tied low, are gone).
+  logic [NF-1:0]    fv_cm00h;
+  logic [NF*TW-1:0] ft_cm01h;
+  assign fv_cm00h = {fva_cm00h, fvp1_cm00h, fvp_cm00h};
+  assign ft_cm01h = {fta_cm01h, ftp1_cm01h, ftp_cm01h};
   logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;
   logic [NRG*NF-1:0] fm_q_cm02h;       // port j names record R0+i, one-hot
   (* keep *) logic [NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
