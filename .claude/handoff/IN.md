@@ -67,6 +67,9 @@ state and TI's handover list: search it, don't read it whole).
   red only on check-docs `rtl/generated` on a branch's fresh clone (the
   2026-12-21 weekly's cause too; release trees carry generated files).
   Fix 78fa37874 rides with task 91's push; redispatch after for green.
+  Rest half 4h40m (ngd 4h17m of it) -> ngd its own job (three parts,
+  committed after 78fa37874). IN row Re SW-21 + ring SW only once the
+  redispatched three-part run is green (times, SPLIT CLEAN PASS).
   When it ends: IN row with both halves' times (cg alone no longer reuses
   ngd's netlists), say whether ready for SWEEP-21's release; ring SW. If a
   half nears 5 h: split cg or ngd by units instead. IN-179 (rev 160, last
