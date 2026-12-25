@@ -526,6 +526,19 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   prod's splits break it (loop-body ipdom=header -> latch at top PC; blocks
   past join). FAIR_N 48 re-swept after layout. (6) f8e394b cycles: FA-44 to
   FI, TI. In PF-73.
+- CP-125 (CP rev 201, .281400): layout for reconvergence released 548a464
+  (includes f8e394b); zero invariant violations; issue groups vs base prod
+  -56.9%, prod-mw -58.1%, pathtrace -22.9%, cm-pl -21.8%, none worse; sel
+  back on. WHEN FA's cycles show an S1 gain, ask TI to pin (AR 623 (6)).
+- FA rev 239 (.260230) / FA-45: prod 7.58 lanes from 3.34; FAIR_N 48->1024
+  (-20.8% prod, -12.1% tracer). AR 624 (.1009964, rev 640; FA, TI notified):
+  agreed if FI's sweep N 48-4096 in cycles over S1 + benches confirms; best
+  N by the S1 bar; never off; forward-progress kernel. FA rev 241: spinwait
+  ends at every N; worst case 32xN picks; both floor forms reported.
+- ASKED DANIEL 12-25: divergent floors over lane-agreeing resolutions (FA's
+  proposal; prod 82.1% vs 48.6% over all, 40.8% splits) with split share
+  under PF-72 and the per-lane study opened now (AR's recommendation), or
+  keep DA 162 (split = mispredict)? On answer: DA row, AR 625 to FA, PF-71/72.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

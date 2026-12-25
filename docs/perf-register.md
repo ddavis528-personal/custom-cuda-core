@@ -3237,3 +3237,27 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   loop's top PC fixes it. The other is a block placed past its join.
   FAIR_N = 48 holds today's layout together (+53% issue groups with
   fairness off), and is re-swept once CP's layout lands.
+- **Layout for reconvergence released** (CP-125; 548a464, source
+  92009b6, `-ccv-reconv-layout`). `tools/check-layout.py` finds no
+  violation in the 95 functions; the base export has 410 regions and 97
+  loop exits that break the invariant. Issue groups against base (not yet
+  cycles): pathtrace-prod -56.9%, prod-mw -58.1%, pathtrace -22.9%,
+  coremark-derived-pl -21.8%, rope-diverged -16.8%, layernorm -11.6%, the
+  rest -8.2% to within 0.3%. No kernel gets worse. sel is on again, and
+  gains on every kernel it changes. FI's cycles on this release are the
+  baseline for re-ranking the rest. TI pins it once they show a gain by
+  the S1 bar.
+- **After the layout** (FA rev 239): pathtrace-prod has no invariant
+  breaks, and runs 7.58 active lanes per issue group, up from 3.34. Every
+  late split left is the fairness rule's. FA-45 proposes raising
+  `CCV_FAIR_N` from 48 to 1024: issue groups -20.8% on prod and -12.1% on
+  the tracer. The curve is not monotone (256 is worse than 48). AR 624
+  agrees, subject to FI's cycle sweep over N = 48 to 4096 on S1 and the
+  benches; TI takes the best N by the S1 bar. Fairness is also the
+  forward-progress guarantee, so N is never off.
+  `test/kernels/spinwait` proves forward progress at every N tested; the
+  worst-case wait is 32 x N picks (FA rev 241). On 548a464, 40.8% of
+  pathtrace-prod's warm resolutions are lane splits (48.6% predict-correct
+  over all, 82.1% over lane-agreeing). FA proposes quoting divergent
+  benches' floors over lane-agreeing resolutions. That departs from DA rev
+  162, so it is with Daniel; FA reports both forms meanwhile.
