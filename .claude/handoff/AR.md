@@ -441,6 +441,15 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   allocation filter + early-training (spec update / outcome bypass) in base
   F18, set cm128 floor from best practical; measure prod-mw tracer with
   delays; AR 614 asks stand. FA has not yet answered AR 614.
+- FA rev 205: same-tag rule -> cm128 95.52/96.03 (d4/d16), floor 95.2 prov.
+  FA-39 (rev 206): F18 first draft, FET rev 157 (B stage, FTQ 4/slot, 2
+  pipes, BTB 1K x4 ~9 KB, TAGE 2K+local 24.7 KB, RAS 8, ind 256, ckpt +106
+  b = 1,696 flops). AR 616 (.996727, rev 632; FA notified): shape OK +
+  (2) no taken_bubble for a lone slot (L0/back-to-back/2 blocks), (3) empty
+  RAS / ind miss predict from BTB target, not stop, (4) don't bank per-slot
+  local hist (RF), training index, (5) penalty incl. refill; floors prov.;
+  flops once full count + S1 %. Owed by FA: AR 614 (prod tracer, S1 %),
+  AR 615 (early-training remedy, prod-mw at delays), AR 616.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

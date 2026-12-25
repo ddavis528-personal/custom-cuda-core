@@ -2963,7 +2963,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   | TAGE 4K+local | 43.2 | 96.96 | 97.54 | 90.94 | 62.56 |
   | TAGE 8K+local | 89.5 | 97.30 | 97.83 | 91.02 | 62.55 |
   | TAGE 16K+local | 176.5 | 97.71 | 97.99 | 91.17 | 62.46 |
-  | **Floor** | | **96.9** | **93.8 (provisional)** | **89.9** | **62.2** |
+  | **Floor** | | **96.9** | **95.2 (provisional)** | **89.9** | **62.2** |
 
   The tracer's floor waits on FA's measurement of CP-121's production forms
   (pathtrace-prod and pathtrace-prod-mw, compiler 885d950). The local
@@ -2987,6 +2987,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   it. FA prices an allocation filter and an early-training remedy (a
   speculative update at predict, or a bypass of resolved outcomes) and then
   sets coremark128's floor. FI's cycle model re-bases it after that.
+
+  FA rev 205 added a same-tag rule: an allocation that finds its own tag
+  already in the target entry trains that entry instead of allocating
+  again. It is free in a read-modify-write update and is now in the base
+  design. With it, coremark128 is 95.52 at delay 4 and 96.03 at delay 16,
+  so its provisional floor is 95.2. F18's first draft (FET rev 157, FA-39)
+  was reviewed in AR 616. Every floor is re-based on block indexing and on
+  FI's model.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
