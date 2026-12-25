@@ -41,6 +41,21 @@
 #include "stub.h"
 #include "fet_core.h"
 
+// fet_bp.h's arrays are sized at compile time; F18 (10)'s params (TI-997)
+// must say the same, or the build stops here.
+static_assert(ccv::fet::bp::kTables == ccv::kFetTageTables, "CCV_FET_TAGE_TABLES");
+static_assert(2 * ccv::fet::bp::kTageRows == ccv::kFetTageEntries, "CCV_FET_TAGE_ENTRIES");
+static_assert(2 * ccv::fet::bp::kBaseRows == ccv::kFetTageBaseEntries, "CCV_FET_TAGE_BASE_ENTRIES");
+static_assert(2 * ccv::fet::bp::kBaseRows == ccv::kFetChooserEntries, "CCV_FET_CHOOSER_ENTRIES");
+static_assert(2 * ccv::fet::bp::kLocalPerSlot == ccv::kFetLphtEntries, "CCV_FET_LPHT_ENTRIES");
+static_assert(2 * ccv::fet::bp::kLhRows == ccv::kFetLhtEntries, "CCV_FET_LHT_ENTRIES");
+static_assert(ccv::fet::bp::kBtbSets * ccv::fet::bp::kBtbWays == ccv::kFetBtbWindows, "CCV_FET_BTB_WINDOWS");
+static_assert(ccv::fet::bp::kBtbWays == ccv::kFetBtbWays, "CCV_FET_BTB_WAYS");
+static_assert(ccv::fet::bp::kFilter == ccv::kFetUpdDedup, "CCV_FET_UPD_DEDUP");
+static_assert(ccv::kFetTageTagBits == 10 && ccv::kFetBtbTagBits == 10, "fet_bp.h's tags are 10 bits");
+static_assert(ccv::kFetGhistBits == 64 && ccv::kFetPathHistBits == 16 && ccv::kFetLhistBits == 16,
+              "fet_bp.h's Hist holds 64 and 16 bits, a local history 16");
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -290,23 +305,32 @@ private:
     // FET's v1 predictor is the param CCV_FET_PRED_BTFN (F17 (4), FA-37,
     // TI-920): 1, backward taken, forward not taken. CCV_FET_PRED=nt|btfn
     // overrides it for a comparison run only, and says so in a bin.
+    // F18 is the param CCV_FET_PRED_F18 (TI-997), 0 until F18 (1)'s floors
+    // are met; CCV_FET_PRED=f18 selects it for a comparison run.
     g.pred_btfn = ccv::prov::kFetPredBtfn != 0;
+    g.f18 = ccv::kFetPredF18 != 0;
     const std::string pred = envs("CCV_FET_PRED", "");
     if (!pred.empty()) {
       if (pred != "nt" && pred != "btfn" && pred != "f18")
         k.fail("fet model: CCV_FET_PRED=%s: nt (F5), btfn (F17 (4)) or f18 (F18, FA-41)", pred.c_str());
-      g.f18 = pred == "f18";
-      if ((pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
+      const bool f18 = pred == "f18";
+      if (f18 != g.f18 || (pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
+      g.f18 = f18;
       g.pred_btfn = pred == "btfn";
     }
     if (g.pred_btfn) k.hit("fet_pred_btfn");
     if (g.f18) {
-      // F18 (FA-41): its sizes are fet_core.h's until TI's params land (FI-27
-      // (1)); CCV_FET_BP_LOOP 3, or 2 to price a faster loop (F18 (2)).
+      // F18 (FA-41): its sizes are F18 (10)'s params (TI-997, FI-27 (1));
+      // CCV_FET_BP_LOOP 3, or 2 to price a faster loop (F18 (2)), a knob.
       k.hit("fet_pred_f18");
-      g.bp_loop = unsigned(std::strtoul(envs("CCV_FET_BP_LOOP", "3").c_str(), nullptr, 0));
+      g.ftq = ccv::kFetFtqBlocks;
+      g.bp_pipes = ccv::kFetBpPipes;
+      g.l0 = ccv::kFetL0Entries;
+      g.upd_q = ccv::kFetUpdqEntries;
+      g.ras = ccv::kFetRasEntries;
+      g.bp_loop = unsigned(std::strtoul(envs("CCV_FET_BP_LOOP", std::to_string(ccv::kFetBpLoop).c_str()).c_str(), nullptr, 0));
       if (g.bp_loop != 3 && g.bp_loop != 2) k.fail("fet model: CCV_FET_BP_LOOP=%u: 3 or 2", g.bp_loop);
-      if (g.bp_loop != 3) k.hit("fet_bp_loop_knob");
+      if (g.bp_loop != ccv::kFetBpLoop) k.hit("fet_bp_loop_knob");
       // F18 (3)'s two sizes, for Daniel's choice (AR 618): 24k, or 12k.
       const std::string rung = envs("CCV_FET_BP_RUNG", "24k");
       if (rung != "24k" && rung != "12k") k.fail("fet model: CCV_FET_BP_RUNG=%s: 24k or 12k", rung.c_str());

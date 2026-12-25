@@ -353,7 +353,13 @@ struct Ctx {
     va_end(ap);
     why = b;
   }
-  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; c.mig_wait_bound = ccv::prov::kFetMigWaitBound; return c; }
+  Cfg cfg() const {
+    Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; c.mig_wait_bound = ccv::prov::kFetMigWaitBound;
+    // F18 (10)'s sizes from the params (TI-997), as fet_block sets them.
+    c.ftq = ccv::kFetFtqBlocks; c.bp_pipes = ccv::kFetBpPipes; c.l0 = ccv::kFetL0Entries;
+    c.upd_q = ccv::kFetUpdqEntries; c.ras = ccv::kFetRasEntries; c.bp_loop = ccv::kFetBpLoop;
+    return c;
+  }
   void clean(const Harness &h) {
     expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
     std::string w;
