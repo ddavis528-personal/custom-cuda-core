@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=239 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 239 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=241 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 241 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -857,7 +857,7 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
 
 F18 replaces F5’s and F17 (3)’s prediction rules once FI’s model meets the floors in (1). Until then CCV\_FET\_PRED stays btfn. Everything sized here is *prov.*, and every size beyond the floors is tuning under Daniel’s S1 bar (AR 611, 613).
 
-**1) Floors (AR 613, DA rev 168).** Each figure is warm predict-correct by F17 (7) and (8), with a lane split counted as a mispredict (DA rev 162). F18’s design must meet every floor in FI’s model. All are provisional until block indexing and FI’s model re-base them (AR 616 (6), AR 617); “firm” marks a predsim figure FA does not expect to move. A larger table, a better chooser, PF-72’s per-lane prediction or any other rung goes by the S1 bar like any performance idea.
+**1) Floors (AR 613, DA rev 168).** Each figure is warm predict-correct by F17 (7) and (8), with a lane split counted as a mispredict (DA rev 162; Daniel, 2026-12-25: a floor counts every resolution, whether the lanes agree or split, and where meeting it needs divergent prediction the spec shows that plainly, in the table after this one). F18’s design must meet every floor in FI’s model. All are provisional until block indexing and FI’s model re-base them (AR 616 (6), AR 617); “firm” marks a predsim figure FA does not expect to move. A larger table, a better chooser, PF-72’s per-lane prediction or any other rung goes by the S1 bar like any performance idea.
 
 | Bench | Floor (rev 202) | Status | Basis: predsim7 runs (13) exactly (block indexing, fold hashes, same-tag rule, duplicate filter) on the design in (3), with updates delayed 16 branches, less 0.3 (FA register rev 215). The earlier basis, predsim6’s random hash, is in parentheses. |
 | --- | --- | --- | --- |
@@ -868,6 +868,20 @@ F18 replaces F5’s and F17 (3)’s prediction rules once FI’s model meets the
 | tracer, production forms (CP-121, compiler 885d950, warm 0x4d70) | pathtrace-prod 62.8, pathtrace-prod-mw 63.1 | firm | 63.12 and 63.39 (62.97, 63.22). 21.9% and 22.0% of their resolutions are lane splits |
 
 The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73). The direction predictor’s storage against its warm rate on the four benches is in FA register rev 203: 9.8 KB to 176.5 KB. The design in (3) is the knee; 176 KB gains under a point.
+
+**Where divergent prediction is needed (Daniel, 2026-12-25; FA register rev 243).** A predictor that gives a group one direction is wrong on every split. On a bench it cannot exceed 100 less the split share; call that the ceiling. Every figure here is at 24.7 KB, warm. The last column says whether F18, which predicts one direction per group, meets the floor. Where it cannot, only divergent prediction (PF-72) or a re-based floor closes the gap, and that is Daniel’s choice through AR. Lane-agreeing is predict-correct over the resolutions that did not split, reported beside the floor, never instead of it.
+
+| Bench (build) | Split share | Ceiling | F18 (lane-agreeing) | Floor | Met without divergent prediction? |
+| --- | --- | --- | --- | --- | --- |
+| coremark32, coremark128 (885d950) | 0 | 100 | 98.95, 98.95 | 98.6, 98.4 | Yes |
+| front end (548a464) | 0 | 100 | 92.03 | 91.7 | Yes |
+| tracer (885d950) | 28.13 | 71.87 | 62.55 (87.03) | 62.2 | Yes |
+| tracer (548a464) | 25.74 | 74.26 | 65.83 (88.65) | 62.2 | Yes |
+| pathtrace-prod (885d950) | 21.87 | 78.13 | 63.27 (80.98) | 62.8 | Yes |
+| pathtrace-prod-mw (885d950) | 22.0 | 78.0 | 63.36 | 63.1 | Yes |
+| pathtrace-prod (548a464, the layout pass) | 40.81 | 59.19 | 48.58 (82.07) | 62.8 | **No: the ceiling is under the floor** |
+
+The 97% goal (AR 604, before AR 613’s per-bench floors) is above every tracer’s ceiling, so no tracer reaches it without divergent prediction. On pathtrace-prod at 548a464, F18 predicts the lanes that agree better than on the base (82.07 against 80.98). The whole loss comes from splits. CP’s layout pass makes reconvergence work: issue groups fall from 3.67M to 1.41M (AR 623). More lanes then reach each branch together, so more of its resolutions split. That build is the one CP ships by default. Two ways close the gap, and both are Daniel’s to choose: (a) re-base the floor on 548a464 once FI’s FA-44 cycles show the layout pass’s net gain; or (b) make divergent prediction (PF-72) a v1 rung, sized under the S1 bar. Today (b) does not close it. On pathtrace-prod at 548a464, warm, at 23 KB, every PF-72 rung scores below the base’s 48.51: last mask 44.98, group 39.60, per lane 39.31, lowest-n 47.54, trip 33.57. 176 KB moves each by under 0.4. Earlier builds gave the same result (AR 606/607). A perfect split predictor would reach 89.4, so the headroom is real, but no rung FA has measured reaches it: a divergent loop’s split changes its mask from one instance to the next. Until a rung beats the base, FA recommends (a). It also runs the layout pass’s tracer twin when CP releases it.
 
 **2) Shape: a prediction stage B ahead of A, through a fetch-target queue.** This removes D’s taken bubble and the stop behind a ret, which AR 607 calls defects. AR accepted F18 at architecture in AR 617; what is owed is FI’s model, its floors, its penalty with B’s refill and S1’s IPC, and Daniel’s answer on the area in (12).
 
