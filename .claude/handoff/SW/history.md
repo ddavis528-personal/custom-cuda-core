@@ -197,3 +197,5 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
 - Route 13 (12-24, after SWEEP-20): 19 digest rows; dry run rang TI
   (WI-136); the ring check dropped it (Info, asks TI nothing); nothing
   rung; 74 rows waiting. Bookmarks as of route 13.
+
+- SWEEP-20 CI: run 51660163016 cancelled at GitHub's 6 h job cap (12-24 20:18 to 12-25 02:18 UTC) in Verify, no section failed, no synth cache. Triage: margin, not the change (rtl/sim/params/schema unchanged since d36e2d27e). SW-21 to IN at SW rev 82; IN notified.

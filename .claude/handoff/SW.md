@@ -22,9 +22,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI on release d29a212d6 (SWEEP-20): run 51660163016, watched by
-  ci-watch.sh; on green with the cache, replace the SWEEP-20 row's "CI on
-  release: running; ..." text and close SW-19. Red: gate-triage at once.
+- CI on release d29a212d6 (SWEEP-20): run 51660163016 CANCELLED at GitHub's
+  6 h cap (no failure; ngd+cg serialized, ~15% headroom before). No cache.
+  SW-21 to IN (rev 82), SWEEP-20 row CI text at rev 83; re-run asked of Daniel.
 - Next: the daily task's SWEEP-21. It takes SI 9b960d1b3 (SI-38 says it
   settles SW-18's cg-waivers hunk), MI 221dc9311 (SW-20's fix), DI bf0a3b868
   (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), TI 2765f5b60 (TI-989: CCV_RST_LAT = 2,
@@ -72,6 +72,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   default skipped (SW-18); row at SW rev 78, SW-20 at rev 80; CI running.
   Route 13 rang nobody (TI WI-136 dropped on the ring check; 74 waiting;
   bookmarks as of route 13). Detail in SW/history.md.
+  CI run 51660163016 cancelled at 6 h (SW-21); not complete.
 - SWEEP-19 (12-23, regular, attempt 3): release d36e2d27e from
   874a769e3, 11 merged, MI/DI/TI/SI/default skipped (SW-18, SW-19, MA 700),
   SA moved; row at SW rev 73; CI green (run 51429767464, 12-23 20:22 to 12-24 01:30
