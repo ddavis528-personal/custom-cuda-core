@@ -238,5 +238,8 @@ case "$unit" in
   dcu_hdr)   # ccv_common_csr_hdr at ccv_dcu's u_csr_hdr (the block sums)
     vb tb_cg_dcu_hdr "$PWD/rtl/generated/ccv_csr_pkg.sv" "$PWD/rtl/common/ccv_common_csr_hdr.sv" \
       "$PWD/test/dcu/tb_cg_dcu_hdr.sv" ;;
+  ccv_dcu)   # the block top (IN-168 (3)): the whole block runs, the unit measures the top's own flops
+    vb tb_cg_dcu -y "$PWD/rtl/common" -y "$PWD/rtl/macro" -y "$PWD/rtl/ctech/sim" -y "$PWD/rtl/clk" \
+      -y "$PWD/rtl/dcu" "$PWD/rtl/dcu/ccv_dcu.sv" "$PWD/test/dcu/tb_cg_dcu.sv" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

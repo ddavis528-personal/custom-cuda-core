@@ -963,6 +963,37 @@
       ]
     },
     {
+      "name": "ccv_fet_ooe_ptgt",
+      "src": "fet",
+      "dst": "ooe",
+      "rate": 4,
+      "group": "instruction",
+      "payload_fields": [
+        "tier1_id",
+        "warp_id",
+        "checkpoint_id",
+        "target"
+      ],
+      "doc": "FET's predicted target for a ret or a register jump, to be checked at resolution (AR 604 (4); OA 776, OA 778, FA's rows re:OA-776 and re:OA-777, option (C)). FET sends one message at U, from U's flops, in the same cycle the ret or register jump leaves on ccv_fet_dec_instr, once for each such predicted instruction, on the slot of its tier-1 stream. OOE writes target into a table indexed by (tier-1 stream, checkpoint_id), CCV_P_BR_CKPTS entries a stream with a sequence bit, one write port each. At resolution it compares the resolved target with the entry and redirects on a difference. It asserts that a resolving ret's entry was written after its checkpoint's last allocation (OA 777 (c)). target is the code-window offset, as aux carries it, at CCV_W_PC_WINDOW so a narrower window narrows it (FA rev 189 (4)); its bit 0 is always 0. ORDERING: the message's crossing from U is shorter than the instruction's path from U through ccv_fet_dec_instr, DEC, the decode queue, ccv_dec_ooe_uop and rename, so the entry is written before the instruction renames. CCV_LAT_PTGT_SLACK states it on the two crossings alone, and its require fails the params if a repeater stage breaks it. The receiver never stalls (fixed_latency), so FET's schedule fixes the arrival. The FET stub never sends, and OOE treats a ret or register jump with no entry as unpredicted and redirects as today; that keeps both stub hosts unchanged until FET's model sends (OA 778 (6)).",
+      "id_classes": [
+        "instr",
+        "wrong"
+      ],
+      "id_classes_why": "One message for one predicted ret or register jump, so it carries that instruction's id, as ccv_fet_dec_instr does: a wrong-path one sends too, under its wrong-path id, and its table entry is never read, since a flush frees its checkpoint first.",
+      "slot_attrs": {
+        "slot_binding": "bound",
+        "ordering": "slot_group",
+        "binding_key": "tier1_id",
+        "fixed_latency": true
+      },
+      "slot_attrs_why": {
+        "slot_binding": "slot k is tier-1 stream k's (OA 778: rate 4, one slot a stream, rate 1 declined), so each stream's table takes its own write port",
+        "ordering": "a stream's predictions are one stream, in fetch order",
+        "binding_key": "tier1_id must equal the slot, checked rather than stated",
+        "fixed_latency": "the ordering argument above, and FA's wrong-path safety argument (FA rev 189 (3)), rest on a fixed arrival: OOE's write port never refuses"
+      }
+    },
+    {
       "name": "ccv_miu_spm_req",
       "src": "miu",
       "dst": "spm",
@@ -2394,7 +2425,8 @@
     "aux": "32",
     "wait_count": "CCV_W_WAIT_COUNT",
     "waiting": "1",
-    "arm": "1"
+    "arm": "1",
+    "target": "CCV_W_PC_WINDOW"
   },
   "_open_questions_comment": [
     "Questions the payload pass raised that are NOT width questions, and that",

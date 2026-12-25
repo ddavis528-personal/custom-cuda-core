@@ -22,8 +22,9 @@
 //     displacement and scale enable on the memop to MIU's AGU, an ALU
 //     immediate on the issue to RCU, which substitutes it into an operand.
 //
-// The instruction's trace identity (uid seq == record seq) is how a checker
-// finds the record. It is trace-only, so no block may use it to decide what
+// The instruction's trace identity (uid seq == record seq; under FET's model
+// a uop's own, whose record is built from its lanes' records: Kernel::
+// laneIdentify, TI-881) is how a checker finds the record. It is trace-only, so no block may use it to decide what
 // to DO -- only to check what it did.
 //===----------------------------------------------------------------------===//
 #ifndef CCV_SKEL_ORACLE_H
@@ -129,6 +130,12 @@ struct Oracle {
   /// which gen-oracle writes beside the records (a release kernel's
   /// launch.txt entry; AR-24). 0 for a kernel that starts at its base.
   uint64_t entry = 0;
+  /// A performance workload's warm boundary (FET F17 (8); FA re:AR-608,
+  /// TI-983): kernel.cfg's WARM_PC, which gen-oracle writes beside the
+  /// records as warm_pc. A record pc, in the records' own address space,
+  /// not an offset like entry. Kernel-wide, on orcs[0] as entry is; 0 for
+  /// none, when every resolution counts as warm.
+  uint64_t warm_pc = 0;
   unsigned threads = 0, ctaid = 0;
   unsigned warp_in_cta = 0;   ///< which of its CTA's warps this file is (ccv-sim -cta, CP-30)
   /// The hardware warp context srd #2 named in this run (ccv-sim -context,

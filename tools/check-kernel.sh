@@ -129,7 +129,7 @@
 #     active or not                              16-31 use their own window
 #   st.pred's predicate is data, not a guard  pdata-guard (predlane): its clear
 #                                                bits keep memory's ones
-#   a demotion between a cracked              resume-mid (predswap, at:72):
+#   a demotion between a cracked              resume-mid (predswap, at:74):
 #     instruction's uops resumes at its          the warp resumes past it
 #     first uop (AR's response TI-36)
 #   OOE stamps each memop with its warp's     zero-cta-slot (vadd4): warps 1-3
@@ -143,6 +143,14 @@
 #     send order (task 118, WA-27)               refuses an overtaking done
 #   the kill's watchdog at kill_limit        withheld-ack (rokill), limit 300
 #     (AR 469 (18))                              and the param: it fires
+#   FET's model's groups are its own (F15     fet-merge-word (div, FET model):
+#     (19)-(20), TI-881): a cursor per lane,     a lane's record a word off, and
+#     each lane held to its own records; a       the host refuses the uop;
+#     grouping-dependent result that differs     fet-group-blind (spinwait, FET
+#     stops the run (fet_group_dependent),       model): the stop unseen, the
+#     neither a pass nor a failure; a            cross-lane read fails;
+#     barrier-ordered cross-lane read's          xlane-ordered-corrupt (lnorm1,
+#     difference fails (FA rev 196)              FET model): a FAIL, no STOP
 #   OOE ends a warp at the exit FET marks     early-mark (div): the warp ends
 #     final (TI-27)                              with lanes live, and the rest
 #                                                of its uops find no slot
@@ -368,6 +376,19 @@ elif seo=$(CCV_ORACLE_DIR="$se/o" tools/gen-oracle.sh "$se/coremark1" 2>&1); [ $
   say "bench ENTRY == the pinned launch.txt's" "PASS ($(ls -d test/bench/*/ | wc -l) configs; a stale one refused)"
 else
   bad "bench ENTRY == the pinned launch.txt's" "gen-oracle ran coremark1 at a stale ENTRY"
+fi
+
+# A warm boundary (WARM_PC, FET F17 (8); FA re:AR-608, AR 608 (4)) moves
+# with every pin as ENTRY does: gen-oracle refuses one the run never
+# reaches. The control is coremark1 with a boundary at an odd address, where no
+# instruction starts (ilen is a whole number of halfwords).
+sw=$B/stale-warm; rm -rf "$sw"; mkdir -p "$sw"; cp -r test/bench/coremark1 "$sw/coremark1"
+echo 'WARM_PC=0x455f' >> "$sw/coremark1/kernel.cfg"
+if swo=$(CCV_ORACLE_DIR="$sw/o" tools/gen-oracle.sh "$sw/coremark1" 2>&1); [ $? = 1 ] &&
+   grep -q "no record at that pc" <<<"$swo" && [ ! -e "$sw/o/coremark1" ]; then
+  say "bench WARM_PC is reached by its oracle" "PASS ($(grep -l '^WARM_PC=' test/bench/*/kernel.cfg | wc -l) configs; a stale one refused)"
+else
+  bad "bench WARM_PC is reached by its oracle" "gen-oracle took coremark1 with an unreached WARM_PC"
 fi
 
 # -- the clean run -----------------------------------------------------------
@@ -644,11 +665,11 @@ miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
 dcu=model kill-cmpl at=1160
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=93
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model,miu=model lnorm1-straggler demote=398
 dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
@@ -657,13 +678,14 @@ miu=model fet-reset-on-kill scen=rope:4:dcu=model
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
-dcu=model,miu=model held-wait demote=905
+dcu=model,miu=model held-wait demote=685
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
-dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+dcu=model,miu=model stream l1_hit=407
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
@@ -1083,6 +1105,10 @@ fi
 # its DCU bank, which the fill yields to under MIU's model
 # (window_fill_bank_wait).
 cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+# gstop: a run FET's model stopped at a grouping-dependent result (TI-881
+# (d); FET F15 (19)): its diagnostic, the warp, pc and both masks, else
+# nothing. Such a run is its own outcome, STOP, neither a pass nor a fail.
+gstop() { sed -n 's/^FETGROUP //p' "$1" | head -1; }
 # ok: a run ended clean (field checks) and each named cover bin holds its
 # value; it prints why not, or nothing. Defined before its first use, the
 # dcu_drops check (DI-145 (3)): called before it, bash ran no function and
@@ -1129,7 +1155,9 @@ while read -r k want; do
       *)     [ "$have" = "${w#*=}" ] || why="$why $bin=$have (want ${w#*=})" ;;
     esac
   done
-  if [ -z "$why" ]; then
+  if g=$(gstop "$log"); [ -n "$g" ]; then
+    say "$k: == ccv-sim, reaches its bins" "STOP fet_group_dependent ($g)"
+  elif [ -z "$why" ]; then
     say "$k: == ccv-sim, reaches its bins" "PASS ($(cycles "$log"); $want)"
   else
     bad "$k: == ccv-sim, reaches its bins" "${why# }"
@@ -1804,6 +1832,70 @@ if grep -q "^CHECK fet: warp 1 picks 1000 for lanes ffffffff; ccv-sim issued 100
 else
   bad "--break whole-cta-mask" "a mask not per warp went unnoticed: $(grep '^KERNEL' "$B/kernel_whole-cta-mask.log")"
 fi
+# FET's model picks its own groups (FET F15 (19)-(20), TI-881): it splits
+# what ccv-sim issued as one record and may merge lanes ccv-sim issued apart
+# at one PC. The host keeps a record cursor per lane and names each uop by
+# its PC, its mask and each lane's own next record; every lane's record must
+# hold the uop's word (b: bin fet_merge where they span records), each
+# lane's results and retire order are its own record's (c), and a
+# grouping-dependent result, from a group or an order other than ccv-sim's,
+# that differs stops the run with bin fet_group_dependent (d): STOP, neither
+# a pass nor a FET failure. The divergent kernels under FET's model, each
+# a PASS or a STOP; spinwait's flag, which lane 1 sets with no barrier, is
+# read in FET's order (d).
+#   fet-merge-word (div): each uop's highest lane's record held to the word
+#     with a byte flipped, as a merged uop's lanes at another word: refused
+#   fet-group-blind (spinwait): the host does not see the grouping, and the
+#     cross-lane read fails as a check where the clean run stopped
+FMK="div divtail divtail2 spinwait callret retmiss pmovdiv lnorm1 ropediv"
+fm_pass=0; fm_stop=""; fm_bad=""
+for k in $FMK; do
+  log="$B/kernel_${k}_fetmodel.log"
+  CCV_FET_IMPL=model "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+  if g=$(gstop "$log"); [ -n "$g" ]; then
+    [ "$(cover "$log" fet_group_dependent)" = 1 ] || fm_bad="$fm_bad $k(FETGROUP without its bin)"
+    fm_stop="$fm_stop $k(${g%% what=*})"
+  elif w=$(ok "$log"); [ -z "$w" ]; then
+    fm_pass=$((fm_pass + 1))
+  else
+    fm_bad="$fm_bad $k($w)"
+  fi
+done
+if [ -z "$fm_bad" ]; then
+  say "FET model, per-lane identity (TI-881)" "PASS ($fm_pass pass${fm_stop:+; STOP fet_group_dependent:$fm_stop})"
+else
+  bad "FET model, per-lane identity (TI-881)" "${fm_bad# }"
+fi
+CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/div/oracle.jsonl --break fet-merge-word >"$B/kernel_fet-merge-word.log" 2>&1
+n=$(grep -c "^CHECK fet: warp 0's uop at [0-9a-f]* for lanes [0-9a-f]* decodes from seq [0-9]* (.*), but lanes of it are at seq [0-9]*, whose word differs (TI-881 (b))" "$B/kernel_fet-merge-word.log")
+if [ "$n" -gt 0 ]; then
+  say "--break fet-merge-word: a lane's word refused" "PASS (div, FET model: $n uops)"
+else
+  bad "--break fet-merge-word" "a uop whose lanes' words differ went unnoticed: $(grep '^KERNEL' "$B/kernel_fet-merge-word.log")"
+fi
+if [ -n "$(gstop "$B/kernel_spinwait_fetmodel.log")" ]; then
+  CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/spinwait/oracle.jsonl --break fet-group-blind >"$B/kernel_fet-group-blind.log" 2>&1
+  if [ -z "$(gstop "$B/kernel_fet-group-blind.log")" ] &&
+     grep -q "^CHECK miu: seq [0-9]* lane [0-9]* loaded [0-9a-f]*, oracle [0-9a-f]*" "$B/kernel_fet-group-blind.log"; then
+    say "--break fet-group-blind: the read fails instead" "PASS (spinwait, FET model)"
+  else
+    bad "--break fet-group-blind" "the cross-lane read neither stopped nor failed: $(grep '^KERNEL' "$B/kernel_fet-group-blind.log")"
+  fi
+else
+  say "--break fet-group-blind" "n/a (spinwait did not stop under FET's model)"
+fi
+# A barrier orders a cross-lane read (FA rev 196): a difference there is a
+# FAIL, never a STOP. xlane-ordered-corrupt (lnorm1, whose tree reduction
+# reads across bar.sync with FET's order departed from ccv-sim's): the first
+# such read's value made to differ fails as MIU's check, with no FETGROUP.
+CCV_FET_IMPL=model "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --break xlane-ordered-corrupt >"$B/kernel_xlane-ordered-corrupt.log" 2>&1
+if grep -q "^XLANE .*(FET's order has left ccv-sim's)" "$B/kernel_xlane-ordered-corrupt.log" &&
+   grep -q "^CHECK miu: seq [0-9]* lane [0-9]* loaded [0-9a-f]*, oracle [0-9a-f]*" "$B/kernel_xlane-ordered-corrupt.log" &&
+   [ -z "$(gstop "$B/kernel_xlane-ordered-corrupt.log")" ]; then
+  say "--break xlane-ordered-corrupt: FAIL, not STOP" "PASS (lnorm1, FET model: $(sed -n 's/^XLANE //p' "$B/kernel_xlane-ordered-corrupt.log" | sed 's/ (FET.*//'))"
+else
+  bad "--break xlane-ordered-corrupt" "a barrier-ordered read's difference was not a failure: $(grep -E '^(FETGROUP|KERNEL)' "$B/kernel_xlane-ordered-corrupt.log" | xargs)"
+fi
 # F-RO (AR's responses TI-26): MIU refuses a store any byte of which lies in
 # the CTA's .const range or the launch window, and the fault reaches CRU,
 # held there to ccv-sim's cause, pc, lanes and address; the ro* kernels above
@@ -1973,21 +2065,22 @@ fi
 # them; 59 with RCU's flopped ends as bnd_rx, AR's revs 300, 301; 58 with
 # ccv_lane_rcu_res's end at RCU zero-cycle, RA's rev 95; 59 with OOE's C9h,
 # OA's rev 372, TI's response OI-123; 58 with ooe_rcu_issue's end at RCU
-# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132) predswap's first st.pred has retired its first uop and not
+# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132; 74 with
+# the C++ blocks held CCV_RST_LAT = 2 cycles past rst_n, AR 598 (a)) predswap's first st.pred has retired its first uop and not
 # its second, and the warp resumes at the instruction, running its first
 # uop again, which both transfers allow. Resumed past it, the second uop is
 # lost. The cycle comes from a sweep of CCV_RAU_DEMOTE=at:<cycle>: if timing
 # moves it, crack_split falls to 0 here and the cycle is swept again.
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at72.log" 2>&1
-if [ "$(cover "$B/kernel_predswap_at72.log" crack_split)" = 1 ] &&
-   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at72.log"; then
-  say "predswap demoted between a st.pred's uops" "PASS (at:72, it resumes at the instruction)"
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at74.log" 2>&1
+if [ "$(cover "$B/kernel_predswap_at74.log" crack_split)" = 1 ] &&
+   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at74.log"; then
+  say "predswap demoted between a st.pred's uops" "PASS (at:74, it resumes at the instruction)"
 else
-  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at72.log"); crack_split=$(cover "$B/kernel_predswap_at72.log" crack_split)"
+  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at74.log"); crack_split=$(cover "$B/kernel_predswap_at74.log" crack_split)"
 fi
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
 if grep -q "^CHECK fet: restored warp 0 lane 0 at 1014, but it resumes at 1018" "$B/kernel_resume-mid.log"; then
-  say "--break resume-mid: past the split instruction" "PASS (predswap at:72)"
+  say "--break resume-mid: past the split instruction" "PASS (predswap at:74)"
 else
   bad "--break resume-mid" "a mid-instruction resume went unchecked: $(grep '^KERNEL' "$B/kernel_resume-mid.log")"
 fi
@@ -2185,14 +2278,15 @@ fi
 # The kill's watchdog (AR 469 (18)): kill_limit, CCV_RAU_KILL_LIMIT or the
 # knob CCV_RAU_KILL_LIMIT_OVR. rokill's kill completes well within it (the
 # kernel above); with MIU's ack withheld and the limit at 300, it fires.
+KL=$(python3 -c "import json;print([p['value'] for p in json.load(open('params/ccv_params.json'))['params'] if p['name']=='CCV_RAU_KILL_LIMIT'][0])")
 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack >"$B/kernel_kill-limit.log" 2>&1
 CCV_RAU_KILL_LIMIT_OVR=300 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack \
   >"$B/kernel_kill-limit-300.log" 2>&1
 if [ "$(cover "$B/kernel_kill-limit-300.log" kill_watchdog)" = 1 ] &&
    grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 300 cycles" "$B/kernel_kill-limit-300.log" &&
    [ "$(cover "$B/kernel_kill-limit.log" kill_watchdog)" = 1 ] &&
-   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 8250 cycles" "$B/kernel_kill-limit.log"; then
-  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8250 without)"
+   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, $KL cycles" "$B/kernel_kill-limit.log"; then
+  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at $KL without)"
 else
   bad "kill watchdog at kill_limit" "kill_watchdog=$(cover "$B/kernel_kill-limit-300.log" kill_watchdog) at 300, $(cover "$B/kernel_kill-limit.log" kill_watchdog) at the param"
 fi

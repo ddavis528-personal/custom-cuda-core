@@ -103,6 +103,27 @@
   output logic ooe_fet_ckpt_free_credit,
   output logic ooe_fet_ckpt_free_stall,
   input  logic ooe_fet_ckpt_free_wake,
+  // fet -> ooe, slot 0 of 4
+  output logic fet_ooe_ptgt_s0_valid,
+  output ccv_fet_ooe_ptgt_t fet_ooe_ptgt_s0_payload,
+  input  logic fet_ooe_ptgt_s0_credit,
+  input  logic fet_ooe_ptgt_s0_stall,
+  // fet -> ooe, slot 1 of 4
+  output logic fet_ooe_ptgt_s1_valid,
+  output ccv_fet_ooe_ptgt_t fet_ooe_ptgt_s1_payload,
+  input  logic fet_ooe_ptgt_s1_credit,
+  input  logic fet_ooe_ptgt_s1_stall,
+  // fet -> ooe, slot 2 of 4
+  output logic fet_ooe_ptgt_s2_valid,
+  output ccv_fet_ooe_ptgt_t fet_ooe_ptgt_s2_payload,
+  input  logic fet_ooe_ptgt_s2_credit,
+  input  logic fet_ooe_ptgt_s2_stall,
+  // fet -> ooe, slot 3 of 4
+  output logic fet_ooe_ptgt_s3_valid,
+  output ccv_fet_ooe_ptgt_t fet_ooe_ptgt_s3_payload,
+  input  logic fet_ooe_ptgt_s3_credit,
+  input  logic fet_ooe_ptgt_s3_stall,
+  output logic fet_ooe_ptgt_wake,
   // fet -> mlc
   output logic fet_mlc_ifill_valid,
   output ccv_fet_mlc_ifill_t fet_mlc_ifill_payload,
@@ -187,6 +208,10 @@
   , input  logic [63:0] ooe_fet_decq_credit_s3_tid
   , input  logic [63:0] ooe_fet_redirect_tid
   , input  logic [63:0] ooe_fet_ckpt_free_tid
+  , output logic [63:0] fet_ooe_ptgt_s0_tid
+  , output logic [63:0] fet_ooe_ptgt_s1_tid
+  , output logic [63:0] fet_ooe_ptgt_s2_tid
+  , output logic [63:0] fet_ooe_ptgt_s3_tid
   , output logic [63:0] fet_mlc_ifill_tid
   , input  logic [63:0] mlc_fet_ifill_rsp_tid
   , input  logic [63:0] miu_fet_itlb_tid

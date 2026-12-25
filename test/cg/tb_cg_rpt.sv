@@ -16,6 +16,7 @@
 // Inputs change just after the falling edge; the rising edge samples them.
 module tb_cg_rpt #(
   parameter int STAGES = 2,
+  parameter int RST_STAGES = 1,
   parameter int BOUNDARY = 0,
   parameter bit DST_END  = 1'b0,
   parameter bit COR      = 1'b0,
@@ -32,7 +33,7 @@ module tb_cg_rpt #(
   logic  [S*W-1:0]   dst_payload;
   logic              dst_wake;
 
-  ccv_common_rpt #(.STAGES(STAGES), .BOUNDARY(BOUNDARY), .DST_END(DST_END), .CREDIT_ON_RECEIPT(COR), .SLOTS(S), .PAYLOAD_W(W), .LEAD_MASK(LEAD)) dut (.*);
+  ccv_common_rpt #(.STAGES(STAGES), .RST_STAGES(RST_STAGES), .BOUNDARY(BOUNDARY), .DST_END(DST_END), .CREDIT_ON_RECEIPT(COR), .SLOTS(S), .PAYLOAD_W(W), .LEAD_MASK(LEAD)) dut (.*);
 
   logic [31:0] rng = 32'h6d2b79f5;
   function automatic logic [31:0] next(input logic [31:0] x);

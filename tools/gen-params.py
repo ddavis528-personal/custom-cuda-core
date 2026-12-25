@@ -419,6 +419,9 @@ def selftest(d):
              # a slow slot release at FET breaks the launch's (WA-21 (16)).
              ("CCV_LAT_DRAIN_SLACK", "value", 4, "CCV_P_W_DRAIN_WAIT"),
              ("link_n('ooe_fet_ckpt_free')", "links", 3, "CCV_LAT_FET_SLOT_SLACK"),
+             # OA 778 (3): two stages on the prediction's link reach the
+             # instruction's path to rename, and the require refuses it.
+             ("link_n('fet_ooe_ptgt')", "links", 2, "CCV_LAT_PTGT_SLACK"),
              ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
              # MA-62: the kill's completions bound follows the records, and
              # MIU's quiesce and RAU's kill limit follow it; RCU's kill drain

@@ -20,6 +20,7 @@ module syu_ans_tb (
   input  logic              c2par, input logic c2first, input logic c2final,
   input  logic [31:0]       kmask, input logic [1:0] kep,
   input  logic [31:0]       twhit, input logic [31:0] mwhit,
+  input  logic [31:0]       twl, input logic [31:0] mwl,   // their leads, a cycle ahead (SI-37)
   // ans's other sources: bar's X and M, front's flops, the ends' credits.
   input  logic [31:0]       xr, input logic [31:0] mt,
   input  logic              frsv, input logic fhold, input logic bhold,
@@ -69,6 +70,7 @@ module syu_ans_tb (
       .c2first_cb02h(c2first), .c2final_cb02h(c2final), .kmask_cb02h(kmask),
       .cana_cb02h(cana), .cancr_cb02h(cancr),
       .cxa_cb02h(cxa), .cxb_cb02h(cxb), .cxcr_cb02h(cxcr), .twhit_cb02h(twhit[i]), .mwhit_cb02h(mwhit[i]),
+      .twl_cb01h(twl[i]), .mwl_cb01h(mwl[i]),
       .cfet_cb03h(cfet), .cooe_cb03h(cooe), .crdy_cb03h(crdy), .ccx_cb03h(ccx),
       .wdr_cb03h(wdr), .wdx_cb03h(wdx), .tw_cb03h(tw), .mw_cb03h(mw), .ev_cb02h(ev),
       .cfet_o_cb03h(cfet[i]), .cooe_o_cb03h(cooe[i]), .crdy_o_cb03h(crdy[i]), .pend_o_cb03h(pend[i]),
