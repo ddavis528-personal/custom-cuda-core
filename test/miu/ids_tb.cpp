@@ -524,6 +524,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::norr   ? " control norr:"
                    : ctl == Ctl::noent  ? " control noent:"
                    : ctl == Ctl::qidlate ? " control qidlate:"
+                   : ctl == Ctl::lvlate ? " control lvlate:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
