@@ -169,6 +169,18 @@ if [ -x "$B/skel/ccv-skel" ] && "$B/skel/ccv-skel" --dump-wiring "$B/wiring.txt"
   else
     say "  ...and rejects an untied no_stall sender stall (AR 586)" "PASS"
   fi
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate-level 2>&1)
+  if ! grep -q "credit input .* is not tied to 0" <<<"$mut"; then
+    bad "wiring check rejects an untied level sender credit" "the untied top was not refused"
+  else
+    say "  ...and rejects an untied level sender credit (TI-962 (b))" "PASS"
+  fi
+  mut=$(python3 tools/check-top-wiring.py --wiring="$B/wiring.txt" --mutate-dedicated 2>&1)
+  if ! grep -q "is not rau's kill_warp_mask_syu net" <<<"$mut"; then
+    bad "wiring check rejects SYU's kill_warp_mask on the shared net" "the shared top was not refused"
+  else
+    say "  ...and rejects SYU's dedicated kill_warp_mask on the shared net (WA-42)" "PASS"
+  fi
 else
   bad "SV top wiring == C++ skeleton wiring" \
       "no skeleton binary -- run tools/check-skel.sh first"

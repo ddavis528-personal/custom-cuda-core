@@ -119,6 +119,14 @@ module rau_intake #(
   // ccv_rau_cru_grid_evt
   input  logic                 gev_cr_ca01h,   // its credit
   output logic                 gev_v_ca02h,    // valid
+  output logic                 gev_wk_ca02h,   // its wake: I | staging | rau_admit's A (WA re:WI-108)
+  output logic                 cfg_cr_ca01h,   // ccv_cru_rau_cfg's credit, at landing (WI-106 (i))
+  output logic                 grid_cr_ca01h,  // ccv_cru_rau_grid's credit
+  output logic                 cfg_sl_ca01h,   // their stalls: constant 0 (RAU never stalls a sender)
+  output logic                 grid_sl_ca01h,
+  // the sibling levels (WA re:WI-108), each a (* keep *) copy holding the level
+  output logic                 ilv_ca02h,      // I: an entry live, a beat, a grid staging or written, or an event pending (to rau_ctx and rau_admit)
+  input  logic                 alv_ca01h,      // rau_admit's A: a zero queued, sending or pending
   output logic [WEV-1:0]       gev_ca03h,      // {grid_evt, grid_tag, grid_cause}, a cycle after valid
   // to rau_kill (budget 0 out: each a flop of its own)
   output logic [NG-1:0]        glive_ca02h,    // an entry not FREE (the model's, the cycle's write included)
@@ -710,11 +718,12 @@ module rau_intake #(
         lkc_ca02h = lkc_ca02h | nr_kc_ca02h[2*e +: 2];
       end
   end
-  // want from two kept flops (cr_src's want at 7): any ready bit, and the
-  // event's valid.
-  (* keep *) logic anyr_q_ca02h, evvw_q_ca02h;
+  // want (cr_src's want at 7): any ready bit (an OR of rdy_q, 3 NGD; its
+  // kept copy anyr_q went to fit the module's allowance, WA re:WI-108), and
+  // the event's valid from a kept flop.
+  (* keep *) logic evvw_q_ca02h;
   logic want_ca02h;
-  assign want_ca02h = anyr_q_ca02h | evvw_q_ca02h;
+  assign want_ca02h = anyc_ca02h | evvw_q_ca02h;
   logic go_ca02h;
   logic [NG:0] seld_ca02h;
   assign seld_ca02h = !go_ca02h ? '0 : anyc_ca02h ? (NG+1)'(low_ca02h) : (NG+1)'(1) << NG;
@@ -739,10 +748,8 @@ module rau_intake #(
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       rdy_q_ca02h  <= '0;
-      anyr_q_ca02h <= 1'b0;
     end else begin
       rdy_q_ca02h  <= rawk_ca01h ? '0 : cand_ca02h & ~seld_ca02h[NG-1:0];
-      anyr_q_ca02h <= !rawk_ca01h & |(cand_ca02h & ~seld_ca02h[NG-1:0]);
     end
   end
   always_ff @(posedge rau_core_clk) begin
@@ -758,6 +765,19 @@ module rau_intake #(
     ptag_ca02h = sel_q_ca02h[NG] ? evt_q_ca02h : '0;
     for (int e = 0; e < NG; e++) ptag_ca02h |= sel_q_ca02h[e] ? tag_q_ca02h[e] : '0;
   end
+  // CR: grid_evt's credits not home, in I (WA rev 244, re:WI-111): a credit
+  // lands on the counter, which runs on the gated clock. REG: the count
+  // falls at go's edge, with the valid flop, so I holds across the send.
+  logic [$clog2(CR_DEPTH + 1)-1:0] gcq_ca02h;
+  logic gcrn_ca02h;
+`ifdef CCV_MUT_QSC_NO_CR
+  assign gcrn_ca02h = 1'b0;
+`else
+  assign gcrn_ca02h = gcq_ca02h != ($clog2(CR_DEPTH + 1))'(CR_DEPTH);
+`endif
+  // CR in the quiesced flop assumes REG ends: the count falls at go's edge,
+  // with the valid flop (WA rev 245, re:WI-112 (3)).
+  `CCV_ASSERT(intake_cr_reg, 64'(CR_AVAIL) == 64'("REG"))
   logic [WEV-1:0] gevp_ca03h;
   ccv_common_cr_src #(
     .FLOPPED (1'b0),
@@ -777,7 +797,7 @@ module rau_intake #(
     .valid_o   (gev_v_ca02h),
     .lead_o    (),
     .pay_o     (gevp_ca03h),
-    .count_q   (),
+    .count_q   (gcq_ca02h),
     .thr_q     ()
   );
   assign gev_ca03h = gevp_ca03h;
@@ -937,6 +957,52 @@ module rau_intake #(
   `CCV_ASSERT(intake_one_event, !(bl_ca02h && (evval_ca02h || wmc_q_ca02h)))
   `CCV_ASSERT(intake_ctaid_range, !(take_ca02h && bsel_ca02h[1] &&
                                      33'(gdata_ca01h[63:32]) + 33'(gdata_ca01h[31:0]) > 33'h1_0000_0000))
+
+  // ---- channel ends and the sibling levels (WA re:WI-108; WI-106 (i), (6)) ----
+  // I: an entry live, a beat landing, a grid staging or written, the event
+  // pending or waiting a machine check's end, or grid_evt's credits not home
+  // (CR; WA rev 244). Read from flops only (NGD-3:
+  // glive's D sits behind the kill marks), so I lags the table by a cycle;
+  // a late fall only holds the wakes longer, and every rise follows a beat
+  // (gvc) that is in I in its own cycle.
+  logic ilvn_ca02h;
+  assign ilvn_ca02h = (|live_q_ca02h) | gvc_ca01h | stg_q_ca02h | wrc_q_ca02h |
+                      evval_ca02h | wmc_q_ca02h | gcrn_ca02h;
+  // one ungated copy (counted in the allowance) drives both siblings
+  (* keep *) logic ilq_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) ilq_q_ca02h <= 1'b1;
+    else            ilq_q_ca02h <= ilvn_ca02h;
+  end
+  assign ilv_ca02h = ilq_q_ca02h;
+  // rau_admit's A lands in the wake's own ungated flop (a kept copy there)
+  logic gwl_ca02h;
+  assign gwl_ca02h = ilvn_ca02h | alv_ca01h;
+`ifdef CCV_MUT_WAKE_RST0   // control c1: the wake reset to 0
+  localparam logic WKR = 1'b0;
+`else
+  localparam logic WKR = 1'b1;   // reset to 1 (WI-107): held through reset
+`endif
+  (* keep *) logic gwk_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) gwk_q_ca02h <= WKR;
+    else            gwk_q_ca02h <= gwl_ca02h;
+  end
+  assign gev_wk_ca02h = gwk_q_ca02h;
+  (* keep *) logic ckcf_q_ca01h, ckgr_q_ca01h;   // the credits: one flop each from the landing valid
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) begin
+      ckcf_q_ca01h <= 1'b0;
+      ckgr_q_ca01h <= 1'b0;
+    end else begin
+      ckcf_q_ca01h <= cfgv_ca00h;
+      ckgr_q_ca01h <= gv_ca00h;
+    end
+  end
+  assign cfg_cr_ca01h  = ckcf_q_ca01h;
+  assign grid_cr_ca01h = ckgr_q_ca01h;
+  assign cfg_sl_ca01h  = 1'b0;
+  assign grid_sl_ca01h = 1'b0;
 
 endmodule
 

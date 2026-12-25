@@ -594,18 +594,35 @@ done
 # their senders see (Sender::stalled; the bank's no_stall contract holds the
 # SV side). --break nostall-stall stalls every such slot's receiver for one
 # cycle at cycle 2000: each slot must be named once, with exactly one stall.
-ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall")))')
+# A level channel (TI-962 (b)) implies the promise; its bank contract is
+# level_no_stall.
+ns_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("no_stall") or c.get("level")))')
 log="$B/kernel_nostall-stall.log"
 "$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break nostall-stall >"$log" 2>&1
 ns_one=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*: stalled 1 cycle(s)" "$log")
 ns_all=$(grep -c "^CHECK ccv_[a-z_]*: no stall, slot" "$log")
 ns_chan=$(grep -o "^CHECK ccv_[a-z_]*: no stall, slot [0-9]*" "$log" | sort -u | wc -l)
-ns_bank=$(grep -c "CCV no_stall failed" "$log")
+ns_bank=$(grep -c "CCV \(level_\)\?no_stall failed" "$log")
 if [ "$ns_want" -gt 0 ] && [ "$ns_one" = "$ns_want" ] && [ "$ns_all" = "$ns_want" ] &&
    [ "$ns_chan" = "$ns_want" ] && [ "$ns_bank" = "$ns_want" ]; then
   say "--break nostall-stall: every no_stall slot fails once, one stall each" "PASS ($ns_want slots; bank no_stall $ns_bank)"
 else
   bad "--break nostall-stall" "$ns_one of $ns_want slots counted exactly one stall ($ns_all named, $ns_chan distinct); bank no_stall fired $ns_bank times"
+fi
+
+# Level channels (WI-128, TI-962 (b)): no credit flows either way. --break
+# level-credit has every level slot's receiver return one credit at cycle
+# 2000: the sender must count it on each slot, and the bank's
+# level_no_credit refuse it there.
+lv_want=$(python3 -c 'import json; print(sum(c["rate"] for c in json.load(open("schema/interfaces.json"))["channels"] if c.get("level")))')
+log="$B/kernel_level-credit.log"
+"$SKEL" --kernel build/oracle/contend/oracle.jsonl --cycles 3000 --break level-credit >"$log" 2>&1
+lv_one=$(grep -c "slot [0-9]*: 1 credit(s) on a level channel" "$log")
+lv_bank=$(grep -c "CCV level_no_credit failed" "$log")
+if [ "$lv_want" -gt 0 ] && [ "$lv_one" = "$lv_want" ] && [ "$lv_bank" = "$lv_want" ]; then
+  say "--break level-credit: every level slot refuses a credit" "PASS ($lv_want slots; bank level_no_credit $lv_bank)"
+else
+  bad "--break level-credit" "$lv_one of $lv_want level slots counted one credit; bank level_no_credit fired $lv_bank times"
 fi
 
 IMPL_PINS="
@@ -622,7 +639,7 @@ miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
-miu=model fet-kill-waits-exited scen=swap:1
+miu=model fet-kill-waits-exited scen=predlane:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
@@ -2073,7 +2090,10 @@ else
   # pf55 turned OOE's demote fallback off (OI-305 (18)), so these kernels
   # would never demote; the loop turns it back on (OI-323, re:TI-753).
   why=""; fx=0; fd=0; pd=0
-  for c in swap:1 transp4:2 predmerge:3 provswap:1 provswap:2 stall:1; do
+  # swap:1 and stall:1 reached their fatal UE only through a restored warp's
+  # immediate fallback re-demotion, which OA 782 (2) removed; gather:1 and
+  # narrowadd:1 each demote and then take the machine check's kill.
+  for c in gather:1 transp4:2 predmerge:3 provswap:1 provswap:2 narrowadd:1; do
     L="$B/kernel_mcekill_${c%%:*}_${c#*:}.log"
     CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why $c"
@@ -2087,7 +2107,7 @@ else
   done
   # FET's exited-warp ack at the kill: a UE where each implementation set
   # reaches it, kernel:inject (IMPL_PINS keys it, MI-185 (2); under the MIU
-  # model no provswap UE 1-16 does, swap's first does).
+  # model no provswap UE 1-16 does; predlane's first does, swap's since OA 782 (2) no longer).
   fke=$(impl_pins fet-kill-waits-exited scen=provswap:1); fke=${fke#scen=}
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_DCU_UE_INJECT=${fke#*:} CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel "build/oracle/${fke%%:*}/oracle.jsonl" --break fet-kill-waits-exited >"$L" 2>&1
@@ -2384,6 +2404,102 @@ else
   fi
 fi
 rm -rf "$cb/o"
+
+# OA 587, OA 589 (2), OA 593 (FA-10 (4), TI-685): OOE's own cycles in a
+# demotion (drain_fixed_max: acceptance to the drained report leaving the
+# block, no explicit term of DRAIN_BOUND holding it) and in a kill
+# (kill_fixed_max: landing to kill_ack), each CHECKed in every run at its
+# provisional bound (CCV_OOE_CONFIG drain_fixed_max 18, kill_fixed_max 16:
+# twice the worst over the corpus and RAU's burst sweep, 9 on contend at
+# CCV_RAU_DEMOTE=at:3000 and 8 on rokill). The decode queue's longest full
+# stall with none leaving (decq_stuck_max) is CHECKed at OA 593's 2 x
+# P_TIMEOUT_MEM + DRAIN_FIXED and pinned here on transp4 (43) under 86; move
+# a pin only by a register row. Controls: each bound at 4 must fire, and
+# rename stalled (inject_rename_stall, its credits never returning) must
+# fire the decode-queue CHECK at its default.
+E0="env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX"
+fx() {   # name log max-bin late-bin lo hi: the run clean, the bin in [lo, hi), none late
+  local w=""
+  [ "$(field "$2" check_failures)" = 0 ] || w="$w check_failures=$(field "$2" check_failures)"
+  [ "$(cover "$2" "$4")" = 0 ] || w="$w $4=$(cover "$2" "$4")"
+  local v; v=$(cover "$2" "$3")
+  [ "${v:-0}" -ge "$5" ] && [ "${v:-0}" -lt "$6" ] || w="$w $3=${v:-none} (want $5..$(($6 - 1)))"
+  echo "$w"
+}
+fc() {   # log late-bin pattern: the control caught
+  [ "$(cover "$1" "$2")" -gt 0 ] 2>/dev/null && grep -aqF "$3" "$1"
+}
+L="$B/kernel_dfix"
+$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 CCV_OOE_CONFIG=drain_fixed_max=4 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.ctl.log" 2>&1
+why=$(fx drain "$L.log" drain_fixed_max drain_fixed_late 1 19)
+fc "$L.ctl.log" drain_fixed_late "over drain_fixed_max 4" || why="$why control-at-4-not-caught"
+if [ -z "$why" ]; then say "contend, RAU burst: DRAIN_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" drain_fixed_max), under 18; control at 4 caught)"
+else bad "contend, RAU burst: DRAIN_FIXED (OA 587)" "failed:$why"; fi
+L="$B/kernel_kfix"
+$E0 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_OOE_CONFIG=kill_fixed_max=4 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl >"$L.ctl.log" 2>&1
+why=$(fx kill "$L.log" kill_fixed_max kill_fixed_late 1 17)
+fc "$L.ctl.log" kill_fixed_late "over kill_fixed_max 4" || why="$why control-at-4-not-caught"
+if [ -z "$why" ]; then say "rokill: KILL_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" kill_fixed_max), under 16; control at 4 caught)"
+else bad "rokill: KILL_FIXED (OA 587)" "failed:$why"; fi
+L="$B/kernel_dqstuck"
+$E0 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.log" 2>&1
+$E0 CCV_OOE_CONFIG=inject_rename_stall=1 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --cycles 6000 >"$L.ctl.log" 2>&1
+why=$(fx decq "$L.log" decq_stuck_max decq_stuck_late 1 86)
+fc "$L.ctl.log" decq_stuck_late "OA 593: the decode queue full" || why="$why rename-stall-not-caught"
+if [ -z "$why" ]; then say "transp4: decode queue full, none leaving (OA 593)" "PASS (longest $(cover "$L.log" decq_stuck_max), pinned under 86; rename stalled caught)"
+else bad "transp4: decode queue full, none leaving (OA 593)" "failed:$why"; fi
+
+# OA 782 (1): atomics and demotion interlock both ways. A demote is held
+# while the head's atomic has sent A1 and not retired (ath to retirement,
+# not to atom_final), and an accepted demotion lets no atomic send A1 until
+# the restore. atom and cas under RAU's mlc policy at demote_fallback=50 and
+# RAU's burst demotes must run clean. Controls on atom: ath ending at
+# atom_final (inject_ath_final=1) is caught by the demote-passes-atomic
+# assertion, and with that assertion off too (=2) the replay applies the
+# atomic twice (mem_mismatch); A1 after acceptance (inject_atom_after_accept,
+# demote_hold_lag=4 opening the window) is caught. cas never reaches the
+# window under mlc, so its controls are atom's.
+# OA 782 (2): a restored warp is exempt from the trigger-2 fallback until its
+# head retires once. slotform under the MIU and RAU models must finish clean,
+# the exemption used; without it (inject_fallback_no_exempt=1) the assertion
+# fires, and with the assertion off too (=2) slotform hangs.
+E1="$E0 CCV_RAU_IMPL=model"
+MLC1="CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50"
+why=""
+for k in atom cas; do
+  for v in mlc burst; do
+    L="$B/kernel_oa782_${k}_$v"
+    if [ $v = mlc ]; then $E1 $MLC1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L.log" 2>&1
+    else $E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L.log" 2>&1; fi
+    [ "$(field "$L.log" finished)" = 1 ] && [ "$(field "$L.log" check_failures)" = 0 ] && [ "$(field "$L.log" mem_mismatch)" = 0 ] \
+      || why="$why $k.$v(finished=$(field "$L.log" finished),check_failures=$(field "$L.log" check_failures),mem_mismatch=$(field "$L.log" mem_mismatch))"
+  done
+done
+L="$B/kernel_oa782_ctl"
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,inject_ath_final=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.ath1.log" 2>&1
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,inject_ath_final=2 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.ath2.log" 2>&1
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,demote_hold_lag=4,inject_atom_after_accept=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.acc.log" 2>&1
+grep -aqF "demotion passes its atomic" "$L.ath1.log" || why="$why ath-final-not-caught"
+grep -aqF "OA 782" "$L.ath2.log" && why="$why ath-final-2-still-asserts"
+[ "$(field "$L.ath2.log" mem_mismatch)" -gt 0 ] 2>/dev/null || why="$why ath-final-2-no-double-apply"
+grep -aqF "sends A1 after warp" "$L.acc.log" || why="$why a1-after-accept-not-caught"
+if [ -z "$why" ]; then say "atom, cas: atomics x demotion interlock (OA 782)" "PASS (mlc and burst clean; ath-final, double apply, A1-after-accept caught)"
+else bad "atom, cas: atomics x demotion interlock (OA 782)" "failed:$why"; fi
+why=""
+E2="$E1 CCV_MIU_IMPL=model CCV_MLC_WARM=1 CCV_RAU_DEMOTE=mlc"
+L="$B/kernel_oa782_slot"
+$E2 CCV_OOE_CONFIG=demote_fallback=50 CCV_OOE_STATS="$L.json" "$SKEL" --kernel build/oracle/slotform/oracle.jsonl >"$L.log" 2>&1
+$E2 CCV_OOE_CONFIG=demote_fallback=50,inject_fallback_no_exempt=1 "$SKEL" --kernel build/oracle/slotform/oracle.jsonl --cycles 60000 >"$L.fb1.log" 2>&1
+$E2 CCV_OOE_CONFIG=demote_fallback=50,inject_fallback_no_exempt=2 "$SKEL" --kernel build/oracle/slotform/oracle.jsonl --cycles 60000 >"$L.fb2.log" 2>&1
+[ "$(field "$L.log" finished)" = 1 ] && [ "$(field "$L.log" check_failures)" = 0 ] || why="$why slotform(finished=$(field "$L.log" finished),check_failures=$(field "$L.log" check_failures))"
+ex=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('counters',{}).get('demote_trigger.fallback_exempt',0))" "$L.json" 2>/dev/null)
+[ "${ex:-0}" -gt 0 ] || why="$why exemption-unused"
+grep -aqF "reports the stall fallback after its restore" "$L.fb1.log" || why="$why no-exempt-not-caught"
+[ "$(field "$L.fb2.log" finished)" = 0 ] || why="$why no-exempt-2-did-not-hang"
+if [ -z "$why" ]; then say "slotform, MIU+RAU: restored warp's fallback exemption (OA 782)" "PASS (finished clean, exempt $ex times; no-exempt caught, and hangs unasserted)"
+else bad "slotform, MIU+RAU: restored warp's fallback exemption (OA 782)" "failed:$why"; fi
 
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
@@ -3453,11 +3569,15 @@ done
 # few kills leave enough completions at once. Scanned with OA 752's discard
 # reserve and MI's cap 1 with miu_pass's room (MA 681, 9e54e9490), 1000-3600
 # by 10, both controls tripping and the run finishing (OI-478, TI-958): the
-# DCU stub at 2080-2100 among others (2090, the middle; 1960 no longer
-# trips), the DCU model at 1160 only (2000 caught nowhere, already before the
-# reserve). These runs always take the MIU model, so the MIU's own
-# implementation does not choose the cycle. A timing move needs the scan again.
-kca=$(impl_pins kill-cmpl at=2090); kca=${kca#at=}
+# DCU stub at 2080-2100 among others (1960 no longer trips), the DCU model
+# at 1160 only (2000 caught nowhere, already before the reserve). Under RAU
+# model table A' (WA rev 277, WI-134) the DCU stub trips at 1240-1300, 1370,
+# 1430-1490, 1510, 1520, 2110 and 2170, not at 2090; under the table before
+# it, at 1460 but not 1450 or 1470: so 1460, which both hold (TI-968), and
+# rescan when either table moves. These runs always take the MIU model, so
+# the MIU's own implementation does not choose the cycle. A timing move needs
+# the scan again.
+kca=$(impl_pins kill-cmpl at=1460); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \

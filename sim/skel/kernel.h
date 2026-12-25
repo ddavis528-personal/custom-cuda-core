@@ -447,7 +447,12 @@ struct Kernel {
       // OA 765-766: bulk discards past their wait bound (by kind, 64 with
       // stores at MIU, CCV_P_TIMEOUT_MEMOP without), and the longest a
       // store-less one waited, which check-kernel pins on coremark128.
-      "discard_wait_late", "discard_wait_free_max", "admit_keyed", "cru_script_grid", "cru_script_refused",
+      "discard_wait_late", "discard_wait_free_max",
+      // OA 587, OA 593 (FA-10 (4), TI-685): OOE's own cycles in a demotion
+      // and a kill, the decode queue's longest full stall, and each past its
+      // provisional bound.
+      "drain_fixed_max", "kill_fixed_max", "decq_stuck_max", "drain_fixed_late", "kill_fixed_late", "decq_stuck_late",
+      "admit_keyed", "cru_script_grid", "cru_script_refused",
       "cru_script_launch_off", "cru_script_launch_on",
       // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
       "host_irq",
@@ -461,6 +466,8 @@ struct Kernel {
       "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
       "barrier_exempt_P", "barrier_trigger", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
       "ready_dropped", "ready_stale", "ready_on_parking",
+      // A ready landing in a kill, owed or not, and after its ack (WI-122).
+      "ready_in_kill", "ready_in_kill_owed", "ready_after_kill_ack",
       "kill_host_partial", "kill_host_stale", "cru_script_kill", "cru_cfg_write", "cru_cfg_readback", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
       "cta_wider_than_tier1",

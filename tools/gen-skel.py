@@ -148,7 +148,11 @@ def build(d, pv, blocks):
                           # its receiver's owner has stated the hold.
                           held=c.get("backpressure", "").startswith("held:"),
                           # The receiver never stalls (no_stall; WA-40).
-                          no_stall=bool(c.get("no_stall")),
+                          # A level implies it (schema level; TI-962 (b)).
+                          no_stall=bool(c.get("no_stall") or c.get("level")),
+                          # A level channel (schema level; WI-128, TI-962
+                          # (b)): no credit either way, newest value kept.
+                          level=bool(c.get("level")),
                           credits_param=c.get("credits_param"),
                           credits=pv[c["credits_param"]] if c.get("credits_param") else pv["CCV_CREDIT_DEPTH"],
                           # Its response bound (AR rev 350): the schema's
@@ -277,8 +281,11 @@ def fabrics(d, pv):
         if w > 64:
             raise SystemExit("gen-skel: fabric %s is %d bits, over 64" % (cp["name"], w))
         n = 1 if kind == "broadcast" else len(blks)
+        # A broadcast's dedicated destinations (WA-42): the source's own
+        # port <name>_<dst> for each, the same slot (tools/gen-top.py).
+        ded = ["%s_%s" % (cp["name"], t) for t in fab.get("dedicated", [])]
         F.append(dict(name=cp["name"], port=port, width=w, kind=kind, end=end,
-                      blks=blks, base=base))
+                      blks=blks, base=base, ded=ded))
         base += n
     return F, base
 
@@ -439,6 +446,11 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("/// WA-40). The kernel check fails a run on any stall it sees there.")
     L.append("inline constexpr bool kChanNoStall[] = {%s};"
              % ", ".join("true" if c["no_stall"] else "false" for c in chans))
+    L.append("/// Per channel: a level (schema level; WI-128, TI-962 (b)). Its")
+    L.append("/// Sender ignores credits and counts any it sees; its Receiver keeps")
+    L.append("/// the newest value it has taken and returns no credit.")
+    L.append("inline constexpr bool kChanLevel[] = {%s};"
+             % ", ".join("true" if c["level"] else "false" for c in chans))
     L.append("")
     L.append("/// Block INSTANCES: 45 of them. A multi-instance type's copies")
     L.append("/// are contiguous.")
@@ -501,22 +513,30 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L.append("/// own copy, and read whole by `end` (its port `port`). Registered:")
     L.append("/// a block reads the value as the cycle starts and drives the next.")
     L.append("/// slot_base locates it in the hosts' fabric state: one slot for a")
-    L.append("/// broadcast, one per source for a gather, in `blks` order.")
+    L.append("/// broadcast, one per source for a gather, in `blks` order. `ded`")
+    L.append("/// names a broadcast source's ports to its dedicated destinations")
+    L.append("/// (schema fabric dedicated; WA-42), each the broadcast's own slot.")
     L.append("enum class FabKind : uint8_t { BROADCAST, GATHER };")
     L.append("struct FabDesc {")
     L.append("  const char *name, *port; uint32_t width; FabKind kind; Blk end;")
     L.append("  const Blk *blks; uint8_t nblks; uint16_t slot_base;")
+    L.append("  const char *const *ded; uint8_t nded;")
     L.append("};")
     for f in F:
         if f["blks"]:   # a pin no block reads (PF-66) has none: nullptr
             L.append("inline constexpr Blk kFabBlks_%s[] = {%s};" % (
                 f["name"], ", ".join("Blk::%s" % b.upper() for b in f["blks"])))
+    for f in F:
+        if f["ded"]:
+            L.append("inline constexpr const char *kFabDed_%s[] = {%s};" % (
+                f["name"], ", ".join('"%s"' % x for x in f["ded"])))
     L.append("inline constexpr FabDesc kFabs[] = {")
     for f in F:
-        L.append('  {"%s", "%s", %d, FabKind::%s, Blk::%s, %s, %d, %d},' % (
+        L.append('  {"%s", "%s", %d, FabKind::%s, Blk::%s, %s, %d, %d, %s, %d},' % (
             f["name"], f["port"], f["width"], f["kind"].upper(), f["end"].upper(),
             "kFabBlks_%s" % f["name"] if f["blks"] else "nullptr",
-            len(f["blks"]), f["base"]))
+            len(f["blks"]), f["base"],
+            "kFabDed_%s" % f["name"] if f["ded"] else "nullptr", len(f["ded"])))
     L.append("};")
     L.append("constexpr unsigned kNumFabs = %d;" % len(F))
     L.append("constexpr unsigned kNumFabSlots = %d;" % nfslots)
@@ -599,7 +619,9 @@ def gen_sv(chans, cinst, nslots, pbits, H=()):
                 lm += ", .ZERO_MASK(%d'h%x)" % (c["bits"], zm)
             if c["attrs"]["fixed_latency"]:
                 lm += ", .FIXED_LAT(1)"   # no stall, credit on landing (A-47)
-            if c["no_stall"]:
+            if c["level"]:
+                lm += ", .LEVEL(1)"       # no credit, no stall (TI-962 (b))
+            elif c["no_stall"]:
                 lm += ", .NO_STALL(1)"    # the receiver never stalls (WA-40)
             # A backpressured channel's response bound is the watchdog
             # CCV_P_TIMEOUT_BP, not CCV_P_TIMEOUT_N (AR's response TI-22).

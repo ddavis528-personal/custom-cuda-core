@@ -1,0 +1,34 @@
+{
+  "why": "The parent's clock-gating unit, for test/rau/cg-units.json once ccv_rau is a design module under rtl/rau (TI's landing; check-cg refuses a unit for a module outside the design). Its blackbox carries rau_ctx_in_chk, which rau_ctx instantiates under Verilator (the 0280cc7f3 gate's harness build).",
+  "unit": {
+    "name": "ccv_rau",
+    "module": "ccv_rau",
+    "files": [
+      "rtl/generated/ccv_params_pkg.sv",
+      "rtl/generated/ccv_csr_pkg.sv",
+      "sim/rau/rtl-wip/ccv_rau.sv"
+    ],
+    "blackbox": {
+      "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+      "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+      "rau_kill": "rtl/rau/rau_kill.sv",
+      "rau_intake": "rtl/rau/rau_intake.sv",
+      "rau_admit": "rtl/rau/rau_admit.sv",
+      "rau_ctx": "rtl/rau/rau_ctx.sv",
+      "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+      "ccv_common_cr_dst": "rtl/common/ccv_common_cr_dst.sv",
+      "ccv_common_cr_go": "rtl/common/ccv_common_cr_go.sv",
+      "ccv_common_cr_nxt": "rtl/common/ccv_common_cr_nxt.sv",
+      "ccv_common_cr_src": "rtl/common/ccv_common_cr_src.sv",
+      "rau_ctx_in_chk": "test/rau/rau_ctx_in_chk.sv"
+    },
+    "params": {},
+    "clock": "core_clk",
+    "reset": "!rst_n",
+    "bench": {
+      "build": "test/rau/cg-build.sh rau_cg {dir}",
+      "run": "{dir}/tb --cg {scenario} {vcd}",
+      "scope": "A.ccv_rau"
+    }
+  }
+}

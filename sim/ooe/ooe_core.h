@@ -127,6 +127,22 @@ struct Config {
   /// discard.wait_late_store) and the store-less maximum kept in
   /// discard.wait_free_max (OA 766's drift report).
   unsigned discard_wait_free_max = ccv::prov::kTimeoutMemop;
+  /// DRAIN_FIXED and KILL_FIXED (OA 587, OA 589 (2), WA-22 (22)): OOE's own
+  /// cycles in a demotion, acceptance to drained leaving the block, and in a
+  /// kill, its landing to kill_ack. Its own: every cycle no explicit term of
+  /// the bound holds it (no valid ROB entry, held walk, retired load's data,
+  /// barrier report or rewind beat still to send), plus the verdict lag and
+  /// the block's report queue. Kept in demote.fixed_max and kill.fixed_max;
+  /// past these the run fails (0: not checked). Provisional (WA-22 (22)):
+  /// twice the worst over the corpus and the RAU burst sweep (9 and 8).
+  unsigned drain_fixed_max = 18;
+  unsigned kill_fixed_max = 16;
+  /// OA 593: the decode queue full with no entry leaving it, cycles in a row
+  /// (decq.full_nofree_max), held below DRAIN_BOUND. Past 2 x P_TIMEOUT_MEM
+  /// + DRAIN_FIXED it goes back to OA, so the run fails there (0: not
+  /// checked); a load's own latency stalls it, so directed tests reach
+  /// 1,000. check-kernel pins the corpus's worst (43, transp4) under 86.
+  unsigned decq_stuck_max = 2 * ccv::prov::kTimeoutMem + 18;
   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
@@ -871,6 +887,7 @@ struct Config {
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
   bool inject_rs_free1 = false;         ///< OA 650's control free1: allocation may take last cycle's frees (rs_free_lag)
   bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
+  bool inject_rename_stall = false;  ///< OA 593's control: rename takes nothing past cycle 200 (its credits never return)
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
   /// held, unchecked (V-60): the kernels' no-resource-cap control, which RCU
@@ -917,6 +934,19 @@ struct Config {
   unsigned rs_warp_cap_rcu = 0, rs_warp_cap_miu = 0;
   bool inject_atom_early_wake = false;
   bool inject_atom_demote_mid = false;
+  /// OA 782 (1) (ii)'s controls: ath, the demote's hold on a started
+  /// atomic at the head, ends at its last write's completion (atom_final),
+  /// not at its retirement. 1: the no-replay assertion catches the demote
+  /// that passes in between; 2: that assertion off too, so the replay
+  /// re-sends the performed atomic (check failures).
+  unsigned inject_ath_final = 0;
+  /// OA 782 (1) (i)'s control: an atomic's first A1 ignores an accepted
+  /// demotion (dp); the no-A1-after-acceptance assertion must catch it.
+  bool inject_atom_after_accept = false;
+  /// OA 782 (2)'s controls: a restored warp is not exempt from the stall
+  /// fallback (trigger 2) before its head retires once. 1: the assertion
+  /// catches the report; 2: that assertion off too, so slotform livelocks.
+  unsigned inject_fallback_no_exempt = 0;
   /// OA 640 control: dp gates every A1, a started atomic's next pass too, so
   /// the demote's hold on it never ends (the warp never drains).
   bool inject_dp_no_exempt = false;
@@ -1832,6 +1862,9 @@ public:
   /// only under load_retire_at_accept, in the next cycle.
   void safe(unsigned rob_tag, unsigned rs_idx);
   uint64_t now() const { return now_; }   ///< the last cycle run
+  /// drain_fixed_max: a drained report's own cycles in OOE, from its
+  /// acceptance to its leaving the core; the block adds its queue wait.
+  uint64_t drainFix(unsigned w) const { return drain_fix_[w % kWarpIds]; }
   /// R held no op at the last cycle's select: a migration's row may use
   /// its PRF port (RA-17).
   bool rIdle() const { return r_idle_; }
@@ -2112,6 +2145,7 @@ private:
     bool rsa = false, alloc_restore = false, first_pc_valid = false;
     uint64_t first_pc = 0;
     bool map_sent = false;                    ///< demotion: map to RCU
+    uint64_t dm_fix = 0;                      ///< drain_fixed_max: the demotion's own cycles so far
     uint64_t notice_lands = 0;                ///< epoch notice in FET (A-74)
     bool notice_sent = false;
     unsigned rewind_pending = 0;              ///< a demotion's beats not yet sent (TI-24 (3))
@@ -2285,6 +2319,7 @@ private:
   std::deque<Uop> decq_;
   std::deque<uint64_t> decq_seq_;           ///< each queued uop's arrival number
   uint64_t next_decq_seq_ = 0;
+  uint64_t decq_gone_ = 0, decq_stuck_ = 0;   ///< OA 593: uops gone from the queue; cycles full with none gone
   uint64_t decq_seq_at_ = 0, decq_seq_prev_ = 0;   ///< next_decq_seq_ at this cycle's start, the last's (fits_stale)
   uint32_t decq_flushed_ = 0;               ///< slots a squash flushed this cycle
 public:
@@ -3153,6 +3188,8 @@ private:
   unsigned readsOf(unsigned e) const;
   uint32_t released_ = 0;
   bool kill_pending_ = false;
+  uint64_t kill_fix_ = 0;   ///< kill_fixed_max: the kill's own cycles so far
+  std::array<uint64_t, kWarpIds> drain_fix_{};   ///< drain_fixed_max: at the drained report
   uint32_t kill_mask_ = 0;
   /// OA-618: warps killed and not yet relaunched; nothing of theirs leaves
   /// OOE (memop or discard) after their kill's cycle (killed_at_).

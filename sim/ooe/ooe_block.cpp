@@ -251,10 +251,10 @@ private:
     // Coverage bins (docs/coverage.md), counted where the path is taken.
     else if (s == "redirect" || s == "merge" || s == "copy" || s == "zero_read" ||
              s == "reg_reuse" || s == "epoch_drop" || s == "restore_stepback" || s == "row_shared" ||
-             s == "discard_reserved" || s == "discard_wait_late")
+             s == "discard_reserved" || s == "discard_wait_late" || s == "kill_fixed_late" || s == "decq_stuck_late")
       k_.hit(n);
     // OA 766: the longest a store-less bulk discard waited at the head.
-    else if (s == "discard_wait_free_max")
+    else if (s == "discard_wait_free_max" || s == "kill_fixed_max" || s == "decq_stuck_max")   // OA 587, OA 593
       k_.peak(n, a);
   }
 
@@ -808,7 +808,7 @@ private:
       put(m, dc, "arch_state_ready", x.refused ? 0 : 1);
       put(m, dc, "refused", x.refused);   // TI-25 (2)
       put(m, dc, "pc_kept", x.pc_kept);   // AR 408
-      held_.push_back({dc, m});
+      held_.push_back({dc, m, 0, int(x.warp), core_.now()});
     }
     for (auto it = held_.begin(); it != held_.end();) {
       bool first = true;   // the oldest held message on its channel only
@@ -816,6 +816,7 @@ private:
       if (first && can(it->chan, 0)) {
         send(it->chan, 0, it->msg, it->tid ? it->tid : none);
         if (int(it->chan) == fault_) core_.faultSent();   // OA 520: the register empties
+        if (int(it->chan) == int(drained_)) drainFixed(unsigned(it->warp), core_.now() - it->at);
         it = held_.erase(it);
       } else {
         ++it;
@@ -877,10 +878,28 @@ private:
     kill_epoch_ = epoch;
   }
   bool killQuiet(uint32_t) const override { return kill_acked_; }
+  /// drain_fixed_max (OA 587, OA 589 (2)): the core's own cycles in the
+  /// demotion and the wait in this block's report queue.
+  void drainFixed(unsigned w, uint64_t qwait) {
+    const uint64_t f = core_.drainFix(w) + qwait;
+    uint64_t &m = core_.counters["demote.fixed_max"];
+    m = std::max(m, f);
+    uint64_t &qm = core_.counters["demote.report_wait_max"];
+    qm = std::max(qm, qwait);
+    ++core_.histograms["demote.fixed"][f];
+    k_.peak("drain_fixed_max", f);
+    const unsigned b = core_.config().drain_fixed_max;
+    if (b && f > b) {
+      core_.counters["demote.fixed_late"]++;
+      k_.hit("drain_fixed_late");
+      k_.fail("ooe: OA 587: warp %u's demotion took %llu cycles of OOE's own, over drain_fixed_max %u", w,
+              (unsigned long long)f, b);
+    }
+  }
   bool kill_live_ = false, kill_acked_ = false;
   unsigned kill_epoch_ = 0;
   uint32_t killed_ = 0;   ///< warp_ids a kill named, until each holds a slot again
-  struct Held { unsigned chan; Bits msg; uint64_t tid = 0; int warp = -1; };   ///< tid: the fault's instruction; warp: a map's
+  struct Held { unsigned chan; Bits msg; uint64_t tid = 0; int warp = -1; uint64_t at = 0; };   ///< tid: the fault's instruction; warp: a map's
   std::deque<Held> held_;   ///< status, maps and drained reports, in order
 
   /// ccv_ooe_rcu_issue is one slot per select resource (S0-S3, P0-P3, R): an

@@ -29,7 +29,10 @@ refactor; a waiver (`rtl/cg-waivers.json`, written by the module's owner) is
 the last resort. A waiver of flops that hold an interface lead signal is
 marked `"lead": true`, one of flops capturing a credit-return pulse
 `"credit": true`, and their flops still count against the block's 2% (DA's
-rulings on RI-15 and RI-14, 2026-11-06).
+rulings on RI-15 and RI-14, 2026-11-06). Every flop outside the rules counts
+in the block's 2%, every waiver's and every ratchet entry's included, marked
+or not; a block architect's module waiver is provisional, and a block over
+its 2% goes to Daniel (Daniel, 2026-12-23).
 RTL older than the rule sits on `rtl/cg-ratchet.json`, which only shrinks:
 its owner removes an entry once the module passes (CG-5 and RST-1 per
 register or port).

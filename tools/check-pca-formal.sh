@@ -5,9 +5,15 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 say() { printf '  %-52s %s\n' "$1" "$2"; }
-mkdir -p build/pca-formal
-log=build/pca-formal/run-formal.log
-if PATH="$PWD/tools/shim:$PATH" bash test/pca/run-formal.sh >"$log" 2>&1; then
+# The log sits beside build/pca-formal, not in it: run-formal.sh starts with
+# rm -rf build/pca-formal, which unlinked a log there and left a red section
+# naming no proof (SW-19, SWEEP-19). A missing log fails the section.
+mkdir -p build
+log=build/pca-formal.log
+PATH="$PWD/tools/shim:$PATH" bash test/pca/run-formal.sh >"$log" 2>&1; rc=$?
+if [ ! -s "$log" ]; then
+  say "PCA formal" "FAIL (its log $log is missing or empty; exit $rc)"; exit 1
+elif [ $rc -eq 0 ]; then
   say "PCA formal" "PASS ($(tail -1 "$log" | cut -c1-80))"
 else
   say "PCA formal" "FAIL (see $log)"; tail -20 "$log" | sed 's/^/    /'; exit 1
