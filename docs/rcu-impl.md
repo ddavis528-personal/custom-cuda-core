@@ -151,10 +151,10 @@ AR updates it (RA-35). Read its sections 1 and 7 only for history.
   eb170bf, `CCV_HEAVY_SERIAL`). The bank is sliced so that none is: RA's
   stand-in slice at full size measured 6,551 flops, 193,498 cells and
   1,350 MiB in check-ngd's flow (`ooe_rob_w`: 5,359, 158,437, 1,914). Copy the shape of `test/ooe/cg-units.json`.
-- **Port budgets, `rtl/rcu/<module>.ngd.json`:**
+- **Port budgets, `rtl/rcu/budget/<module>.ngd.json`:**
   - The numbers are RA's, from the Partition tab's "Port NGD budgets" table.
     RI transcribes them with `"by": "RA"` and a `why` citing the tab and its
-    revision, as OI did for OA's budgets (`rtl/ooe/ooe_rename.ngd.json`).
+    revision, as OI did for OA's budgets (`rtl/ooe/budget/ooe_rename.ngd.json`).
   - A port that needs a budget the table lacks, or a different number, is an
     `RI-n` row with RA in Needs. Never pick a number yourself.
 - **The rules, briefly** (CLAUDE.md and `rtl-coding-style.md` are the text):

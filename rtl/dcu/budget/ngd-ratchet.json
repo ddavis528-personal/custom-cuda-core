@@ -1,0 +1,15 @@
+{
+  "_comment": "rtl/ngd-ratchet.json's entries for rtl/dcu/ (Daniel, 2026-12-25): the rules are in rtl/ngd-ratchet.json's _comment and tools/ccv_budget.py",
+  "flow": {
+    "dcu_bctl": {
+      "NGD-1": 26.81
+    },
+    "dcu_bstd": {
+      "NGD-3 fi_cc04h": 25.95
+    },
+    "dcu_fix": {
+      "NGD-3 fxg_cc04h": 25.25,
+      "NGD-3 sa_cc04h": 25.45
+    }
+  }
+}

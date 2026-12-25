@@ -2515,6 +2515,10 @@ def report(u, verbose=False):
 # == The policy ================================================================
 
 def load(path, key, default):
+    """check-cg's load: rtl/<name> is every block's budget/<name> merged."""
+    if os.path.dirname(os.path.abspath(path)) == os.path.join(ROOT, "rtl") and \
+            os.path.basename(path) in cg.budget.FILES:
+        return cg.budget.load(os.path.basename(path), key, default)
     return json.load(open(path)).get(key, default) if os.path.exists(path) else default
 
 
@@ -2563,7 +2567,7 @@ def ooe_module(mod):
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
            fan_base=None, may_rise=ooe_module, macro=None, macro_base=None,
-           interim=None, interim_base=None, flow=None, flow_base=None):
+           interim=None, interim_base=None, flow=None, flow_base=None, all_modules=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
@@ -2579,7 +2583,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     flow = flow or {}
     flow_base = FLOW_BASELINE if flow_base is None else flow_base
     flow_val = {}
-    fails = list(budgets.check(units, modules))
+    # NGD-4's "a design module" reads every one: a block-filtered run's
+    # modules are its own block's, and every budget file stays checked.
+    fails = list(budgets.check(units, modules if all_modules is None else all_modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
     for u in units:
@@ -3571,14 +3577,31 @@ def seed_fanout(units, budgets, ratchet, modules):
           % (sum(len(v) for v in caps.values()), len(caps)))
 
 
-def main_check(only=None, seed=False):
+BLOCKS_ENV = "CCV_NGD_BLOCKS"
+
+
+def main_check(only=None, seed=False, blocks=None):
     units = load_units()
     modules = design_modules()
+    all_modules = modules
     parents = parented(units, modules)
     if only:
         units = [u for u in units if u.name == only]
         if not units:
             raise SystemExit("check-ngd: no unit %s" % only)
+        blocks = None
+    # One block's units alone (check-cg's block_selection, Daniel,
+    # 2026-12-25): the units, modules, ratchet entries and macro waivers of
+    # the selection, the selected blocks' reads; lead_cross and the macro
+    # contract, budget arithmetic alone, still run over every budget.
+    keep = None
+    if blocks:
+        n0 = len(units)
+        units, keep, _ = cg.block_selection(blocks, modules, units, cg.partitions(cg.design_modules()))
+        modules = {m: v for m, v in modules.items() if m in keep}
+        print("  blocks: %s alone (%s): %d of %d unit(s), %d design module(s)"
+              % (" ".join(blocks), BLOCKS_ENV, len(units), n0, len(modules)))
+    sel = (lambda d: d) if not blocks else (lambda d: {m: v for m, v in d.items() if m in keep})
     budgets = Budgets.load()
     for u in cg.measured(units, lambda u: u.measure(budgets=budgets, modules=modules),
                          times=cg.last_times("check-ngd")):
@@ -3597,18 +3620,21 @@ def main_check(only=None, seed=False):
         for f in bfails:
             print("    " + f)
         return 1 if bfails else 0
-    ratchet = load(RATCHET, "modules", {})
-    fan = load(RATCHET, "fanout", {})
+    ratchet = sel(load(RATCHET, "modules", {}))
+    fan = sel(load(RATCHET, "fanout", {}))
     fails = policy(units, budgets, ratchet, modules, fan=fan,
                    fan_base=load(FANOUT_BASELINE, "modules", {}),
-                   macro=load(RATCHET, "macro", {}),
-                   interim=load(RATCHET, "interim", {}),
-                   flow=load(RATCHET, "flow", {}))
+                   macro=sel(load(RATCHET, "macro", {})),
+                   interim=sel(load(RATCHET, "interim", {})),
+                   flow=sel(load(RATCHET, "flow", {})), all_modules=all_modules)
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
     # Each macro instance's size (Daniel, 2026-11-17), a waiver outside it.
-    lines, more = macro_size(macro_insts(units), load(MACRO_WAIVERS, "waivers", []))
+    mwaivers = load(MACRO_WAIVERS, "waivers", [])
+    if blocks:
+        mwaivers = [w for w in mwaivers if w.get("module") in keep]
+    lines, more = macro_size(macro_insts(units), mwaivers)
     for l in lines:
         print("  " + l)
     for mod, inst, typ, w, d, dw, k in sorted(set(macro_insts(units))):
@@ -3629,7 +3655,7 @@ def main_check(only=None, seed=False):
         ng, fails = ng + k, fails + f
     print("  BIST broadcast groups (MACRO-3): %d shared group(s) in the units, at most %d "
           "bytes of data each" % (ng, int(cg.param("CCV_MACRO_BIST_GROUP_MAX_BYTES"))))
-    if seed:
+    if seed and not blocks:
         seed_fanout(units, budgets, ratchet, modules)
     for mod in sorted(fan):
         print("  fanout ratchet: %-14s %2d path(s) over the stage with the fanout term, "
@@ -3650,6 +3676,8 @@ def main_check(only=None, seed=False):
             "%s inside its parent" % m if m in parents else
             "%s alone, within %g (no module instantiates it yet)" % (m, INNER) for m in inner))
     parts = cg.partitions(cg.design_modules())
+    if blocks:
+        parts = [p for p in parts if p[0] in blocks]
     global STRAP_SEEN
     STRAP_SEEN = set()   # the block reads alone: a unit's own read proves no tie
     try:
@@ -3673,7 +3701,8 @@ def main_check(only=None, seed=False):
     more, over = cg.heavy_check("check-ngd")
     for l in more + cg.time_lines():
         print("  " + l)
-    cg.save_times("check-ngd")
+    if not blocks:
+        cg.save_times("check-ngd")
     fails += over
     print("  %d unit(s), %d port budget(s) in %d module file(s), stage %g NGD, ports %g by "
           "default" % (len(units), len(budgets.e), len(budgets.files), STAGE, PORT))
@@ -5275,7 +5304,11 @@ def main():
     ap.add_argument("--unit")
     ap.add_argument("--seed-fanout", action="store_true",
                     help="write the fanout baseline and ratchet from this run (once)")
+    ap.add_argument("--blocks", help="these blocks alone (default: $%s, else every block)"
+                    % BLOCKS_ENV)
     a = ap.parse_args()
+    if a.blocks:
+        os.environ[BLOCKS_ENV] = a.blocks
     os.makedirs(BUILD, exist_ok=True)
     if a.selftest:
         return selftest()
@@ -5303,7 +5336,7 @@ def main():
         if "block" in n:
             print("  block of two sram_fx (Daniel, 2026-11-17): %s" % n["block"])
         return 1 if bad else 0
-    return main_check(a.unit, a.seed_fanout)
+    return main_check(a.unit, a.seed_fanout, blocks=cg.env_blocks(BLOCKS_ENV))
 
 
 if __name__ == "__main__":

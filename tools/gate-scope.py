@@ -18,10 +18,14 @@ check. Against a base, three of the gate's tools are scoped by what changed
 in them instead (the content-aware scopes, Daniel, 2026-12-25). The daily sweep's merge, every release and the nightly run the full
 clean gate whatever this says.
 """
+import collections
+import glob
+import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "ALL"
@@ -182,6 +186,59 @@ def gen_readers(root=ROOT):
 
 
 # First match wins: the more specific prefix comes first.
+
+def block_dirs(root=ROOT):
+    """params/blocks.json's names, the blocks check-cg and check-ngd select."""
+    b = json.load(open(os.path.join(root, "params", "blocks.json")))
+    return {x["name"] for x in (b["blocks"] if isinstance(b, dict) else b)}
+
+
+# Block-scoped budgets (Daniel, 2026-12-25): rtl/<blk>/budget/ holds the
+# block's <module>.ngd.json and its share of every waiver and ratchet file,
+# each entry for a module under rtl/<blk>/ alone (tools/ccv_budget.py
+# --check, in iface). Only check-cg and check-ngd read them, so a change
+# there reruns those two on that block (cg@<blk>, ngd@<blk>) and on any
+# block whose RTL names one of its modules; the shared directories' (common,
+# clk, macro, and any rtl/ directory that is not a block) rerun every block.
+def budget_dirs(root=ROOT):
+    return ["rtl/%s/budget/" % d for d in sorted(os.listdir(os.path.join(root, "rtl")))
+            if os.path.isdir(os.path.join(root, "rtl", d))
+            and d not in ("generated", "lint", "top")]
+
+
+_SV_WORDS = {}
+
+
+def _sv_words(root=ROOT):
+    """{rtl dir: (modules it defines, words its RTL names)}, comments out."""
+    if root not in _SV_WORDS:
+        out = {}
+        for f in glob.glob(os.path.join(root, "rtl", "*", "**", "*.sv"), recursive=True):
+            d = os.path.relpath(f, root).split(os.sep)[1]
+            t = open(f, errors="replace").read()
+            t = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", " ", t, flags=re.S))
+            mods, words = out.setdefault(d, (set(), set()))
+            mods |= set(re.findall(r"^\s*module\s+(?:automatic\s+)?(\w+)", t, re.M))
+            words |= set(re.findall(r"\b\w+\b", t))
+        _SV_WORDS[root] = out
+    return _SV_WORDS[root]
+
+
+def budget_scope(d, root=ROOT):
+    blk = d.split("/")[1]
+    blocks = block_dirs(root)
+    if blk not in blocks:
+        return ["cg", "ngd"]
+    sv = _sv_words(root)
+    mine = sv.get(blk, (set(), set()))[0]
+    # The generated top instances every block top; no measurement reads it
+    # with a block's budgets (block limits are sums of parts).
+    users = {blk} | {b for b, (_, w) in sv.items()
+                     if b not in (blk, "top", "generated", "lint") and mine & w}
+    if users - set(blocks):
+        return ["cg", "ngd"]
+    return ["%s@%s" % (s, b) for s in ("cg", "ngd") for b in sorted(users)]
+
 MAP = [
     # The sources of truth everything is generated from, and the gate itself.
     ("schema/", ALL),
@@ -200,6 +257,7 @@ MAP = [
     ("tools/split-decl-init.py", ["s1d"]),   # check-1d's CCV-L31 selftest
     ("tools/check-ngd.py", ["ngd"]),
     ("tools/check-cg.py", ["cg", "ngd"]),   # check-ngd imports it
+    ("tools/ccv_budget.py", ["iface", "cg", "ngd"]),   # both load through it; iface checks the layout
     ("tools/heavy-units.json", ["cg", "ngd"]),     # both read it, through check-cg
     ("tools/rss-run.py", ["cg", "ngd"]),     # check-cg runs every command under it
     ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
@@ -368,17 +426,17 @@ MAP = [
     # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
     ("rtl/declare-ratchet.json", ["s1d"]),
     ("rtl/v95-ratchet.json", ["s1d"]),
-    # The global waiver, ratchet and baseline files reach only the sections
-    # whose tools read them (Daniel, 2026-12-25: a waiver change reran every
-    # section). WAIVER_READERS in the selftest holds each file to the tools
-    # named here: a new reader elsewhere fails it.
-    ("rtl/cg-waivers.json", ["cg"]),
-    ("rtl/cg-ratchet.json", ["cg"]),
-    ("rtl/array-cg-ratchet.json", ["cg"]),
-    ("rtl/size-ratchet.json", ["cg", "ngd"]),      # check-ngd's size_fail reads it
-    ("rtl/ngd-ratchet.json", ["ngd"]),
-    ("rtl/ngd-fanout-baseline.json", ["ngd"]),
-    ("rtl/macro-waivers.json", ["ngd"]),
+    # The budget files' old homes, rtl/<name>.json, stay as empty indexes:
+    # tools/ccv_budget.py --check (iface) fails one that holds an entry, and
+    # nothing reads them (Daniel, 2026-12-25). WAIVER_READERS in the
+    # selftest holds each name to its readers.
+    ("rtl/cg-waivers.json", ["iface"]),
+    ("rtl/cg-ratchet.json", ["iface"]),
+    ("rtl/array-cg-ratchet.json", ["iface"]),
+    ("rtl/size-ratchet.json", ["iface"]),
+    ("rtl/ngd-ratchet.json", ["iface"]),
+    ("rtl/ngd-fanout-baseline.json", ["iface"]),
+    ("rtl/macro-waivers.json", ["iface"]),
     ("rtl/stage-ratchet.json", ["s1d"]),
     ("rtl/conn-ratchet.json", ["s1d"]),
     # The lint's fixtures: the lint alone reads them (check-1d, s1d). Every
@@ -388,6 +446,7 @@ MAP = [
     # module named as a design module check-cg would find first, no
     # ccv_<block> top that ccv_links would count (Daniel, 2026-12-25).
     ("rtl/lint/", ["s1d"]),
+] + [(d, budget_scope(d)) for d in budget_dirs()] + [
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
     # globs and test/rcu/cg-units.json), RI's benches, and the sections that
     # read the generated wrapper that instantiates ccv_rcu (RI-33,
@@ -499,6 +558,37 @@ def schema_readers(root=ROOT):
     return sorted(out)
 
 
+# A block-qualified section (Daniel, 2026-12-25): "cg@rau" is check-cg on
+# the block rau alone (verify.sh exports CCV_CG_BLOCKS), for a path that
+# reaches one block's measurement only, its own budget directory. An
+# unqualified section in a scope covers all of its qualified ones.
+QUALIFIABLE = ("cg", "ngd")
+
+
+def split_tok(t):
+    sec, _, blk = t.partition("@")
+    return sec, (blk or None)
+
+
+def ordered(toks):
+    """A scope's tokens in jobs() order, each section's qualified tokens
+    folded into the unqualified one when the scope holds it."""
+    whole, q = set(), collections.defaultdict(set)
+    for t in toks:
+        sec, blk = split_tok(t)
+        if blk is None:
+            whole.add(sec)
+        else:
+            q[sec].add(blk)
+    out = []
+    for j in jobs():
+        if j in whole:
+            out.append(j)
+        elif j in q:
+            out += ["%s@%s" % (j, b) for b in sorted(q[j])]
+    return out
+
+
 def scope_of(path):
     for pre, js in MAP:
         if path == pre or path.startswith(pre):
@@ -536,8 +626,7 @@ def _scope(paths, mb):
             out |= set(js)
     if whole:
         return ALL, detail
-    order = jobs()
-    return [j for j in order if j in out], detail
+    return ordered(out), detail
 
 
 def meet(scopes):
@@ -554,11 +643,28 @@ def meet(scopes):
     sets = [s for s in scopes if s != ALL]
     if not sets:
         return ALL
-    out = set(sets[0])
+
+    def blocks(scope):
+        # {section: None (every block) or the set of its blocks}
+        d = {}
+        for t in ordered(scope):
+            sec, blk = split_tok(t)
+            d[sec] = None if blk is None else (d.get(sec) or set()) | {blk}
+        return d
+    out = blocks(sets[0])
     for s in sets[1:]:
-        out &= set(s)
-    out |= set(ALWAYS)
-    return [j for j in jobs() if j in out]
+        b = blocks(s)
+        nxt = {}
+        for sec in set(out) & set(b):
+            x, y = out[sec], b[sec]
+            z = y if x is None else x if y is None else x & y
+            if z is None or z:
+                nxt[sec] = z
+        out = nxt
+    toks = set(ALWAYS)
+    for sec, z in out.items():
+        toks |= {sec} if z is None else {"%s@%s" % (sec, b) for b in z}
+    return ordered(toks)
 
 
 def changed(base):
@@ -770,7 +876,7 @@ def lint_scope(old, new, api=None):
             if s == ALL:
                 return ALL
             out |= set(s)
-    return [j for j in jobs() if j in out]
+    return ordered(out)
 
 
 def refine(path, mb):
@@ -810,8 +916,7 @@ def base_scope(text, paths, base):
 def union(a, b):
     if a == ALL or b == ALL:
         return ALL
-    s = set(a) | set(b)
-    return [j for j in jobs() if j in s]
+    return ordered(set(a) | set(b))
 
 
 def code_lines(text):
@@ -875,13 +980,13 @@ def reader_problems(root=ROOT, files=None):
 # scopes narrowly, and the only tools whose code may name it. A tool that
 # reads one and is not listed would run in a section the map does not gate.
 WAIVER_READERS = {
-    "rtl/cg-waivers.json": {"tools/check-cg.py"},
-    "rtl/cg-ratchet.json": {"tools/check-cg.py"},
-    "rtl/array-cg-ratchet.json": {"tools/check-cg.py"},
-    "rtl/size-ratchet.json": {"tools/check-cg.py"},
-    "rtl/ngd-ratchet.json": {"tools/check-ngd.py"},
-    "rtl/ngd-fanout-baseline.json": {"tools/check-ngd.py"},
-    "rtl/macro-waivers.json": {"tools/check-ngd.py"},
+    "rtl/cg-waivers.json": {"tools/check-cg.py", "tools/ccv_budget.py"},
+    "rtl/cg-ratchet.json": {"tools/check-cg.py", "tools/ccv_budget.py"},
+    "rtl/array-cg-ratchet.json": {"tools/check-cg.py", "tools/ccv_budget.py"},
+    "rtl/size-ratchet.json": {"tools/check-cg.py", "tools/ccv_budget.py"},
+    "rtl/ngd-ratchet.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
+    "rtl/ngd-fanout-baseline.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
+    "rtl/macro-waivers.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
     "rtl/stage-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
     "rtl/conn-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
 }
@@ -1010,10 +1115,52 @@ def selftest():
     def expect(c, what):
         if not c:
             bad.append(what)
+    # Block-scoped budgets (Daniel, 2026-12-25): a block's budget directory
+    # reruns check-cg and check-ngd on that block; the shared directories,
+    # every block; an index file, only the layout check; and a block whose
+    # RTL names another's module reruns with it.
+    s, _ = scope(["rtl/miu/budget/miu_rec.ngd.json", "rtl/miu/budget/cg-waivers.json"])
+    expect(s == ordered(set(ALWAYS) | {"cg@miu", "ngd@miu"}), "a miu budget's scope: %s" % s)
+    s, _ = scope(["rtl/common/budget/cg-waivers.json"])
+    expect(s != ALL and {"cg", "ngd"} <= set(s), "a common budget's scope: %s" % s)
+    s, _ = scope(["rtl/cg-waivers.json"])
+    expect(s == ordered(ALWAYS), "an index file's scope: %s" % s)
+    s, _ = scope(["tools/ccv_budget.py"])
+    expect(s != ALL and {"iface", "cg", "ngd"} <= set(s), "ccv_budget.py's scope: %s" % s)
+    with tempfile.TemporaryDirectory() as t:
+        for rel, text in (("rtl/aaa/aaa_x.sv", "module aaa_x; endmodule\n"),
+                          ("rtl/bbb/bbb_y.sv", "module bbb_y; aaa_x u (); endmodule\n"),
+                          ("rtl/ccc/ccc_z.sv", "module ccc_z; // aaa_x\nendmodule\n"),
+                          ("rtl/top/t.sv", "module t; aaa_x u (); endmodule\n"),
+                          ("params/blocks.json", json.dumps({"blocks": [
+                              {"name": n} for n in ("aaa", "bbb", "ccc")]}))):
+            os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
+            open(os.path.join(t, rel), "w").write(text)
+        got = budget_scope("rtl/aaa/budget/", root=t)
+        expect(got == ["cg@aaa", "cg@bbb", "ngd@aaa", "ngd@bbb"],
+               "a budget's users: the blocks that instance its modules, not a comment "
+               "or the top: %s" % got)
+    # Block-qualified sections (Daniel, 2026-12-25): the unqualified one
+    # covers its qualified ones; a meet keeps a block only where every base
+    # needs it; the meet of two different blocks' scopes runs neither.
+    expect(ordered({"cg@rau", "cg", "ngd@rau"}) == ordered({"cg", "ngd@rau"}),
+           "an unqualified section does not cover its qualified ones")
+    expect("cg@rau" not in ordered({"cg@rau", "cg"}), "cg@rau kept beside cg")
+    expect(union(["cg@rau"], ["cg@miu"]) == ["cg@miu", "cg@rau"], "union of two blocks")
+    expect(union(["cg@rau"], ["cg"]) == ["cg"], "union with the whole section")
+    m = meet([["cg@rau", "ngd@rau"], ["cg", "ngd@miu"]])
+    expect("cg@rau" in m and not any(t.startswith("ngd") for t in m),
+           "meet of qualified scopes: %s" % m)
+    expect(meet([["cg@rau"], ["cg@rau", "cg@miu"]]) == ordered(set(ALWAYS) | {"cg@rau"}),
+           "meet keeps the common block")
     for pre, js in MAP:
         if js != ALL:
             for j in js:
-                expect(j in order, "the map names a section verify.sh has not: %s (%s)" % (j, pre))
+                sec, blk = split_tok(j)
+                expect(sec in order, "the map names a section verify.sh has not: %s (%s)" % (j, pre))
+                expect(blk is None or (sec in QUALIFIABLE and blk in block_dirs()),
+                       "the map qualifies %s by a block its check cannot select: %s (%s)"
+                       % (sec, j, pre))
     for j in ALWAYS + RTL:
         expect(j in order, "ALWAYS or RTL names a section verify.sh has not: %s" % j)
     # Each a control: the map must answer ALL here, or the named sections.
@@ -1262,7 +1409,6 @@ def selftest():
         expect(s == ALL or "pca_rtl" in s, "%s skips the PCA RTL benches: %s" % (p, s))
     # Its control: a tree where the top instantiates an RCU module and a
     # script names the directory must show both.
-    import tempfile
     with tempfile.TemporaryDirectory() as t:
         for rel, text in (("rtl/rcu/rcu_x.sv", "module rcu_x (input logic a);\nendmodule\n"),
                           ("rtl/top/top.sv", "module top;\n  rcu_x u_x (.a(1'b0));\nendmodule\n"),
@@ -1304,7 +1450,6 @@ def selftest():
     expect(s == ALL, "a generator's moved output lost its own scope: %s" % s)
     # Its control: a script that runs a generator, and one that imports it,
     # must be seen; a comment and a docstring must not.
-    import tempfile
     with tempfile.TemporaryDirectory() as t:
         for rel, text in (("tools/gen-x.py", "print(1)\n"),
                           ("tools/check-x.sh", "python3 tools/gen-x.py --check\n"),

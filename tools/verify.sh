@@ -264,6 +264,12 @@ job_iface() {
   run "interface convention" ./tools/check-if.sh
   # The gate's own joins, cheap, in a section every run takes (OI-95, OI-101).
   run "gate scope map" python3 tools/gate-scope.py --selftest
+  # Every budget in its own block's rtl/<blk>/budget/ (Daniel, 2026-12-25):
+  # gate-scope reruns check-cg and check-ngd on that block alone, so an
+  # entry for another block's module, a budget outside budget/, or an entry
+  # left in an rtl/<name>.json index would escape it.
+  run "budgets in their own block's budget directory" python3 tools/ccv_budget.py --check
+  run "a budget outside its block's directory is refused" python3 tools/ccv_budget.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
   # Its control (PI-14): no temp dir, and the fixture refuses to build
@@ -719,6 +725,10 @@ fi
 if [ "$CACHED" = 1 ] || [ "$KEPT" = 1 ]; then export CCV_CLEAN_GATE=0; else export CCV_CLEAN_GATE=1; fi
 # --changed: the sections the change needs, and the ones they wait on. The
 # walkthrough is built from skel, kernel and svh's runs: with any of them.
+# A block-qualified section (cg@rau; Daniel, 2026-12-25) runs that section on
+# the named blocks alone, through CCV_CG_BLOCKS / CCV_NGD_BLOCKS. Only the
+# scope sets them: a full or unscoped run never inherits a filter.
+unset CCV_CG_BLOCKS CCV_NGD_BLOCKS
 SCOPE=""
 if [ -n "$BASE" ]; then
   section "scope -- the sections the change since $BASE needs"
@@ -726,6 +736,19 @@ if [ -n "$BASE" ]; then
   echo "$sc" | sed 's/^/  /'
   SCOPE=$(echo "$sc" | head -1)
   if [ "$SCOPE" != ALL ]; then
+    plain=""
+    declare -A qual=()
+    for t in $SCOPE; do
+      case "$t" in
+        cg@*|ngd@*) s=${t%%@*}; qual[$s]="${qual[$s]:+${qual[$s]},}${t#*@}"
+                    case " $plain " in *" $s "*) ;; *) plain="$plain $s" ;; esac ;;
+        *@*) echo "verify: the scope names $t; only cg and ngd take a block"; exit 2 ;;
+        *) plain="$plain $t" ;;
+      esac
+    done
+    [ -n "${qual[cg]:-}" ] && export CCV_CG_BLOCKS=${qual[cg]} && echo "  cg on $CCV_CG_BLOCKS alone (CCV_CG_BLOCKS)"
+    [ -n "${qual[ngd]:-}" ] && export CCV_NGD_BLOCKS=${qual[ngd]} && echo "  ngd on $CCV_NGD_BLOCKS alone (CCV_NGD_BLOCKS)"
+    SCOPE=$(echo $plain)
     case " $SCOPE " in *" skel "*|*" kernel "*|*" svh "*) SCOPE="$SCOPE walkthrough" ;; esac
     while :; do
       grown=$SCOPE

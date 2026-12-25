@@ -76,7 +76,7 @@ SYNTH_SECTIONS = {"cg", "ngd"}
 
 def scope_mode(scope_line):
     """A scoped run's mode from tools/gate-scope.py's first line."""
-    secs = set(scope_line.split())
+    secs = {t.partition("@")[0] for t in scope_line.split()}   # cg@rau is cg
     return "synth" if "ALL" in secs or secs & SYNTH_SECTIONS else "scoped"
 
 

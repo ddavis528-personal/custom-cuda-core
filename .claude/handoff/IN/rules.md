@@ -42,6 +42,16 @@
   readers' sections (WAIVER_READERS), (2) check-cg/check-ngd run a block's
   units alone, gate-scope passing the blocks, (3) split the files per
   block into rtl/<blk>/budget/ with a same-block guard, move the budgets.
+  Built (task 92): `tools/ccv_budget.py` (FILES, load merges every block's
+  file, --check in iface refuses an index entry, a stray .ngd.json, an
+  entry for another block's module, --split puts them home); check-cg's and
+  check-ngd's load() read rtl/<name> through it; gate-scope maps
+  rtl/<blk>/budget/ to `cg@<blk> ngd@<blk>` plus every block whose RTL names
+  its modules (a shared dir, or a non-block user, gives cg+ngd); verify.sh
+  turns the tokens into CCV_CG_BLOCKS/CCV_NGD_BLOCKS; check-cg's
+  block_selection (own modules, partition structure, word closure, unit
+  blackboxes) with block_selection_selftest (3 mutants killed). The index
+  files keep only `_comment` and map to iface alone.
 
 Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
 container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:

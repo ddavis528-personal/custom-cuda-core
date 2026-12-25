@@ -1,0 +1,19 @@
+{
+  "_comment": "rtl/ngd-ratchet.json's entries for rtl/miu/ (Daniel, 2026-12-25): the rules are in rtl/ngd-ratchet.json's _comment and tools/ccv_budget.py",
+  "flow": {
+    "miu_a2": {
+      "NGD-3 l6_cm06h": 25.55,
+      "NGD-3 ppa_cm06h": 25.35
+    },
+    "miu_agu8": {
+      "NGD-3 sh1_cm05h": 25.15,
+      "NGD-3 sh2_cm05h": 25.15
+    },
+    "miu_out": {
+      "NGD-3 rd_cm13h": 25.95
+    },
+    "miu_pair": {
+      "NGD-3 mqa_cm02h": 25.75
+    }
+  }
+}

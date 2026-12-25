@@ -1310,7 +1310,8 @@ breaks them fails in any bench, not only the one that knew the rule.
     is written at those parameters, not the instance's flops counted as
     none. A unit counts the children it flattens; those it blackboxes are
     counted by their own units.
-- **By waiver, last.** `rtl/cg-waivers.json` holds one entry per module,
+- **By waiver, last.** `rtl/cg-waivers.json` (its entries in each block's
+  `rtl/<blk>/budget/cg-waivers.json`) holds one entry per module,
   rule and register, with who wrote it, when, and why the rule cannot or
   should not be met, citing what was measured. A block architect may waive
   the module-level limits, but such a waiver is always provisional, and it
@@ -1512,9 +1513,12 @@ Without the mark, synthesis merges the copies back into one register, ours
 as a real flow's, and the rule still refuses it. A path to an output that is
 over that output's own budget is NGD-2's, not counted again here.
 
-**One budget file per module, beside its RTL**, in one format, listing only
-its non-default ports: `ooe_rs.ngd.json` beside `rtl/ooe/ooe_rs.sv`, say, and
-today only `rtl/clk/ccv_common_clk.ngd.json`. An example:
+**One budget file per module, in its block's `budget/` directory**, in one
+format, listing only its non-default ports: `rtl/ooe/budget/ooe_rs.ngd.json`
+for `rtl/ooe/ooe_rs.sv`, say, or `rtl/clk/budget/ccv_common_clk.ngd.json`
+(Daniel, 2026-12-25: every budget, waiver and ratchet entry lives in its own
+block's `rtl/<blk>/budget/`, and a change there regates that block alone;
+see "Where budgets live", below). An example:
 
 ```json
 {
@@ -1752,6 +1756,19 @@ by an output and the module's own paths (NGD-7, 2026-10-19, keyed by
 register), each awaiting a copy. The list only shrinks: an entry that now meets the rule, or one
 that was not there when its rule was made, is refused. A design module no
 unit measures is refused.
+
+**Where budgets live** (Daniel, 2026-12-25). Each of `rtl/cg-waivers.json`,
+`rtl/cg-ratchet.json`, `rtl/array-cg-ratchet.json`, `rtl/size-ratchet.json`,
+`rtl/ngd-ratchet.json`, `rtl/ngd-fanout-baseline.json` and
+`rtl/macro-waivers.json` keeps only its rules (`_comment`); its entries live
+in `rtl/<blk>/budget/` under the same file name, one file per block, and
+every `<module>.ngd.json` sits beside them. A block's directory holds only
+entries for its own block's modules (units for `size-ratchet.json`), so a
+change there reruns check-cg and check-ngd on that block alone, with any
+other block whose RTL instances its modules; the shared directories
+(`rtl/common/`, `rtl/clk/`, `rtl/macro/` and the rest) rerun every block.
+`tools/ccv_budget.py --check`, in every gate, refuses anything else, and
+`--split` moves stray entries home after a merge.
 
 #### Per-instance constants: a strap or a parameter (Daniel, 2026-12-19)
 

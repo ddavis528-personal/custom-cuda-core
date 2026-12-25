@@ -1,4 +1,3 @@
 {
-  "_comment": "MACRO-4 (Daniel, 2026-11-28; docs/rtl-coding-style.md, 'Array clock gates: MACRO-4'): every hard macro's clk is the gclk of a ccv_common_array_cg of its own module. The macro instances that broke it when it was made, by module and instance, are excused here while their owners convert them; tools/check-cg.py refuses an entry that was not on it then (ARRAY_BASELINE) and one that now meets the rule, so the list only shrinks.",
-  "instances": {}
+  "_comment": "MACRO-4 (Daniel, 2026-11-28; docs/rtl-coding-style.md, 'Array clock gates: MACRO-4'): every hard macro's clk is the gclk of a ccv_common_array_cg of its own module. The macro instances that broke it when it was made, by module and instance, are excused here while their owners convert them; tools/check-cg.py refuses an entry that was not on it then (ARRAY_BASELINE) and one that now meets the rule, so the list only shrinks. Since Daniel's ruling of 2026-12-25 its entries live in rtl/<blk>/budget/array-cg-ratchet.json, one file per block, each holding only the entries for its own block's modules (tools/ccv_budget.py, checked in every gate); this file keeps the rules."
 }

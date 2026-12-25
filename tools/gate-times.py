@@ -79,7 +79,7 @@ def parse(path, text=None):
             in_scope = True
             if i + 1 < len(lines):
                 body = lines[i + 1].strip()
-                rec["scope"] = "ALL" if body == "ALL" else body.split()
+                rec["scope"] = "ALL" if body == "ALL" else [t.partition("@")[0] for t in body.split()]
             continue
         if in_scope:
             if ln.startswith("== "):
@@ -94,7 +94,7 @@ def parse(path, text=None):
                 if f and base_i == 0:
                     v = f.group(2).strip()
                     rec["files"][f.group(1)] = ("ALL" if v == "ALL" else
-                                                [] if v == "(none)" else v.split())
+                                                [] if v == "(none)" else [t.partition("@")[0] for t in v.split()])
             continue
         if ln.startswith("== result =="):
             for nx in lines[i + 1:i + 4]:
@@ -127,7 +127,7 @@ def weights(rec, sec):
     each group of them one name weighing its count."""
     w = {f: 1 for f in charges(rec)[sec]}
     for key, n in rec.get("files_more", {}).items():
-        if key == "ALL" or sec in key.split():
+        if key == "ALL" or sec in {t.partition("@")[0] for t in key.split()}:
             w["(%d more files pulling in: %s)" % (n, key)] = n
     return w
 

@@ -209,7 +209,7 @@ until they exist (the docs check holds every code path to the tree).
     parameters defaulting to `ccv_params_pkg`; reduced units for loops; and
     heavy units listed in `tools/heavy-units.json`.
   - Port budgets are WA's numbers. Transcribe them into
-    `rtl/rau/<module>.ngd.json` with `"by": "WA"` and a `why` citing the tab
+    `rtl/rau/budget/<module>.ngd.json` with `"by": "WA"` and a `why` citing the tab
     and its revision. A port that needs a budget the table lacks is a `WI-n`
     row with WA in Needs. Never pick a number yourself.
 - **Design for the gate from day one.** Three parts of RAU are the ones the
