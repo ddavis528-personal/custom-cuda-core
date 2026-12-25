@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=210 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 210 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=222 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 222 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -881,7 +881,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 
 | Structure | Size | Notes |
 | --- | --- | --- |
-| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, kind 3 and target 23 (a direct control’s target, or a ret’s or register jump’s last resolved target, (4)). About 9 KB | Kinds: branch, jump, call, ret, register jump |
+| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, length 2 (2, 4, 6 or 8 bytes, for a call’s return address and a block’s end; FI-28 (8)), kind 3 and target 23 (a direct control’s target, or a ret’s or register jump’s last resolved target, (4)). About 9.5 KB | Kinds: branch, jump, call, ret, register jump |
 | TAGE base | 4,096 x 2 bits | Indexed by PC |
 | TAGE tagged tables | 5 x 2,048 x (tag 10, counter 3, useful 2) | Histories 4, 8, 16, 32 and 64, plus 16 bits of path |
 | Local histories | per slot, 256 x 16 bits | Indexed by PC |
@@ -890,7 +890,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 | RAS | per slot, 8 x 23 bits | flops |
 | Global and path history | per slot, 64 + 16 bits | flops |
 | FTQ | per slot, 4 blocks | flops |
-| Checkpoint additions | 16 x 130 bits: history 80, RAS top-of-stack pointer 3 and entry 23, local history 16 and its index 8 (rev 170) | flops, beside F4’s |
+| Checkpoint additions | 16 x 141 bits: history 80, RAS top-of-stack pointer 3, valid count 4 and top entry 23, local history 16 and its index 8, the lookup’s provider 3 and its predictions 4 (provider, alternate, TAGE, local) (rev 211; FI-28 (9), (10)) | flops, beside F4’s |
 
 *The 12 KB rung* (AR 618; Daniel chooses between it and the sizes above, and the floors are re-set from it if he takes it). It keeps base and chooser at 4,096 x 2, and halves the rest:
 
@@ -936,7 +936,7 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
   - ret\_stop and ind\_wait: withdrawn (rev 170). Under (4) no ret stops its group. ret\_btb counts rets predicted from the BTB’s held target, and a wrong one is a mispredict. ind\_btb is dropped with the indirect table (AR 618).
   - taken\_bubble counts only where L0 hit or B’s block was already in the FTQ. A short block that L0 misses counts in l0\_miss, capacity class (rev 170; AR 616 (2)).
   - bp\_late: D waited for a block’s prediction on a restart. It is accepted as part of the mispredict penalty (AR 616 (5)), and FI reports that penalty with B’s refill included.
-- *Capacity class, tuning (AR 607, 611):* btb\_miss, btb\_false, l0\_miss, ras\_over, bank\_conflict, upd\_drop and ckpt\_full; ret\_btb is counted beside them.
+- *Capacity class, tuning (AR 607, 611):* btb\_miss, btb\_false, l0\_miss, ras\_over, bank\_conflict, upd\_steal, upd\_drop and ckpt\_full; ret\_btb is counted beside them.
 
 **8) Checkpoints.** ckpt\_full is about 9% of coremark32’s warm cycles under BTFN (FI rev 73). A better predictor lets fetch run further ahead, so ckpt\_full rises. F18 keeps 4 checkpoints a slot. FI reports ckpt\_full\_warm with F18 on, and FA brings it to AR for PF-17 under the S1 bar, with OOE’s RAT checkpoints priced beside FET’s.
 
@@ -984,13 +984,13 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 | TAGE tagged tables, 5 x 2,048 x 15 | 153,600 | 10 RFs of 1,024 x 15, two banks a table |
 | base, chooser (4,096 x 2 each), local table (8,192 x 2) | 32,768 | RFs, two banks each |
 | local histories, 4 slots x 256 x 16 | 16,384 | 4 RFs of 512 B, one a slot, unbanked (AR 616 (4)) |
-| BTB, 1,024 x 72 (tag 10, two control slots of 30, valid and LRU) | 73,728 | 2 SRAMs of 4.5 KiB |
-| **arrays** | **276,480 (33.75 KiB): 9 KiB SRAM, 24.75 KiB RF (rev 191, without the indirect table)** |  |
+| BTB, 1,024 x 76 (tag 10, two control slots of 32, valid and LRU) | 77,824 | 2 SRAMs of 4.75 KiB |
+| **arrays** | **280,576 (34.25 KiB): 9.5 KiB SRAM, 24.75 KiB RF (rev 211: no indirect table, BTB length field)** |  |
 | RAS 4 x (8 x 23 + 3) | 748 | flops |
 | global and path history 4 x 80 | 320 | flops |
 | FTQ 4 x 4 x 113 | 1,808 | flops |
 | L0 4 x 16 x 54 | 3,456 | flops |
-| checkpoint additions 16 x 130 | 2,080 | flops |
+| checkpoint additions 16 x 141 | 2,256 | flops |
 | B’s pipe registers, 2 pipes x 3 stages | about 1,800 | flops |
 | update queues 2 banks x 8 x 120 | 1,920 | flops |
 | duplicate filter 16 x 36 | 576 | flops |
@@ -1048,7 +1048,7 @@ Calls, rets and jumps shift nothing into either. A redirect repairs both as (6) 
 
 *Training*, at resolution, for a branch that did not split (a split trains nothing):
 
-- **Provider.** Its counter moves ±1 toward the outcome. If its prediction differed from the alternate’s, useful moves +1 when the provider was right and −1 when it was wrong.
+- **Provider.** The provider is the one B’s lookup found: its table (3 bits) and the four predictions (provider, alternate, TAGE, local) ride the checkpoint (FI-28 (10)). Training re-reads that entry at the index the checkpoint’s histories give, and trains it only if its tag still matches. This is what predsim measured, and it is what makes the same-tag rule reachable: a sibling warp may have allocated a longer entry since the lookup. Its counter moves ±1 toward the outcome. If its prediction differed from the alternate’s, useful moves +1 when the provider was right and −1 when it was wrong.
 - **Base.** It trains only when there was no provider.
 - **Allocation.** When TAGE’s prediction was wrong, B walks the tables longer than the provider’s (all of them if there was none), shortest first:
   - an entry whose tag is already the branch’s is trained, and the walk stops (the same-tag rule);
@@ -1057,7 +1057,7 @@ Calls, rets and jumps shift nothing into either. A redirect repairs both as (6) 
   If neither happens, each candidate’s useful drops by 1.
 - **Aging.** Every 2^18 TAGE updates, every useful field shifts right by 1. The model does this at once, and the RTL by a sweep F16 places.
 - **Local table and chooser.** The local table moves ±1 toward agree or disagree. The chooser trains when the local table’s prediction and TAGE’s differ, toward the right one.
-- **Duplicate filter.** It gates the TAGE and base update only; the local table and chooser always train. Its key is (PC 23, fold(g, 64, 12), outcome).
+- **Duplicate filter.** It gates the TAGE and base update only; the local table and chooser always train. It checks at enqueue, against the last 16 updates enqueued, so a duplicate never takes a queue entry (predsim7 checks at application, and enqueue drops at least as many). When a bank’s update queue is full, the next update takes that bank’s read port from B for one cycle. B’s lookup in the bank waits, counted in upd\_steal (capacity class, beside upd\_drop), so a tight loop in one bank does not starve training (FI-28 (11)). A read in an earlier update’s write cycle sees the old value. Its key is (PC 23, fold(g, 64, 12), outcome).
 
 *Reset.* The arrays start at: tagged entries {tag 0, counter 0, useful 0}, base and local 2 (weak agree, which is BTFN), chooser 1. The RTL writes these by a reset sweep, which F16 places. A tag-0 false hit after reset is weak and new, so it defers to the alternate.
 

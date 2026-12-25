@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 210) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 222) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 219, FI 75, EI 83, OI 613, IN 134. Others as
+AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 220, FI 76, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- FI-28 (8)-(11) (FI rev 76) answered FA rev 220, FET rev 222: BTB slot +len 2 (entry 76 b, 9.5 KiB); ckpt 141 b (+RAS count 4, provider 3, predictions 4: training trains the lookup's provider if its tag still matches; makes the same-tag rule reachable); duplicate filter at enqueue + full update queue steals B's bank read for a cycle (upd_steal), FI's one-bank tight-loop starvation finding. TI told: CKPT_PRED_BITS 141, BTB_LEN_BITS 2.
 - AR 618 (AR rev 634): re-based floors accepted provisional; 12 KB rung sizes now in F18 (3) (arrays 21.75 vs 33.75 KiB), Daniel chooses; ind_btb dropped; empty-RAS ret predicts the BTB held target (fall-through is only D's allocation placeholder). FA rev 218 answers. OI-501 (OI tab rev 689): the ptgt compare is on OI's list (OA 778 / TI-982), no OA row; FI keeps F5 ret stop until OI reports it landed. FI-26 closed (FI rev 75); FI-28 answered as F18 (14) (FA rev 219): L0 pairs with a pipe or B0 waits; D takes L0 end control; BTB set win mod 256, tag win>>8, two lowest-offset controls kept; FTQ/bank/ckpt/call per FI's readings.
 - FI-26 (FI rev 74) answered at FA rev 212; floors re-based at FA rev 215 (FET rev 203). F18 (13) is now the normative function set (block indexing: 2 entries/row by BTB control slot; XOR-fold index/tag; path = pcx&3 per guarded branch; agree-form base/local; filter gates TAGE+base only; 1R1W RF ports; bank = win&1 with hashed row bit 0 forced). predsim7.py BLK=1 HASH=fold FILT=1 DEDUP=16 runs it (sizes8/9/10.py; mkcfg.py builds a release kernel.cfg). Fold hash beat random: floors now cm32 98.6, cm128 98.4, fe 91.7, tracer 62.2 (18788c3 pathtrace, warm 0x4ac6), prod 62.8, mw 63.1. 12 KB rung (1K+local) within 0.2 except prod/mw (-0.55/-0.89): offered via AR to Daniel (3.5% vs 2.5% of core). Indirect table dropped (ISA has no register jump; FA-40 IND params withdrawn; FA-41 microtest replaced). Ret allocated by D gets fall-through as BTB target. f18 may keep F5 ret stop until TI-982 + OOE compare; asked OI (notice sent, no row). Open: AR accepts floors; OI answer; F18 (11)(b)-(d); (13)'s bank-bit forcing unmeasured.
 - AR 617 (AR rev 633): F18 ACCEPTED at architecture (filter, BTB fallbacks, 130-bit ckpt + local repair, L0 with l0_miss capacity; provisional floors cm32 96.9, cm128 96.0, fe 89.9, tracer 62.2, prod 62.7, mw 62.9). Area 2-4% is Daniel's call (S1 bar is IPC). FET rev 190 fixed (1) and (10). FA-40 (FA rev 208-209): TI params (~30, CCV_FET_PRED_F18 flag default 0, CKPT_PRED_BITS 130). FA-41 (FA rev 210-211): FI models F18 behind CCV_FET_PRED=f18; owed to AR: penalty with B refill, S1 IPC vs BTFN, floors on 6 benches, ckpt_full_warm, BP_LOOP 2 vs 3. pathtrace-prod oracles need release 885d950 until TI's pin carries it. Next: FI/TI answers; F18 (11) open items.
