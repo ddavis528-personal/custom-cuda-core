@@ -136,7 +136,7 @@ module miu_rsp #(
   // reads its memop's echo, A1 bits and lane map here, never from the MQ
   // entry, which may be freed and reused while the record's passes run
   // (MA-54).
-  input  logic [NR*CP-1:0]   cp_cm02h,
+  input  logic [NR*CP-1:0]   cp_cm07h,
   // R1's flops, per address (data) slot a.
   output logic [NS-1:0]      dv_cm13h,      // data and completion valid
   output logic [NS*NL-1:0]   am_cm13h,      // active_mask (and the completion's lane_mask)
@@ -284,7 +284,7 @@ module miu_rsp #(
       // A pass's: its record's copy (hd is 0 for it, hr 0 for a first pass).
       for (int r = 0; r < NR; r++) begin
         logic [CP-1:0] c;
-        c = {CP{hr_cm12h[k*NR + r]}} & cp_cm02h[r*CP +: CP];
+        c = {CP{hr_cm12h[k*NR + r]}} & cp_cm07h[r*CP +: CP];
         hk_cm12h[k] = hk_cm12h[k] | c[CP-1 -: HW];
         fk_cm12h[k] = fk_cm12h[k] | c[NL*LB + 3 +: CW + NS];
         zk_cm12h[k] = zk_cm12h[k] | c[NL*LB +: 3];

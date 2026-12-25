@@ -52,7 +52,17 @@
 // MA 627) and nobypass (the model without the S1 bypass, MA 694: nx loads
 // a cycle later than the RTL's) and presel
 // (rge blind to the preselections, MA rev 338) and dnfe (an entry's done
-// blind to a failure in hand, MA-54: the entry would free with lanes to ask). REC_DBG set to an entry traces it for the first 60 cycles.
+// blind to a failure in hand, MA-54: the entry would free with lanes to ask)
+// and, for the record groups' stale reads that CCV-L23 declares in
+// ccv_miu.feedback.json, btstale (a back's tag read stale: the port's last
+// one kept), qtstale (a query's tag likewise) and qvearly (a query's valid
+// read a cycle early, its lanes under the last query's tag). Those are the
+// model's; the RTL's own assertions on the same reads (fail_live, back_live,
+// query_live, free_live, fr_al: a failure, back, query or free names a record
+// in use) have controls that drive the RTL stale, the model on time: ftkeep,
+// btkeep and qtkeep (the port's last tag, its record freed since) and frkeep (the free held two
+// cycles past its own), each of which must trip its assertion.
+// REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
 #include "Vrec_top.h"
 #include "verilated.h"
@@ -80,7 +90,9 @@ namespace {
 #define REC_NR ccv::kMiuMemopsInflight
 #endif
 constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
-constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
+// kNF: the failure ports, miu_a2's four (pd) and miu_pass's two (tx, tx1),
+// one port a source since MA 705 (f); rec_top splits the bench's list.
+constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = kNS + 2, kNB = 4, kNQ = 4;
 // miu_rec's record groups (MA revs 572, 573; rec_top's NG, none split at 8
 // records): each puts out a query's lanes, zero but the query's record's
 // group, and the reader ORs them (qmo).
@@ -225,6 +237,9 @@ struct Bench {
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
+    // An assertion is reported, counted at the end, and the run goes on to
+    // its own stop, so two assertions one fault trips in a cycle both print.
+    ctx->fatalOnError(false);
     if (vcd_path) ctx->traceEverOn(true);
     dut = std::make_unique<Vrec_top>(ctx.get());
     if (vcd_path) {
@@ -449,10 +464,13 @@ struct Bench {
     // The ports' flops.
     n.fv1 = in.fv; n.fv2 = o.fv1;
     n.bv1 = in.bv; n.bv2 = o.bv1;
-    n.qv1 = in.qv; n.qv2 = o.qv1;
+    // --control qvearly: a query's valid read a cycle early (its lanes read
+    // under the last query's tag); --control btstale and qtstale: a back's
+    // or a query's tag read stale (the port's last tag kept).
+    n.qv1 = in.qv; n.qv2 = ctl == "qvearly" ? in.qv : o.qv1;
     if (o.fv1) for (unsigned j = 0; j < kNF; ++j) n.ft[j] = in.ft[j];
-    if (o.bv1) for (unsigned j = 0; j < kNB; ++j) n.bt[j] = in.bt[j];
-    if (o.qv1) for (unsigned j = 0; j < kNQ; ++j) n.qt[j] = in.qt[j];
+    if (o.bv1 && ctl != "btstale") for (unsigned j = 0; j < kNB; ++j) n.bt[j] = in.bt[j];
+    if (o.qv1 && ctl != "qtstale") for (unsigned j = 0; j < kNQ; ++j) n.qt[j] = in.qt[j];
     // The entries.
     for (unsigned e = 0; e < kNE; ++e) next_snd(o, o.s[e], n.s[e], e, in);
     // The claim miu_snd's mv rests on: at its pick, L leads itself already
@@ -647,6 +665,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   unsigned pload = 0, pleave = 0, ppick = 0, pfail = 10, pstep = 0;
   In prev{};
+  Recs fr_k1, fr_k2;   // --control frkeep: the frees of the last two cycles
+  unsigned kft[kNF] = {}, kbt[kNB] = {}, kqt[kNQ] = {};   // ftkeep, btkeep, qtkeep: each port's last tag
+  bool kff[kNF] = {}, kbf[kNB] = {}, kqf[kNQ] = {};       //   and whether its record has been freed since
+  const bool rtl_stale = ctl == "ftkeep" || ctl == "btkeep" || ctl == "qtkeep" || ctl == "frkeep";
   // miu_mq's echo and A1 bits by entry: held, and some entries' changed each
   // cycle (a new memop there), so a copy is a snapshot of A2's values.
   uint64_t hi_cur[kNE], xa_cur[kNE];
@@ -680,7 +702,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // A control has shown its mismatch: stop, since the bench drives the DUT
     // off the (broken) model, and MA-54's early free then hands it picks of
     // entries already freed (pk_live) before the summary could print.
-    if (!ctl.empty() && b.fails) break;
+    // The RTL-side stale reads (ftkeep, btkeep, qtkeep, frkeep) run on to
+    // the end instead: the model's checks fail first, and the assertion each
+    // is for (fail_live, say) fires only once a kept tag's record is still
+    // free, not yet retaken; other assertions (miu_snd's fl_snt) may fire on
+    // the way, and are reported too.
+    if (!rtl_stale && !ctl.empty() && b.fails) break;
     if (scenario == "idle") { pload = 3; pleave = 30; ppick = 50; pstep = 40; }
     else if (scenario == "medium") {
       // At 80 records miu_snd's input activity saturates by a 10% spend rate
@@ -861,7 +888,32 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                    (unsigned long long)b.cyc, in.pk, in.pe, e, q.al, q.rec, q.rqv, q.rl, q.vnv, q.vnl,
                    q.na, q.nx, q.pm, q.un, q.snt, q.eq);
     }
-    b.drive(in);
+    {
+      // RTL-side stale reads (the module's own assertions, ccv_miu.feedback.json):
+      // ftkeep, btkeep and qtkeep drive under a failure's, back's or query's
+      // valid the port's last tag before it, once that tag's record has been
+      // freed (the tag read stale, a pass's that went before);
+      // frkeep holds miu_late's free two cycles past its own (a free read
+      // after the record has dropped). The model sees them on time. fail_live
+      // (miu_rec and the groups), back_live, query_live and free_live (the
+      // groups) and fr_al (miu_rec) must fire.
+      In dr = in;
+      auto keep = [&](bool on, unsigned v, unsigned n, unsigned *t, unsigned *k, bool *kf, unsigned *d) {
+        for (unsigned j = 0; j < n; ++j) {
+          if (in.fr[k[j] >> kLW]) kf[j] = true;   // the kept tag's record is freed
+          if (!(v >> j & 1)) continue;
+          if (on && kf[j]) d[j] = k[j];           // read stale: a tag of a record freed since
+          else { k[j] = t[j]; kf[j] = false; }
+        }
+      };
+      keep(ctl == "ftkeep", prev.fv, kNF, in.ft, kft, kff, dr.ft);
+      keep(ctl == "btkeep", prev.bv, kNB, in.bt, kbt, kbf, dr.bt);
+      keep(ctl == "qtkeep", prev.qv, kNQ, in.qt, kqt, kqf, dr.qt);
+      if (ctl == "frkeep") dr.fr |= fr_k1 | fr_k2;
+      fr_k2 = fr_k1;
+      fr_k1 = in.fr;
+      b.drive(dr);
+    }
     const Model om = b.m;
     b.edge();
     b.m = b.next(om, in);
@@ -1002,6 +1054,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                  (unsigned long long)b.byps);
     ++b.fails;
   }
+  if (b.ctx->gotError()) {
+    std::fprintf(stderr, "rec: an assertion failed\n");
+    ++b.fails;
+  }
   std::printf("rec%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
               ctl.empty() ? "" : " control ", ctl.empty() ? ":" : (ctl + ":").c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1032,7 +1088,9 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass" &&
+          ctl != "btstale" && ctl != "qtstale" && ctl != "qvearly" && ctl != "ftkeep" && ctl != "btkeep" &&
+          ctl != "qtkeep" && ctl != "frkeep") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

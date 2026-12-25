@@ -40,7 +40,13 @@
 // offset's tag bits, PA[15:7+log2 sets]: caught only below 512 sets, by the
 // miu_a2_s64 build, -GDS=64 and CCV_A2_SETS 64; MA-33 (3)), passbank (a pass
 // ranks with first passes by slot alone, so it may win a first pass's bank:
-// MI-52's pass-wins-bank).
+// MI-52's pass-wins-bank), ridsel (req_id: the model takes miu_ids's
+// preselected id on a re-ask too, MA 704 (a)).
+//
+// req_id (MA 704 (a)): a re-ask's id (miu_lead's pi, by its pr, set only on
+// a pass it took that is a re-ask), else miu_ids's preselected id pid,
+// checked a cycle on with the payload; and the DCU request's k1/k2 copies
+// of req_id, pa_fold and drop, each against its field, every cycle.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_a2.h"
 #include "verilated.h"
@@ -91,6 +97,7 @@ struct In {
   unsigned cv = 0, pv = 0, ppr = 0;           // the pass lead (H-1), the passes taken, re-asks
   std::array<uint64_t, kNS> ppa{};            // a pass's PA line, PA[47:7]
   std::array<unsigned, kNS> ppf{}, ppt{}, ppe{}, ppi{};
+  std::array<unsigned, kNS> pid{};            // miu_ids's preselected id per slot
   std::array<unsigned, kNS> f{};              // address slot a's memop's F (0: none)
   std::array<uint32_t, kNS> am{};             // its active_mask
   std::array<std::array<uint64_t, 32>, kNS> lv{};   // its lanes' sums
@@ -110,6 +117,7 @@ struct Out {
   std::array<uint64_t, kNS> pa{};
   std::array<unsigned, kNS> pf{}, pm{};
   std::array<uint32_t, kNS> vpn{};
+  std::array<unsigned, kNS> rq{};             // req_id
   unsigned dr = 0, ms = 0, nh = 0, xc = 0, xd = 0, pd = 0;
 };
 
@@ -124,6 +132,7 @@ struct Bench {
   unsigned c1 = 0, c2 = 0;   // the pass leads one and two cycles ago
   unsigned pdq = 0;          // last cycle's pd, and its passes' tags and entries
   std::array<unsigned, kNS> pdt{}, pde{};
+  unsigned cov_rid = 0;       // a re-ask's id unlike the preselected one
   unsigned cov_pass = 0, cov_plost = 0, cov_pfirst = 0, cov_xc = 0, cov_xd = 0, cov_pd = 0;
   Out held;                  // the payload flops' last write
   unsigned cov_hit = 0, cov_miss = 0, cov_fa = 0, cov_bank = 0, cov_c1 = 0, cov_ilv = 0,
@@ -175,8 +184,9 @@ struct Bench {
     dut->cv_cm04h = x.cv;
     dut->pv_cm06h = x.pv;
     dut->ppr_cm06h = x.ppr;
-    uint32_t pf = 0, pt = 0, pe = 0, pi = 0;
+    uint32_t pf = 0, pt = 0, pe = 0, pi = 0, pid = 0;
     for (unsigned k = 0; k < kNS; ++k) {
+      pid |= x.pid[k] << (k * 8);
       putBits(dut->ppa_cm06h, k * 41, 41, x.ppa[k]);
       pf |= x.ppf[k] << (k * kFW);
       pt |= x.ppt[k] << (k * 8);
@@ -187,6 +197,7 @@ struct Bench {
     dut->ppt_cm06h = pt;
     dut->ppe_cm06h = pe;
     dut->ppi_cm06h = pi;
+    dut->pid_cm06h = pid;
     dut->lsi_cm06h = 0;
     dut->lq_cm06h = 0;
     dut->fm_cm06h = 0;
@@ -334,6 +345,10 @@ struct Bench {
         else if (bl) o.pd |= 1u << k;
       }
       o.pm[k] = pg;
+      // req_id: a re-ask keeps its id, by pr alone (MA 704 (a)); ridsel
+      // takes the preselected id on a re-ask too.
+      o.rq[k] = ((x.ppr >> k & 1u) && ctl != "ridsel") ? x.ppi[k] : x.pid[k];
+      cov_rid += (x.ppr >> k & 1u) && x.ppi[k] != x.pid[k];
       o.vpn[k] = vpn;
       o.dr |= unsigned(dr) << k;
       o.ms |= unsigned(rv && la && !hit) << k;
@@ -417,6 +432,22 @@ struct Bench {
     }
     pdq = want.pd;
     for (unsigned k = 0; k < kNS; ++k) pdt[k] = x.ppt[k], pde[k] = x.ppe[k];
+    // req_id and the DCU request's copies (MA 704 (a)): copy j of slot k at
+    // [k*2 + j-1], each equal to its field.
+    for (unsigned k = 0; k < kNS; ++k) {
+      ++checked;
+      const unsigned rq = unsigned(dut->rq_cm07h >> (k * 8)) & 0xffu;
+      bool cok = rq == want.rq[k];
+      for (unsigned j = 0; j < 2; ++j) {
+        const unsigned c = k * 2 + j;
+        cok = cok && (unsigned(dut->rqk_cm07h >> (c * 8)) & 0xffu) == want.rq[k] &&
+              (unsigned(dut->pfk_cm07h >> (c * kFW)) & ((1u << kFW) - 1)) == want.pf[k] &&
+              (unsigned(dut->drk_cm07h >> c) & 1u) == (want.dr >> k & 1u);
+      }
+      if (!cok && ++fails <= 20)
+        std::fprintf(stderr, "a2: cycle %llu: slot %u: req_id %02x or a k1/k2 copy differs, want req_id %02x pf %x dr %u\n",
+                     (unsigned long long)cyc, k, rq, want.rq[k], want.pf[k], want.dr >> k & 1u);
+    }
     for (unsigned k = 0; k < kNS; ++k) {
       ++checked;
       if ((got.pa[k] != want.pa[k] || got.pf[k] != want.pf[k] || got.pm[k] != want.pm[k] ||
@@ -547,6 +578,7 @@ struct Gen {
       x.ppe[k] = below(40);
       x.ppi[k] = below(160);
       if (below(3) == 0) x.ppr |= 1u << k;
+      x.pid[k] = below(64) << 2 | k;   // miu_ids's: {its quarter's row, k}
       if (b.c2 && !(live && x.lead[k]) && !(x.rv >> k & 1u) && below(2)) {
         x.pv |= 1u << k;
         x.lsi[k] = unsigned(x.ppa[k] & 0x1ffu);
@@ -557,6 +589,7 @@ struct Gen {
         }
       }
     }
+    x.ppr &= x.pv;   // miu_lead's pr: only on a pass it took (psq)
   }
 };
 
@@ -575,7 +608,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (g.below(10) < dens) v |= 1u << s;
     const bool live = b.v2 != 0;
     if (live || rnd || b.c2) g.fill(x, b, live);
-    else x.rv = 0, x.pv = 0;
+    else x.rv = 0, x.pv = 0, x.ppr = 0;
     const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 5 : 4;
     x.cv = g.below(10) < pc ? 1u << g.below(kNS) : 0u;
     b.step(v, x);
@@ -584,7 +617,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   if (rnd) {
     cov = b.cov_hit && b.cov_miss && b.cov_fa && b.cov_bank && b.cov_c1 && b.cov_ilv && b.cov_loc &&
           b.cov_ord && b.cov_nh && b.cov_skip && b.cov_ge && b.cov_hold && b.cov_al && b.cov_win &&
-          b.cov_ib && b.cov_pass && b.cov_plost && b.cov_pfirst && b.cov_xc && b.cov_xd && b.cov_pd;
+          b.cov_ib && b.cov_pass && b.cov_plost && b.cov_pfirst && b.cov_xc && b.cov_xd && b.cov_pd && b.cov_rid;
     for (unsigned i = 0; i < 3; ++i) cov = cov && b.cov_gok[i] && b.cov_gdr[i];
     if (!cov) {
       std::fprintf(stderr,
@@ -596,6 +629,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                    b.cov_win, b.cov_ib);
       std::fprintf(stderr, "a2: coverage: passes %u lost %u beside a first pass %u, re-ask launched %u dropped %u, pass dropped %u\n",
                    b.cov_pass, b.cov_plost, b.cov_pfirst, b.cov_xc, b.cov_xd, b.cov_pd);
+      std::fprintf(stderr, "a2: coverage: re-ask id unlike the preselected %u\n", b.cov_rid);
       std::fprintf(stderr, "a2: coverage: group ok F1 %u F2 %u F4 %u, dropped %u %u %u\n", b.cov_gok[0],
                    b.cov_gok[1], b.cov_gok[2], b.cov_gdr[0], b.cov_gdr[1], b.cov_gdr[2]);
       ++b.fails;
@@ -618,7 +652,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "carry" && ctl != "bank" && ctl != "addr" && ctl != "line" && ctl != "split" &&
-          ctl != "fone" && ctl != "win" && ctl != "iblk" && ctl != "align" && ctl != "lofold" && ctl != "passbank") {
+          ctl != "fone" && ctl != "win" && ctl != "iblk" && ctl != "align" && ctl != "lofold" && ctl != "passbank" &&
+          ctl != "ridsel") {
         std::fprintf(stderr, "a2: unknown control %s\n", ctl.c_str());
         return 2;
       }
