@@ -18,7 +18,7 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - Never edit a tree a gate uses; draft in the scratchpad.
 
 ## Register
-- SI tab node 9785b528-4b5f, rev 78 (rows table m8yvbw8rqgz.697, responses
+- SI tab node 9785b528-4b5f, rev 80 (rows table m8yvbw8rqgz.697, responses
   m8yvbw8rqgz.759). Last minted SI-38. SA tab rev 90 read, TI tab 952.
 - Closed with SA: P13 (re:SI-30, rev 58-59; SA rev 78-79: cnt stays 24.4
   NGD with h = 3, the ratchet holds it; raise a row before widening it).
@@ -31,61 +31,30 @@ the live doc, now rev 126, wins). Started by Daniel 2026-12-17. Session home ins
 - SI-31 (IN, rev 61): check-cg's child_resets takes only cg units, so
   ccv_syu's unit fails RST-1 on u_bar's rst_n; probe (child_resets +
   syu_bar) passes. SI-32 (SA, rev 61): gating of ccv_syu (signs (2), (3)).
-- Bookmarks: AR 610, OA 735, IS 250, TI 963, SA 99, IN 154, SW 71, OI 641, CP 191,
-  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 99,
+- Bookmarks: AR 610, OA 735, IS 250, TI 976, SA 102, IN 154, SW 76, OI 641, CP 191,
+  RA 252, RI 179, MA 647, MI 256, DA 157, WA 233, WI 165, PI 106,
   FA 147, SI 70, SYU 172, Conventions 24.
 - IN's gate contract (IN tab rev 67): sim/syu/run-tests.sh prints a PASS
   line; test/syu/run-rtl.sh is the syu_rtl section (IN-133).
 
 ## Open work, most urgent first
-00000. SI-38 (PI, IN; SI rev 78, rung PI next, IN, SA, SW): unpushed here,
-   91d986e7f (SWEEP 874a769e3 merged; cg-waivers conflict: kept wake_ooe/
-   wake_rau, dropped rau_admit sb_q as the sweep did) + 479a05a56 (handoff,
-   the two rst-stage patches for TI). Gate c89fe2241 red on pca_formal only:
-   eng_kill_all's base BMC times out (BMC_T 900 < 1165 s), PI's file. Retry
-   the gate-push once PI's fix lands (merge it), then ring TI for the
-   patches (TI-976).
-0000. SI-37 DONE, pushed 462372adc (SCOPED PASS); reported at SI rev 77
-   (re:SI-37: figures, the model's P5 wake lead, S1 +0.000%), rung SA, SW,
-   TI. Expected 401 of 431.4 under IN 8095ebff6 with the reset stage: run
-   check-cg's block count when 8095ebff6 reaches a SWEEP source.
-000. TI-976: SYU's block reset stage goes in TI's one CCV_RST_LAT push as
-   two git-am patches, .claude/handoff/SI/rst-stage/ (0001 stage, 0002
-   its three CG-1 waivers, counted in SYU's 2%, + comment); regenerated on
-   149c000ea merged with gate-scratch/TI-rst2 76056d014, lint 0 (the bench's
-   reset ticks are b21db0014, already pushed). My own
-   gate of the stage went red: RST-2 ccv_syu_w (the wrapper's repeaters at
-   cycle 1 until TI's stages) and CG-1 (the stage took the allowance of 7;
-   SA rev 89: waive, never charge). So faadcbd6a/c458584bb are withdrawn,
-   kept only on local branches si-rst-stage, si-rst-patch. SI tab rev 74-75.
-   After TI's push lands: merge it, run test/syu/run-svh.sh.
+00000. TI-976 CLOSED: TI's CCV_RST_LAT push 2765f5b60 (SWEEP source
+   40eaa31b4) merged at f0e53c00c and pushed as aabfcac47 (SCOPED PASS
+   40/40); run-svh on it PASS (79 runs, 0 divergences, controls msg,
+   shadow late, flip caught); answered re:TI-989 at SI rev 80. The patches
+   in .claude/handoff/SI/rst-stage/ are applied; local si-rst-stage and
+   si-rst-patch are history only. Waiting: SWEEP-20 (SW), whose count with
+   IN's 8095ebff6 closes SA-35 (expected 401 <= 431.4).
+0000. SI-37 DONE, pushed 462372adc; SI-38 CLOSED (SI rev 79, 9b960d1b3
+   with PI's 00f6d4c08). When 8095ebff6 reaches a SWEEP source, merge it
+   and run check-cg's block count for SYU to confirm SW's figure.
    IN-171: L22 fixed (cef6227cf, merged at c8f5221cb).
    SA rev 96: (c) CLOSED (FIFO stays 9, QD 8). (a) and (b) committed
    4545b2b9f (syu_top_cru_rsv; entries' why). Harness for the K proof:
    scratchpad/fvans (fv_ans.sv, prove.sh), not in the repo.
-00. AFTER TI's swap lands (TI-974: TI-syutop3 9a1f37c3a holds b142d8254
-   and IN's c1e7db5e2, lint 0; it gates after TI's CCV_RST_LAT gate), ahead
-   of other SYU work (SA rev 93, answered at SI rev 70): merge the swap,
-   run test/syu/run-svh.sh, then in rtl/syu/ccv_syu.sv
-   (a) add to the why of the three feedback entries: "the loop's claim is
-       exactness, held by the compare; the assert is the overflow backstop";
-   (b) add syu_top_cru_rsv (scratchpad/s19/rsv.diff: cfree + cfcr <=
-       CCV_CREDIT_DEPTH; ANS_NOFRSV trips it, the unmutated design passes),
-       and make it the cfree entry's assert: SA ACCEPTED (SA rev 94), with
-       ANS_NOFRSV as its control.
-   (c) SA rev 94: before SA sizes the FIFO, prove under the formal flow the
-       smallest K with cqn <= K on syu_ans, assuming only ans's inputs;
-       report K and the proof depth. If K < 8, S16 takes K+1 slots and SI
-       shrinks the FIFO (QS); if the proof does not close, it stays at 9.
-   A change to syu_front.sv or ans runs most of the gate, about 5 h at
-   CCV_JOBS=2. gate-wait's 2 h limit counts from the job's start: watch
-   the job log for CCV-JOB-EXIT instead.
-0. PUSHED b8af43500. SA (rev 89) and AR 599 accept P15; nothing more asked.
-   TI rebuilt the swap on it: b94fe229e, gate-scratch/TI-syutop3 (checked:
-   SYU's files move unchanged). Its gate waits on IN's in-waketap push
-   (WAKE_TAPS, the kill_warp_mask list) and rzr9cy (heavy-units). When the
-   swap lands: merge it, run test/syu/run-svh.sh in main. Answered at SI
-   rev 67 (re:IN-157, re:TI-965).
+00. DONE: TI's SYU swap landed (bd1a4b5d4, in SWEEP source 40eaa31b4);
+   SA rev 93/94 items (a) entry whys and (b) syu_top_cru_rsv are 4545b2b9f;
+   (c) closed at SA rev 96 (FIFO stays 9). P15 pushed b8af43500, accepted.
 1. Standing rules from SA (rev 89): a new ungated flop is gated or waived,
    never charged (margin 2.4); ans past 25 -> split kq_o per group. AR 599:
    arrival 9 rests on WA-42; fallback (2c) flop kill_warp_mask, ACK_BOUND 9.

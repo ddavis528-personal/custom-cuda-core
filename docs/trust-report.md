@@ -222,7 +222,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **14 of 70 channels** carry at least one
+appear above. **14 of 71 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |

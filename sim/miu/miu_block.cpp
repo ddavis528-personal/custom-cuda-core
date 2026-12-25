@@ -4510,7 +4510,8 @@ private:
         // What came back from memory, against what ccv-sim loaded.
         if (r)
           for (const MemAcc &a : r->mem)
-            if (a.lane == l && !a.write && a.val != v)
+            // A cross-lane read FET's order made differ (TI-881 (d)).
+            if (a.lane == l && !a.write && a.val != v && !k_.crossLaneRead(job_.tid, l, a.addr))
               k_.fail("miu: seq %llu lane %u loaded %08x, oracle %08x",
                       (unsigned long long)r->seq, l, v, a.val);
         // A sized load is zero- or sign-filled to rdata's width (O-80; MIU
