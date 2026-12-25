@@ -2386,7 +2386,7 @@
       "status": "arch",
       "source": "FA-40 (FET F18 (6)), FA re:FI-28 (9), (10)",
       "decided_at": "FET and DEC architecture session",
-      "derive": "CCV_FET_GHIST_BITS + CCV_FET_PATH_HIST_BITS + clog2(CCV_FET_RAS_ENTRIES) + clog2(CCV_FET_RAS_ENTRIES + 1) + (CCV_W_CODE_IMAGE - 1) + CCV_FET_LHIST_BITS + clog2(CCV_FET_LHT_ENTRIES) + clog2(CCV_FET_TAGE_TABLES + 1) + 4",
+      "derive": "CCV_FET_GHIST_BITS + CCV_FET_PATH_HIST_BITS + clog2(CCV_FET_RAS_ENTRIES) + clog2(CCV_FET_RAS_ENTRIES + 1) + (CCV_W_CODE_IMAGE - 1) + CCV_FET_LHIST_BITS + clog2(CCV_FET_LHT_ENTRIES) + clog2(CCV_FET_TAGE_TABLES + 1) + (2 ** CCV_FET_BTB_HALF_BITS) * CCV_FET_BTB_CTRL_SLOTS",
       "doc": "Bits each F4 checkpoint gains for F18: global and path history, the RAS's top-of-stack pointer, valid count and top entry (a pc, CCV_W_CODE_IMAGE - 1 bits, the code image's halfwords), a local history and its table index, the lookup's provider table and its four predictions (provider, alternate, TAGE, local; FA re:FI-28 (9), (10))."
     },
     {
