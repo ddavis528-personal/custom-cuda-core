@@ -427,6 +427,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (warm 0x4af6). Needs FA (measure), TI (pin). CP's ask "machine
   if-conversion? say if you want one": silence = no; ASKED DANIEL whether
   to open it as a PF row. No register answer.
+  CP-122 (CP rev 198): AR 613 (2) crossed CP-121; nothing open from AR 612.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
