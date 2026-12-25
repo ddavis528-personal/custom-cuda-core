@@ -139,8 +139,10 @@ code, until they exist.
 - **RTL: none yet.** RA's Phase 2 gives the module partition and port
   budgets. Three things will bind first:
   - **E1:** at LAT 7 (RA 260), Booth select and three 4:2 levels of the
-    shared 32×32 array's tree, about 24 NGD with no slack, after the front
-    end (bypass, swizzle, extension, Booth recode) has moved into A+2.
+    shared 32×32 array's tree (16 → 8 → 4 → 2 under the spec's 16-bit
+    column rule: no column ever holds more than 16 bits; everything else
+    rides the addend port of E2's 3:2), about 23 NGD, after the front end
+    (bypass, swizzle, extension, Booth recode) has moved into A+2.
     dp2's Pb shift there is about 26 and is the second risk.
     The integer multiply's 64-bit add is on the back-end's compound
     adder in E3 (Daniel's final-adder rule), not in E2.

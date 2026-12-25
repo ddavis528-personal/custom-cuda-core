@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=62 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 62 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=67 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 67 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -131,8 +131,8 @@ NGD per stage, E1/E2/E3/E4: (i) is 19/26/20/19 and (ii) is 21/28/22/21. The 32×
   - the exponent difference, in parallel.
 
   Forwarding keeps its ages. A dependant at BYP 4 reaches this mux at A\_p+6, while the producer’s result flop drives the port. Age 4 reads the result flop and age 5 one age flop, so a lane holds 32 fewer flops. The capture register holds the recoded multiplier, about 20 more flops a lane. The lead flops (A+2) gate it, so CG-5 holds.
-- **E1 (A+3): about 24.** Booth select with its fanout (4.9), the partition kill (1), and three 4:2 levels, 17 → 9 → 5 → 3 rows (18). The cut holds 3 rows, about the 200 flops of today’s E1/E2 cut.
-- **E2 (A+4): about 23.** The last 3:2 and the addend’s 3:2 come first (4.8); the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
+- **E1 (A+3): about 24.** Booth select with its fanout (4.9), and three 4:2 levels, 16 → 8 → 4 → 2 rows (18): about 23, since the partition kill now rides the digit fanout. The cut holds 2 rows, about 130 flops (the 16-bit column rule, under Booth encoding and the partitioned array).
+- **E2 (A+4): about 23.** The port’s 3:2 comes first (about 2.4; the 16-bit column rule, below), so E2 is about 20.4; the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
 - **E3 (A+5): about 22.** A compound adder gives sum and sum+1 at the round position (about 15 for 50 bits). Then the round select (2.5), the exponent adjust and specials (2.5), and the merge with `merge_data` and `sec_pred_out` (2).
 - **The result flop still drives the port at 0 NGD,** so RCU’s 10.4 in-side is untouched. The lane’s out-side 12 stays as reserve: the merge and the specials can move there if E3 grows.
 - **The integer multiply** is the tree in E1, its reduction in E2, and its 64-bit add on the back-end’s compound adder in E3, under Daniel’s rule for the final adder (Booth encoding and the partitioned array, below). It fits.
@@ -141,11 +141,29 @@ Risks, to measure first: E1 has no slack. dp2 (RA 247) must be re-placed: Pb’s
 
 **Booth encoding and the partitioned array (RA, with Daniel).** Radix-4 modified Booth (Booth-2) recodes the multiplier B. A is the multiplicand. Figures are in ngd.genlib units, ±30%, as in the re-vet above.
 
-- **Digits.** d(i) = −2·b(2i+1) + b(2i) + b(2i−1), each in {−2, −1, 0, +1, +2}, with b(−1) = 0. Recode runs in A+2 (3 NGD). The capture register holds each digit as three wires: neg, ×1 and ×2. That is 17 × 3 = 51 flops against B’s 32, the re-vet’s “about 20 more flops a lane”. neg is forced to 0 for the triplet 111, whose digit is 0, so no row is ever −0.
-- **Select.** Each partial-product bit is pp(j) = (×1·a(j) + ×2·a(j−1)) ⊕ neg: an AO22 and an XOR, the 4.9 NGD with fanout in E1. A row is 34 cells. A is sign- or zero-extended to 33 bits (cell 32), and cell 33 holds ×2’s top bit.
-- **Negation.** neg’s +1 is a hot bit in a spare slot of the next row, at this row’s LSB column.
-- **Sign extension.** Constant-prefix: each row carries its inverted sign above its MSB (three copies on row 0), and the constant 1s of all rows are pre-summed into one constant vector, folded into the tree’s spare slots. No row is sign-extended to full width.
-- **Signed and unsigned share the 17 rows.** An unsigned w-bit multiplier needs w/2 + 1 digits. B is zero-extended into bits 32 and 33 when unsigned, so the 17th digit is b(31), 0 or +1. It is sign-extended there when signed, so the 17th digit is 0. One mode bit drives recode. Digit 16 is never negative in either mode, so row 16 needs no hot bit.
+**The 16-bit column rule (Daniel accepts).** A 4:2 tree takes 16 rows to 2 in exactly three levels, and a 17th bit in any column costs a level somewhere. So in every mode the E1 tree sees at most 16 bits in any column. Everything else rides one input: the addend input of the 3:2 at the head of E2, which every format already has. This tab calls it the port.
+
+- **Digits.** d(i) = −2·b(2i+1) + b(2i) + b(2i−1), each in {−2, −1, 0, +1, +2}, with b(−1) = 0. Recode runs in A+2 (3 NGD). The capture register holds each digit as three wires: neg, ×1 and ×2. That is 16 × 3 = 48 flops against B’s 32, so the re-vet’s “about 20 more flops a lane” becomes about 16. neg is forced to 0 for the triplet 111, whose digit is 0, so no row is ever −0.
+- **Select.** Each partial-product bit is pp(j) = (×1·a(j) + ×2·a(j−1)) ⊕ neg: an AO22 and an XOR, the 4.9 NGD with fanout in E1. A row is 34 cells. A is sign- or zero-extended to 33 bits (cell 32) by one mode bit, and cell 33 holds ×2’s top bit.
+- **Negation.** neg’s +1 is a hot bit in a spare slot of the next row, at this row’s LSB column. Column 2i then holds i + 2 bits, at most 16 for rows 0–14. Row 15’s hot bit lands on column 30, where all 16 rows are live, so it goes on the port.
+- **Sign extension.** Constant-prefix. Row 0 carries its inverted sign and two copies of its sign at its top. Every other row carries its inverted sign at its top and a 1 above it (cell 34). Columns 34 and 35 stay at 16. No row is sign-extended to full width, and there is no constant row.
+- **Signed recode for every 32-bit op, and no row 16.** B is always recoded as signed, in 16 digits. mul.lo and mad.lo fit because the low half does not depend on signedness, and mul.hi.s fits as is. For mul.hi.u, A·B\_u = A·B\_s + 2^32·b(31)·A, so the 17th row becomes b(31)·A at columns 32–63, on the port.
+- **The tree.** E1 reduces 16 → 8 → 4 → 2 in three 4:2 levels, and the cut holds 2 rows. E2’s 3:2 merges the port (about 2.4).
+
+**The port.** What rides the addend input of E2’s 3:2, by op. The port is muxed in E1, beside the tree and off its path.
+
+| Op | On the port |
+| --- | --- |
+| FP FMA, dp2, FP dp4 | the aligned addend |
+| FP effective subtraction | the inverted addend; its +1 goes in the empty bottom bit of the 3:2’s carry output, not on the port |
+| mul.lo, mul.hi.s | row 15’s hot bit alone (column 30) |
+| mul.hi.u | row 15’s hot bit (column 30) and b(31)·A (columns 32–63), which do not overlap |
+| mad.lo | the addend with row 15’s hot bit added into bits 31:30, mod 2^32 (a 2-bit add, about 3 NGD) |
+| mad.hi, signed | the addend (columns 32–63) and row 15’s hot bit (column 30), which do not overlap |
+| mad.hi, unsigned | the addend and b(31)·A overlap, so they take the pre-adder (B5) |
+| dp4.\*, dp8.\* | the addend at the base column (24 or 28); .uu adds its correction in the pre-adder (B1) |
+
+The integer pre-adder sits in E1 beside the tree and serves integer ops only. It is a 4:2 and 3:2 and a 32- to 34-bit carry-propagate adder: about 21 NGD and about 1k GE a lane.
 
 **Partition modes** (1×32, 2×16, 4×8, 8×4):
 
@@ -153,37 +171,39 @@ Risks, to measure first: E1 has no slack. dp2 (RA 247) must be re-placed: Pb’s
 
 | Use | Multiplier bits | Digits | Rows | Rows the field owns |
 | --- | --- | --- | --- | --- |
-| INT32 mul.lo, mul.hi, mad | 32 | 17 | 0–16 | 17 (1×32) |
-| FP32 | 24 | 13 | 0–12 | 17 (1×32) |
+| INT32 mul.lo, mul.hi, mad (signed recode) | 32 | 16 (mul.hi.u: + b(31)·A on the port) | 0–15 | 16 (1×32) |
+| FP32 | 24 | 13 | 0–12 | 16 (1×32) |
 | FP16 (each half) | 11 | 6 | 0–5, 8–13 | 8 (2×16) |
 | BF16 (each half) | 8 | 5 | 0–4, 8–12 | 8 (2×16) |
 | E4M3 (slice k) | 4 | 3 | 4k to 4k+2 | 4 (4×8) |
 | E5M2 (slice k) | 3 | 2 | 4k, 4k+1 | 4 (4×8) |
 | E2M1 (field k) | 2 | 2 | 2k, 2k+1 | 2 (8×4) |
-| dp4 INT8 (slice k) | 8 | 4 (.uu: 5) | 4k to 4k+3 | 4 (4×8) |
-| dp8 INT4 (field k) | 4 | 2 (.uu: 3) | 2k, 2k+1 | 2 (8×4) |
+| dp4 INT8 (slice k) | 8 | 4 (.uu: correction, B1) | 4k to 4k+3 | 4 (4×8) |
+| dp8 INT4 (field k) | 4 | 2 (.uu: correction, B1) | 2k, 2k+1 | 2 (8×4) |
 
-- **Hot bits per field.** An unsigned field’s top digit is never negative, so no FP field needs a hot bit for its top row. A signed integer field’s top digit can be negative, and the next row belongs to another field. Each signed field therefore has its own hot-bit slot for its top row, inside its own columns.
-- **Extension cells.** In slice k’s rows, the two cells just above field k (the first two of field k+1, otherwise killed) are field k’s extension cells. Their ×1 input is muxed by mode to field k’s sign or to 0. Their ×2 input, a(j−1), is already field k’s MSB. Their columns stay below slice k+1’s: at most 16k+15 in 4×8 and 8k+7 in 8×4.
-- **Constants and kill by mode.** The sign-extension constant vector and the hot-bit slots differ by mode, so the constant is a small table per mode, selected in A+2 and captured. The partition kill (1 NGD in E1) zeroes the off-field cells, also by mode.
+- **Hot bits in killed cells.** An unsigned field’s top digit is never negative, so no FP field needs a hot bit for its top row. In a diagonal mode, row r’s hot bit falls on cell w·k − 2 of the next row (w the field width, k the slice). That cell is off-field and killed, whether the next row is in the same slice or the next one. For k = 0 it is the spare slot.
+- **Injection through the neg wire.** A killed cell’s ×1 and ×2 are 0, so driving its neg wire with a bit makes the cell output that bit. Hot bits and each mode’s sign-extension constants enter this way, with no extra cell logic, no constant row and no extra slot. An injection cell takes its own neg branch.
+- **Extension cells.** In slice k’s rows, the two cells just above field k (the first two of field k+1) are field k’s extension cells. Their ×1 input is muxed by mode to field k’s sign or to 0. Their ×2 input, a(j−1), is already field k’s MSB. Their columns stay below slice k+1’s: at most 16k+15 in 4×8 and 8k+7 in 8×4.
+- **The kill rides the digit fanout.** Each digit wire already fans out across the row’s 34 cells through buffers. The first branch is an AND with the mode’s enable, and the branches split at field boundaries, keeping the two extension cells with the field below. This gives back the re-vet’s 1 NGD partition kill in E1, and about 100 branch gates replace about 580 cell ANDs (about 0.5k GE less a lane).
 
-**Dot products sum in the tree, column-aligned (RA proposes; Daniel to accept).** Diagonal blocks cannot add the slice products in the tree, because each product owns its own columns. So in a dp mode A+2 reverses A’s fields before capture (8-bit fields for dp4, 4-bit for dp8), and the kill keeps the anti-diagonal blocks. Slice k’s rows then read field k of A from cells 24−8k to 31−8k (dp4). Row 4k+i’s product bit j lands at column 2(4k+i) + 24 − 8k + j = 24 + 2i + j, the same for every k, so the four products share columns and the tree adds them. dp8 is the same with base column 28. Every row still has the cells it needs (slice 0 uses cells up to 33).
+**Dot products sum in the tree, column-aligned (RA proposes; B2).** Diagonal blocks cannot add the slice products in the tree, because each product owns its own columns. So in a dp mode A+2 reverses A’s fields before capture (8-bit fields for dp4, 4-bit for dp8), and the kill keeps the anti-diagonal blocks. Slice k’s rows then read field k of A from cells 24−8k to 31−8k (dp4). Row 4k+i’s product bit j lands at column 2(4k+i) + 24 − 8k + j = 24 + 2i + j, the same for every k, so the four products share columns and the tree adds them. dp8 is the same with base column 28. Every row still has the cells it needs (slice 0 uses cells up to 33).
 
-- The sum is read from columns 24–55 (dp4) or 28–59 (dp8). Carries out of the top are dropped, which is the ISA’s wrap at 32 bits. The addend is placed at column 24 or 28 by the addend’s placement mux.
-- Cost: a 2:1 mux on A’s 32 bits in A+2 (about 80 GE and 2.5 NGD, inside A+2’s slack), one more kill pattern and one more constant table.
-- **Mixed signedness.** dp4.ss and dp8.ss fit. For .su and .us, A+2 swaps the operands so that the signed one is the multiplier. A signed field then recodes in w/2 digits, and the unsigned multiplicand field is zero-extended in its extension cell. The swap merges with the field-reversal mux into one 3:1 level (about 3.5 NGD), so A+2 is about 17.5 of 22. dp4.uu and dp8.uu are open, under Questions.
+- The sum is read from columns 24–55 (dp4) or 28–59 (dp8). Carries out of the top are dropped, which is the ISA’s wrap at 32 bits.
+- Cost: a 2:1 mux on A’s 32 bits in A+2 (about 80 GE and 2.5 NGD, inside A+2’s slack), one more kill pattern and one more constant set.
+- **Top rows without hot bits (Daniel accepts).** In the aligned layout every field’s top-row hot bit would land on column 30, where every cell is live. So A+2 computes −A for each field (an 8-bit or 4-bit incrementer, about 5 NGD after A, inside A+2’s slack), and the top rows select ±A or ±2A directly: an AO22 on a pre-muxed operand, the same depth as AO22 + XOR, with no hot bit. The lower rows’ hot bits fit in killed cells (column 24 + 2i holds 4i + 8 bits). About 0.3k GE and 32 capture flops.
+- **Mixed signedness.** dp4.ss and dp8.ss fit. For .su and .us, A+2 swaps the operands so that the signed one is the multiplier. A signed field then recodes in w/2 digits, and the unsigned multiplicand field is zero-extended in its extension cell. The swap merges with the field-reversal mux into one 3:1 level (about 3.5 NGD), so A+2 is about 17.5 of 22.
+- **.uu (B1, Daniel accepts the approach).** A+2 inverts each multiplier field’s top bit, so B\_u = B′ + 2^(w−1) with B′ a signed field. The correction Σ 2^(w−1)·A(k) then does not depend on B or on recode. The integer pre-adder adds it into the addend: about 21 NGD in E1 for dp4; dp8 takes the field sum’s first 4:2 level in A+2.
 - The FP dot products (dp4.e4m3, dp4.e5m2, dp2) shift each product by its exponent, so they keep the diagonal blocks and the exact-sum path above.
-
-**Late entry of rows 13–16 (RA proposes; measured in the E1/E2 walk).** FP32 uses rows 0–12. Rows 13–16 are reduced by their own 4:2 in E1 and join in E2 beside the addend. FP32’s tree is then 13 → 7 → 4 → 2 by E1’s end: still three 4:2 levels, but the cut holds 2 rows, not 3 (about 65 fewer flops). E2 loses its first 3:2 (about 2.4 NGD), so FP32’s E2 is about 20.4.
-
-- The cost lands on every use with digits in rows 13–16: the integer multiply, dp4, dp8, FP16’s high half (row 13), slice 3 of E4M3 and E5M2, and fields 6 and 7 of E2M1. Each takes a 4:2 and a 3:2 in E2 (about 8.4) where FP32 takes one 3:2.
-- The integer uses have no LZA, so they have room. The narrow FP uses have narrower LZAs (36-bit about 12, 18-bit about 10, 9-bit about 7). FP16’s high half lands at about 8.4 + 12 + 4 = 24.4 of 25; that is the case to measure first. If it does not fit, the late entry is dropped and the tree stays 17 → 9 → 5 → 3.
 
 **The final adder.** Daniel’s rule, verbatim: “The final CPA is cheap in hardware, so we should only reuse if it’s convenient (colocated with the rest of the arithmetic) and can’t cause any usage conflicts (would need to be used in the same stage of the pipeline for different ops to keep every-cycle scheduling)”.
 
-- The integer multiply, mad and the integer dot products use the back-end’s compound adder in E3 (sum only; the round select takes sum). They pass E2’s normaliser at shift 0.
+- The integer multiply, mad and the integer dot products use the back-end’s compound adder in E3 (sum only; the round select takes sum), and they pass E2’s normaliser at shift 0.
 - This meets both conditions. The adder is beside the tree. Every op uses it in E3, because LAT\_LANE is the same for every op, and each section’s adder belongs to one op a cycle.
-- The merge takes the result from bits 31:0 (mul.lo, mad), 63:32 (mul.hi), 55:24 (dp4) or 59:28 (dp8). This replaces the re-vet’s 64-bit add in E2.
+- The merge takes the result from bits 31:0 (mul.lo, mad.lo), 63:32 (mul.hi, mad.hi), 55:24 (dp4) or 59:28 (dp8). This replaces the re-vet’s 64-bit add in E2.
+
+**What the rule buys (against tab rev 62).** E1 gets about 1 NGD back (the kill). E2 is one 3:2 shorter for every format, so FP32’s E2 is about 20.4, with no penalty on FP16. The cut holds about 65 fewer flops. Area is about −0.1k GE a lane, before the count below. Rev 62’s late entry of rows 13–16 is withdrawn.
+
+**Count, to confirm in Phase 2.** The GE basis’s array figure, 17 PPs × 33 bits × (5 + 14), charges a 4:2 per partial-product bit. A 4:2 retires two bits, and the parallelogram’s ends are short columns. A tree placed by column height is about 3.1–4.7k GE, not about 7.9k: about 4k GE a lane less, about 9% of the 1.44M.
 
 Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
 
@@ -214,7 +234,7 @@ Ages, BYP, the out-side reserve and the capture enable from the A+2 lead flops a
 - constant table logic: 0.4 GE per bit;
 - partitioning in (ii): +10% on the array and +30% on the shifters.
 
-Flops are counted separately; a flop with enable is about 6 GE if a total is wanted. The ±30% covers the cell costs, which depend on the library, and the guesses for control and special-value logic. The array’s own count (17 PPs × 33 bits × (5 + 14)) is the most solid figure.
+Flops are counted separately; a flop with enable is about 6 GE if a total is wanted. The ±30% covers the cell costs, which depend on the library, and the guesses for control and special-value logic. The array’s own count (17 PPs × 33 bits × (5 + 14)) was taken as the most solid figure, but it charges a 4:2 per partial-product bit; placed by column height, the tree is about half that (Booth encoding and the partitioned array, Count), to confirm in Phase 2.
 
 **Decided in round 5 (AR 548).**
 
@@ -329,10 +349,11 @@ The S1, cm32 and cm128 cost is OI’s to measure, as a PF row (RA 239). The choi
   - Q4: the area target for Daniel.
   - Q5: the 96-bit back-end.
 - Open elsewhere: OI’s pricing of LAT 8 (RA 230) and RI’s answer on RA 236.
-- Open, the Booth array (RA, for Daniel; Booth encoding and the partitioned array, under Internals):
-  - B1: dp4.uu and dp8.uu. An unsigned multiplier field needs w/2 + 1 digits but owns w/2. RA proposes correction terms: field k adds A(k)·b(msb, k)·2^w. In the column-aligned dp modes all of them share columns. They are formed in E1 beside the tree (AND, then one 4:2 for dp4 or two for dp8, about 9 to 15 NGD, off the critical path) and join the late rows’ compressor in E2, where the integer forms have room. About 0.5k GE a lane. The same terms serve mul.hi.u on a narrow section, if the ISA allows one.
+- Open, the Booth array (RA, for Daniel; Booth encoding and the partitioned array, under Internals). The 16-bit column rule, hot bits and constants in killed cells, the kill on the digit fanout, −A for the dp top rows and the .uu approach are accepted (Daniel, in session).
+  - B1: dp4.uu and dp8.uu. Approach accepted: invert each multiplier field’s top bit, and the integer pre-adder adds Σ 2^(w−1)·A(k) into the addend. Open: the pre-adder’s depth for dp8 (the field sum’s first 4:2 in A+2), measured in the E1 walk.
   - B2: column-aligned dot products by field reversal of A, in place of diagonal blocks.
-  - B3: the late entry of rows 13–16. FP16’s high half in E2 (about 24.4 of 25) is measured first in the E1/E2 walk; if it does not fit, the late entry is dropped.
+  - B3: withdrawn. The 16-bit column rule replaces rev 62’s late entry of rows 13–16.
   - B4: the ISA’s names. The spec’s dp4.s8 is the ISA’s dp4.ss. dp4.su, dp4.us, dp4.uu and dp8.ss, .su, .us, .uu (v1.9 points 48–51 and 56–59) are added here. params/ops.json has no dot-product rows yet; they join the TI rows owed for ccv\_op\_attr.
+  - B5: mad.hi’s signedness (one ISA point, 6). Signed, its addend and row 15’s hot bit share the port without an add; unsigned, it takes the integer pre-adder (about 16 NGD for three terms, inside E1).
 - IS answered RA 222 (IS tab rev 229). The FP8 formats and saturation are O-53, O-56 and O-66, and sections follow O-40. The SFU bound is O-70’s table, as ccv-sim gives it by default and under -sfu-error-ulps. The lg2 range reduction is the lane’s, and sin and cos need none past pi.
 - Each preliminary parameter or field this tab settles goes to TI as one row (TI-842): name, value, status (arch, or isa with its ISA quote), derive and require, doc, and for a field its channel, widths and agreeing consumers. Stale text of TI’s to fix in that batch: `ccv_rcu_lane_ops`’s doc says srd is imm\_kind 2 to 5, `CCV_LAT_SFU`’s doc says 16 at the defaults (the value is 15), and `params/blocks.json` says 16-, 8- and 4-bit sections.
