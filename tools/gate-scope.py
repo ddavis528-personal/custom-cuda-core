@@ -288,6 +288,18 @@ MAP = [
     # The docs check (2026-12-25 scope report): verify.sh's prelude runs it
     # before any section, and no section reads it.
     ("tools/check-docs.sh", []),
+    # The Stage 1a tool matrix: check-1a.sh (s1a, ALWAYS) checks the recorded
+    # matrix against spike/cases/ and its doc, lint-rtl (vlint) and check-1d
+    # (s1d) lint them, check-docs (prelude) counts its
+    # probes, and the re-measure (run-spike-1a, check-matrix-drift) runs only
+    # under --full and in CI's scheduled and dispatched runs.
+    ("tools/check-1a.sh", []),
+    ("tools/run-spike-1a.py", []),
+    ("tools/check-matrix-drift.py", []),
+    ("test/golden/stage1a-matrix.json", []),
+    ("spike/cases/", []),
+    # check-1b.sh's bench (s1b); the rest of spike/ falls to ALL.
+    ("spike/tb/", ["s1b"]),
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
@@ -1006,10 +1018,14 @@ def selftest():
     expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
            "an SYU model change skips its jobs: %s" % s)
     for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py",
-              "tools/check-docs.sh"):
+              "tools/check-docs.sh", "tools/check-1a.sh", "tools/run-spike-1a.py",
+              "tools/check-matrix-drift.py", "test/golden/stage1a-matrix.json",
+              "spike/cases/04_concurrent_overlap.sv"):
         s, _ = scope([t])
         expect(s != ALL and set(s) <= set(ALWAYS),
                "%s (prelude) is scoped past the prelude and ALWAYS: %s" % (t, s))
+    s, _ = scope(["spike/tb/tb_sim.sv"])
+    expect(s != ALL and "s1b" in s, "spike/tb/ (check-1b's bench) skips s1b: %s" % s)
     s, _ = scope(["tools/check-syu-unit.sh"])
     expect(s != ALL and "syu_unit" in s and not {"cg", "ngd", "kernel"} & set(s),
            "check-syu-unit.sh does not reach syu_unit alone: %s" % s)
