@@ -55,6 +55,13 @@ state and TI's handover list: search it, don't read it whole).
   in rtl/<name>.json and `--split` for a file beside the RTL; Needs the
   block owners (DI, MI, SI, WI, PI, OI, RI, EI, FI, LI) to merge rzr9cy
   before their next override edit; ring them; SW FYI. Then report.
+- SW-21 (task 89): CI run 51840097468 on the split workflow: gate (ngd)
+  1h39m, gate (cg) 1h45m, gate (rest) 2h47m all green; the combine job
+  failed: `parts/gate-rest/verify has no synth-cache beside it` (the rest
+  half synthesises nothing). Fixed in in-handoff (gate-combine: a cache is
+  needed only from a half that ran cg or ngd; 21 controls, 3 mutants).
+  Push it with the gate after task 92's, then dispatch the workflow again
+  on rzr9cy; on green, IN row Re SW-21/IN-179 with the job times, ring SW.
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2
