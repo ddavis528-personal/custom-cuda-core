@@ -420,6 +420,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   KB) -> record in PF-71; CP's tracer production forms still wanted, no
   longer gating. The cost-metric and front-end production-form questions
   are dropped (superseded).
+- CP-121 (CP rev 197; before AR 613): production tracer at 885d950,
+  pathtrace-prod (1 warp, 16x16, 110k ctl, SIMT 11.2%) and pathtrace-prod-mw
+  (4 warps, 32x32, 438k ctl, >=94k/warp), warm 0x4d70; branch-free box,
+  Aila-Laine while-while; clang selects only. F-232 shifts CP-118's image
+  (warm 0x4af6). Needs FA (measure), TI (pin). CP's ask "machine
+  if-conversion? say if you want one": silence = no; ASKED DANIEL whether
+  to open it as a PF row. No register answer.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
