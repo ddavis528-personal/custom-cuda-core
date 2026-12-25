@@ -53,7 +53,7 @@ state and TI's handover list: search it, don't read it whole).
   c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
-- GATING: MI-262 / MA 707 outside-leg CCV-L23 form ("outside": through/out/back; IN-180, IN-181): lint-rtl verify_leg, rtl/lint reference_lg*, bad_conn15, check-1d, style doc. After the push: IN row Re MA 707 (structure only, no cycle sum: DCU latency varies; corrects IN-180), ring MA and MI. Then remove /home/user/in-leg (scratch on gate-scratch/MI-top).
+- GATING: MI-262 / MA 707 outside-leg CCV-L23 form ("outside": through/out/back; IN-180, IN-181): lint-rtl verify_leg, rtl/lint reference_lg*, bad_conn15, check-1d, style doc. After the push: IN row Re MA 707 (structure only, no cycle sum: DCU latency varies; corrects IN-180), ring MA and MI. Then remove /home/user/in-leg (scratch on gate-scratch/MI-top). MA 709 (rev 700): MA signs ids.qid for both blocks; retire the form once ccv_top checks the loop (a later IN task).
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
