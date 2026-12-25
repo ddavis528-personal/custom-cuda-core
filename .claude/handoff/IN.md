@@ -53,6 +53,7 @@ state and TI's handover list: search it, don't read it whole).
   c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
+- WAITS ON MA: MI-262 / IN-180 (rev 161): ids.qid loop closes through DCU; waiting for ccv_top deadlocks (interim tops with test ports stay out of it). Proposed an outside-leg CCV-L23 form in ccv_miu.feedback.json (out, through ccv_dcu, in, ahead), checked from schema channels, links.json stages and ccv_dcu's RTL path. Build only on MA's word; MA rung, MI not (it need not act).
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
