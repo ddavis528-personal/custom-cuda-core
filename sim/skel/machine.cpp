@@ -53,6 +53,11 @@ Machine::Machine(unsigned depth, const Factory &make) {
     if (kChanCombSend[owner_[k]->chan])
       tx_.back()->combSend();
     rx_.push_back(std::make_unique<Receiver>(slots_[k], d));
+    // A level (schema level; WI-128, TI-962 (b)): no credit either way.
+    if (kChanLevel[owner_[k]->chan]) {
+      tx_.back()->levelSend();
+      rx_.back()->levelRecv();
+    }
   }
 
   for (unsigned b = 0; b != kNumBlkInsts; ++b)

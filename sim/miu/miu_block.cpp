@@ -975,7 +975,9 @@ private:
         const auto d = dcount_.find(s);
         if (d == dcount_.end() || !d->second || ctl("drain-level-ones")) lvl |= uint64_t(1) << s;
       }
-      if ((!drain_sent_ || lvl != drain_lvl_) && can(c.miu_rau_drain, 0)) {
+      // A level channel (schema level; TI-962 (b), MI-249): no credit to wait
+      // for, and RAU never stalls it, so it goes the cycle the level changes.
+      if (!drain_sent_ || lvl != drain_lvl_) {
         Bits d = msgOf(c.miu_rau_drain);
         put(d, c.miu_rau_drain, "drained_slots", lvl);
         send(c.miu_rau_drain, 0, d, makeUid(IdClass::kNone, 0));

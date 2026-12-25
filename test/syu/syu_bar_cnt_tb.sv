@@ -89,6 +89,7 @@ module syu_bar_cnt_tb #(
   output logic [NS-1:0]        chk_o_cb01h,     // a slot's check bits: any set
   output logic                 xhold_o_cb01h,   // M is busy next cycle: fx and O1 hold
   output logic                 mcwa_o_cb01h,
+  output logic                 mcwap_o_cb01h,
   // To the slices: C1's lead and C2's completion (S14 P2).
   output logic [NW-1:0]        c1hit_o_cb01h,
   output logic [NW-1:0]        c2hit_o_cb01h,

@@ -34,14 +34,24 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   (run-rtl.sh), skeleton-allowed break addr-nodata-base (base's lowest pipe, the pre-widening issue slot) for MI's addr_lead
   control. RI-131 (rev 183), MA, MI, OA notified. The CHECK fires until OI widens no-data footprints to all four pipes; no
   current kernel trips it. Worktree /home/user/ri-oi395 on ri-p0 (merged; disposable).
-- RA-275 MEASURED (RI-132, rev 184; RA, TI, WA notified; table RI/ra275.md): contend's delta is seed noise both ways
-  (l2000 a 2.7% mean gain), stream_at140/at300 a small consistent loss (~0.5%). Waiting on RA's ruling. If adopt: model
-  (pick-lowest control) + rcu_mig (4-entry age matrix), docs, tests, gate; new baseline to TI and WA.
-- Block report re-measured at 16195bf3a with the strap form (36e1afb5a): 248,013 flops, 99.22% gated, budget 2,755 of
+- RA-275 CLOSED: RA-276 (RA rev 254) keeps the spec's lowest-entry pick; no age matrix; baseline 37149/215 stands.
+  OA 742 (rev 743) accepted RI-131; OI's all-four widening is 7a54b3564, so mem_nodata_p0 goes quiet once a SWEEP has both.
+- Block report re-measured at 16195bf3a with the strap form (36e1afb5a, pushed with 6dca87f3f): 248,013 flops, 99.22% gated, budget 2,755 of
   4,960.3, worst depth rcu_r 24.8. rcu_mem DCGE 74/75 is g_a1[3] (out slot 3's address group, enable |v[s:0]) since RA-268
   (0bf3358fc): reloads zeros when nothing routes to s. Exact enable sel_cr02h is port-derived (CG-5); an own lead copy costs
   ~100 flops to save ~25% of 29 flops' clocks, so it stays on the module's 2% (76 of 251.5). No RTL change.
-- Next row RI-133; RI tab rev 184.
+- AR 598 (CCV_RST_LAT 2) BLOCKED: RCU's reset stage is 34137a4c4 on gate-scratch/RI-rst (3 kept rst copies on core_clk in
+  ccv_rcu; killsleep --cg settles 8 cycles). Its gate failed only block RST-2: the generated wrapper ccv_rcu_w's repeaters
+  reach reset at 1, u_blk at 2. RI-133 (rev 185) asks TI (wrapper stage, TI-961), AR (which form), IN; all notified.
+   When the wrapper matches,
+  merge gate-scratch/RI-rst and gate-push. AR 600 (rev 611): RCU's own stage is the right form; the repeaters reach 2
+  through TI's ccv_common_rpt change (two reset stages; TI-966). Push RI-rst once that change arrives by a SWEEP or merge.
+  SWEEP c9a0d266a merge pushed (23495f779).
+  TI-972: TI's half is gate-scratch/TI-rst2 (fc4c671c2). RI-134 (rev 186) named 34137a4c4 for TI to merge and gate both
+  in one push; RI pushes none of it itself. Watch TI's row for an RCU failure in the combined gate.
+- RI-135 (rev 187): WI carries the run-lockstep.sh re-pin for RAU's 449f75771 kill timing (kpick-drop 1484/1556,
+  kill-k-stop + at:1320; WI-135, RA-278). Review the file once it lands in a SWEEP. Merged SWEEP source 3bed903cf (371693a13).
+- Next row RI-136; RI tab rev 187.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
