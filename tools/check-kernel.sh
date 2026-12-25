@@ -2197,14 +2197,15 @@ fi
 # The kill's watchdog (AR 469 (18)): kill_limit, CCV_RAU_KILL_LIMIT or the
 # knob CCV_RAU_KILL_LIMIT_OVR. rokill's kill completes well within it (the
 # kernel above); with MIU's ack withheld and the limit at 300, it fires.
+KL=$(python3 -c "import json;print([p['value'] for p in json.load(open('params/ccv_params.json'))['params'] if p['name']=='CCV_RAU_KILL_LIMIT'][0])")
 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack >"$B/kernel_kill-limit.log" 2>&1
 CCV_RAU_KILL_LIMIT_OVR=300 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack \
   >"$B/kernel_kill-limit-300.log" 2>&1
 if [ "$(cover "$B/kernel_kill-limit-300.log" kill_watchdog)" = 1 ] &&
    grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 300 cycles" "$B/kernel_kill-limit-300.log" &&
    [ "$(cover "$B/kernel_kill-limit.log" kill_watchdog)" = 1 ] &&
-   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 8250 cycles" "$B/kernel_kill-limit.log"; then
-  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8250 without)"
+   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, $KL cycles" "$B/kernel_kill-limit.log"; then
+  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at $KL without)"
 else
   bad "kill watchdog at kill_limit" "kill_watchdog=$(cover "$B/kernel_kill-limit-300.log" kill_watchdog) at 300, $(cover "$B/kernel_kill-limit.log" kill_watchdog) at the param"
 fi
