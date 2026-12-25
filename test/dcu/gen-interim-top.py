@@ -62,6 +62,24 @@ INST = [
     ("pf_bq", "dcu_pf_bq", 1, None),
 ]
 CNT = {n: c for n, _, c, _ in INST}
+
+# The block's reset stage (AR 598: CCV_RST_LAT = 2): kept copies of one flop
+# of rst_n, each feeding a group of children, which flop it again before any
+# use (RST-1), so every endpoint leaves reset at cycle 2 (RST-2). Six copies,
+# under the module's allowance of fewer than 8 ungated flops (CG): the banks
+# by pairs (16 children each), the four caps and four slots, and the rest
+# (the singles, the clock gate and the CSR header).
+BANKED = ("btag", "bctl", "bdat", "bord", "bstd", "bstm", "mshr", "park")
+RST_COPIES = ["b01", "b23", "b45", "b67", "cr", "co"]
+
+
+def rst_copy(n, i):
+    """The reset copy that child n's instance i takes."""
+    if n in BANKED:
+        return "%s_rst_r01h_n" % RST_COPIES[i // 2]
+    if n in ("cap", "rslot"):
+        return "cr_rst_r01h_n"
+    return "co_rst_r01h_n"
 CLK, RST = "dcu_core_clk", "rst_n"
 
 
@@ -267,8 +285,8 @@ HEADER = """\
 //       specs, DCU tab, "MA's Phase 2": the module partition, slice 1, and
 //       slice 2 parts 1-4) and docs/dcu-impl.md phase 2d; each child cites
 //       its own rows.
-// Every built child at its unit's parameters, wires between them and nothing
-// else, and a test port tp_<child>_<port> for every child input no child
+// Every built child at its unit's parameters, wires between them, the
+// block's reset stage (AR 598) and nothing else, and a test port tp_<child>_<port> for every child input no child
 // drives yet; ccv_dcu.tp.txt lists them and only shrinks. While it lists
 // any, this top is interim: not an RTL top (tools/ccv_links.py) and out of
 // the block sums. Block outputs nothing drives yet are tied low. The clock
@@ -282,13 +300,35 @@ HEADER = """\
 """
 
 CG_CSR = """\
+  // ---- The block's reset stage (AR 598: CCV_RST_LAT = 2) -----------------
+  // One flop of rst_n ahead of every child, which flops it again before any
+  // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Six kept
+  // copies, each a group of children: banks 0-1, 2-3, 4-5 and 6-7; the caps
+  // and slots; the rest, the clock gate and CSR header among them. On
+  // core_clk, the ungated clock, so the stage runs whatever the gate does.
+  // Not gated: the module's allowance.
+  (* keep *) logic b01_rst_r01h_n;   // banks 0 and 1
+  (* keep *) logic b23_rst_r01h_n;   // banks 2 and 3
+  (* keep *) logic b45_rst_r01h_n;   // banks 4 and 5
+  (* keep *) logic b67_rst_r01h_n;   // banks 6 and 7
+  (* keep *) logic cr_rst_r01h_n;    // cap 0-3, rslot 0-3
+  (* keep *) logic co_rst_r01h_n;    // the singles, the gate, the CSR header
+  always_ff @(posedge core_clk) begin
+    b01_rst_r01h_n <= rst_n;
+    b23_rst_r01h_n <= rst_n;
+    b45_rst_r01h_n <= rst_n;
+    b67_rst_r01h_n <= rst_n;
+    cr_rst_r01h_n  <= rst_n;
+    co_rst_r01h_n  <= rst_n;
+  end
+
   // The block's clock gate, tied open as in the stub until the block has
   // its idle logic (quiesced, stalled, wake).
   localparam int CG_HW = ccv_prov_pkg::CCV_CG_HYST_W;
-  logic gclk, cg_gated;
+  logic dcu_core_clk, cg_gated_cc02h;
   ccv_common_clk u_cg (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .quiesced    (1'b1),
     .stalled     (1'b0),
     .hyst_quiesce(CG_HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE)),
@@ -296,38 +336,38 @@ CG_CSR = """\
     .wake        (1'b0),
     .cg_override (1'b1),
     .te          (1'b0),
-    .gclk        (gclk),
-    .gated       (cg_gated)
+    .gclk        (dcu_core_clk),
+    .gated       (cg_gated_cc02h)
   );
 `ifdef CCV_CHECK
-  assign clk_gated = cg_gated;
+  assign clk_gated = cg_gated_cc02h;
 `endif
   // The CSR header: words 0-3 of the slot, the rest an err (OWN = 0).
   localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
-  logic hdr_own_v, hdr_cg_override;
-  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req;
-  logic [HDR_HW-1:0] hdr_hyst_quiesce, hdr_hyst_stall;
+  logic hdr_own_v_cc02h, hdr_cg_ovr_cc01h;
+  logic [ccv_prelim_pkg::CCV_L_W_CSR_WORD+ccv_params_pkg::CCV_W_CSR:0] hdr_own_req_cc02h;
+  logic [HDR_HW-1:0] hdr_hyst_q_cc01h, hdr_hyst_s_cc01h;
   ccv_common_csr_hdr #(
     .BLK_TYPE(ccv_csr_pkg::CSR_TYPE_DCU),
     .INST    (0),
     .CG_LIVE (1'b1),
     .OWN     (1'b0)
   ) u_csr_hdr (
-    .clk         (gclk),
-    .rst_n       (rst_n),
+    .clk         (dcu_core_clk),
+    .rst_n       (co_rst_r01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),
     .csr_credit  (csr_credit),
-    .own_v       (hdr_own_v),
-    .own_req     (hdr_own_req),
+    .own_v       (hdr_own_v_cc02h),
+    .own_req     (hdr_own_req_cc02h),
     .own_done    (1'b0),
     .own_rdata   ('0),
     .own_err     (1'b0),
     .idle        (1'b1),
-    .cg_override (hdr_cg_override),
-    .hyst_quiesce(hdr_hyst_quiesce),
-    .hyst_stall  (hdr_hyst_stall)
+    .cg_override (hdr_cg_ovr_cc01h),
+    .hyst_quiesce(hdr_hyst_q_cc01h),
+    .hyst_stall  (hdr_hyst_s_cc01h)
   );
 """
 
@@ -380,9 +420,9 @@ def generate(ports, conn_mod, off=None):
             lines = []
             for p, d, w in ports[mod]:
                 if p == CLK:
-                    lines.append("    .%s(gclk)" % p)
+                    lines.append("    .%s(dcu_core_clk)" % p)
                 elif p == RST:
-                    lines.append("    .%s(rst_n)" % p)
+                    lines.append("    .%s(%s)" % (p, rst_copy(n, i)))
                 elif p == par:
                     lines.append("    .%s(%d'd%d)" % (p, w, i))
                 elif d == "output":
