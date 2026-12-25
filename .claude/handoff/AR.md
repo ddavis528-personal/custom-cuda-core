@@ -390,7 +390,7 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   if-converts slab/leaf. Warm-by-difference accepted (F17 (8) 2nd form,
   FET rev 153). FA rev 193 also asks whether Daniel reads a BTB miss as
   other than capacity (AR 607 listed BTB capacity as tuning). Both put to
-  Daniel; F18 waits. FA bookmark 197 (rows 188-197 read via reader).
+  Daniel; F18 waits. FA bookmark stays 179 (rows 180-187 unread).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
