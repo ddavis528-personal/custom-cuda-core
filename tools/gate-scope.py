@@ -285,6 +285,9 @@ MAP = [
     # shim's fixtures (OI-44) and the ISA-sourced parameters (IS-11, TI's).
     ("tools/check-yosys-strict.sh", []),
     ("tools/check-isa-params.py", []),
+    # The docs check (2026-12-25 scope report): verify.sh's prelude runs it
+    # before any section, and no section reads it.
+    ("tools/check-docs.sh", []),
     # CI's own workflow, and the ignore list: no section reads either.
     (".github/", []),
     (".gitignore", []),
@@ -1002,7 +1005,8 @@ def selftest():
     s, _ = scope(["sim/syu/run-tests.sh"])
     expect(s != ALL and {"syu_unit", "skel", "kernel", "svh"} <= set(s),
            "an SYU model change skips its jobs: %s" % s)
-    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py"):
+    for t in ("tools/check-yosys-strict.sh", "tools/check-isa-params.py",
+              "tools/check-docs.sh"):
         s, _ = scope([t])
         expect(s != ALL and set(s) <= set(ALWAYS),
                "%s (prelude) is scoped past the prelude and ALWAYS: %s" % (t, s))
