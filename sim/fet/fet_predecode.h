@@ -29,6 +29,10 @@ struct Pre {
   Kind kind = Kind::None;
   unsigned slots = 1;   ///< decode-queue slots DEC cracks it into
   int64_t off = 0;      ///< a jump's or branch's signed halfword offset
+  /// A call (CALL, C_CALL): a jump whose opcode row writes a GPR, its link
+  /// (ops.json's gdst; ccv_op_attr gives the RTL the same). F18 (4)'s RAS
+  /// pushes it; fet_kind has no call of its own (FI-28 (6)).
+  bool call = false;
   /// The length code as ccv_fet_dec_instr's `length` carries it: bytes / 2 - 1.
   unsigned lenCode() const { return bytes / 2 - 1; }
 };
