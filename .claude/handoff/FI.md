@@ -99,6 +99,23 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
+1a. NOW: FA-43 / AR 620 / AR 622 / FA-44 (DA revs 169-171). Pushed 3e91d4b30
+   (FET rev 235, TI-991 merged, penalty bins pen_* and FETSTALL lines under
+   CCV_FET_BINS=1). Rows at FI rev 83: FI-31 closed, TI-991 answered, FI-32
+   (TI: swap/provswap operand checks fail under the model since a66f0bdbb),
+   FI-33 (FA: F18 (9) stale). Benches (scratchpad bench/, runb.sh,
+   mkcfg2.sh <rel> <kernels|kernels-base> <k> <name> [iters]; logs bench/r/):
+   cm32priv N=2 warm 0x455c: 24k 2,454,773 / 12k 2,455,386 / BTFN 3,940,731;
+   predict-correct all controls 98.68 / 98.67 / 65.80; pen_warm mean 7.36
+   (fixed 7.04, bp_late 0.03, other 0.29) at the FET input; add 2+2 hops and
+   OOE's compare (OI's figure). 24 ckpts (fi-ck scratch, CCV_FET_CKPTS=6):
+   12k 2,329,613, 24k 2,327,526. cm128priv is N=1 in test/bench (TI-991):
+   no warm boundary, report it cold; it OOMs beside a gate, run alone.
+   FA-44: f8e394b kernels vs kernels-base cm32 (warm 0x439e / 0x4550) in
+   bench/o2; cm128 pair next. The pathtrace benches wait on TI-993's push
+   (FMUL, FMAX; copy the base twin's LOAD inputs beside its kernel.s).
+   Write the bench row, notify FA; ask FA if "lane splits" means more than
+   CP-123's shares.
 1b. FA-41 / F18 (FET tab rev 234; text in the live doc, F18 (2)-(14)):
    behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
    CCV_FET_BP_RUNG=24k|12k). Pushed 6f51669c9 (gate b5952c146, SCOPED PASS):
@@ -129,5 +146,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 82, FA 222, AR 625, FET spec tab 234, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 83, FA 235, AR 639, DA 171, FET spec tab 235, Conventions 24, TI 981, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
