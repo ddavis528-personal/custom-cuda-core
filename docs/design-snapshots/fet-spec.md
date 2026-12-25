@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=182 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 182 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=190 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 190 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -857,19 +857,19 @@ Also confirmed: the model takes the I-cache, ITLB, chunk and queue sizes from th
 
 F18 replaces F5’s and F17 (3)’s prediction rules once FI’s model meets the floors in (1). Until then CCV\_FET\_PRED stays btfn. Everything sized here is *prov.*, and every size beyond the floors is tuning under Daniel’s S1 bar (AR 611, 613).
 
-**1) Floors (AR 613, DA rev 168).** Each figure is warm predict-correct by F17 (7) and (8), with a lane split counted as a mispredict (DA rev 162). F18’s design meets every floor in FI’s model. A larger table, a better chooser, PF-72’s per-lane prediction or any other rung goes by the S1 bar like any performance idea.
+**1) Floors (AR 613, DA rev 168).** Each figure is warm predict-correct by F17 (7) and (8), with a lane split counted as a mispredict (DA rev 162). F18’s design must meet every floor in FI’s model. All are provisional until block indexing and FI’s model re-base them (AR 616 (6), AR 617); “firm” marks a predsim figure FA does not expect to move. A larger table, a better chooser, PF-72’s per-lane prediction or any other rung goes by the S1 bar like any performance idea.
 
 | Bench | Floor | Status | Basis (FA’s predsim, the design in (3), update delayed 4 and 16 branches) |
 | --- | --- | --- | --- |
 | coremark32 (-priv, N = 2) | 96.9 | firm | 97.25 / 97.20, less 0.3 |
-| coremark128 (-priv, N = 2) | 95.2 | provisional | 96.29 / 96.29 with (6)’s same-tag rule and duplicate-update filter, less 0.3: 96.0 (rev 170; AR 615). Re-based on FI’s model of this design |
+| coremark128 (-priv, N = 2) | 96.0 | provisional | 96.29 / 96.29 with (6)’s same-tag rule and duplicate-update filter, less 0.3 (AR 615, AR 617). 95.2 before the filter |
 | front end (CP-120) | 89.9 | firm | 90.32 / 90.31, less 0.3. The misses are the lexer’s and the symbol lookup’s data-dependent tests; no size moves them (FA register rev 202) |
 | tracer (CP-118’s port) | 62.2 | firm | 62.65 / 62.51, less 0.3. 28.1% of its resolutions are lane splits |
-| tracer, production forms (CP-121, compiler 885d950, warm 0x4d70) | pathtrace-prod 62.7, pathtrace-prod-mw 62.9; firm (rev 170). These are 62.97 and 63.22 at delay 16, less 0.3. 21.9% and 22.0% of their resolutions are lane splits, and no size moves either rate by more than half a point. |  |  |
+| tracer, production forms (CP-121, compiler 885d950, warm 0x4d70) | pathtrace-prod 62.7, pathtrace-prod-mw 62.9 | firm | 62.97 and 63.22 at delay 16, less 0.3. 21.9% and 22.0% of their resolutions are lane splits, and no size moves either rate by more than half a point (FA register rev 207) |
 
 The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73). The direction predictor’s storage against its warm rate on the four benches is in FA register rev 203: 9.8 KB to 176.5 KB. The design in (3) is the knee; 176 KB gains under a point.
 
-**2) Shape: a prediction stage B ahead of A, through a fetch-target queue.** This removes D’s taken bubble and the stop behind a ret, which AR 607 calls defects.
+**2) Shape: a prediction stage B ahead of A, through a fetch-target queue.** This removes D’s taken bubble and the stop behind a ret, which AR 607 calls defects. AR accepted F18 at architecture in AR 617; what is owed is FI’s model, its floors, its penalty with B’s refill and S1’s IPC, and Daniel’s answer on the area in (12).
 
 - **Blocks.** For each slot, B predicts *fetch blocks*. A block runs from the slot’s predict PC to the end of its 32-byte aligned window, or to the first control instruction predicted taken, whichever comes first. B writes each block to the slot’s fetch-target queue (FTQ, 4 entries). A block holds its start PC, its end, the next PC, and for each control it lists: the offset, the kind, pred\_taken and the predicted target.
 - **A follows the FTQ.** Today A reads chunk + 16 (F1). Under F18, A reads the chunks of the FTQ’s head block in order, one a cycle under the same room rule, and goes from a block’s last chunk to the next block’s first chunk with no lost cycle. A waits only on an empty FTQ. D and U keep their rates and rules. For each control instruction, D takes pred\_taken and the predicted target from its block.
@@ -881,7 +881,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 
 | Structure | Size | Notes |
 | --- | --- | --- |
-| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, kind 3 and target 23 (direct only). About 9 KB | Kinds: branch, jump, call, ret, register jump |
+| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, kind 3 and target 23 (a direct control’s target, or a ret’s or register jump’s last resolved target, (4)). About 9 KB | Kinds: branch, jump, call, ret, register jump |
 | TAGE base | 4,096 x 2 bits | Indexed by PC |
 | TAGE tagged tables | 5 x 2,048 x (tag 10, counter 3, useful 2) | Histories 4, 8, 16, 32 and 64, plus 16 bits of path |
 | Local histories | per slot, 256 x 16 bits | Indexed by PC |
@@ -941,11 +941,11 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 - F1’s A rule: A follows the FTQ, not chunk + 16.
 - F1’s issue gate gains term (5): a control’s block has landed.
 
-**10) Asks that follow once AR accepts F18.**
+**10) Asks, raised once AR accepted F18 (AR 617).**
 
-- TI: params for the sizes in (3), CCV\_FET\_BP\_LOOP, and CCV\_FET\_PRED’s value f18.
-- FI: the model of (2) to (7), with the bins and the microtests, each with a negative control, and the floors’ table on the four benches.
-- AR: the floors, and the 1,696 flops of checkpoint additions.
+- TI: params for the sizes in (3) and (12), with the L0 and duplicate filter, CCV\_FET\_BP\_LOOP, and CCV\_FET\_PRED’s value f18.
+- FI: the model of (2) to (8) and (12), with the bins and the microtests, each with a negative control; the floors’ table on the six benches; the mispredict penalty with B’s refill; and S1’s IPC against BTFN (AR 617).
+- AR: done (AR 617). Daniel: the area, about 3.6% of the core (2 to 4%), in (12).
 - OA: no OOE change beyond ptgt (TI-982).
 
 **11) Open, FA’s.**

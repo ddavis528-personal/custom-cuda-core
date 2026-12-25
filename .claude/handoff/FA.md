@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 182) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 190) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 632, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 207, FI 73, EI 83, OI 613, IN 134. Others as
+AR 633, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 211, FI 73, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 617 (AR rev 633): F18 ACCEPTED at architecture (filter, BTB fallbacks, 130-bit ckpt + local repair, L0 with l0_miss capacity; provisional floors cm32 96.9, cm128 96.0, fe 89.9, tracer 62.2, prod 62.7, mw 62.9). Area 2-4% is Daniel's call (S1 bar is IPC). FET rev 190 fixed (1) and (10). FA-40 (FA rev 208-209): TI params (~30, CCV_FET_PRED_F18 flag default 0, CKPT_PRED_BITS 130). FA-41 (FA rev 210-211): FI models F18 behind CCV_FET_PRED=f18; owed to AR: penalty with B refill, S1 IPC vs BTFN, floors on 6 benches, ckpt_full_warm, BP_LOOP 2 vs 3. pathtrace-prod oracles need release 885d950 until TI's pin carries it. Next: FI/TI answers; F18 (11) open items.
 - FA rev 207 (re:AR-614/615/616), FET rev 182, F18 (12): FILT + DEDUP16 (576 flops) is the base design, cm128 96.29/96.29 -> floor 96.0; bypass/spec-update useless in lockstep (measured 0). Prod tracer floors: prod 62.7, mw 62.9 (PF-72 rungs all lower). L0 16/slot (hits 71/43/85% on short blocks, l0.py), l0_miss proposed capacity class: AR to accept. Empty RAS / indirect miss predict from BTB (ret_btb, ind_btb; ret_stop/ind_wait withdrawn). Local history repaired from checkpoint (+24 bits -> 130/ckpt); unrepaired costs cm32 1.8 points (LSPEC=1). Inventory 34.7 KiB arrays (9 SRAM BTB, 25.7 RF) + ~13k flops; S1 cost estimate ~3.6% area (2-4%), over 0.2% -> Daniel via AR. Cheaper rung: TAGE 1K+local, 12 KB, ~1% less. Scripts: .claude/handoff/FA/predsim6.py (FILT/DEDUP/BYP/LSPEC), sizes7.py, pf72w.py, l0.py. Next: AR/Daniel answer, then TI params and FI model rows.
 - FA-39 (FA rev 206): F18 first draft in FET rev 157, to AR for review (shape: B stage + per-slot FTQ, BTB 1K x2, TAGE 2K+local 24.7 KB, RAS 8, indirect 256, ckpt +106 b). FA rev 205: same-tag allocation rule (predsim5.py, FILT=1) lifts cm128 at delay 16 to 96.03; cm128 floor provisional 95.2. Open (F18 (11)): block-indexed predsim confirm, BP_LOOP 2 vs 3 + FTQ depth, BTB size, F16 placement/NGD. Asks of TI (params) and FI (model) wait on AR's answer.
 - FA rev 204 corrects rev 203: design is 24.7 KB (local hist per slot). Update delay 4/16 (sizes3.py): cm32/fe/tracer hold; cm128 97.73->96.23/94.15 (identical warps each mispredict before a sibling's update lands; TAGE alone 96.20->92.84). Floors: cm32 96.9, fe 89.9, tracer 62.2 firm; cm128 93.8 provisional, re-based on FI's model. TODO before F18 final: price an update filter (no second allocation for a pending (table,index)) in predsim.
