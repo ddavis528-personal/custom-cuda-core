@@ -37,7 +37,9 @@
 // the memop's passes hitting; nogroup models every lane on the lead slot;
 // nomerge models a memop's second pass in a cycle yielding; passslot models
 // a pass's data on its lookup slot; mq-read-after-free models a pass's
-// echo, A1 bits and lane map read from its MQ entry.
+// echo, A1 bits and lane map read from its MQ entry; rrpass models rr (a
+// standing hit's reservation back to miu_rec, dv and not ps; MA 708) set
+// for a pass's data too. rr is checked every cycle.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_rsp.h"
 #include "ccv_params.h"
@@ -64,7 +66,7 @@ constexpr unsigned kMOP = kCW + ccv::kMiuPipes + ccv::kWDisp + 1 + ccv::kLWSpace
 constexpr unsigned kAW = kMOP + ccv::prelim::kWMemOp + ccv::prov::kWCtaSlot + ccv::kWWarpId;
 static_assert(kHW <= 64 && kAW == 63, "the MQ views' widths (miu_mq): HI from the generated rob_tag (OI-318)");
 
-enum class Ctl { none, partial, nogroup, nomerge, passslot, readfree, overlap };
+enum class Ctl { none, partial, nogroup, nomerge, passslot, readfree, overlap, rrpass };
 constexpr unsigned kNR = ccv::kMiuMemopsInflight, kNC = kNE / kNS;
 constexpr unsigned kRTW = 5 + (kNR <= 8 ? 3 : 7);   // {record, L}: hitq's $clog2(NR) + 5
 constexpr unsigned kXA = kCW + kNS + 3, kCP = kHW + kXA + kNL * kLB;   // miu_rec's copy
@@ -187,7 +189,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   const bool rnd = scenario.empty();
   const unsigned n = rnd ? 40000 : scenario == "idle" ? 3000 : 4000;
   unsigned cov_f[5] = {}, cov_miss = 0, cov_drop = 0, cov_empty = 0, cov_stray = 0;
-  unsigned cov_pass = 0, cov_merge = 0, cov_yield = 0, cov_pmiss = 0, cov_reuse = 0, cov_share = 0;
+  unsigned cov_pass = 0, cov_merge = 0, cov_yield = 0, cov_pmiss = 0, cov_reuse = 0, cov_share = 0, cov_rr = 0;
   unsigned yv = 0, yt[kNS] = {}, yv_n = 0, yt_n[kNS] = {};
   Want want[kNS];
   bool check = false;
@@ -409,6 +411,17 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       for (unsigned a = 0; a < kNS; ++a) {
         const Want &w = want[a];
         const bool dv = b.dut->dv_cm13h >> a & 1u;
+        // rr (MA 708): a standing hit's reservation back, dv and not ps,
+        // every cycle (rrpass: a pass's data taken as one too).
+        const bool rr = b.dut->rr_cm13h >> a & 1u;
+        const bool wrr = w.dv && (!w.ps || ctl == Ctl::rrpass);
+        cov_rr += wrr;
+        if (rr != wrr) {
+          ok = false;
+          if (b.fails < 20)
+            std::fprintf(stderr, "rsp: cycle %llu: slot %u reservation back %u, want %u\n",
+                         (unsigned long long)b.cyc, a, rr, wrr);
+        }
         if (dv != w.dv) {
           ok = false;
           if (b.fails < 20)
@@ -481,17 +494,19 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     }
   }
   if (rnd && (!cov_f[1] || !cov_f[2] || !cov_f[4] || !cov_miss || !cov_drop || !cov_empty || !cov_stray ||
-              !cov_pass || !cov_merge || !cov_yield || !cov_pmiss || !cov_reuse || !cov_share)) {
+              !cov_pass || !cov_merge || !cov_yield || !cov_pmiss || !cov_reuse || !cov_share || !cov_rr)) {
     std::fprintf(stderr, "rsp: coverage: data F=1 %u F=2 %u F=4 %u, misses %u, drops %u, empty groups %u, strays %u, "
-                 "passes %u, merges %u, yields %u, pass misses %u, reused entries %u, shared entries %u\n",
+                 "passes %u, merges %u, yields %u, pass misses %u, reused entries %u, shared entries %u, "
+                 "reservations back %u\n",
                  cov_f[1], cov_f[2], cov_f[4], cov_miss, cov_drop, cov_empty, cov_stray, cov_pass, cov_merge,
-                 cov_yield, cov_pmiss, cov_reuse, cov_share);
+                 cov_yield, cov_pmiss, cov_reuse, cov_share, cov_rr);
     ++b.fails;
   }
   const char *cn = ctl == Ctl::partial ? " control partial:" : ctl == Ctl::nogroup ? " control nogroup:"
                    : ctl == Ctl::nomerge ? " control nomerge:" : ctl == Ctl::passslot ? " control passslot:"
                    : ctl == Ctl::readfree ? " control mq-read-after-free:"
-                   : ctl == Ctl::overlap ? " control overlap:" : ":";
+                   : ctl == Ctl::overlap ? " control overlap:"
+                   : ctl == Ctl::rrpass ? " control rrpass:" : ":";
   std::printf("rsp%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
@@ -514,6 +529,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "passslot")) ctl = Ctl::passslot;
       else if (!std::strcmp(argv[i + 1], "mq-read-after-free")) ctl = Ctl::readfree;
       else if (!std::strcmp(argv[i + 1], "overlap")) ctl = Ctl::overlap;
+      else if (!std::strcmp(argv[i + 1], "rrpass")) ctl = Ctl::rrpass;
       else {
         std::fprintf(stderr, "rsp: unknown control %s\n", argv[i + 1]);
         return 2;

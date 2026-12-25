@@ -20,8 +20,6 @@ module ccv_miu (
   ,input  logic [2:0] tp_form_fc_cm02h
   ,input  logic [15:0] tp_form_fm_cm02h
   ,input  logic [511:0] tp_form_fw_cm03h
-  ,input  logic [0:0] tp_form_pen_cm03h
-  ,input  logic [23:0] tp_form_pe_cm04h
   ,input  logic [3:0] tp_lead_ld_cm05h
   ,input  logic [11:0] tp_cred_rb_cm07h
   ,input  logic [39:0] tp_pass_rg_cm03h
@@ -34,7 +32,6 @@ module ccv_miu (
   ,input  logic [31:0] tp_tlb_fppn_cm06h
   ,input  logic [2:0] tp_tlb_ffold_cm06h
   ,input  logic [0:0] tp_tlb_fpm_cm06h
-  ,input  logic [3:0] tp_ids_lv_cm05h
   ,input  logic [127:0] tp_ids_tm_cm06h
   ,input  logic [163:0] tp_ids_tl_cm06h
   ,input  logic [0:0] tp_ids_rs_cm04h
@@ -44,7 +41,6 @@ module ccv_miu (
   ,input  logic [3:0] tp_mq_fv_cm00h
   ,input  logic [23:0] tp_mq_fe_cm00h
   ,input  logic [3:0] tp_rec_rq_cm05h
-  ,input  logic [3:0] tp_rec_rr_cm06h
   ,input  logic [3:0] tp_rec_av_cm06h
   ,input  logic [23:0] tp_rec_ae_cm06h
   ,input  logic [3:0] tp_rg_rq_cm05h
@@ -245,6 +241,8 @@ module ccv_miu (
   logic [15:0] pair_a1x_cm05h;
   logic [287:0] pair_a1q_cm05h;
   logic [3:0] pair_own_cm04h;
+  logic [0:0] pair_pen_cm03h;
+  logic [23:0] pair_pe_cm04h;
   logic [511:0] form_win_cm05h;
   logic [15:0] form_sl_cm05h;
   logic [11:0] form_fs_cm05h;
@@ -1251,6 +1249,7 @@ module ccv_miu (
   logic [1151:0] rsp_xs_cm13h;
   logic [3:0] rsp_ps_cm13h;
   logic [31:0] rsp_pt_cm13h;
+  logic [3:0] rsp_rr_cm13h;
   logic [0:0] rcap0_rv_cm12h;
   logic [0:0] rcap0_cv_cm13h;
   logic [1023:0] rcap0_rd_cm13h;
@@ -1352,7 +1351,9 @@ module ccv_miu (
     .a1e_cm05h(pair_a1e_cm05h),
     .a1x_cm05h(pair_a1x_cm05h),
     .a1q_cm05h(pair_a1q_cm05h),
-    .own_cm04h(pair_own_cm04h)
+    .own_cm04h(pair_own_cm04h),
+    .pen_cm03h(pair_pen_cm03h),
+    .pe_cm04h(pair_pe_cm04h)
   );
   miu_form u_form (
     .miu_core_clk(gclk),
@@ -1364,8 +1365,8 @@ module ccv_miu (
     .fc_cm02h(tp_form_fc_cm02h),
     .fm_cm02h(tp_form_fm_cm02h),
     .fw_cm03h(tp_form_fw_cm03h),
-    .pen_cm03h(tp_form_pen_cm03h),
-    .pe_cm04h(tp_form_pe_cm04h),
+    .pen_cm03h(pair_pen_cm03h),
+    .pe_cm04h(pair_pe_cm04h),
     .mqa_cm02h(mq_a1_cm02h),
     .mqi_cm02h({mq_hi_cm02h[2496 +: 32], mq_hi_cm02h[2432 +: 32], mq_hi_cm02h[2368 +: 32], mq_hi_cm02h[2304 +: 32], mq_hi_cm02h[2240 +: 32], mq_hi_cm02h[2176 +: 32], mq_hi_cm02h[2112 +: 32], mq_hi_cm02h[2048 +: 32], mq_hi_cm02h[1984 +: 32], mq_hi_cm02h[1920 +: 32], mq_hi_cm02h[1856 +: 32], mq_hi_cm02h[1792 +: 32], mq_hi_cm02h[1728 +: 32], mq_hi_cm02h[1664 +: 32], mq_hi_cm02h[1600 +: 32], mq_hi_cm02h[1536 +: 32], mq_hi_cm02h[1472 +: 32], mq_hi_cm02h[1408 +: 32], mq_hi_cm02h[1344 +: 32], mq_hi_cm02h[1280 +: 32], mq_hi_cm02h[1216 +: 32], mq_hi_cm02h[1152 +: 32], mq_hi_cm02h[1088 +: 32], mq_hi_cm02h[1024 +: 32], mq_hi_cm02h[960 +: 32], mq_hi_cm02h[896 +: 32], mq_hi_cm02h[832 +: 32], mq_hi_cm02h[768 +: 32], mq_hi_cm02h[704 +: 32], mq_hi_cm02h[640 +: 32], mq_hi_cm02h[576 +: 32], mq_hi_cm02h[512 +: 32], mq_hi_cm02h[448 +: 32], mq_hi_cm02h[384 +: 32], mq_hi_cm02h[320 +: 32], mq_hi_cm02h[256 +: 32], mq_hi_cm02h[192 +: 32], mq_hi_cm02h[128 +: 32], mq_hi_cm02h[64 +: 32], mq_hi_cm02h[0 +: 32]}),
     .win_cm05h(form_win_cm05h),
@@ -2073,7 +2074,7 @@ module ccv_miu (
   miu_ids u_ids (
     .miu_core_clk(gclk),
     .rst_n(rst_n),
-    .lv_cm05h(tp_ids_lv_cm05h),
+    .lv_cm04h(pair_own_cm04h),
     .tk_cm06h(lead_it_cm06h),
     .te_cm06h(lead_pe_cm06h),
     .tp_cm06h(lead_pv_cm06h),
@@ -2151,7 +2152,7 @@ module ccv_miu (
     .miu_core_clk(gclk),
     .rst_n(rst_n),
     .rq_cm00h(tp_rec_rq_cm05h),
-    .rr_cm01h(tp_rec_rr_cm06h),
+    .rr_cm01h(rsp_rr_cm13h),
     .rge_cm02h(),
     .av_cm01h(tp_rec_av_cm06h),
     .ae_cm01h(tp_rec_ae_cm06h),
@@ -3677,7 +3678,8 @@ module ccv_miu (
     .ps_cm13h(rsp_ps_cm13h),
     .pt_cm13h(rsp_pt_cm13h),
     .yv_cm13h(),
-    .yt_cm13h()
+    .yt_cm13h(),
+    .rr_cm13h(rsp_rr_cm13h)
   );
   miu_rcap u_rcap0 (
     .miu_core_clk(gclk),

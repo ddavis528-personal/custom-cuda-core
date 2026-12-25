@@ -7,8 +7,9 @@
 #   miu_pair: test/miu/pair_tb.cpp, each address paired with its memop by
 #            arrival cycle and lead pipe, and its controls arrival (paired on
 #            the arrival slot), lag (a cycle late) and addr-lead (each address
-#            on its arrival slot: the addr_lead assertion, MA 642), each of
-#            which must fail
+#            on its arrival slot: the addr_lead assertion, MA 642), penlate
+#            (miu_form's pen a cycle late) and peslot (slot k's pe as slot
+#            k + 1's; MA 706), each of which must fail
 #   miu_mq: test/miu/mq_tb.cpp, the memop queue and its lane map, controls slot, discard,
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
 #     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
@@ -47,6 +48,8 @@
 #     pass's echo, A1 bits and lane map from its MQ entry, reused under it,
 #     not its record's copy; MI-187) and overlap (a merged pass's mask takes
 #     a lane another pass of its record holds: merge_disjoint, MA 620),
+#     rrpass (rr, a standing hit's reservation back, set for a pass's
+#     data too; MA 708),
 #   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
@@ -118,7 +121,8 @@
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
 #     (the pick modelled as the lowest pending id, not round robin), qidlate
-#     (a read's req_id a cycle late: rl_live); and
+#     (a read's req_id a cycle late: rl_live), lvlate (the A1 lead on
+#     the H-1 port, a cycle late; MA 710); and
 #     miu_ids_norr, the RTL built to pick the lowest (CCV_CTL_IDS_NORR), with
 #     quarter 0's reads all kept: x_wait (each id launched within QN x 256
 #     cycles of its keep; MA, re:MI-87) must fire,
@@ -178,6 +182,8 @@ control miu_cap early
 bench miu_pair test/miu/cg-build.sh miu_pair "$B/miu_pair" -- "$B/miu_pair/tb"
 control miu_pair arrival
 control miu_pair lag
+control miu_pair penlate
+control miu_pair peslot
 assert_control miu_pair addr-lead addr_lead
 bench miu_mq test/miu/cg-build.sh miu_mq "$B/miu_mq" -- "$B/miu_mq/tb"
 control miu_mq slot
@@ -236,6 +242,7 @@ control miu_ids noent
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
+control miu_ids lvlate
 # qidlate: a read's req_id a cycle late; the stale id releases one already
 # free, and rl_live must fire.
 assert_control miu_ids qidlate rl_live
@@ -264,6 +271,7 @@ control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
 control miu_rsp mq-read-after-free
+control miu_rsp rrpass
 assert_control miu_rsp overlap merge_disjoint
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy

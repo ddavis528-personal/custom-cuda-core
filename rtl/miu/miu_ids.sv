@@ -106,8 +106,10 @@ module miu_ids #(
 ) (
   input  logic             miu_core_clk,
   input  logic             rst_n,
-  // A1: slot k holds a lookup, which may take its id in A2 next cycle.
-  input  logic [NS-1:0]    lv_cm05h,
+  // H-1: slot k's lookup reaches A1 next cycle, and may take its id in A2
+  // the cycle after: miu_pair's footprint flop own_q (MA 710), flopped
+  // here into this module's own A1 lead lv_a_q.
+  input  logic [NS-1:0]    lv_cm04h,
   // A2: slot k's lookup launches (miu_lead's flops) and takes its
   // preselected id, for MQ entry te[k].
   input  logic [NS-1:0]    tk_cm06h,
@@ -179,6 +181,7 @@ module miu_ids #(
   // read last cycle, so they may be released now.
   // Every enable below comes from these flops, never from the take or the
   // release on the wire, which only select data.
+  logic [NS-1:0] lv_a_q_cm05h;         // slot k holds a lookup in A1 (MA 710)
   logic [NS-1:0] lv_q_cm06h;
   logic          rs_q_cm05h;
   logic          rd_q_cm06h;
@@ -187,13 +190,15 @@ module miu_ids #(
   logic [NS-1:0] dqv_q_cm06h;          // a drop held a cycle (below)
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
+      lv_a_q_cm05h <= '0;
       lv_q_cm06h <= '0;
       rs_q_cm05h <= 1'b0;
       rd_q_cm06h <= 1'b0;
       ch_q_cm06h <= 1'b1;
       tl_q_cm06h <= '0;
     end else begin
-      lv_q_cm06h <= lv_cm05h;
+      lv_a_q_cm05h <= lv_cm04h;
+      lv_q_cm06h <= lv_a_q_cm05h;
       rs_q_cm05h <= rs_cm04h;
       rd_q_cm06h <= rs_q_cm05h;
       ch_q_cm06h <= (|rl_cm06h) || (|dqv_q_cm06h);

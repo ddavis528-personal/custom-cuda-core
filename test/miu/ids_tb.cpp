@@ -29,7 +29,9 @@
 // (MA rev 312) alone; noent models an offer's MQ entry (xe, MA rev 497)
 // as the next entry, not its row's; qidlate drives each read's req_id a
 // cycle late (the stale read of qid that CCV-L23 declares in
-// ccv_miu.feedback.json: the read takes another id's row).
+// ccv_miu.feedback.json: the read takes another id's row); lvlate drives
+// the lead lv at A1 (05) on the H-1 port, a cycle late (MA 710: the
+// module flops miu_pair's own_q at 04 itself).
 // Re-asks (MI-85, MA rev 314): one read in eight is kept (rk) in place of
 // its release, its id pending; each quarter's offer (xv, xi, its row's line
 // and tag) is checked against the model's round-robin pick, picked at
@@ -70,7 +72,7 @@ static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * k
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr, noent, qidlate };
+enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr, noent, qidlate, lvlate };
 // The norr build (test/miu/cg-build.sh miu_ids_norr, CCV_CTL_IDS_NORR): the
 // RTL picks the lowest pending id, as the model does here, and quarter 0's
 // reads are all kept, so its low ids pend again and again and a high one
@@ -181,7 +183,7 @@ struct Bench {
     ++cyc;
   }
   void quiet() {
-    dut->lv_cm05h = 0;
+    dut->lv_cm04h = 0;
     dut->rs_cm04h = 0;
     dut->tk_cm06h = 0;
     dut->dp_cm06h = 0;
@@ -259,6 +261,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   bool want_qp[kNR] = {};
   bool want_qv[kNR] = {};
   unsigned tk_prev = 0;
+  unsigned lva = 0;  // the lead driven at H-1 last cycle: in A1 now (MA 710)
   unsigned lv = 0;   // the leads driven last cycle: a lookup in A1 a slot,
   bool rs = false;   // a response captured
   unsigned dp = 0;   // drops due now, of the ids taken last cycle
@@ -329,9 +332,12 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                                                  : (i / 200) % 2 ? 10 : 3;
     const unsigned rdens = scenario == "idle" ? 0 : rnd ? ((i / 200) % 2 ? 2 : 9) : dens;
     // Leads for the next cycle: a lookup in A1 on slot k; a response.
-    unsigned lvn = 0;
+    // lvf: a lookup at H-1 (driven now on lv_cm04h); lvn: the one in A1
+    // now, driven last cycle (MA 710).
+    unsigned lvf = 0;
     for (unsigned k = 0; k < kNS; ++k)
-      if (g.below(10) < dens) lvn |= 1u << k;
+      if (g.below(10) < dens) lvf |= 1u << k;
+    const unsigned lvn = lva;
     const bool rsn = g.below(10) < rdens;
     // Takes: a lookup in A2 (led last cycle) that is not dropped.
     bool tk[kNS] = {};
@@ -418,7 +424,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       rd = true;
     }
     // Drive and clock.
-    b.dut->lv_cm05h = lvn;
+    b.dut->lv_cm04h = ctl == Ctl::lvlate ? lvn : lvf;
     b.dut->rs_cm04h = rsn;
     b.dut->tk_cm06h = tkw;
     {
@@ -484,6 +490,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     tkl = tkw;
     b.cov_drop += dpn != 0;
     lv = lvn;
+    lva = lvf;
     rs = rsn;
     tk_prev = tkw;
     if (Verilated::gotError() || b.ctx->gotFinish()) {
@@ -545,6 +552,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "norr")) ctl = Ctl::norr;
       else if (!std::strcmp(argv[i + 1], "noent")) ctl = Ctl::noent;
       else if (!std::strcmp(argv[i + 1], "qidlate")) ctl = Ctl::qidlate;
+      else if (!std::strcmp(argv[i + 1], "lvlate")) ctl = Ctl::lvlate;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;
