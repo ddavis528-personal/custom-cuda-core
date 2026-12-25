@@ -543,6 +543,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (rule: 48.58-0.3 = 48.3) once FI's cycles show the layout's gain, keeping
   PF-72 as a study (AR + FA recommend), or (b) divergent prediction as a v1
   rung? On answer: DA row, AR 625 to FA (FI, CP FYI), PF-71/72.
+- FA rev 244 (AR 622 final, on FI's FA-43): 12 KB +0.02% cm32, +0.45% cold
+  cm128 vs 24.7 KB; FA picks 12 KB. 24 ckpts -5.2% cm32, ~8,700 flops,
+  ckpt_id 2->3 bits (ccv_fet_dec_instr; FA's CCV_FET_CKPTS, TI row on yes;
+  OA's side must take it). ASKED DANIEL: 12 KB + 24 ckpts? OOE back-pressure
+  74-88% of D's empty issue (OA/OI FYI). On answer: DA row, AR 625 to FA,
+  TI, OA.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

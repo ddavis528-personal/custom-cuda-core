@@ -3117,6 +3117,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   F17 (4): open a history predictor once a kernel's mispredicts are mostly
   forward branches. PF-32 (an earlier resolution) shrinks the same cost
   from the other side, and the two are measured together.
+- **FI's cycles at both rungs** (FA-43, FI rev 86; FA's AR 622 final, FA
+  rev 244), 16 checkpoints: 12 KB costs +0.02% cycles on coremark32 and
+  +0.45% on one cold coremark128 iteration (warm-up), against 24.7 KB.
+  BTFN costs +60.5% and +31.5%. FA picks the 12 KB rung (TAGE 1K + local,
+  21.75 KiB of arrays against 33.75) for v1. 24 checkpoints (6 a slot)
+  against 16: -5.2% cycles on coremark32 (-5.1% at 12 KB), at about 8,700
+  flops (8 x 1,084 bits: 911 slot state, 32 waiting, 141 predictor);
+  checkpoint_id widens from 2 to 3 bits on `ccv_fet_dec_instr`. That is
+  Daniel's call; FA recommends it. D's empty-issue cycles are 74%
+  (coremark32) and 88% (coremark128) OOE back-pressure, then full
+  checkpoints: FET is not the coremarks' limiter.
 
 ### PF-72 Prediction across the warp: a predicted taken mask
 
