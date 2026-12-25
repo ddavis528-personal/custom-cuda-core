@@ -199,3 +199,9 @@ CI: run 50297000817 green, 12:38 to 16:46 UTC (4h07m); synth-cache-e2c2d62f0cba2
   rung; 74 rows waiting. Bookmarks as of route 13.
 
 - SWEEP-20 CI: run 51660163016 cancelled at GitHub's 6 h job cap (12-24 20:18 to 12-25 02:18 UTC) in Verify, no section failed, no synth cache. Triage: margin, not the change (rtl/sim/params/schema unchanged since d36e2d27e). SW-21 to IN at SW rev 82; IN notified.
+
+SWEEP-20 CI: attempt 1 of run 51660163016 cancelled at GitHub's 6 h cap; re-run
+on Daniel's go, attempt 2 green 12-25 05:12 to 10:27 UTC (5 h 15 m), synth cache
+synth-cache-d29a212d6...tgz published. Row CI text at SW rev 84; SW-21 note at
+rev 85 (SW-21 stays open until IN-179's split reaches release). SW-19 stays open:
+IN c000244e1 and PI 023ecba55 are not yet in release.

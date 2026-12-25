@@ -22,7 +22,7 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI on release d29a212d6 (SWEEP-20): run 51660163016 CANCELLED at GitHub's
+- CI on release d29a212d6 (SWEEP-20): DONE, attempt 2 green 10:27 UTC, cache published (SW rev 84). Was: run 51660163016 CANCELLED at GitHub's
   6 h cap (no failure; ngd+cg serialized, ~15% headroom before). No cache.
   SW-21 to IN (rev 82), SWEEP-20 row CI text at rev 83; re-run on Daniel's go (12-25): attempt 2 asked 02:40, job started 05:12 UTC (6 h cap 11:12);
   ci-watch relaunched in 105-min legs (rc=3 means relaunch).
@@ -75,7 +75,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   default skipped (SW-18); row at SW rev 78, SW-20 at rev 80; CI running.
   Route 13 rang nobody (TI WI-136 dropped on the ring check; 74 waiting;
   bookmarks as of route 13). Detail in SW/history.md.
-  CI run 51660163016 cancelled at 6 h (SW-21); not complete.
+  CI run 51660163016 cancelled at 6 h (SW-21); re-run attempt 2 GREEN
+  (12-25 05:12 to 10:27 UTC), synth cache published; complete (SW rev 84,
+  SW-21 note rev 85).
 - SWEEP-19 (12-23, regular, attempt 3): release d36e2d27e from
   874a769e3, 11 merged, MI/DI/TI/SI/default skipped (SW-18, SW-19, MA 700),
   SA moved; row at SW rev 73; CI green (run 51429767464, 12-23 20:22 to 12-24 01:30
