@@ -381,6 +381,16 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   fixed; front end sized 1.5-2.5k lines, 2-3x tracer, CP waiting on
   Daniel (had not seen AR 609). AR 610 (.989701, rev 626; CP, FA
   notified): start it; FA+CP one warm-region rule for the tracer.
+- FA re:CP-118/AR-608 (FA rev 197): TRACER CANNOT MEET 97%. Warm 54,658
+  resolutions, 28.1% split; BTFN 46.7, TAGE 63.0, +local 62.6, large 62.5;
+  PF-72 last-mask 59.9, group 54.2, per-lane 53.5; perfect splits cap
+  90.6; per-lane CPU view 84.2. Misses all traversal (stack-loop exit
+  0x0ff2, leaf, back edge, slab). Options: (a) floor = scalar-class only,
+  tracer sized by S1 cost (FA recommends); (b) per-lane scoring; (c) CP
+  if-converts slab/leaf. Warm-by-difference accepted (F17 (8) 2nd form,
+  FET rev 153). FA rev 193 also asks whether Daniel reads a BTB miss as
+  other than capacity (AR 607 listed BTB capacity as tuning). Both put to
+  Daniel; F18 waits. FA bookmark 197 (rows 188-197 read via reader).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
