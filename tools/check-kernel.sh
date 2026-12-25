@@ -129,7 +129,7 @@
 #     active or not                              16-31 use their own window
 #   st.pred's predicate is data, not a guard  pdata-guard (predlane): its clear
 #                                                bits keep memory's ones
-#   a demotion between a cracked              resume-mid (predswap, at:72):
+#   a demotion between a cracked              resume-mid (predswap, at:74):
 #     instruction's uops resumes at its          the warp resumes past it
 #     first uop (AR's response TI-36)
 #   OOE stamps each memop with its warp's     zero-cta-slot (vadd4): warps 1-3
@@ -644,11 +644,11 @@ miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
 dcu=model kill-cmpl at=1160
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=93
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model,miu=model lnorm1-straggler demote=398
 dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
@@ -657,13 +657,14 @@ miu=model fet-reset-on-kill scen=rope:4:dcu=model
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
-dcu=model,miu=model held-wait demote=905
+dcu=model,miu=model held-wait demote=685
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
-dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+dcu=model,miu=model stream l1_hit=407
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
@@ -1169,7 +1170,8 @@ missrun l1_hit=0 reexec=2
 ldpar  l1_hit=4 hit_under_miss=4
 mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
-vadd4  full_line=4 memop_entries_peak=9 memop_entry_at_send>0
+vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
+vadd4@CCV_OOE_CONFIG=discard_reserve_cond=0 memop_entries_peak=9
 vadd6  full_line=6
 vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
 swap   slot_reuse=2
@@ -1507,10 +1509,12 @@ fi
 # MA-5 (AR 345/347): a memop's credit stands for its MIU queue entry and
 # returns when its completion leaves (a miss's once its last line is sent, DA
 # rev 137, below), 10 a slot; OOE's select waits for one
-# (OI, efe09c78). vadd4 fills slot 0's 10 less OA 752's discard reserve:
-# ordinary memops hold 9, and only a bulk discard takes the 10th
-# (memop_entries_peak, above; OI-476, TI-957; contend's discard_reserved
-# bin, below, shows the 10th still taken).
+# (OI, efe09c78). vadd4 holds no store uncommitted and queues no discard,
+# so under OA 762's condition (discard_reserve_cond 1, the default) P0 keeps
+# no reserve and its ordinary memops fill all 10 (memop_entries_peak=10,
+# above). With the reserve kept unconditionally (vadd4@discard_reserve_cond=0)
+# they hold 9, OA 752's: only a bulk discard takes the 10th (OI-476, TI-957;
+# contend's discard_reserved bin, below, shows the 10th still taken).
 # --break memop-credit-on-take returns it as MIU takes the memop, as before:
 # vadd4 then holds up to 15 entries on slot 0, and MIU refuses each over 10.
 "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-on-take >"$B/kernel_memop-credit-on-take.log" 2>&1
@@ -1970,21 +1974,22 @@ fi
 # them; 59 with RCU's flopped ends as bnd_rx, AR's revs 300, 301; 58 with
 # ccv_lane_rcu_res's end at RCU zero-cycle, RA's rev 95; 59 with OOE's C9h,
 # OA's rev 372, TI's response OI-123; 58 with ooe_rcu_issue's end at RCU
-# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132) predswap's first st.pred has retired its first uop and not
+# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132; 74 with
+# the C++ blocks held CCV_RST_LAT = 2 cycles past rst_n, AR 598 (a)) predswap's first st.pred has retired its first uop and not
 # its second, and the warp resumes at the instruction, running its first
 # uop again, which both transfers allow. Resumed past it, the second uop is
 # lost. The cycle comes from a sweep of CCV_RAU_DEMOTE=at:<cycle>: if timing
 # moves it, crack_split falls to 0 here and the cycle is swept again.
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at72.log" 2>&1
-if [ "$(cover "$B/kernel_predswap_at72.log" crack_split)" = 1 ] &&
-   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at72.log"; then
-  say "predswap demoted between a st.pred's uops" "PASS (at:72, it resumes at the instruction)"
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at74.log" 2>&1
+if [ "$(cover "$B/kernel_predswap_at74.log" crack_split)" = 1 ] &&
+   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at74.log"; then
+  say "predswap demoted between a st.pred's uops" "PASS (at:74, it resumes at the instruction)"
 else
-  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at72.log"); crack_split=$(cover "$B/kernel_predswap_at72.log" crack_split)"
+  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at74.log"); crack_split=$(cover "$B/kernel_predswap_at74.log" crack_split)"
 fi
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
 if grep -q "^CHECK fet: restored warp 0 lane 0 at 1014, but it resumes at 1018" "$B/kernel_resume-mid.log"; then
-  say "--break resume-mid: past the split instruction" "PASS (predswap at:72)"
+  say "--break resume-mid: past the split instruction" "PASS (predswap at:74)"
 else
   bad "--break resume-mid" "a mid-instruction resume went unchecked: $(grep '^KERNEL' "$B/kernel_resume-mid.log")"
 fi
@@ -2365,6 +2370,36 @@ else
     say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr; control caught:$ctl)"
   else
     bad "coremark128, a CE on a parked line" "failed:$why"
+  fi
+fi
+# OA 765-766 (OI-485): a store-less bulk discard (a demotion's discard_all)
+# waits on one P0 memop credit's service, bound by CCV_P_TIMEOUT_MEMOP
+# (discard_wait_free_max); a discard with stores at MIU keeps 64. That bound
+# is loose, so the longest store-less wait is pinned here, on coremark128
+# with the MIU model and a warm MLC (RH's arm, where it was found: about 445
+# in the whole run, OI-485), 50,000 cycles of the partial oracle: under
+# 1,024 and reached, no discard late. Move the pin only by a register row
+# (OA 766). Control: the store-less bound at 64 (CCV_OOE_CONFIG) must fire.
+if [ ! -f "$ecco" ]; then
+  bad "coremark128: store-less discard wait (OA 766)" "no partial oracle ($ecco)"
+else
+  L="$B/kernel_cm128_dwait.log"
+  # The demotions are the discards: RAU at its defaults, not the pins above.
+  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  dw=$(cover "$L" discard_wait_free_max); dl=$(cover "$L" discard_wait_late)
+  why=""
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${dl:-x}" = 0 ] || why="$why discard_wait_late=${dl:-none}"
+  [ "${dw:-0}" -gt 64 ] || why="$why discard_wait_free_max=${dw:-none} (want >64: the bound unexercised)"
+  [ "${dw:-0}" -lt 1024 ] || why="$why discard_wait_free_max=$dw (want <1024)"
+  C="$B/kernel_cm128_dwait_ctl.log"
+  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_OOE_CONFIG=discard_wait_free_max=64 CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$C" 2>"$C.stderr"
+  cl=$(cover "$C" discard_wait_late)
+  if [ "${cl:-0}" -gt 0 ] && grep -aqF "(discard_wait_free)" "$C.stderr"; then :; else why="$why control-at-64-not-caught(discard_wait_late=${cl:-none})"; fi
+  if [ -z "$why" ]; then
+    say "coremark128: store-less discard wait (OA 766)" "PASS (50000 cycles, longest store-less wait $dw, pinned under 1024, none late; control at 64: $cl late)"
+  else
+    bad "coremark128: store-less discard wait (OA 766)" "failed:$why"
   fi
 fi
 rm -rf "$cb/o"
@@ -3437,11 +3472,15 @@ done
 # few kills leave enough completions at once. Scanned with OA 752's discard
 # reserve and MI's cap 1 with miu_pass's room (MA 681, 9e54e9490), 1000-3600
 # by 10, both controls tripping and the run finishing (OI-478, TI-958): the
-# DCU stub at 2080-2100 among others (2090, the middle; 1960 no longer
-# trips), the DCU model at 1160 only (2000 caught nowhere, already before the
-# reserve). These runs always take the MIU model, so the MIU's own
-# implementation does not choose the cycle. A timing move needs the scan again.
-kca=$(impl_pins kill-cmpl at=2090); kca=${kca#at=}
+# DCU stub at 2080-2100 among others (1960 no longer trips), the DCU model
+# at 1160 only (2000 caught nowhere, already before the reserve). Under RAU
+# model table A' (WA rev 277, WI-134) the DCU stub trips at 1240-1300, 1370,
+# 1430-1490, 1510, 1520, 2110 and 2170, not at 2090; under the table before
+# it, at 1460 but not 1450 or 1470: so 1460, which both hold (TI-968), and
+# rescan when either table moves. These runs always take the MIU model, so
+# the MIU's own implementation does not choose the cycle. A timing move needs
+# the scan again.
+kca=$(impl_pins kill-cmpl at=1460); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
   CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \

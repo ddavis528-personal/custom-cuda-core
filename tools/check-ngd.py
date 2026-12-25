@@ -233,6 +233,11 @@ MACRO_BASELINE = {
 # in-place coding and ooe_sched's SC 2 raise block, busy and wake and add
 # ooe_go's unmet_p, as interim caps at the depths OA-660 names, each only
 # falling from here; ooe_go's take and unmet_g are in FLOW_BASELINE.
+# DA via OA 774 (Daniel, 2026-12-22: "Yes I approve the increased interim
+# cap"): ooe_sched's block_cq03h rises from 27.4 to 27.95, the same 14 cells
+# and 22.5 NGD of cells as its 27.2 build, the rest the input's fanout (14
+# to 18 loads, ABC's NAND2 copies; OI-487, OA 771 (1)), revisited with the
+# other ratchet items.
 INTERIM_BASELINE = {
     "ooe_go": {"NGD-3 unmet_p_cq01h": 25.9},
     "ooe_mempl": {"NGD-3 gnt_cq01h": 25.65, "NGD-3 hq_cq02h": 25.65},
@@ -240,7 +245,7 @@ INTERIM_BASELINE = {
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.4, "NGD-3 busy_cq03h": 25.85,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.95, "NGD-3 busy_cq03h": 25.85,
                   "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
                   "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.55},

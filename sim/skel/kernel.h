@@ -25,6 +25,7 @@
 #ifndef CCV_SKEL_KERNEL_H
 #define CCV_SKEL_KERNEL_H
 
+#include "ccv_params.h"
 #include "machine.h"
 #include "oracle.h"
 
@@ -443,7 +444,11 @@ struct Kernel {
       "restore_stepback",
       // A bulk discard took the MIU credit an ordinary memop leaves it
       // (OA 752, OI-476, TI-957).
-      "discard_reserved", "admit_keyed", "cru_script_grid", "cru_script_refused",
+      "discard_reserved",
+      // OA 765-766: bulk discards past their wait bound (by kind, 64 with
+      // stores at MIU, CCV_P_TIMEOUT_MEMOP without), and the longest a
+      // store-less one waited, which check-kernel pins on coremark128.
+      "discard_wait_late", "discard_wait_free_max", "admit_keyed", "cru_script_grid", "cru_script_refused",
       "cru_script_launch_off", "cru_script_launch_on",
       // PF-66 (TI-830, AR 527): host_irq high a cycle, under CCV_CRU_IRQ_MASK.
       "host_irq",
@@ -550,6 +555,12 @@ std::string kernelName(const std::string &oracle_path);
 /// Call once per cycle, after every block has run it; it clears k.busy.
 struct KernelEnd {
   static constexpr uint64_t kReset = 2, kTail = 8;
+  /// The first cycle a block runs: rst_n lets go at kReset, and every
+  /// block's flops, as every repeater's, leave reset CCV_RST_LAT cycles on
+  /// (AR 598 (a), AR 600). Both hosts hold their C++ blocks to it, so a C++
+  /// block and an RTL one beside it start the same cycle. The reset tree's
+  /// stages (block z) are none until it exists.
+  static constexpr uint64_t kRelease = kReset + ccv::kRstLat;
   uint64_t quiet = 0, finish = 0;
   bool finished = false;
   /// Per slot, the cycles its sender saw a stall on a no_stall channel

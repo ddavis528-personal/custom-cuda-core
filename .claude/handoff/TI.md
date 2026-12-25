@@ -49,18 +49,22 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-963 at rev 950. Next TI-964.
-  TI-960 (WI-123/124 CG residue), TI-961/962 (drain: level attr, CCV_RST_LAT),
-  TI-963 (WI-130 (b): hosts add no stage; RAU model's kill_valid a cycle
-  late vs RTL; (a) reference is WA's).
-- ti-drain (worktree /home/user/ti-drain, gate-scratch/TI-drain), on ti-kwm:
-  4543019b2 schema `level` attr for ccv_miu_rau_drain (Sender/Receiver,
-  chk LEVEL, gen-top tie, check-top-wiring --mutate-level, --break
-  level-credit). UNTESTED: build + check-skel/kernel/top/sv-hosted after the
-  WA-42 gate; then gate (after ti-kwm lands) and write a row naming the
-  commit (WI-129 drops rau_admit's ties). Then CCV_RST_LAT=2 (AR 598 (a)):
-  rtl/phys second reset stage, hosts hold C++ blocks LAT less tree stages,
-  pins from reset release; PI, RI add their stage; IN's RST-2 check after.
+- Register: TI tab's last row TI-976 at rev 963. Next TI-977.
+- Tip bd1a4b5d4: the SYU RTL top swap LANDED (SCOPED PASS 40/40; TI-976).
+- CCV_RST_LAT = 2, the one push (worktree /home/user/ti-rst, branch ti-rst,
+  backup gate-scratch/TI-rst2 76056d014, on bd1a4b5d4): it carries TI's rpt
+  RST_STAGES pipe, gen-top, both hosts' kRelease, predswap 72 -> 74 and the
+  check-phys mutant; RI's RCU stage 34137a4c4; PI's PCA stage 98d9da5a9 (pca
+  block budget 241 of 242.6); DI's DCU stage bef8fcb81 and dcu cg unit
+  4a12170d7; TI's tb_cg_rpt RST_STAGES fix 7d08437a5 (TI-973); IN's
+  exemption baddf188a (AR 601/602: OOE unmeasured), 23c7a292e and the
+  selftest fix 66655e63a (IN-170, on rzr9cy). The first gate (76775d5b6)
+  failed only in check-cg, and all of those causes are now fixed. It WAITS ONLY on SI's
+  SYU reset stage faadcbd6a and top-bench fix c458584bb (syu read cycle 1),
+  which SI pushes to ccr-7261ed1e-8hpg29 after its gate and rings TI. Then:
+  merge, notice.py fresh, gate-push, answer IN RI PI DI SI OI AR.
+- ti-dcupf: DI-307 done (DI merged, b299c081b). TI-kc1460: WI gates it.
+- Worktrees ti-fan (SYU, landed) and ti-drain (ti-rstcg) are idle.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,

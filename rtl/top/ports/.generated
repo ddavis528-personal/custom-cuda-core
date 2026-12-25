@@ -26,6 +26,7 @@
   "ccv_rcu_ports.svh",
   "ccv_spm_cr.svh",
   "ccv_spm_ports.svh",
+  "ccv_syu_bist_ports.svh",
   "ccv_syu_cr.svh",
   "ccv_syu_ports.svh"
  ]
