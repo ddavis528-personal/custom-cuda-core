@@ -264,12 +264,12 @@ job_iface() {
   run "interface convention" ./tools/check-if.sh
   # The gate's own joins, cheap, in a section every run takes (OI-95, OI-101).
   run "gate scope map" python3 tools/gate-scope.py --selftest
-  # Every budget in its own block's rtl/<blk>/budget/ (Daniel, 2026-12-25):
-  # gate-scope reruns check-cg and check-ngd on that block alone, so an
-  # entry for another block's module, a budget outside budget/, or an entry
-  # left in an rtl/<name>.json index would escape it.
-  run "budgets in their own block's budget directory" python3 tools/ccv_budget.py --check
-  run "a budget outside its block's directory is refused" python3 tools/ccv_budget.py --selftest
+  # Every budget in its own block's rtl/<blk>/budget/, every override in its
+  # rtl/<blk>/waivers/ (2026-12-25): gate-scope reruns only that block, so an
+  # entry for another block's module, a file outside its directory, or an
+  # entry left in an rtl/<name>.json index would escape it.
+  run "budgets and overrides in their own block's directories" python3 tools/ccv_budget.py --check
+  run "a budget or override outside its block's directory is refused" python3 tools/ccv_budget.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
   # Its control (PI-14): no temp dir, and the fixture refuses to build

@@ -40,6 +40,19 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
+- IN FLIGHT (task 92, 2026-12-25, block-scoped budgets and waivers;
+  IN/rules.md has the user's words): in-formal ad6ece63c (SWEEP source
+  06245bab4 merged; its 6 new cg-waivers placed by ccv_budget --resolve,
+  cross-checked) + in-handoff's budget/ commits and the waivers/ rework.
+  The first gate (job ...212325-7656) was stopped unpushed when the user
+  asked for waivers/ apart from budget/. Next: merge into in-formal,
+  `ccv_budget.py --split` for the SWEEP's strays, gate-push once. On pass:
+  ff the hook checkout; IN row (IN-186) announcing rtl/<blk>/budget/
+  (*.ngd.json) and rtl/<blk>/waivers/ (every override and feedback
+  declaration), the index stubs, `--resolve` for a merge that conflicts
+  in rtl/<name>.json and `--split` for a file beside the RTL; Needs the
+  block owners (DI, MI, SI, WI, PI, OI, RI, EI, FI, LI) to merge rzr9cy
+  before their next override edit; ring them; SW FYI. Then report.
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2

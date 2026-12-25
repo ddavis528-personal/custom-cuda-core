@@ -194,16 +194,46 @@ def block_dirs(root=ROOT):
 
 
 # Block-scoped budgets (Daniel, 2026-12-25): rtl/<blk>/budget/ holds the
-# block's <module>.ngd.json and its share of every waiver and ratchet file,
-# each entry for a module under rtl/<blk>/ alone (tools/ccv_budget.py
-# --check, in iface). Only check-cg and check-ngd read them, so a change
-# there reruns those two on that block (cg@<blk>, ngd@<blk>) and on any
-# block whose RTL names one of its modules; the shared directories' (common,
-# clk, macro, and any rtl/ directory that is not a block) rerun every block.
-def budget_dirs(root=ROOT):
-    return ["rtl/%s/budget/" % d for d in sorted(os.listdir(os.path.join(root, "rtl")))
+# block's <module>.ngd.json, its architect's port budgets, and
+# rtl/<blk>/waivers/ every override (the user, the same day: "I actually
+# didn't want the waivers to be mixed in with the budgets"): its share of
+# every waiver and ratchet file, each entry for a module under rtl/<blk>/
+# alone (tools/ccv_budget.py --check, in iface), and its modules' CCV-L23
+# feedback declarations. check-cg and check-ngd read the budgets, so a
+# change there reruns those two on that block (cg@<blk>, ngd@<blk>) and on
+# any block whose RTL names one of its modules; the shared directories'
+# (common, clk, macro, and any rtl/ directory that is not a block) rerun
+# every block. A waivers file reruns only the sections that read it
+# (WAIVER_SECTIONS), for the same blocks.
+def budget_dirs(root=ROOT, sub="budget"):
+    return ["rtl/%s/%s/" % (d, sub) for d in sorted(os.listdir(os.path.join(root, "rtl")))
             if os.path.isdir(os.path.join(root, "rtl", d))
             and d not in ("generated", "lint", "top")]
+
+
+# Each override in rtl/<blk>/waivers/ and the sections that read it
+# (tools/ccv_budget.py's FILES; the selftest holds the two to each other).
+# The lint's (lint-rtl.py, s1d) run in every gate: they need nothing more.
+WAIVER_SECTIONS = {
+    "cg-waivers.json": ["cg"],
+    "cg-ratchet.json": ["cg"],
+    "array-cg-ratchet.json": ["cg"],
+    "size-ratchet.json": ["cg", "ngd"],   # check-ngd calls check-cg's size_fail
+    "ngd-ratchet.json": ["ngd"],
+    "ngd-fanout-baseline.json": ["ngd"],
+    "macro-waivers.json": ["ngd"],
+    "stage-ratchet.json": [],
+    "declare-ratchet.json": [],
+    "conn-ratchet.json": [],
+    "v95-ratchet.json": [],
+}
+# A <module>.feedback.json: the lint (s1d) reads every one; FEEDBACK_READERS
+# are the other code that names one, each run by its block's section here.
+FEEDBACK_READERS = {
+    "test/ooe/run-rtl.sh": "ooe",
+    "test/ooe/check-xloop-lag.py": "ooe",
+}
+FEEDBACK_SECTIONS = {"ooe": ["ooe_rtl"]}
 
 
 _SV_WORDS = {}
@@ -224,11 +254,13 @@ def _sv_words(root=ROOT):
     return _SV_WORDS[root]
 
 
-def budget_scope(d, root=ROOT):
+def budget_scope(d, root=ROOT, secs=("cg", "ngd")):
     blk = d.split("/")[1]
     blocks = block_dirs(root)
+    if not secs:
+        return []
     if blk not in blocks:
-        return ["cg", "ngd"]
+        return list(secs)
     sv = _sv_words(root)
     mine = sv.get(blk, (set(), set()))[0]
     # The generated top instances every block top; no measurement reads it
@@ -236,8 +268,19 @@ def budget_scope(d, root=ROOT):
     users = {blk} | {b for b, (_, w) in sv.items()
                      if b not in (blk, "top", "generated", "lint") and mine & w}
     if users - set(blocks):
-        return ["cg", "ngd"]
-    return ["%s@%s" % (s, b) for s in ("cg", "ngd") for b in sorted(users)]
+        return list(secs)
+    return ["%s@%s" % (s, b) for s in secs for b in sorted(users)]
+
+
+def waiver_map(root=ROOT):
+    """MAP's entries for the waivers directories: each override file by
+    name, then the directory (its feedback declarations)."""
+    out = []
+    for d in budget_dirs(root, "waivers"):
+        blk = d.split("/")[1]
+        out += [(d + f, budget_scope(d, root, secs)) for f, secs in WAIVER_SECTIONS.items()]
+        out.append((d, list(FEEDBACK_SECTIONS.get(blk, []))))
+    return out
 
 MAP = [
     # The sources of truth everything is generated from, and the gate itself.
@@ -423,9 +466,8 @@ MAP = [
     # so dec_unit runs too.
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats", "dec_unit"]),
     ("sim/", ALL),
-    # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
-    ("rtl/declare-ratchet.json", ["s1d"]),
-    ("rtl/v95-ratchet.json", ["s1d"]),
+    ("rtl/declare-ratchet.json", ["iface"]),
+    ("rtl/v95-ratchet.json", ["iface"]),
     # The budget files' old homes, rtl/<name>.json, stay as empty indexes:
     # tools/ccv_budget.py --check (iface) fails one that holds an entry, and
     # nothing reads them (Daniel, 2026-12-25). WAIVER_READERS in the
@@ -437,8 +479,8 @@ MAP = [
     ("rtl/ngd-ratchet.json", ["iface"]),
     ("rtl/ngd-fanout-baseline.json", ["iface"]),
     ("rtl/macro-waivers.json", ["iface"]),
-    ("rtl/stage-ratchet.json", ["s1d"]),
-    ("rtl/conn-ratchet.json", ["s1d"]),
+    ("rtl/stage-ratchet.json", ["iface"]),
+    ("rtl/conn-ratchet.json", ["iface"]),
     # The lint's fixtures: the lint alone reads them (check-1d, s1d). Every
     # other walk of rtl/ skips rtl/lint/ (check-cg's DESIGN_SKIP, the lint's
     # module_index) or cannot see a fixture; LINT_FIXTURE_GUARDS in the
@@ -446,7 +488,7 @@ MAP = [
     # module named as a design module check-cg would find first, no
     # ccv_<block> top that ccv_links would count (Daniel, 2026-12-25).
     ("rtl/lint/", ["s1d"]),
-] + [(d, budget_scope(d)) for d in budget_dirs()] + [
+] + [(d, budget_scope(d)) for d in budget_dirs()] + waiver_map() + [
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
     # globs and test/rcu/cg-units.json), RI's benches, and the sections that
     # read the generated wrapper that instantiates ccv_rcu (RI-33,
@@ -987,8 +1029,12 @@ WAIVER_READERS = {
     "rtl/ngd-ratchet.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
     "rtl/ngd-fanout-baseline.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
     "rtl/macro-waivers.json": {"tools/check-ngd.py", "tools/ccv_budget.py"},
-    "rtl/stage-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
-    "rtl/conn-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
+    "rtl/stage-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh", "tools/ccv_budget.py"},
+    "rtl/conn-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh", "tools/ccv_budget.py"},
+    "rtl/declare-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh", "tools/ccv_budget.py",
+                                 "tools/split-decl-init.py"},
+    "rtl/v95-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh", "tools/ccv_budget.py",
+                             "tools/split-decl-init.py"},
 }
 
 
@@ -1006,6 +1052,27 @@ def waiver_reader_problems(files):
             if base in "\n".join(code_lines(t)):
                 bad.append("%s names %s, which the map scopes to its readers %s alone"
                            % (p, f, ", ".join(sorted(readers))))
+    return bad
+
+
+FEEDBACK_KNOWN = {"tools/lint-rtl.py", "tools/check-1d.sh", "tools/ccv_budget.py", GATE_SCOPE}
+
+
+def feedback_reader_problems(files):
+    """FEEDBACK_READERS: every code file but the lint's own that names a
+    <module>.feedback.json is listed, and its block's sections run it."""
+    bad = []
+    for p, t in sorted(files.items()):
+        if p in FEEDBACK_KNOWN or p.endswith((".patch", ".diff")):
+            continue
+        if ".feedback.json" in "\n".join(code_lines(t)) and p not in FEEDBACK_READERS:
+            bad.append("%s names a .feedback.json: list it in FEEDBACK_READERS, with the "
+                       "sections that run it in FEEDBACK_SECTIONS" % p)
+    for p, blk in sorted(FEEDBACK_READERS.items()):
+        secs = FEEDBACK_SECTIONS.get(blk, [])
+        if not secs or not set(secs) <= set(scope_of(p)):
+            bad.append("%s reads a feedback declaration, but FEEDBACK_SECTIONS[%r] = %s is "
+                       "not a section its own path runs (%s)" % (p, blk, secs, scope_of(p)))
     return bad
 
 
@@ -1119,10 +1186,40 @@ def selftest():
     # reruns check-cg and check-ngd on that block; the shared directories,
     # every block; an index file, only the layout check; and a block whose
     # RTL names another's module reruns with it.
-    s, _ = scope(["rtl/miu/budget/miu_rec.ngd.json", "rtl/miu/budget/cg-waivers.json"])
+    s, _ = scope(["rtl/miu/budget/miu_rec.ngd.json"])
     expect(s == ordered(set(ALWAYS) | {"cg@miu", "ngd@miu"}), "a miu budget's scope: %s" % s)
-    s, _ = scope(["rtl/common/budget/cg-waivers.json"])
+    s, _ = scope(["rtl/common/budget/ccv_common_csa.ngd.json"])
     expect(s != ALL and {"cg", "ngd"} <= set(s), "a common budget's scope: %s" % s)
+    # A waivers file (the user, 2026-12-25): its readers' sections alone, on
+    # its block; the lint's and a feedback declaration, the gate's ALWAYS;
+    # OOE's declarations, its RTL bench too.
+    for f, want in (("rtl/miu/waivers/cg-waivers.json", {"cg@miu"}),
+                    ("rtl/miu/waivers/cg-ratchet.json", {"cg@miu"}),
+                    ("rtl/miu/waivers/ngd-ratchet.json", {"ngd@miu"}),
+                    ("rtl/miu/waivers/macro-waivers.json", {"ngd@miu"}),
+                    ("rtl/miu/waivers/size-ratchet.json", {"cg@miu", "ngd@miu"}),
+                    ("rtl/miu/waivers/stage-ratchet.json", set()),
+                    ("rtl/miu/waivers/conn-ratchet.json", set()),
+                    ("rtl/dcu/waivers/dcu_bctl.feedback.json", set()),
+                    ("rtl/ooe/waivers/ccv_ooe.feedback.json", {"ooe_rtl"}),
+                    ("rtl/common/waivers/cg-waivers.json", {"cg"})):
+        s, _ = scope([f])
+        expect(s == ordered(set(ALWAYS) | want), "%s's scope: %s, not %s" % (
+            f, s, sorted(set(ALWAYS) | want)))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "ccv_budget", os.path.join(ROOT, "tools", "ccv_budget.py"))
+    bm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bm)
+    expect(set(WAIVER_SECTIONS) == set(bm.FILES),
+           "WAIVER_SECTIONS and ccv_budget.FILES differ: %s"
+           % sorted(set(WAIVER_SECTIONS) ^ set(bm.FILES)))
+    expect(bm.WAIVERS == "waivers", "ccv_budget's waivers directory is not the map's")
+    fsrc = tracked_text()
+    for x in feedback_reader_problems(fsrc):
+        bad.append("feedback readers: %s" % x)
+    fsrc["test/miu/new-reader.sh"] = "cat rtl/miu/waivers/miu_x.feedback.json\n"
+    expect(feedback_reader_problems(fsrc), "a planted reader of a feedback declaration passed")
     s, _ = scope(["rtl/cg-waivers.json"])
     expect(s == ordered(ALWAYS), "an index file's scope: %s" % s)
     s, _ = scope(["tools/ccv_budget.py"])
@@ -1140,6 +1237,12 @@ def selftest():
         expect(got == ["cg@aaa", "cg@bbb", "ngd@aaa", "ngd@bbb"],
                "a budget's users: the blocks that instance its modules, not a comment "
                "or the top: %s" % got)
+        got = dict(waiver_map(root=t))
+        expect(got.get("rtl/aaa/waivers/cg-waivers.json") == ["cg@aaa", "cg@bbb"]
+               and got.get("rtl/aaa/waivers/ngd-ratchet.json") == ["ngd@aaa", "ngd@bbb"]
+               and got.get("rtl/aaa/waivers/stage-ratchet.json") == []
+               and got.get("rtl/aaa/waivers/") == [],
+               "a waivers file's scope: its readers on its users: %s" % got)
     # Block-qualified sections (Daniel, 2026-12-25): the unqualified one
     # covers its qualified ones; a meet keeps a block only where every base
     # needs it; the meet of two different blocks' scopes runs neither.

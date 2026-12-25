@@ -551,7 +551,9 @@ helps us to see how many cycles the loop takes. The right place for the
 waiver is on the check that uses the naming to verify alignment - the
 waiver can then be specific to the feedback alignment that we expect").
 
-A declaration lives beside the module's RTL, in `<module>.feedback.json`:
+A declaration lives in the `waivers/` directory beside the module's RTL, in
+`<module>.feedback.json` (`rtl/<blk>/waivers/`, with every other override;
+the user, 2026-12-25):
 `{"reads": {"<reader>": {"from": {"<read>": <stages ahead>, ...}, "loop":
 ["<R0>", ..., "<Rk>"], "by": "OA", "date": "…", "why": "…"}}}`, one entry
 per reading net. The lint refuses it, and the stage skip stays reported,
@@ -834,9 +836,9 @@ modules only. And a hop may cross a child through one of
 its registers, `"<inst>.<input>><register>><output>"`, where the input
 reaches that register's next value or enable and the register reaches the
 output, each combinationally (`reference_rhp.sv`); `bad_conn4.sv` holds
-both refusals. A `<module>.feedback.json` beside no
-`.sv` defining its module is refused, since the lint would never read it
-(MI-44). `reference_pp.sv` holds both;
+both refusals. A `<module>.feedback.json` whose `waivers/` directory sits
+beside no `.sv` defining its module is refused, since the lint would never
+read it (MI-44), and so is one outside a `waivers/` directory. `reference_pp.sv` holds both;
 `bad_conn2.sv`'s untraced hop and helper feeding a second register are
 refused.
 
@@ -1311,7 +1313,7 @@ breaks them fails in any bench, not only the one that knew the rule.
     none. A unit counts the children it flattens; those it blackboxes are
     counted by their own units.
 - **By waiver, last.** `rtl/cg-waivers.json` (its entries in each block's
-  `rtl/<blk>/budget/cg-waivers.json`) holds one entry per module,
+  `rtl/<blk>/waivers/cg-waivers.json`) holds one entry per module,
   rule and register, with who wrote it, when, and why the rule cannot or
   should not be met, citing what was measured. A block architect may waive
   the module-level limits, but such a waiver is always provisional, and it
@@ -1516,9 +1518,10 @@ over that output's own budget is NGD-2's, not counted again here.
 **One budget file per module, in its block's `budget/` directory**, in one
 format, listing only its non-default ports: `rtl/ooe/budget/ooe_rs.ngd.json`
 for `rtl/ooe/ooe_rs.sv`, say, or `rtl/clk/budget/ccv_common_clk.ngd.json`
-(Daniel, 2026-12-25: every budget, waiver and ratchet entry lives in its own
-block's `rtl/<blk>/budget/`, and a change there regates that block alone;
-see "Where budgets live", below). An example:
+(Daniel, 2026-12-25: every budget lives in its own block's
+`rtl/<blk>/budget/`, every waiver and ratchet entry in its
+`rtl/<blk>/waivers/`, and a change there regates that block alone; see
+"Where budgets live", below). An example:
 
 ```json
 {
@@ -1757,16 +1760,29 @@ register), each awaiting a copy. The list only shrinks: an entry that now meets 
 that was not there when its rule was made, is refused. A design module no
 unit measures is refused.
 
-**Where budgets live** (Daniel, 2026-12-25). Each of `rtl/cg-waivers.json`,
-`rtl/cg-ratchet.json`, `rtl/array-cg-ratchet.json`, `rtl/size-ratchet.json`,
-`rtl/ngd-ratchet.json`, `rtl/ngd-fanout-baseline.json` and
-`rtl/macro-waivers.json` keeps only its rules (`_comment`); its entries live
-in `rtl/<blk>/budget/` under the same file name, one file per block, and
-every `<module>.ngd.json` sits beside them. A block's directory holds only
-entries for its own block's modules (units for `size-ratchet.json`), so a
-change there reruns check-cg and check-ngd on that block alone, with any
-other block whose RTL instances its modules; the shared directories
-(`rtl/common/`, `rtl/clk/`, `rtl/macro/` and the rest) rerun every block.
+**Where budgets and waivers live** (Daniel, 2026-12-25; the user, the same
+day: "I actually didn't want the waivers to be mixed in with the budgets").
+A block's port budgets, its `<module>.ngd.json` files, live in
+`rtl/<blk>/budget/` and nothing else does. Every override lives in
+`rtl/<blk>/waivers/`: each of `rtl/cg-waivers.json`, `rtl/cg-ratchet.json`,
+`rtl/array-cg-ratchet.json`, `rtl/size-ratchet.json`,
+`rtl/ngd-ratchet.json`, `rtl/ngd-fanout-baseline.json`,
+`rtl/macro-waivers.json` and the lint's `rtl/stage-ratchet.json`,
+`rtl/declare-ratchet.json`, `rtl/conn-ratchet.json` and
+`rtl/v95-ratchet.json` keeps only its rules (`_comment`), its entries in
+`rtl/<blk>/waivers/` under the same file name, one file per block; the
+block's CCV-L23 `<module>.feedback.json` declarations sit beside them. A
+block's directories hold only its own modules' entries (units for
+`size-ratchet.json`, parents for `conn-ratchet.json`), so a change there
+reruns only the sections that read that file, on that block alone, with any
+other block whose RTL instances its modules: a budget reruns check-cg and
+check-ngd, `cg-waivers.json` check-cg, `ngd-ratchet.json` check-ngd, a lint
+ratchet or a feedback declaration the lint (in every gate) and, for OOE's
+declarations, its RTL bench. The shared directories (`rtl/common/`,
+`rtl/clk/`, `rtl/macro/` and the rest) rerun every block. The lint's
+fixtures keep their declarations in `rtl/lint/waivers/`, and
+`sim/rau/rtl-wip/` in its own `waivers/`. `*.tp.txt`, the test-port reset
+lists, stay beside the RTL: they are a block's ports, not a waiver.
 `tools/ccv_budget.py --check`, in every gate, refuses anything else, and
 `--split` moves stray entries home after a merge; `--resolve` settles a
 merge that conflicts in an old `rtl/<name>.json`, applying the branch's

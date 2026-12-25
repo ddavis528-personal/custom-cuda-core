@@ -52,6 +52,23 @@
   block_selection (own modules, partition structure, word closure, unit
   blackboxes) with block_selection_selftest (3 mutants killed). The index
   files keep only `_comment` and map to iface alone.
+  Then the user, the same day: "I actually didn't want the waivers to be
+  mixed in with the budgets. Should we have another separate sub-directory
+  for waivers? This could include all overrides for CG, NGD, and lint
+  (including stage feedback)"; picked `rtl/<blk>/waivers/` for all
+  (*.tp.txt stays beside the RTL: TI's ccv_links reads it as ports). Built:
+  budget/ holds *.ngd.json only; waivers/ the seven CG/NGD files, the four
+  lint ratchets (stage, declare, conn by "parent", v95; FILES kinds
+  "list:<field>") and *.feedback.json (module defined by a .sv in the
+  waivers dir's parent; rtl/lint/waivers/ and sim/rau/rtl-wip/waivers/ too).
+  lint-rtl: feedback_decls reads <dir>/waivers/, check_orphan_feedback
+  refuses one outside waivers/ (check-1d control), ratchets load through
+  ccv_budget (ratchet_load/ratchet_home). gate-scope: WAIVER_SECTIONS per
+  file (cg-*: cg; ngd-*, macro: ngd; size: both; lint ratchets: none),
+  qualified by the block's users; the dir itself (feedback) gets
+  FEEDBACK_SECTIONS (ooe: ooe_rtl) with a FEEDBACK_READERS guard; 6 gate-
+  scope mutants and the lint feedback-path mutant killed. The first gate
+  (job ...212325-7656) was stopped before it pushed, so agents migrate once.
 
 Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
 container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:

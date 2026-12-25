@@ -29,6 +29,42 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_BUDGET = []
+
+
+def budget():
+    """tools/ccv_budget.py, loaded once: the ratchets' block-scoped files."""
+    if not _BUDGET:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ccv_budget", os.path.join(ROOT, "tools", "ccv_budget.py"))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        _BUDGET.append(m)
+    return _BUDGET[0]
+
+
+def ratchet_load(state, key):
+    """A ratchet's entries. Its global path, rtl/<name>, is an index: the
+    entries live in each block's rtl/<blk>/waivers/<name> (tools/ccv_budget.py;
+    2026-12-25). Any other path (a fixture's) is read as it is."""
+    p, name = state["path"], os.path.basename(state["path"])
+    kind = "list" if key == "entries" else "dict"
+    if os.path.abspath(p) == os.path.join(ROOT, "rtl", name) and name in budget().FILES:
+        return budget().load(name, key)
+    if not os.path.exists(p):
+        return [] if kind == "list" else {}
+    return json.load(open(p)).get(key, [] if kind == "list" else {})
+
+
+def ratchet_home(state, module):
+    """Where a ratchet's entry for module lives, for a finding's path."""
+    p, name = state["path"], os.path.basename(state["path"])
+    if os.path.abspath(p) == os.path.join(ROOT, "rtl", name) and name in budget().FILES:
+        if "where" not in state:
+            state["where"] = budget().resolver(ROOT)
+        return "rtl/%s/%s/%s" % (state["where"](module) or "<blk>", budget().WAIVERS, name)
+    return os.path.relpath(p, ROOT)
 
 # SCOPES
 #
@@ -264,9 +300,7 @@ _stage_ratchet = {"path": STAGE_RATCHET, "baseline": STAGE_BASELINE, "mods": Non
 
 def stage_ratchet():
     if _stage_ratchet["mods"] is None:
-        p = _stage_ratchet["path"]
-        _stage_ratchet["mods"] = (json.load(open(p)).get("modules", {})
-                                  if os.path.exists(p) else {})
+        _stage_ratchet["mods"] = ratchet_load(_stage_ratchet, "modules")
     return _stage_ratchet["mods"]
 
 
@@ -288,9 +322,8 @@ DECL_KEYWORDS = r"(?:int|integer|logic|bit|reg|byte|shortint|longint|wire|genvar
 
 def declare_ratchet():
     if _declare["entries"] is None:
-        p = _declare["path"]
         _declare["entries"] = {(e["path"], e["module"], e["name"]) for e in
-                               (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+                               ratchet_load(_declare, "entries")}
     return _declare["entries"]
 
 
@@ -431,12 +464,16 @@ IDENT_RE = re.compile(r"\b[a-z]\w*\b")
 # function, declared in the module or a package, called as name(...)): the
 # call is logic, not a net or a register; its arguments still count (OI-226
 # (a)).
+# Every override, a feedback declaration included, lives in the waivers
+# directory beside the RTL it excuses (tools/ccv_budget.py).
+FEEDBACK_DIR = "waivers"
 READ_RE = re.compile(r"(?<![$`'])\b[a-z]\w*\b(?!\s*\()")
 
 
 def feedback_decls(dirpath, module):
-    """(path, reads, bypass, table) from <module>.feedback.json."""
-    p = os.path.join(dirpath, module + ".feedback.json")
+    """(path, reads, bypass, table) from <module>.feedback.json, in the
+    waivers directory beside the module's RTL (the user, 2026-12-25)."""
+    p = os.path.join(dirpath, FEEDBACK_DIR, module + ".feedback.json")
     if not os.path.exists(p):
         return None, {}, {}, {}
     d = json.load(open(p))
@@ -2684,8 +2721,7 @@ def unit_modules():
 
 def conn_ratchet():
     if _conn["entries"] is None:
-        p = _conn["path"]
-        _conn["entries"] = (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])
+        _conn["entries"] = ratchet_load(_conn, "entries")
     return _conn["entries"]
 
 
@@ -4257,7 +4293,9 @@ def control_named(home, name):
 
 def check_orphan_feedback(roots=("rtl",)):
     """A <module>.feedback.json the lint never reads is a silent pass
-    (MI-44): its module must be defined in a .sv file beside it."""
+    (MI-44): it lives in the waivers directory beside its module's RTL
+    (the user, 2026-12-25), and its module must be defined in a .sv file
+    there."""
     F = []
     for r in roots:
         for d, _, fns in os.walk(os.path.join(ROOT, r)):
@@ -4265,36 +4303,45 @@ def check_orphan_feedback(roots=("rtl",)):
             for fn in sorted(fns):
                 if not fn.endswith(".feedback.json"):
                     continue
+                rel = os.path.relpath(os.path.join(d, fn), ROOT)
+                if os.path.basename(d) != FEEDBACK_DIR:
+                    F.append(Finding("CCV-L23", rel, 1,
+                                     "%s lives in %s/%s/ now (the user, 2026-12-25): the lint "
+                                     "never reads it here, so it is refused; run python3 "
+                                     "tools/ccv_budget.py --split" % (
+                                         fn, os.path.relpath(d, ROOT), FEEDBACK_DIR)))
+                    continue
                 if defined is None:
                     defined = set()
-                    for g in fns:
+                    up = os.path.dirname(d)
+                    for g in sorted(os.listdir(up)):
                         if g.endswith((".sv", ".v")):
                             defined |= set(n for _, _, n, _ in module_spans(
-                                strip_comments(open(os.path.join(d, g)).read())))
+                                strip_comments(open(os.path.join(up, g)).read())))
                 mod = fn[:-len(".feedback.json")]
                 if mod not in defined:
-                    F.append(Finding("CCV-L23", os.path.relpath(os.path.join(d, fn), ROOT), 1,
-                                     "%s is declared for module %s, which no .sv beside it "
-                                     "defines: the lint never reads it, so it is refused "
-                                     "until the module lands with it (MI-44)" % (fn, mod)))
+                    F.append(Finding("CCV-L23", rel, 1,
+                                     "%s is declared for module %s, which no .sv beside its "
+                                     "waivers directory defines: the lint never reads it, so "
+                                     "it is refused until the module lands with it (MI-44)"
+                                     % (fn, mod)))
     return F
-
 
 def check_conn_ratchet():
     """rtl/conn-ratchet.json only shrinks: an entry not in the baseline is
     refused, and so is one this run no longer finds, in a module it read."""
     F = []
-    rel = os.path.relpath(_conn["path"], ROOT)
     p = _conn["baseline"]
     base = {conn_key(e) for e in (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
     for e in conn_ratchet():
         k = conn_key(e)
+        rel_k = ratchet_home(_conn, k[0])
         if k not in base:
-            F.append(Finding("CCV-L23", rel, 1, "%s.%s %s was not on the list when the "
+            F.append(Finding("CCV-L23", rel_k, 1, "%s.%s %s was not on the list when the "
                              "connection check was made; the list only shrinks" % k[:3]))
         elif k[0] in _conn["seen"] and k not in _conn["found"]:
-            F.append(Finding("CCV-L23", rel, 1, "%s.%s %s now meets the rule, or is gone: "
-                             "remove it from %s" % (k[0], k[1], k[2], rel)))
+            F.append(Finding("CCV-L23", rel_k, 1, "%s.%s %s now meets the rule, or is gone: "
+                             "remove it from %s" % (k[0], k[1], k[2], rel_k)))
     return F
 
 
@@ -4344,19 +4391,19 @@ def check_stage_ratchet():
     when the rule was made is refused, and so is one whose net is now
     tagged or gone, in a module this run read."""
     F = []
-    rel = os.path.relpath(_stage_ratchet["path"], ROOT)
     p = _stage_ratchet["baseline"]
     base = json.load(open(p)).get("modules", {}) if os.path.exists(p) else {}
     for mod, nets in sorted(stage_ratchet().items()):
+        rel_k = ratchet_home(_stage_ratchet, mod)
         for net in nets:
             if net not in base.get(mod, []):
-                F.append(Finding("CCV-L29", rel, 1,
+                F.append(Finding("CCV-L29", rel_k, 1,
                                  "%s %s was not on the list when the rule was made; "
                                  "the list only shrinks" % (mod, net)))
             elif mod in _stage_ratchet["seen"] and (mod, net) not in _stage_ratchet["found"]:
-                F.append(Finding("CCV-L29", rel, 1,
+                F.append(Finding("CCV-L29", rel_k, 1,
                                  "%s %s now meets the rule, or is gone: remove it from "
-                                 "%s" % (mod, net, rel)))
+                                 "%s" % (mod, net, rel_k)))
     return F
 
 
@@ -4370,12 +4417,13 @@ def check_declare_ratchet():
     base = {(e["path"], e["module"], e["name"]) for e in
             (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
     for k in sorted(declare_ratchet()):
+        rel_k = ratchet_home(_declare, k[1])
         if k not in base:
-            F.append(Finding("CCV-L30", rel, 1, "%s %s %s was not on the list when the rule "
+            F.append(Finding("CCV-L30", rel_k, 1, "%s %s %s was not on the list when the rule "
                              "was made; the list only shrinks" % k))
         elif (k[0], k[1]) in _declare["seen"] and k not in _declare["found"]:
-            F.append(Finding("CCV-L30", rel, 1, "%s %s %s is now declared before use, or is "
-                             "gone: remove it from %s" % (k + (rel,))))
+            F.append(Finding("CCV-L30", rel_k, 1, "%s %s %s is now declared before use, or is "
+                             "gone: remove it from %s" % (k + (rel_k,))))
     sl = _declare["slang"]
     if not declare_ratchet() and os.path.exists(sl) and \
             "--allow-use-before-declare" in open(sl).read():
@@ -4415,9 +4463,8 @@ _v95 = {"path": V95_RATCHET, "baseline": V95_BASELINE, "entries": None,
 
 def v95_ratchet():
     if _v95["entries"] is None:
-        p = _v95["path"]
         _v95["entries"] = {(e["path"], e["module"], e["name"]) for e in
-                           (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+                           ratchet_load(_v95, "entries")}
     return _v95["entries"]
 
 
@@ -4493,17 +4540,17 @@ def check_v95_ratchet():
     """CCV-L31's ratchet only shrinks: an entry not in the baseline is
     refused, and so is one this run no longer finds in a module it read."""
     F = []
-    rel = os.path.relpath(_v95["path"], ROOT)
     p = _v95["baseline"]
     base = {(e["path"], e["module"], e["name"]) for e in
             (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
     for k in sorted(v95_ratchet()):
+        rel_k = ratchet_home(_v95, k[1])
         if k not in base:
-            F.append(Finding("CCV-L31", rel, 1, "%s %s %s was not on the list when the rule "
+            F.append(Finding("CCV-L31", rel_k, 1, "%s %s %s was not on the list when the rule "
                              "was made; the list only shrinks" % k))
         elif (k[0], k[1]) in _v95["seen"] and k not in _v95["found"]:
-            F.append(Finding("CCV-L31", rel, 1, "%s %s %s is now a plain declaration, or is "
-                             "gone: remove it from %s" % (k + (rel,))))
+            F.append(Finding("CCV-L31", rel_k, 1, "%s %s %s is now a plain declaration, or is "
+                             "gone: remove it from %s" % (k + (rel_k,))))
     return F
 
 
