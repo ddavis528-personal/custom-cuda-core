@@ -2505,10 +2505,13 @@ rm -rf "$cb/o"
 # (kill_fixed_max: landing to kill_ack), each CHECKed in every run at its
 # provisional bound (CCV_OOE_CONFIG drain_fixed_max 18, kill_fixed_max 16:
 # twice the worst over the corpus and RAU's burst sweep, 9 on contend at
-# CCV_RAU_DEMOTE=at:3000 and 8 on rokill). The decode queue's longest full
+# CCV_RAU_DEMOTE=at:3000 and 8 on rokill, measured before CCV_RST_LAT = 2;
+# contend's is 4 since, 5 at at:2950, over at:2900-4000, SW-23). The decode queue's longest full
 # stall with none leaving (decq_stuck_max) is CHECKed at OA 593's 2 x
 # P_TIMEOUT_MEM + DRAIN_FIXED and pinned here on transp4 (43) under 86; move
-# a pin only by a register row. Controls: each bound at 4 must fire, and
+# a pin only by a register row. Controls: KILL_FIXED's bound at 4 and
+# DRAIN_FIXED's at 2 must fire (contend's drain is 4 at CCV_RST_LAT = 2,
+# so a bound of 4 no longer fires, SW-23; 2 does at every point), and
 # rename stalled (inject_rename_stall, its credits never returning) must
 # fire the decode-queue CHECK at its default.
 E0="env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX"
@@ -2525,10 +2528,10 @@ fc() {   # log late-bin pattern: the control caught
 }
 L="$B/kernel_dfix"
 $E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.log" 2>&1
-$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 CCV_OOE_CONFIG=drain_fixed_max=4 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.ctl.log" 2>&1
+$E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:3000 CCV_OOE_CONFIG=drain_fixed_max=2 "$SKEL" --kernel build/oracle/contend/oracle.jsonl >"$L.ctl.log" 2>&1
 why=$(fx drain "$L.log" drain_fixed_max drain_fixed_late 1 19)
-fc "$L.ctl.log" drain_fixed_late "over drain_fixed_max 4" || why="$why control-at-4-not-caught"
-if [ -z "$why" ]; then say "contend, RAU burst: DRAIN_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" drain_fixed_max), under 18; control at 4 caught)"
+fc "$L.ctl.log" drain_fixed_late "over drain_fixed_max 2" || why="$why control-at-2-not-caught"
+if [ -z "$why" ]; then say "contend, RAU burst: DRAIN_FIXED (OA 587)" "PASS (own cycles $(cover "$L.log" drain_fixed_max), under 18; control at 2 caught)"
 else bad "contend, RAU burst: DRAIN_FIXED (OA 587)" "failed:$why"; fi
 L="$B/kernel_kfix"
 $E0 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl >"$L.log" 2>&1
