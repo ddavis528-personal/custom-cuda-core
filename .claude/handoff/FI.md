@@ -89,6 +89,14 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    a block cannot see the oracle's directory: raised to TI). FA wants
    coremark32priv/128priv at 2 iterations, warm, BTFN (scratchpad warm/).
    TI-982 (ptgt send at U) waits on F18 and TI's gated commit.
+   Pushed d18c71645 (F17 (8) + ret bins). Reported at FI rev 73:
+   coremark32priv N=2 warm predict-correct 62.6% (fwd 11672, bwd 13320,
+   div 0, ind 238 warm); coremark128priv N=2 OOM at 13.9 GB alone (told TI:
+   risk on aef249189). FA to confirm the ckpt_full warm reading.
+   TI-881 (f0459d9b4) reviewed in scratch /home/user/fi-881 (FI rev 72):
+   8 of FI-15's 9 finish order ok, spinwait STOP; merge it, and switch
+   warm_pc_ to k.orcs[0].warm_pc (CCV_FET_WARM_PC a knob over it; the
+   fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
@@ -103,5 +111,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 71, FA 195, AR 625, FET spec tab 152, Conventions 24, TI 970, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 73, FA 195, AR 625, FET spec tab 152, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
