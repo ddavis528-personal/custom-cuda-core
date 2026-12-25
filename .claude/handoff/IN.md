@@ -53,11 +53,23 @@ state and TI's handover list: search it, don't read it whole).
   c458b6cde; scope report map gap). Last IN row now IN-178 (rev 159, node
   m8yvbw8rqgz.164126). First stale-release flags: WA, WI, SI, PI, MA (row
   only if flagged again).
-- GATING: MI-262 / MA 707 outside-leg CCV-L23 form ("outside": through/out/back; IN-180, IN-181): lint-rtl verify_leg, rtl/lint reference_lg*, bad_conn15, check-1d, style doc. After the push: IN row Re MA 707 (structure only, no cycle sum: DCU latency varies; corrects IN-180), ring MA and MI. Then remove /home/user/in-leg (scratch on gate-scratch/MI-top).
+- GATING: MI-262 / MA 707 outside-leg CCV-L23 form ("outside": through/out/back; IN-180, IN-181): lint-rtl verify_leg, rtl/lint reference_lg*, bad_conn15, check-1d, style doc. After the push: IN row Re MA 707 (structure only, no cycle sum: DCU latency varies; corrects IN-180), ring MA and MI. Then remove /home/user/in-leg (scratch on gate-scratch/MI-top). MA 709 (rev 700): MA signs ids.qid for both blocks; retire the form once ccv_top checks the loop (a later IN task).
+- BUILT (Daniel 2026-12-25, tighten scope wherever possible; task 91): gate-scope
+  content-aware scopes (verify.sh per job, lint-rtl API closure, gate-scope self
+  -> iface + base map union, rtl/lint -> s1d + fixture guards); selftest + 13
+  mutants killed. Push after the outside-leg gate (its first push runs ALL under
+  the old map). Then IN row (FYI, no ring). Ruling in IN/rules.md.
 - IN FLIGHT SW-21 (high: SWEEP-20 not complete until CI is green): CI split
   into gate (rest) --skip cg / gate (cg) --only cg + gate job joining with
   gate-combine.py --clean --commit --cache-into (57cc9bb04, pushed 3fc9a5c84).
-  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 10 min).
+  Measuring: dispatch run 51710336318 on rzr9cy (watch task polls 5 min).
+  cg half 3h16m (its cg section passed; heavy-lock wait 13549 s summed),
+  red only on check-docs `rtl/generated` on a branch's fresh clone (the
+  2026-12-21 weekly's cause too; release trees carry generated files).
+  Fix 78fa37874 rides with task 91's push; redispatch after for green.
+  Rest half 4h40m (ngd 4h17m of it) -> ngd its own job (three parts,
+  committed after 78fa37874). IN row Re SW-21 + ring SW only once the
+  redispatched three-part run is green (times, SPLIT CLEAN PASS).
   When it ends: IN row with both halves' times (cg alone no longer reuses
   ngd's netlists), say whether ready for SWEEP-21's release; ring SW. If a
   half nears 5 h: split cg or ngd by units instead. IN-179 (rev 160, last

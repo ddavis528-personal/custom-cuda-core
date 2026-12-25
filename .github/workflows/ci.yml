@@ -6,15 +6,16 @@
 # own. A check that lives only in CI cannot be run before pushing, which is
 # when it would actually save time.
 #
-# Two jobs, one gate (SW-21): a GitHub-hosted job ends at 6 h, and the clean
+# Three jobs, one gate (SW-21): a GitHub-hosted job ends at 6 h, and the clean
 # gate's two heavy sections never run side by side (tools/heavy-units.json),
 # so ngd then cg alone took 5 h 08 m of SWEEP-19's run, and SWEEP-20's run
-# (d29a212d6, 51660163016) was cancelled at the cap. Each half is the clean
+# (d29a212d6, 51660163016) was cancelled at the cap. cg and ngd each run in
+# a job of their own, and the rest in a third. Each part is the clean
 # gate's own (tools/verify.sh's --skip/--only, OI-101), every netlist built
 # in its job from nothing; the `gate` job joins them with
 # tools/gate-combine.py --clean, which refuses a cached, scoped or
-# part-scoped half, another commit, a gap or a double, and publishes the
-# union of the two halves' caches.
+# part-scoped part, another commit, a gap or a double, and publishes the
+# union of the parts' caches.
 name: verify
 
 # When (DA, 2026-11-05): a working branch's push is already gated where it is
@@ -45,14 +46,18 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    # cg alone (its netlists its own, no longer ngd's), and the rest with ngd.
-    # Both halves run to the end: one's failure is still the other's evidence.
+    # cg alone (its netlists its own, no longer ngd's), ngd alone, and the
+    # rest. The first split run (51710336318, 2026-12-25) took cg 3 h 16 min
+    # and the rest 4 h 40 min, of which ngd alone was 4 h 17 min: ngd in its
+    # own job keeps every part well inside the 6 h cap as the RTL grows.
+    # Every part runs to the end: one's failure is still another's evidence.
     strategy:
       fail-fast: false
       matrix:
         part:
-          - {name: rest, args: "--skip cg"}
+          - {name: rest, args: "--skip cg,ngd"}
           - {name: cg, args: "--only cg"}
+          - {name: ngd, args: "--only ngd"}
     name: gate (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4
@@ -141,7 +146,7 @@ jobs:
         if: matrix.part.name == 'rest' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: python3 tools/check-matrix-drift.py
 
-  # The gate: both halves joined (SPLIT CLEAN PASS), or this job fails.
+  # The gate: the three parts joined (SPLIT CLEAN PASS), or this job fails.
   gate:
     needs: half
     runs-on: ubuntu-24.04
@@ -151,23 +156,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch both halves
+      - name: Fetch the parts
         uses: actions/download-artifact@v4
         with:
           pattern: gate-*
           path: parts
 
-      - name: Join the halves
+      - name: Join the parts
         run: >-
           python3 tools/gate-combine.py --clean --commit "$(git rev-parse HEAD)"
-          --cache-into build/synth-cache parts/gate-rest/verify parts/gate-cg/verify
+          --cache-into build/synth-cache parts/gate-rest/verify parts/gate-cg/verify parts/gate-ngd/verify
 
       # The clean gate's build/synth-cache, for every session's scoped gate
       # to start from (DI-152): tools/cache-fetch.py merges it before one.
       # Only a release push's gate, which is the clean gate on the tree the
       # sessions carry (gate-push's release_check); a session cannot write
       # a release, so this step is the cache's one source. The union of the
-      # two halves' caches, each built from nothing in its half.
+      # three parts' caches, each built from nothing in its part.
       - name: Publish synthesis cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/release'
         env:
