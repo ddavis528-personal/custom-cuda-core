@@ -43,9 +43,11 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   which needs PCA's model). PCA adds none; the RAU model is pre-M0 and many
   lines assume the stub. TI's two PCA lines (K9 bank stall, ECC flip) use
   CCV_RAU_DEMOTE=at:760, which the RAU model ignores in transp4 (at:1500
-  demotes 4; both PCA checks pass there). PI-38 (PI rev 107, WI rung): by
-  design or bug? On WI's answer, raise a row to TI for those two lines.
-  Phase 1a closes when WI's model passes M0 and the default flips.
+  demotes 4; both PCA checks pass there). PI-38 closed (PI rev 108): WI-138
+  says a RAU model bug (at:<c> counted from reset, not the first launch),
+  fixed in WI's 7f4f5f253 (held behind RI's atomkill cases); with it TI's two
+  lines pass unchanged. Nothing for TI. Phase 1a closes when WI's model
+  passes M0 and the default flips: then rerun check-kernel with both models.
 - Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
