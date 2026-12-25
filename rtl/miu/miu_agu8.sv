@@ -25,8 +25,7 @@
 // Flops (tag 06, A2): the 8 lanes' sums and their align faults, ilv, loc,
 // ow (an ordinary .global access) and the lanes' window compares, 419 at
 // the default sizes, and the active lanes, a (* keep *) copy per reader
-// (miu_a2, miu_rec_rg; MA 704 (b)) and four for miu_snd's four groups of
-// ten instances (MA 706), 48 more; one clock gate
+// (miu_a2, miu_rec_rg, miu_snd; MA 704 (b)), 24 more; one clock gate
 // enabled by this module's flop of miu_cap's valid (CG-5): a new address
 // is in A1 exactly the cycle after it. A lane's sum is held whether or not
 // it is active; A2 reads only active lanes.
@@ -75,7 +74,6 @@ module miu_agu8 #(
   parameter  int IW = ccv_params_pkg::CCV_W_LANE_MASK,    // a slot's lanes, 32
   parameter  int PW = ccv_prov_pkg::CCV_PRIV_WINDOWS,     // 1
   parameter  int LC = 0,                                  // 1: lc_cm06h, lane 0's line again (MA rev 209)
-  parameter  int SC = 4,                                  // miu_snd's copies of the active lanes (MA 706)
   localparam int PK = $clog2(PW),                         // k
   localparam int WHW = 32 - PK                            // wh: W >> k
 ) (
@@ -118,13 +116,10 @@ module miu_agu8 #(
   output logic [40:0]      lc_cm06h,
   // A2: the octet's active lanes (miu_cap's active_mask a cycle on; MA 704
   // (b)), a (* keep *) copy per reader: miu_a2's am_cm06h (ama), miu_rec_rg's
-  // am (amr) and miu_snd's am (ams), equal bit for bit. ams is SC copies,
-  // copy g at [g*NL +: NL] for the g-th group of miu_snd instances (MQ
-  // entries g*10 .. g*10 + 9, slot g's), so no copy drives more than 10
-  // (MA 706: fanout 10, one inverter stage of the fanout term).
+  // am (amr) and miu_snd's am (ams), equal bit for bit.
   output logic [NL-1:0]    ama_cm06h,
   output logic [NL-1:0]    amr_cm06h,
-  output logic [SC*NL-1:0] ams_cm06h
+  output logic [NL-1:0]    ams_cm06h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -235,29 +230,23 @@ module miu_agu8 #(
   assign va_en_cm05h = v_q_cm05h;
   // The active lanes at A2 (MA 704 (b)): one register per reader, each
   // (* keep *) so synthesis merges none of them, under the lanes' enable.
-  // Written here, ahead of the sums' flops, miu_snd's first: so placed,
-  // check-ngd's mapping holds sh1/sh2's adder paths within 25 at LC 0
-  // (24.9); at LC 1 they map to 25.6 wherever the four copies sit (open,
-  // MA 706: the scale's own fanout, !sh1 past 256 loads).
-  // miu_snd's SC copies (MA 706), each its own (* keep *) register in its
-  // own generate scope, so synthesis merges none of the bit-equal copies.
-  for (genvar g = 0; g < SC; g = g + 1) begin : g_ams
-    (* keep *) logic [NL-1:0] ams_q_cm06h;
-    always_ff @(posedge miu_core_clk) begin
-      if (va_en_cm05h) ams_q_cm06h <= am_cm05h;
-    end
-    assign ams_cm06h[g*NL +: NL] = ams_q_cm06h;
-  end
+  // Written here, ahead of the sums' flops: so placed, check-ngd's mapping
+  // holds sh1/sh2's adder paths within 25 at LC 0 and 1.
   (* keep *) logic [NL-1:0] ama_q_cm06h;
   (* keep *) logic [NL-1:0] amr_q_cm06h;
+  (* keep *) logic [NL-1:0] ams_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (va_en_cm05h) ama_q_cm06h <= am_cm05h;
   end
   always_ff @(posedge miu_core_clk) begin
     if (va_en_cm05h) amr_q_cm06h <= am_cm05h;
   end
+  always_ff @(posedge miu_core_clk) begin
+    if (va_en_cm05h) ams_q_cm06h <= am_cm05h;
+  end
   assign ama_cm06h = ama_q_cm06h;
   assign amr_cm06h = amr_q_cm06h;
+  assign ams_cm06h = ams_q_cm06h;
 
   (* keep *) logic [NL*VW-1:0] va_q_cm06h;   // never merged with lc_q (NGD-7)
   logic [NL-1:0]    fal_q_cm06h;

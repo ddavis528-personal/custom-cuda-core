@@ -21,13 +21,10 @@
 // W >> k, for A2's window F-ADDR) without the carry into bit 16 + k, which
 // the carry-save compare must supply; amcopy models miu_snd's copy of
 // the active lanes (MA 704 (b)) as the neighbour lane's bit, so a copy
-// wired off by a lane is caught; amgrp models miu_snd's last copy of the
-// four (MA 706: one a group of ten miu_snd instances) the same way, the
-// other three right, so each copy is held on its own.
+// wired off by a lane is caught.
 // The active lanes' three copies at A2 (ama, amr, ams: miu_a2's,
-// miu_rec_rg's and miu_snd's; MA 704 (b)), miu_snd's four of them (MA 706),
-// are checked every cycle against the active_mask of the address that
-// landed, each copy on its own.
+// miu_rec_rg's and miu_snd's; MA 704 (b)) are checked every cycle against
+// the active_mask of the address that landed, each copy on its own.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_agu8.h"
 #include "verilated.h"
@@ -73,17 +70,15 @@ struct Want {
   uint32_t fal = 0;
   bool ilv = false, loc = false, ow = false;
   uint32_t we = 0;   // each lane's S[47:16+k] == W >> k
-  uint32_t am = 0, ams[4] = {};   // the active lanes at A2; miu_snd's copies (amcopy, amgrp: the neighbour lane's)
+  uint32_t am = 0, ams = 0;   // the active lanes at A2; miu_snd's copy (amcopy: the neighbour lane's)
 };
 
-enum class Ctl { none, xfer, sext, lane0, noshift, lcl1, wnoc, amcopy, amgrp };
+enum class Ctl { none, xfer, sext, lane0, noshift, lcl1, wnoc, amcopy };
 
 Want model(const Op &o, Ctl ctl) {
   Want w;
   w.am = o.am & 0xffu;
-  for (unsigned g = 0; g < 4; ++g)
-    w.ams[g] = ctl == Ctl::amcopy || (ctl == Ctl::amgrp && g == 3)
-                   ? ((w.am >> 1) | (w.am << 7)) & 0xffu : w.am;
+  w.ams = ctl == Ctl::amcopy ? ((w.am >> 1) | (w.am << 7)) & 0xffu : w.am;
   const unsigned xs = ctl == Ctl::xfer ? 0u : o.xs;
   const unsigned span = o.chw == 0 ? 4u : o.chw == 1 ? 2u : 1u;
   const unsigned nb = xs == 1 ? 1u : xs == 2 ? 2u : span;
@@ -282,16 +277,13 @@ struct Bench {
       }
     }
     // The active lanes' copies, each its own flop (MA 704 (b)).
-    // miu_snd's four (MA 706), copy g at [g*8 +: 8].
-    const uint32_t ams = uint32_t(dut->ams_cm06h);
-    bool ams_ok = true;
-    for (unsigned g = 0; g < 4; ++g) ams_ok = ams_ok && ((ams >> (8 * g)) & 0xffu) == want.ams[g];
-    if (uint32_t(dut->ama_cm06h) != want.am || uint32_t(dut->amr_cm06h) != want.am || !ams_ok) {
+    if (uint32_t(dut->ama_cm06h) != want.am || uint32_t(dut->amr_cm06h) != want.am ||
+        uint32_t(dut->ams_cm06h) != want.ams) {
       ok = false;
       if (fails < 20)
-        std::fprintf(stderr, "agu8: cycle %llu: am copies %02x %02x %08x, want %02x %02x %02x%02x%02x%02x\n",
+        std::fprintf(stderr, "agu8: cycle %llu: am copies %02x %02x %02x, want %02x %02x %02x\n",
                      (unsigned long long)cyc, unsigned(dut->ama_cm06h), unsigned(dut->amr_cm06h),
-                     ams, want.am, want.am, want.ams[3], want.ams[2], want.ams[1], want.ams[0]);
+                     unsigned(dut->ams_cm06h), want.am, want.am, want.ams);
     }
     if (!ok && ++fails <= 20 && dut->fal_cm06h != want.fal)
       std::fprintf(stderr, "agu8: cycle %llu: align faults %02x, want %02x\n",
@@ -413,7 +405,6 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::lcl1 ? " control lcl1:"
                    : ctl == Ctl::wnoc ? " control wnoc:"
                    : ctl == Ctl::amcopy ? " control amcopy:"
-                   : ctl == Ctl::amgrp ? " control amgrp:"
                                        : ":";
   std::printf("agu8%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -438,7 +429,6 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "lcl1")) ctl = Ctl::lcl1;
       else if (!std::strcmp(argv[i + 1], "wnoc")) ctl = Ctl::wnoc;
       else if (!std::strcmp(argv[i + 1], "amcopy")) ctl = Ctl::amcopy;
-      else if (!std::strcmp(argv[i + 1], "amgrp")) ctl = Ctl::amgrp;
       else {
         std::fprintf(stderr, "agu8: unknown control %s\n", argv[i + 1]);
         return 2;

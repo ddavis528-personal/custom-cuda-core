@@ -26,8 +26,7 @@
 #            from the sum without rbase << 16) and wnoc (the window compare
 #            without the carry into bit 16 + k) and amcopy (miu_snd's copy
 #            of the active lanes at A2 taken as the neighbour lane's, MA 704
-#            (b)) and amgrp (the last of its four copies so, MA 706);
-#            miu_agu8_lc the same at LC = 1,
+#            (b)); miu_agu8_lc the same at LC = 1,
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
@@ -221,7 +220,6 @@ control miu_agu8 lane0
 control miu_agu8 noshift
 control miu_agu8 wnoc
 control miu_agu8 amcopy
-control miu_agu8 amgrp
 bench miu_agu8_lc test/miu/cg-build.sh miu_agu8_lc "$B/miu_agu8_lc" -- "$B/miu_agu8_lc/tb"
 control miu_agu8_lc lcl1
 bench miu_cred test/miu/cg-build.sh miu_cred "$B/miu_cred" -- "$B/miu_cred/tb"
