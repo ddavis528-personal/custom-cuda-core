@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=157 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 157 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=182 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 182 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -862,10 +862,10 @@ F18 replaces F5’s and F17 (3)’s prediction rules once FI’s model meets the
 | Bench | Floor | Status | Basis (FA’s predsim, the design in (3), update delayed 4 and 16 branches) |
 | --- | --- | --- | --- |
 | coremark32 (-priv, N = 2) | 96.9 | firm | 97.25 / 97.20, less 0.3 |
-| coremark128 (-priv, N = 2) | 95.2 | provisional | 95.52 / 96.03 with (6)’s same-tag rule, less 0.3. Its four warps make the figure sensitive to update timing, so it is re-based on FI’s model of this design |
+| coremark128 (-priv, N = 2) | 95.2 | provisional | 96.29 / 96.29 with (6)’s same-tag rule and duplicate-update filter, less 0.3: 96.0 (rev 170; AR 615). Re-based on FI’s model of this design |
 | front end (CP-120) | 89.9 | firm | 90.32 / 90.31, less 0.3. The misses are the lexer’s and the symbol lookup’s data-dependent tests; no size moves them (FA register rev 202) |
 | tracer (CP-118’s port) | 62.2 | firm | 62.65 / 62.51, less 0.3. 28.1% of its resolutions are lane splits |
-| tracer, production forms (AR 612 (1)) | set the same way when CP releases them |  |  |
+| tracer, production forms (CP-121, compiler 885d950, warm 0x4d70) | pathtrace-prod 62.7, pathtrace-prod-mw 62.9; firm (rev 170). These are 62.97 and 63.22 at delay 16, less 0.3. 21.9% and 22.0% of their resolutions are lane splits, and no size moves either rate by more than half a point. |  |  |
 
 The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73). The direction predictor’s storage against its warm rate on the four benches is in FA register rev 203: 9.8 KB to 176.5 KB. The design in (3) is the knee; 176 KB gains under a point.
 
@@ -874,7 +874,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 - **Blocks.** For each slot, B predicts *fetch blocks*. A block runs from the slot’s predict PC to the end of its 32-byte aligned window, or to the first control instruction predicted taken, whichever comes first. B writes each block to the slot’s fetch-target queue (FTQ, 4 entries). A block holds its start PC, its end, the next PC, and for each control it lists: the offset, the kind, pred\_taken and the predicted target.
 - **A follows the FTQ.** Today A reads chunk + 16 (F1). Under F18, A reads the chunks of the FTQ’s head block in order, one a cycle under the same room rule, and goes from a block’s last chunk to the next block’s first chunk with no lost cycle. A waits only on an empty FTQ. D and U keep their rates and rules. For each control instruction, D takes pred\_taken and the predicted target from its block.
 - **B’s pipe.** B1 indexes and reads the BTB, TAGE, base, chooser and local-history tables. B2 compares tags, reads the local table, the RAS and the indirect table. B3 selects, forms the next PC, updates the history and writes the FTQ. A slot’s next lookup starts the cycle after its B3: a 3-cycle loop per slot (CCV\_FET\_BP\_LOOP, 3; the model also runs 2, to price a faster loop). At up to 32 bytes per block, that is about 10.7 bytes a cycle a slot, against D’s 6.5 at two instructions a cycle.
-- **Two lookups a cycle.** B runs two pipes shared by the four slots, which are picked round-robin among slots with FTQ room. Each structure is banked two ways by a window-address bit, and on a bank conflict the later lookup waits a cycle.
+- **Two lookups a cycle.** B runs two pipes shared by the four slots, which are picked round-robin among slots with FTQ room. Each structure is banked two ways by a window-address bit, and on a bank conflict the later lookup waits a cycle. L0 (rev 170; AR 616 (2)): each slot also has a 16-entry next-block predictor in flops, fully associative by block start PC and LRU. It holds the block’s end, its next PC and its taken control’s kind. In B0, the cycle before B1, an L0 hit gives the next block at once, so a slot alone gets a block a cycle. B3 confirms it, or overrides it and flushes the FTQ behind it. The L0 loop is one cycle: a 23-bit compare over 16 entries and a 16:1 select. On warm short blocks (4 instructions or fewer, which B’s 3-cycle loop would starve D on), 16 entries hit 71% on coremark32, 43% on the front end and 85% on pathtrace-prod (32 entries: 72%, 74%, 85%). An L0 miss on a short block is l0\_miss, capacity class, sized under the S1 bar as AR 611 has it for the BTB.
 - **Restarts.** A redirect, switch, launch or restore starts the stream as today: F1’s and F6’s timings are unchanged, and A reads sequentially from the stream PC. B’s first lookup for the new PC starts at A’s first cycle. When that block lands, A follows it. If A has already read past a taken control in it, A’s later chunks leave the queue and A goes to the block’s next PC. D holds a control instruction until its block has landed (issue gate term (5)), so a control is never issued unpredicted. Each cycle D waits for that counts in bp\_late.
 
 **3) Structures.** These are shared by the four slots unless marked per slot, and the RTL holds them in MACRO-1 forms; F16 places them.
@@ -891,7 +891,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 | RAS | per slot, 8 x 23 bits | flops |
 | Global and path history | per slot, 64 + 16 bits | flops |
 | FTQ | per slot, 4 blocks | flops |
-| Checkpoint additions | 16 x 106 bits: history 80, RAS top-of-stack pointer 3 and entry 23 | flops, beside F4’s |
+| Checkpoint additions | 16 x 130 bits: history 80, RAS top-of-stack pointer 3 and entry 23, local history 16 and its index 8 (rev 170) | flops, beside F4’s |
 
 The direction predictor is 24.7 KB (FA register rev 204). Each table row serves both of a window’s control slots, indexed by the window and the history. predsim indexes by branch PC, so FA confirms the floors in this block-indexed form before F18 is final (open, (11)).
 
@@ -899,8 +899,8 @@ The direction predictor is 24.7 KB (FA register rev 204). Each table row serves 
 
 - **Branch** (guarded direct) listed in its window: direction from TAGE, the local table and the chooser. If taken, the next PC is the BTB target.
 - **Jump and call** listed: taken. A call pushes its PC + bytes(ilen) onto the slot’s RAS. Overflow drops the oldest entry, and each mispredict that costs counts in ras\_over.
-- **Ret** listed: B pops the RAS, and the next PC is the popped entry. The ret no longer stops its group (F5). The stopped rule stays only for a ret that meets an empty RAS, counted in ret\_stop.
-- **Register jump** listed: an indirect-table hit gives the target. A miss stops the group as a ret does today, counted in ind\_wait.
+- **Ret** listed: B pops the RAS, and the next PC is the popped entry. The ret no longer stops its group (F5). On an empty RAS, B predicts the target that the BTB’s control slot holds, which is the ret’s last target. That case counts in ret\_btb, and a wrong target is a mispredict (rev 170; AR 616 (3)). No ret stops its group under F18, so a RAS lost on demotion costs mispredicts, not stalls.
+- **Register jump** listed: an indirect-table hit gives the target. On a miss, B predicts the target that the BTB’s control slot holds, counted in ind\_btb; a wrong one is a mispredict (rev 170). For a ret or register jump, the BTB’s target field holds the last resolved target, written on its redirect.
 - **A control the block did not list** is a BTB miss, and D finds it.
   - A jump or call: D redirects B and A to its target (the target add of F5). FTQ and queue are flushed, and the lost cycles count in btb\_miss.
   - A guarded branch: D predicts it by BTFN (F17 (4)), with a decode redirect if backward, also in btb\_miss.
@@ -920,17 +920,17 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 - **Demotion and restore.** These clear the slot’s history, RAS and FTQ. Nothing of the predictor migrates, so ccv\_fet\_pca\_mig is unchanged.
 - **Training at resolution.** The ckpt\_free or redirect for a branch trains the tables by a read-modify-write. Each checkpoint keeps the branch’s PC and history for this; the PC is FET’s group PC at the checkpoint. A lane split trains nothing. An update queue of 8 a bank takes the writes in cycles when B does not read that bank. A full queue drops the update, counted in upd\_drop.
 - **Allocation.** TAGE allocates on a mispredict, by its usual rule. An allocation that finds its own tag already in the target entry trains that entry instead of re-allocating it (FA register rev 205). Without that rule, coremark128’s sibling warps each re-allocate the same entry.
-- **Local histories** are written at B3 with the predicted direction, and are repaired only by training: a mispredict’s local history stays wrong until its next resolution. The chooser trains when the two halves disagree.
+- **Local histories** are written at B3 with the predicted direction and repaired at a redirect (rev 170; AR 616 (4)). A branch’s checkpoint holds the local history it read (16 bits) and its entry index (8), and a redirect for it writes the entry back as that history shifted by the resolved direction. Training recomputes the local table’s index from those 16 bits and the PC, and the TAGE indices from the checkpoint’s global and path history. Left unrepaired, the speculative write costs coremark32 1.8 points (95.40 against 97.21 at delay 16) and coremark128 1.0 (95.31 against 96.29), so the repair is part of the base design. A duplicate filter drops an update whose (PC, global history, outcome) matches one of the last 16 applied, so sibling warps do not train an entry four times (rev 170; AR 615; (12)). The chooser trains when the two halves disagree.
 - **Register jumps.** The indirect table’s target is written on each register jump’s redirect.
 
 **7) Stall bins.** Each bin below has a \_warm twin (F17 (8)).
 
 - *Target class, defects (AR 607).* By design these stay at zero apart from the cases named. FI reports them, and a figure above zero outside those cases is a defect against F18.
   - taken\_bubble: D lost an issue cycle at a predicted-taken control because the target’s bytes were not in the queue.
-  - ret\_stop: a ret met an empty RAS.
-  - ind\_wait: a register jump missed the indirect table.
-  - bp\_late: D waited for a block’s prediction on a restart.
-- *Capacity class, tuning (AR 607, 611):* btb\_miss, btb\_false, ras\_over, bank\_conflict, upd\_drop and ckpt\_full.
+  - ret\_stop and ind\_wait: withdrawn (rev 170). Under (4) neither a ret nor a register jump stops its group. ret\_btb and ind\_btb count those predicted from the BTB, and their wrong targets are mispredicts.
+  - taken\_bubble counts only where L0 hit or B’s block was already in the FTQ. A short block that L0 misses counts in l0\_miss, capacity class (rev 170; AR 616 (2)).
+  - bp\_late: D waited for a block’s prediction on a restart. It is accepted as part of the mispredict penalty (AR 616 (5)), and FI reports that penalty with B’s refill included.
+- *Capacity class, tuning (AR 607, 611):* btb\_miss, btb\_false, l0\_miss, ras\_over, bank\_conflict, upd\_drop and ckpt\_full; ret\_btb and ind\_btb are counted beside them.
 
 **8) Checkpoints.** ckpt\_full is about 9% of coremark32’s warm cycles under BTFN (FI rev 73). A better predictor lets fetch run further ahead, so ckpt\_full rises. F18 keeps 4 checkpoints a slot. FI reports ckpt\_full\_warm with F18 on, and FA brings it to AR for PF-17 under the S1 bar, with OOE’s RAT checkpoints priced beside FET’s.
 
@@ -954,6 +954,55 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 - (b) Price CCV\_FET\_BP\_LOOP 2 against 3, and FTQ depth, on the short-block kernels.
 - (c) Size the BTB against the front end and CP’s larger kernels (AR 611).
 - (d) Place B in F16’s partition, with its NGD per stage, before EI and FI write RTL.
+
+**12) Late training, the full inventory and the S1 cost (rev 170; AR 614 to 616; FA register rev 207).**
+
+*Late training across warps (AR 615).* coremark128’s four warps run the same code nearly in step. With updates landing at resolution, each warp mispredicts the same new pattern, and each sends the same update. Measured in predsim at an update delay of 4 / 16 branches (FA register revs 204 to 207), coremark128 gives:
+
+| Remedy | coremark128 | KB | Effect elsewhere |
+| --- | --- | --- | --- |
+| none | 96.23 / 94.15 | 0 | none |
+| same-tag rule | 95.52 / 96.03 | 0 (read-modify-write) | none |
+| same-tag rule + bypass of 32 resolved outcomes, read with the tables | 95.52 / 96.03 | about 0.2 | none |
+| same-tag rule + duplicate filter of 16 | **96.29 / 96.29** | 576 flops | none: coremark32 97.26 / 97.21, front end 90.32 / 90.32, tracer 62.65 / 62.55, pathtrace-prod-mw 63.28 / 63.22 |
+| filter + bypass | 96.24 / 96.25 | about 0.3 | none |
+
+- **The bypass does nothing,** and neither would a speculative update at predict. Both pass on information that does not yet exist when sibling warps run in step. When warp 1 predicts a branch, warp 2’s same branch comes a cycle or two later, long before either resolves. A speculative update would only write the shared prediction both warps already make.
+- **What does help** is not training one entry four times with stale provider data. The filter keeps the last 16 applied updates’ (PC, global-history hash 12, outcome) and drops a repeat.
+- **The base design takes the same-tag rule and the filter.** coremark128’s floor is 96.0, about a point under coremark32, which is the cost of four warps sharing 2K-entry tables.
+
+*Inventory, every structure.*
+
+| Structure | Bits | Form (MACRO-1) |
+| --- | --- | --- |
+| TAGE tagged tables, 5 x 2,048 x 15 | 153,600 | 10 RFs of 1,024 x 15, two banks a table |
+| base, chooser (4,096 x 2 each), local table (8,192 x 2) | 32,768 | RFs, two banks each |
+| local histories, 4 slots x 256 x 16 | 16,384 | 4 RFs of 512 B, one a slot, unbanked (AR 616 (4)) |
+| BTB, 1,024 x 72 (tag 10, two control slots of 30, valid and LRU) | 73,728 | 2 SRAMs of 4.5 KiB |
+| indirect table, 256 x 31 | 7,936 | RF |
+| **arrays** | **284,416 (34.7 KiB): 9 KiB SRAM, 25.7 KiB RF** |  |
+| RAS 4 x (8 x 23 + 3) | 748 | flops |
+| global and path history 4 x 80 | 320 | flops |
+| FTQ 4 x 4 x 113 | 1,808 | flops |
+| L0 4 x 16 x 54 | 3,456 | flops |
+| checkpoint additions 16 x 130 | 2,080 | flops |
+| B’s pipe registers, 2 pipes x 3 stages | about 1,800 | flops |
+| update queues 2 banks x 8 x 120 | 1,920 | flops |
+| duplicate filter 16 x 36 | 576 | flops |
+| arbitration and counters | about 300 | flops |
+| **flops** | **about 13,000** |  |
+
+*S1 cost (AR 614 (2)), an estimate.* The repo has no area model, so FA counts in SRAM-bit equivalents: a flop is 3 RF bits (AR 565), and FA takes an RF bit as 2 SRAM bits and the logic as equal in area to the flops. These are assumptions for Daniel to correct. The core is about 0.75 MiB of SRAM (L1 512 KiB, SPM 128 KiB, I-cache 64 KiB, tags and ECC) and about 1M flops (RCU measured 247k of them), plus equal logic: about 18M units. The lanes’ datapaths beyond that are not counted, which makes the denominator low and this figure high.
+
+- **F18 is about 0.66M units: about 3.6% of the core’s area, range 2 to 4%.**
+  - The direction predictor is about 2.1%.
+  - The no-target-stall machinery (BTB, L0, FTQ, RAS, indirect table, checkpoint bits, B’s pipes) is about 1.5%.
+- **Power:** about the same share, 2 to 4% of dynamic power. B reads its arrays on up to two lookups a cycle while any slot fetches, and trains by read-modify-write. It is unmeasured.
+- **The gain** is FI’s model’s to give: S1 and the four benches against BTFN. Warm predict-correct rises from 63% to 97% on coremark32, and a mispredict costs about 25 cycles (F17 (4)).
+- **This is over 0.2%, so it goes to Daniel through AR (AR 615 (3)).**
+- **Cheaper rungs, for Daniel:**
+  - TAGE 1K + local, 12 KB of direction predictor, gives coremark32 96.83 (0.07 under its floor) and the front end 89.94 (at its floor). It saves about 1% of the core.
+  - Without a direction predictor, the no-target-stall machinery alone keeps BTFN’s direction: coremark32 63.0.
 
 **Contracts set before the block's session**: the demotion rewind (AR, 2026-10-21; register TI-24 (3), OA's choice at its rev 150).
 
