@@ -129,7 +129,7 @@
 #     active or not                              16-31 use their own window
 #   st.pred's predicate is data, not a guard  pdata-guard (predlane): its clear
 #                                                bits keep memory's ones
-#   a demotion between a cracked              resume-mid (predswap, at:72):
+#   a demotion between a cracked              resume-mid (predswap, at:74):
 #     instruction's uops resumes at its          the warp resumes past it
 #     first uop (AR's response TI-36)
 #   OOE stamps each memop with its warp's     zero-cta-slot (vadd4): warps 1-3
@@ -644,11 +644,11 @@ miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
 dcu=model kill-cmpl at=1160
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=93
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model,miu=model lnorm1-straggler demote=398
 dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
@@ -657,13 +657,14 @@ miu=model fet-reset-on-kill scen=rope:4:dcu=model
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
-dcu=model,miu=model held-wait demote=905
+dcu=model,miu=model held-wait demote=685
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2
-dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1428
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+dcu=model,miu=model stream l1_hit=407
 miu=model bankgrp drop_bank>0
 miu=model banklose8 l1_first_pass=4
 miu=model winbank window_fill_bank_wait>0
@@ -1973,21 +1974,22 @@ fi
 # them; 59 with RCU's flopped ends as bnd_rx, AR's revs 300, 301; 58 with
 # ccv_lane_rcu_res's end at RCU zero-cycle, RA's rev 95; 59 with OOE's C9h,
 # OA's rev 372, TI's response OI-123; 58 with ooe_rcu_issue's end at RCU
-# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132) predswap's first st.pred has retired its first uop and not
+# zero-cycle, RA-43; 72 with the testbench at 20+-5, DA rev 132; 74 with
+# the C++ blocks held CCV_RST_LAT = 2 cycles past rst_n, AR 598 (a)) predswap's first st.pred has retired its first uop and not
 # its second, and the warp resumes at the instruction, running its first
 # uop again, which both transfers allow. Resumed past it, the second uop is
 # lost. The cycle comes from a sweep of CCV_RAU_DEMOTE=at:<cycle>: if timing
 # moves it, crack_split falls to 0 here and the cycle is swept again.
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at72.log" 2>&1
-if [ "$(cover "$B/kernel_predswap_at72.log" crack_split)" = 1 ] &&
-   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at72.log"; then
-  say "predswap demoted between a st.pred's uops" "PASS (at:72, it resumes at the instruction)"
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$B/kernel_predswap_at74.log" 2>&1
+if [ "$(cover "$B/kernel_predswap_at74.log" crack_split)" = 1 ] &&
+   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$B/kernel_predswap_at74.log"; then
+  say "predswap demoted between a st.pred's uops" "PASS (at:74, it resumes at the instruction)"
 else
-  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at72.log"); crack_split=$(cover "$B/kernel_predswap_at72.log" crack_split)"
+  bad "predswap demoted between a st.pred's uops" "$(grep '^KERNEL' "$B/kernel_predswap_at74.log"); crack_split=$(cover "$B/kernel_predswap_at74.log" crack_split)"
 fi
-CCV_RAU_DEMOTE=at:72 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
+CCV_RAU_DEMOTE=at:74 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break resume-mid >"$B/kernel_resume-mid.log" 2>&1
 if grep -q "^CHECK fet: restored warp 0 lane 0 at 1014, but it resumes at 1018" "$B/kernel_resume-mid.log"; then
-  say "--break resume-mid: past the split instruction" "PASS (predswap at:72)"
+  say "--break resume-mid: past the split instruction" "PASS (predswap at:74)"
 else
   bad "--break resume-mid" "a mid-instruction resume went unchecked: $(grep '^KERNEL' "$B/kernel_resume-mid.log")"
 fi

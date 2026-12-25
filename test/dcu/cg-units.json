@@ -1,5 +1,5 @@
 {
- "_comment": "Clock-gating and logic-depth units for DI's DCU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2 slice 1, DCU tab rev 82). Each bench is the module's value-model bench (test/dcu/*_tb.cpp) in its --cg mode, built by test/dcu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. dcu_cap is one request slot's ccv_miu_dcu_req capture at its one size; dcu_btag is bank 0's tag RFs and compare at full size (64 sets of 8 ways), which is also the RF's smallest legal size; dcu_bctl is bank 0's control (arbitration, queue, fold table, PLRU) at full size, its bank a strap port (bank_cr00h, tied in ccv_dcu), so the one unit is every bank's instance, nothing folded (MA 649; the per-bank units of MA 647 retired); dcu_bdat is bank 0's read side (the flop behind the 8 data SRAMs, the recomputed check bits, the CE/UE event; DI-87, MA rev 302) at its one size; dcu_mshr is bank 0's miss buffers (MA-34: one instance a bank, 16 entries) and dcu_fill the fill buffers, measured twice: under fill_tb (the buffers) and under mpick_tb (dcu_fill_mpick: its cross-bank picks of the retry and the MLC request, g_mpick, folded in from dcu_mpick by DI-67, MA rev 229). dcu_clk and dcu_hdr are the common modules at ccv_dcu's parameters (PCA's pca_clk and pca_hdr pattern), so the block's sum of parts finds a unit for each instance: the clock at its defaults (NWAKE 1), the header as CSR_TYPE_DCU instance 0 with CG_LIVE and without OWN; their benches are TI's, through PCA's, with the parameters rewritten.",
+ "_comment": "Clock-gating and logic-depth units for DI's DCU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2 slice 1, DCU tab rev 82). Each bench is the module's value-model bench (test/dcu/*_tb.cpp) in its --cg mode, built by test/dcu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. dcu_cap is one request slot's ccv_miu_dcu_req capture at its one size; dcu_btag is bank 0's tag RFs and compare at full size (64 sets of 8 ways), which is also the RF's smallest legal size; dcu_bctl is bank 0's control (arbitration, queue, fold table, PLRU) at full size, its bank a strap port (bank_cr00h, tied in ccv_dcu), so the one unit is every bank's instance, nothing folded (MA 649; the per-bank units of MA 647 retired); dcu_bdat is bank 0's read side (the flop behind the 8 data SRAMs, the recomputed check bits, the CE/UE event; DI-87, MA rev 302) at its one size; dcu_mshr is bank 0's miss buffers (MA-34: one instance a bank, 16 entries) and dcu_fill the fill buffers, measured twice: under fill_tb (the buffers) and under mpick_tb (dcu_fill_mpick: its cross-bank picks of the retry and the MLC request, g_mpick, folded in from dcu_mpick by DI-67, MA rev 229). dcu_clk and dcu_hdr are the common modules at ccv_dcu's parameters (PCA's pca_clk and pca_hdr pattern), so the block's sum of parts finds a unit for each instance: the clock at its defaults (NWAKE 1), the header as CSR_TYPE_DCU instance 0 with CG_LIVE and without OWN; their benches are TI's, through PCA's, with the parameters rewritten. ccv_dcu is the block top (IN-168 (3), PCA's ccv_pca form): its own flops are the block's reset stage (AR 598), six kept copies of rst_n, and every child, grandchildren included, is a blackbox; its bench (test/dcu/tb_cg_dcu.sv) runs the whole block, idle reset and nothing, medium and high the inbound wakes and CSR reads at about 1 in 40 and 1 in 4, so check-cg's block walk counts the stage (RST-2).",
  "units": [
   {
    "name": "dcu_cap",
@@ -445,6 +445,58 @@
     "build": "test/dcu/cg-build.sh dcu_hdr {dir}",
     "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
     "scope": "tb_cg_dcu_hdr.dut"
+   }
+  },
+  {
+   "name": "ccv_dcu",
+   "module": "ccv_dcu",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/dcu/ccv_dcu.sv"
+   ],
+   "blackbox": {
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv",
+    "ccv_common_array_scan": "rtl/common/ccv_common_array_scan.sv",
+    "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+    "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+    "ccv_common_secded_enc": "rtl/common/ccv_common_secded_enc.sv",
+    "ccv_common_secded_fix": "rtl/common/ccv_common_secded_fix.sv",
+    "ccv_common_sram_1rw": "rtl/macro/ccv_common_sram_1rw.sv",
+    "ccv_common_wayfold": "rtl/common/ccv_common_wayfold.sv",
+    "dcu_bctl": "rtl/dcu/dcu_bctl.sv",
+    "dcu_bdat": "rtl/dcu/dcu_bdat.sv",
+    "dcu_bord": "rtl/dcu/dcu_bord.sv",
+    "dcu_bstd": "rtl/dcu/dcu_bstd.sv",
+    "dcu_bstm": "rtl/dcu/dcu_bstm.sv",
+    "dcu_btag": "rtl/dcu/dcu_btag.sv",
+    "dcu_cap": "rtl/dcu/dcu_cap.sv",
+    "dcu_cred": "rtl/dcu/dcu_cred.sv",
+    "dcu_fill": "rtl/dcu/dcu_fill.sv",
+    "dcu_fix": "rtl/dcu/dcu_fix.sv",
+    "dcu_mon": "rtl/dcu/dcu_mon.sv",
+    "dcu_mshr": "rtl/dcu/dcu_mshr.sv",
+    "dcu_park": "rtl/dcu/dcu_park.sv",
+    "dcu_pf_bq": "rtl/dcu/dcu_pf_bq.sv",
+    "dcu_pf_seq": "rtl/dcu/dcu_pf_seq.sv",
+    "dcu_pf_st": "rtl/dcu/dcu_pf_st.sv",
+    "dcu_pf_tin": "rtl/dcu/dcu_pf_tin.sv",
+    "dcu_pfcfg": "rtl/dcu/dcu_pfcfg.sv",
+    "dcu_prb": "rtl/dcu/dcu_prb.sv",
+    "dcu_rarb": "rtl/dcu/dcu_rarb.sv",
+    "dcu_rslot": "rtl/dcu/dcu_rslot.sv",
+    "dcu_wake": "rtl/dcu/dcu_wake.sv",
+    "dcu_wb": "rtl/dcu/dcu_wb.sv"
+   },
+   "params": {},
+   "clock": "core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh ccv_dcu {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_dcu.dut"
    }
   }
  ]

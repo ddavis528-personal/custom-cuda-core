@@ -32,5 +32,6 @@ kill RTL, PI-26, the wakes and clock enable). Everything in them has landed.
    commit); the scratchpad is not durable.
 3. Q3/Q9/Q15 scratch, for reuse: see history.md, "Open work before step
    3b", item 1.
-4. Stray files /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (a
-   safety check refused PI's rm): the user deletes them.
+4. Stray logs /rtl25.log, /rtl25b.log, /ngd25.log, /build.log in / (11 kB;
+   the rm safety check refuses them): left in place. Never ask Daniel to
+   clean up PI's disks or files (Daniel, 2026-12-23).

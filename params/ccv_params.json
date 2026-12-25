@@ -1229,6 +1229,13 @@
       "source": "ports spec 2026-09-23"
     },
     {
+      "name": "CCV_RST_LAT",
+      "value": 2,
+      "status": "arch",
+      "source": "AR 597 (1), AR 598 (a), AR 600, TI-961, TI-966",
+      "doc": "The reset's latency: the cycles from the core's rst_n letting go to every flop of every block and every repeater leaving reset, the same cycle everywhere (RST-2 across blocks, Q-37). One explicit depth that each block equals exactly, never a per-block choice: its own reset stages plus the reset tree's (block z, none until it exists; AR 598 (2)). 2 (AR 598): PCA, RCU and DCU each add a second reset stage of their own, and ccv_common_rpt takes the same two (RST_STAGES, passed by tools/gen-top.py; AR 600). The C++ hosts hold their blocks in reset this many cycles after rst_n, so cycle pins count from the blocks' release. tools/check-cg.py's RST-2 global holds every RTL block top and repeater kind to it."
+    },
+    {
       "name": "CCV_CREDIT_TURNAROUND",
       "value": 2,
       "status": "arch",

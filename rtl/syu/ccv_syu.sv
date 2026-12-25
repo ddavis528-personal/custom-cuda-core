@@ -48,9 +48,11 @@
 // These flops are outside the gate: SYU's 2% holds them (S19). The slices'
 // wake bits sit in each slice's group, led by the hits' decode (SI-37).
 //
-// Reset: the raw rst_n to every child, each flops it once (RST-1); the
-// detector's flops need none (written every cycle, or enabled by one that
-// is).
+// Reset: the block's reset stage (AR 598, CCV_RST_LAT 2; TI-976) flops
+// rst_n once on core_clk, in three kept copies, one a child group; every
+// child flops its copy again before any use (RST-1), so reset reaches every
+// endpoint at cycle 2 (RST-2). The detector's flops need none (written every
+// cycle, or enabled by one that is).
 //
 // The bar macros' DFT pins (SA-31 (2), TI-958): ccv_syu_bist_ports.svh's
 // BIST group 1, the two spare rows, scan_en and test_en, after the port
@@ -119,6 +121,21 @@ module ccv_syu (
   localparam bit M_NOWAKEO = 1'b0;
 `endif
 
+  // ---- The block's reset stage (AR 598: CCV_RST_LAT = 2, Q-37) -------------
+  // One flop of rst_n ahead of every child, which flops it again before any
+  // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Three
+  // kept copies, each a group of children: contexts 0-15, contexts 16-31, and
+  // the rest. On core_clk, the ungated clock, so the stage runs whatever the
+  // block's gate does. Not gated: the module's allowance (as RCU's, 34137a4c4).
+  (* keep *) logic ca_rst_r01h_n;   // syu_ctx 0-15
+  (* keep *) logic cb_rst_r01h_n;   // syu_ctx 16-31
+  (* keep *) logic co_rst_r01h_n;   // gate, csr header, front, bar, ans, checks
+  always_ff @(posedge core_clk) begin
+    ca_rst_r01h_n <= rst_n;
+    cb_rst_r01h_n <= rst_n;
+    co_rst_r01h_n <= rst_n;
+  end
+
   // ---- The clock gate ------------------------------------------------------
   localparam int HDR_HW = ccv_csr_pkg::CSR_HDR_CG_CTRL_HYST_QUIESCE_W;
   localparam int CG_HW  = ccv_prov_pkg::CCV_CG_HYST_W;
@@ -130,7 +147,7 @@ module ccv_syu (
                        rau_syu_alloc_wake, ooe_syu_bar_wake};
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .quiesced    (qsc_cb03h),
     .stalled     (1'b0),
     .hyst_quiesce(CG_HW'(hdr_hyst_q_cb01h)),
@@ -155,7 +172,7 @@ module ccv_syu (
     .OWN     (1'b0)
   ) u_csr_hdr (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),
@@ -315,7 +332,7 @@ module ccv_syu (
 
   // ---- syu_front -----------------------------------------------------------
   syu_front u_front (
-    .syu_core_clk, .rst_n,
+    .syu_core_clk, .rst_n(co_rst_r01h_n),
     .bar_valid_cb00h      (ooe_syu_bar_valid),
     .bar_payload_cb00h    (ooe_syu_bar_payload),
     .op_valid_cb00h       (rau_syu_alloc_valid),
@@ -356,7 +373,7 @@ module ccv_syu (
 
   // ---- syu_bar -------------------------------------------------------------
   syu_bar u_bar (
-    .syu_core_clk, .rst_n,
+    .syu_core_clk, .rst_n(co_rst_r01h_n),
     .kin_cb00h  (f_kv_cb01h),
     .kinm_cb00h (kill_warp_mask),
     .kmask_cb00h(kd_km_cb01h),
@@ -392,10 +409,12 @@ module ccv_syu (
   );
 
   // ---- syu_ctx x 32 --------------------------------------------------------
+  logic [NW-1:0] cx_rst_r01h_n;     // a context's copy, by its group
+  assign cx_rst_r01h_n = {{(NW/2){cb_rst_r01h_n}}, {(NW/2){ca_rst_r01h_n}}};
   /* verilator lint_off PINCONNECTEMPTY */
   for (genvar c = 0; c < NW; c++) begin : g_ctx
     syu_ctx #(.C(c)) u_ctx (
-      .syu_core_clk, .rst_n,
+      .syu_core_clk, .rst_n(cx_rst_r01h_n[c]),
       .xhit_cb01h (f_xhit_cb01h[c]), .o1hit_cb01h(f_o1hit_cb01h[c]), .c1hit_cb01h(b_c1hit_cb01h[c]),
       .kv_cb01h   (f_kv_cb01h), .kq_cb02h(a_kq_cb02h),
       .mhit_cb02h (b_mhit_cb01h[c]), .mkw_cb02h(b_mkw_cb01h), .mkp_cb02h(b_mkp_cb01h),
@@ -431,7 +450,7 @@ module ccv_syu (
   logic [3:0]    chk_cqn_cb03h;   // ans's cru FIFO count (syu_top_cru_room)
 `endif
   syu_ans u_ans (
-    .syu_core_clk, .rst_n,
+    .syu_core_clk, .rst_n(co_rst_r01h_n),
     .kv_cb01h    (f_kv_cb01h),
     .bv_cb01h    (ooe_syu_bar_valid),
     .ov_cb01h    (rau_syu_alloc_valid),
@@ -474,7 +493,7 @@ module ccv_syu (
   // The declared cross-child loops' stale reads (ccv_syu.feedback.json),
   // each held by a check-only shadow here: no design flop.
 `define CCV_CLK syu_core_clk
-`define CCV_RST !rst_n
+`define CCV_RST !co_rst_r01h_n
   // (1) u_front.killed_cb00h: D reads the slices' killed flops, which a kill
   // sets the cycle after it acts; in the cycle it acts front voids by the
   // mask itself (S17). So every context the kill takes (valid, and no op 1
@@ -482,8 +501,8 @@ module ccv_syu (
   logic          chk_ka_cb02h, chk_ka_cb03h;
   logic [NW-1:0] chk_kt_cb02h, chk_cv_cb04h;
   always_ff @(posedge syu_core_clk) begin
-    chk_ka_cb02h <= rst_n && kd_v_cb01h;
-    chk_ka_cb03h <= rst_n && chk_ka_cb02h;
+    chk_ka_cb02h <= co_rst_r01h_n && kd_v_cb01h;
+    chk_ka_cb03h <= co_rst_r01h_n && chk_ka_cb02h;
     chk_kt_cb02h <= kd_km_cb01h & ~(f_o2hit_cb01h & {NW{f_o2op_cb01h[1]}});
     chk_cv_cb04h <= c_valid_cb03h;
   end
