@@ -304,6 +304,202 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   fabric dedicated, kill_warp_mask_syu); WI still owes RAU's 4th keep copy.
   Drain: TI took a `level` attribute (TI-962/967, bc8a956ba) instead of
   fixed_latency; no AR need.
+- PF-71/PF-72 (opened as PF-70/71 in fdc8d30e8; renumbered on SWEEP
+  40eaa31b4, MA's PF-70 first; FA re:AR-603, FA rev 187). AR 603 (.978584, rev 614;
+  FA notified): A-42 superseded by BTFN; rate 89.4% BTFN (95.1% clean) vs
+  11.5% nt, FET model, 79 kernels; asked FA/FI for resolved-branch,
+  fwd/bwd and divergent mispredict counters; flagged model jumps taking a
+  checkpoint vs F5/AR 543 (4), and loop's ckpt_full 304 under BTFN (PF-17).
+  FA: jumps keep checkpoints (F15 (5), OA 702; F5 marked superseded, so
+  AR 603 (5)'s jump point was wrong); PF-17 stays deferred for v1;
+  counters specified in FET F17 (7). Nothing owed back.
+- DANIEL 12-24 (DA row .160255, DA rev 160), verbatim: "We need to target
+  a much higher predict-correct rate: I would say 97 percent is a minimum.
+  We need to implement what's necessary to get there. We also should not
+  have any structural stalls related to branch target generation - we need
+  to fill the gap with prediction of needed". AR 604 (.980439, rev 620;
+  FA, OA notified): metric = 1 - mispredicts/branch_resolved over
+  guarded+ret+register jumps, divergent = mispredict, clean S1 + cm32 +
+  cm128; no D bubble / ret stop / register-target wait; PF-71 decided,
+  PF-36 decided, PF-72 if needed; OA+FA agree how a predicted target is
+  checked at OOE. OA 776 (FYI to AR): FET-to-OOE predicted-target side
+  channel, checked at done against aux, mispredict_tgt bin; FA to agree,
+  TI applies. Nothing owed. FA re:AR-604 (FA .179508, rev 188; FA
+  bookmark stays 179, only this row read): divergence 0.04% of 352k
+  resolutions (coremark 99% of them; kernels alone 2.79%) -> PF-72 not
+  needed. Binding: coremark32 cold 1 iteration TAGE 95.1, +local 96.2,
+  large 96.7 (warm 97.7); 97% needs TAGE-SC-L ~40-170 KB. RAS 8 perfect;
+  no non-ret register jumps. F18 plan: BTB+fast dir at P, TAGE-L override
+  in interleave gaps. LEVERS put to Daniel (owed by AR): (a) measure window
+  (2+ iterations/warm, ~+1 pt), (b) if-conversion by CP of the tokenizer
+  hammocks. OA 778: AR 604 (4) settled, OA+FA agree a FET-to-OOE
+  predicted-target channel (rate 4, keyed by checkpoint), checked at done,
+  mispredict_tgt bin; TI applies. Nothing owed.
+- DANIEL 12-24 (DA .161470, DA rev 161): 97% is a PER-KERNEL floor;
+  "may need" new workloads: compiler run (branch-heavy 1T), cinebench
+  (CPU-MT middle). AR 605 (.982969, rev 621; FA, CP notified): FA per-
+  kernel table with causes (divergent/by-design/few-resolutions/data-dep);
+  CP: what porting each takes (cinebench closed -> BVH tracer stand-in).
+  AR owes Daniel: exemptions, CP's answer.
+- DANIEL 12-24 (DA .162266, rev 162): lane split = mispredict while
+  predicting converged; per-lane prediction (PF-72) if significant. AR 606
+  (.985036, rev 622; FA notified): divergent kernels' mispredict_div share
+  and per-rung rates; divergent kernels not exemption candidates.
+  DANIEL 12-24 (DA .163023, rev 163): running out of predictor entries is
+  NOT under no-stall; sizing = normal tuning. AR 607 (.986042, rev 623; FA
+  notified). CP-117 (CP rev 193): chibicc/tcc blocked (recursion, varargs,
+  libc/malloc, +-128 KB call); cut-down CCV front end feasible; smallpt-class
+  BVH tracer fits now, few days, CP picks it. Put to Daniel; nothing owed
+  to CP until he decides.
+  FA re:AR-605 (FA .189429, rev 191): 31 of 81 kernels scored, 10 pass at
+  large; coremark32 96.7 cold / 97.7 warm (1,591 of 2,312 misses persist
+  warm); cm128 97.8 (identical streams flatter it). Under 97%: divergent
+  tests (div, divtail, divtail2, lnorm1, ropediv, spinwait, pmovdiv,
+  privwin, predlane, predmerge, rogated, divchw; 1-88 resolutions each),
+  by design (callret, retmiss), too short (brs, rope, predswap, stream,
+  transp4, provswap). Last-mask PF-72 rescues 0-15%. FA asks AR to take the
+  exemption list to Daniel. FA re:AR-606/607 (FA rev 193): no PF-72 rung
+  reaches 97% on any divergent test, cold or warm (split once, or mask
+  changes every instance); FA advises no PF-72 for v1, size it on a real
+  divergent workload (tracer). F18 counts target vs capacity stalls apart.
+- DANIEL 12-24 (DA .163636, rev 164): 97% binds PERFORMANCE workloads
+  only (tests reported); "need to add a few beyond coremark"; scored on the
+  warm region. AR 608 (.987019, rev 624; FA, CP, TI notified): FA defines
+  the warm region and sizes F18; CP ports the BVH tracer and sizes the
+  cut-down front end (AR owes Daniel that size); TI pins/benches. If-conv
+  not needed (cm32 97.7 warm).
+- DANIEL 12-24 (DA .164581, rev 165): "Have CP write the cut-down compiler
+  front end too". AR 609 (.988863, rev 625; CP notified). Nothing open
+  with Daniel on prediction; watch FA F18, CP's two ports, TI's benching.
+  FA re:AR-608 (FA rev 194): warm region = FET F17 (8), per warp from the
+  first execution of a boundary PC (CoreMark L355c, iterations 2..N, N>=2),
+  >=20k warm resolutions. Real iteration 2: cm32 large 97.71, TAGE+local
+  96.96; cm128 97.99. FA asked FI (_warm bins), TI (kernel.cfg), CP
+  (boundary in launch.txt) directly. Nothing owed by AR.
+- CP-118 (CP rev 194): tracer released 9648d59 (F-229, 16x16, SIMT eff
+  17.2%, warm = spp4-spp1), CoreMark loops (iters 2..k), F-227/F-228
+  fixed; front end sized 1.5-2.5k lines, 2-3x tracer, CP waiting on
+  Daniel (had not seen AR 609). AR 610 (.989701, rev 626; CP, FA
+  notified): start it; FA+CP one warm-region rule for the tracer.
+- FA re:CP-118/AR-608 (FA rev 197): TRACER CANNOT MEET 97%. Warm 54,658
+  resolutions, 28.1% split; BTFN 46.7, TAGE 63.0, +local 62.6, large 62.5;
+  PF-72 last-mask 59.9, group 54.2, per-lane 53.5; perfect splits cap
+  90.6; per-lane CPU view 84.2. Misses all traversal (stack-loop exit
+  0x0ff2, leaf, back edge, slab). Options: (a) floor = scalar-class only,
+  tracer sized by S1 cost (FA recommends); (b) per-lane scoring; (c) CP
+  if-converts slab/leaf. Warm-by-difference accepted (F17 (8) 2nd form,
+  FET rev 153). FA rev 193 also asks whether Daniel reads a BTB miss as
+  other than capacity (AR 607 listed BTB capacity as tuning). Both put to
+  Daniel; F18 waits. FA bookmark stays 179 (rows 180-187 unread).
+- CP-119 (CP rev 195): warm rule settled as FA's boundary PC, tracer too
+  (compiler 5d07cbb carries the warm lines); front end BUILT, in CP's gate,
+  88,389 warm control records; F-230 (two backend gaps) fixed. Nothing
+  owed; FA to measure the front end against the floor.
+  CP-120 (CP rev 196): front end RELEASED, compiler c2b985e, export
+  `frontend`. AR 609/610 closed from CP's side. Nothing owed.
+- DANIEL 12-25 (DA .164994, rev 166): "A miss in the btb is a
+  sizing/tuning problem". AR 611 (.990617, rev 627; FA notified). STILL
+- DANIEL 12-25 (DA .165430, rev 167): "The 97 percent should bind for
+  realistic performance workloads across the space". AR's reading (stated
+  in the DA row): option (a) rejected; tracer bound once production-form.
+  AR 612 (.991239, rev 628; CP, FA notified): CP realistic tracer
+  (branch-free slab, while-while, prod if-conv, multi-warp); FA measures
+  incl. PF-72; if no design reaches 97%, back to Daniel.
+- FA re:AR-611/612 (FA rev 202, .212945; read alone, FA bookmark STAYS 179):
+  front end (CP 18788c3, warm 0x4b42, 1 thread, 70,973 warm res) BTFN 60.5
+  / TAGE 91.5 / +local 90.9 / large 91.2; capacity flat (18-bit tables,
+  hist 256: 91.0). Misses: lexer whitespace/next-char/identifier exits,
+  name-compare exit (~half), parser rest. FA: table-driven lexer removes
+  some, not the length exits; else only if-conv/dual-path (S1), not for
+  v1. TAKEN TO DANIEL (AR 612 (2)); asked: front end to production form
+  (CP), and whether the floor should be restated as a cost metric. No row.
+- DANIEL 12-25 (DA .166309, rev 168): "reset the floors to match the best
+  that we think we can do with prediction on these benches ... prediction
+  improvements along all other perf improvement ideas". AR 613 (.992696,
+  rev 629; FA, CP notified): FA's per-bench floor table (design, warm rate,
+  KB) -> record in PF-71; CP's tracer production forms still wanted, no
+  longer gating. The cost-metric and front-end production-form questions
+  are dropped (superseded).
+- CP-121 (CP rev 197; before AR 613): production tracer at 885d950,
+  pathtrace-prod (1 warp, 16x16, 110k ctl, SIMT 11.2%) and pathtrace-prod-mw
+  (4 warps, 32x32, 438k ctl, >=94k/warp), warm 0x4d70; branch-free box,
+  Aila-Laine while-while; clang selects only. F-232 shifts CP-118's image
+  (warm 0x4af6). Needs FA (measure), TI (pin). CP's ask "machine
+  if-conversion? say if you want one": silence = no; ASKED DANIEL whether
+  to open it as a PF row. No register answer.
+  CP-122 (CP rev 198): AR 613 (2) crossed CP-121; nothing open from AR 612.
+- FA re:AR-613 (FA rev 203; read alone, FA bookmark STAYS 179): floors from
+  TAGE 2K+local 23.2 KB less 0.3: cm32 96.9, cm128 97.4, FE 89.9, tracer
+  62.3 (CP-118 form). Table in PF-71. AR 614 (.993923, rev 630; FA
+  notified): accepted; tracer provisional until CP-121 forms measured;
+  asked base F18 S1 cost % to place vs bar. NEXT: FA's prod-tracer floors
+  + S1 cost; if 0.2-0.5% -> Daniel.
+- FA rev 204 (.217848; corrects 203): update delay 4/16 -> cm128 96.2/94.15
+  (identical warps all miss+allocate before sibling update); floors cm32
+  96.9, FE 89.9, tracer 62.2 firm, cm128 93.8 provisional; 24.7 KB. AR 615
+  (.995173, rev 631; FA notified): loss is the design's to fix; price
+  allocation filter + early-training (spec update / outcome bypass) in base
+  F18, set cm128 floor from best practical; measure prod-mw tracer with
+  delays; AR 614 asks stand. FA has not yet answered AR 614.
+- FA rev 205: same-tag rule -> cm128 95.52/96.03 (d4/d16), floor 95.2 prov.
+  FA-39 (rev 206): F18 first draft, FET rev 157 (B stage, FTQ 4/slot, 2
+  pipes, BTB 1K x4 ~9 KB, TAGE 2K+local 24.7 KB, RAS 8, ind 256, ckpt +106
+  b = 1,696 flops). AR 616 (.996727, rev 632; FA notified): shape OK +
+  (2) no taken_bubble for a lone slot (L0/back-to-back/2 blocks), (3) empty
+  RAS / ind miss predict from BTB target, not stop, (4) don't bank per-slot
+  local hist (RF), training index, (5) penalty incl. refill; floors prov.;
+  flops once full count + S1 %. Owed by FA: AR 614 (prod tracer, S1 %),
+  AR 615 (early-training remedy, prod-mw at delays), AR 616.
+- FA .222111 (rev 207; F18 at FET rev 182): filter -> cm128 96.29; floors
+  cm32 96.9 / cm128 96.0 / FE 89.9 / tracer 62.2 / prod 62.7 / prod-mw 62.9;
+  L0 16/slot flops (l0_miss capacity); RAS/ind -> BTB; local repair, ckpt
+  130 b; 34.7 KiB arrays + ~13k flops, est 3.6% core area (2-4%, upper
+  bound). AR 617 (.999539, rev 633; FA notified): accepted at arch; area
+  ASKED DANIEL (rung below: TAGE 1K+local 12 KB, ~1% less, cm32 -0.07
+  under floor). Owed (FI): IPC vs BTFN on S1, penalty incl. B refill.
+- FA .233799 (rev 215): re-based on F18 hashes -> floors 98.6/98.4/91.7/
+  62.2/62.8/63.1; 12 KB within 0.2 except prod tracer -0.55/-0.89; ~3.5% vs
+  ~2.5% core; indirect table dropped. AR 618 (.1001574, rev 634; FA
+  notified): accepted prov.; area STILL WITH DANIEL (re-asked with new
+  figures); empty-RAS ret -> BTB held target (FA-41 contradicts itself).
+  FA rev 218 (FET rev 209): AR 618 done; 12 KB sizes in F18 (3), arrays
+  21.75 vs 33.75 KiB; empty-RAS ret -> BTB target; ind_btb dropped. FYI.
+  FA re:FI-31 (FA rev 223, FYI): FI's model cm32 98.92% under F18, 37.7%
+  fewer cycles than BTFN. Checkpoints (OA's/TI's): 24 vs 16 -> cm32 -5.2%
+  cycles, 32 -> -7.4%; S1 +0.1% either; FA backs 24 if OA affords RAT
+  ckpts. AR: no row; watch OA. S1 IPC of F18 vs BTFN still not given.
+- DANIEL 12-25 (DA .167309, rev 169): "Yes we should also look at compiler
+  optimizations in all of our benchmark tests". PF-73 opened. AR 619
+  (.1002839, rev 635; CP, FA notified): CP if-conversion (ISA gap -> IS),
+  per-bench -O2/-O3 survey ranked by cycles, build in order as pinnable
+  releases with old forms kept; FA/FI measure per release; floors re-base
+  per pin. Pong sent to WA's ping 12-25.
+- DANIEL 12-25 (DA .167762, rev 170): "Wait for FI's IPC figure before
+  deciding the predictor size". AR 620 (.1004469, rev 636; FA notified):
+  S1 IPC at 24.7 KB and 12 KB vs BTFN (16 ckpts), per-bench cycles and
+  rates, penalty with B's refill; FA designs to 24.7 KB meanwhile. WHEN
+  FA ANSWERS: take the two-rung bench figures to Daniel for the size.
+- FA rev 224 (.242898, re:AR 619/620): both taken. S1 = 13,794 cycles under
+  F18 and BTFN alike (too few branches to warm), so size rests on the six
+  benches; FI runs both rungs + BTFN per bench. PF-73 first targets: six
+  tracer branches 52% of pathtrace misses (mostly lane splits). In PF-71/73.
+- CP-123 (CP rev 199): PF-73 survey; order copies, constants, reg pressure,
+  sched, if-conv, unroll, inline; no ISA change; -base twins; CP builds (1).
+  AR 621 (.1005330, rev 637; CP, FA notified): order provisional; reconcile
+  the 4 traversal branches (37.5% of tracer misses) as a push/pop
+  restructure before ranking if-conv; warp-cooperative traversal only as a
+  second export, bench of record unchanged without Daniel. STILL ASKED
+  DANIEL: decide the predictor size on the six benches' cycles (S1 blind)?
+- FA rev 227 (re:AR 621): all three taken. Stall breakdown under way (FI,
+  OI). The 4 traversal branches' bound: prod 63.1% -> 69.3% predict-correct
+  (37.6% of misses); CP asked for an export so FI prices cycles. FYI.
+- FA-42 (FA rev 228): front end, tracer, pathtrace-prod(-mw) don't run in
+  the skeleton yet (mem_mismatch, faults); TI asked to fix. AR 620's cycles
+  cover cm32/cm128 only until then; the size figure for Daniel waits on TI.
+  ASKED DANIEL, unanswered: (a) does no-stall cover
+  [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
+  window / if-conversion? (d) exemptions?
+- SWEEP 40eaa31b4 merged and gated, pushed d0c12fabe.
 - SWEEP source 3bed903cf merged (Q-42 conflict: took SWEEP's text, which
   records WA-42's dedicated net and DA tab rev 159), pushed 78262f07f.
 - SA re:SI-26 (SA rev 71; FYI, no AR need): S4's one-phase-a-cycle apply
