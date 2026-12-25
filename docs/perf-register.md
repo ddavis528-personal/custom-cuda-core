@@ -2927,6 +2927,16 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (2.26M of 3.0M issue groups). CoreMark's image already loops, so its warm
   form is iterations 2..k. CP sizes the front end at 1,500-2,500 lines and
   15-35 KB of code, 2-3x the tracer's effort.
+- **Realistic workloads across the space (Daniel, DA rev 167; AR 612).**
+  "The 97 percent should bind for realistic performance workloads across
+  the space". FA found the tracer as first ported (CP-118) at 62.5% warm on
+  the large rung, with 28% of resolutions splitting lanes; no PF-72 rung
+  helps, and a perfect split predictor caps it at 90.6%. FA proposed a
+  floor for scalar-class workloads only, and that is not adopted. CP brings
+  the tracer to production form: a branch-free box test, a production
+  traversal loop, if-conversion only where a production compiler would
+  apply it, and a multi-warp shape. FA then measures it against 97%, with
+  PF-72 back in play. If no design meets it, the figures go to Daniel.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET

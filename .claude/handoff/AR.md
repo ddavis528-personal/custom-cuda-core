@@ -399,7 +399,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   `frontend`. AR 609/610 closed from CP's side. Nothing owed.
 - DANIEL 12-25 (DA .164994, rev 166): "A miss in the btb is a
   sizing/tuning problem". AR 611 (.990617, rev 627; FA notified). STILL
-  WITH DANIEL: the tracer (option a + branch-free slab + multi-warp shape).
+- DANIEL 12-25 (DA .165430, rev 167): "The 97 percent should bind for
+  realistic performance workloads across the space". AR's reading (stated
+  in the DA row): option (a) rejected; tracer bound once production-form.
+  AR 612 (.991239, rev 628; CP, FA notified): CP realistic tracer
+  (branch-free slab, while-while, prod if-conv, multi-warp); FA measures
+  incl. PF-72; if no design reaches 97%, back to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
