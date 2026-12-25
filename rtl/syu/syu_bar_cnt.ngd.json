@@ -378,6 +378,54 @@
    "by": "SA (re:SI-25, SYU tab rev 140)",
    "date": "2026-12-20",
    "why": "a sibling's input inside syu_bar (rtl/syu/syu_bar.sv), straight from a (* keep *) flop: required at 3, the arrival its receiver's budget assumes (S17's convention for bar's units, each flop with its keep copy), so syu_bar's level converges."
+  },
+  "c2final_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's c2final_o_cb01h, required at 1.6 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "c2first_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's c2first_o_cb01h, required at 1.6 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "c2hit_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's c2hit_o_cb01h, required at 3 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "c2id_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's c2id_o_cb01h, required at 1.6 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "c2par_o_cb01h": {
+   "required": 1.6,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's c2par_o_cb01h, required at 1.6 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "chk_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's chk_o_cb01h, required at 3 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "xhold_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a flop at 0.0 NGD (its unit's flop-out) and is wired to syu_bar's xhold_o_cb01h, required at 3 there (rtl/syu/syu_bar.ngd.json; TI-958 (2a)), so it is required at the same here."
+  },
+  "mcwap_o_cb01h": {
+   "required": 3.0,
+   "by": "SI (SA's rule, SYU tab rev 140, re:SI-25)",
+   "date": "2026-12-21",
+   "why": "syu_bar_cnt's output leaves a keep flop at 0.0 NGD (mcwa_p, pipe's own copy of mcwa: NGD-7, TI-958) and is wired to syu_bar_pipe's mcwa_cb00h, which arrives at 3.0 (rtl/syu/syu_bar_pipe.ngd.json); required at 3.0, it meets it."
   }
  }
 }

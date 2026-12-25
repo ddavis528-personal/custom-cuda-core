@@ -34,7 +34,10 @@
 #     head's shape loads, or while a kill_req's grids leave; WI-53), and
 #     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
 #     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
-#     copies written a cycle late; WI-53 R3), which must fail too.
+#     copies written a cycle late; WI-53 R3) and the mutant CCV_MUT_WK_GROUP
+#     (adm_wk's warp_in_cta without the groups of 8 below), which must fail too,
+#     and the mutant CCV_MUT_DRAIN_NOLEAD (the drain's gate without crd's lead,
+#     crl; WA rev 276 (2)), which assertion admit_drain_gated must catch.
 #   rau_ctx: test/rau/ctx_tb.cpp, the contexts, tier 1 and its ranks, the
 #     ready order, demotion and the fallback, migration and the places, the
 #     admission's sends, the slots' retire state and the counters against a
@@ -42,12 +45,17 @@
 #     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
 #     counting through a kill), ageorder (the pick by context, not CTA
-#     age) and nobu (CSR BRINGUP (0x34) not read), each of which must fail; and a
+#     age), nobu (CSR BRINGUP (0x34) not read) and dropkeep (a send dropped
+#     at the send stage keeps its credit a cycle more; every channel's credit
+#     count is checked every cycle), each of which must fail; and a
 #     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
 #     context, exited ones too), which must fail; a mutant CCV_MUT_PCA_LATE
 #     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
 #     pca_mig_order must catch (re:PI-14 (2)); a mutant CCV_MUT_NO_RESERVE
 #     (a demotion reserves no place), which assertion rsv_rows must catch;
+#     a mutant CCV_MUT_MIG_IN_KILL (a restore-allocate or a migration trio
+#     decided before a kill leaving after kill_valid for a warp in its mask),
+#     which assertion mig_in_kill must catch (WA re:WI-113 (4), PI-7 (3));
 #     and a second build at CONC = 0 and PLACES = 4, which holds the
 #     migration cap's decline and the place decline, with a mutant
 #     CCV_MUT_CAP_NO_DEMOTE (a restore not counting the same cycle's
@@ -110,6 +118,15 @@ mutant_seeds() {   # unit, CCV_MUT_ name, assertion, seeds...: built once, each 
   if [ -z "$miss" ]; then say "$u mutant $m (seeds $*)" "caught by $n"
   else say "$u mutant $m (seeds $*)" "NOT CAUGHT by $n:$miss ($B/$u.$m.*.log)"; fail=1; fi
 }
+mutant_case() {   # unit, CCV_MUT_ name, case: the mutated parent bench fails that directed case
+  local u=$1 m=$2 c=$3
+  if { [ -x "$B/$u.$m/tb" ] || test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1; } &&
+     ! "$B/$u.$m/tb" --known --only "$c" >"$B/$u.$m.$c.log" 2>&1 && grep -q "cases:.* $c=FAIL" "$B/$u.$m.$c.log"; then
+    say "$u mutant $m ($c)" "caught"
+  else
+    say "$u mutant $m ($c)" "NOT CAUGHT ($B/$u.$m.$c.log)"; fail=1
+  fi
+}
 mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
   local u=$1 m=$2 n=$3
   if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
@@ -127,8 +144,10 @@ control rau_kill fidover
 control rau_kill merge
 control rau_kill keepph
 mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
-mutant rau_kill CCV_MUT_CSR_OLD_LIMIT   # TI-811: a write to the old map's KILL_LIMIT (0x00, BLK_ID now) must not land
+mutant_assert rau_kill CCV_MUT_KMAY_NOPH kmay_covers   # #5 (WI-50 (b)): kmay without the pending host kills
+mutant rau_kill CCV_MUT_OWN_ERR_PULSE   # WI-71: own_err held from own_done to the next answer (the header's contract)
 mutant rau_kill CCV_MUT_CSR_NO_ERR      # WA re:WI-128: err tied 0; RO, reserved and past-the-end accesses must flag it
+mutant_assert rau_kill CCV_MUT_TB_STENDIDLE kill_stend_staged   # control stendidle (WA rev 245): a stend with no grid staging
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
 control rau_intake conv
@@ -141,8 +160,12 @@ bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/t
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
+mutant rau_admit CCV_MUT_COPY2                               # rau_tb: cfree drops an admission at adm_v + 3: its third mask cycle
+mutant rau_admit CCV_MUT_DRAIN_ADM_ONE                       # rau_tb: crd falls at adm_v + 3: a slot drained the cycle after its admission
+mutant_first rau_admit CCV_MUT_WK_GROUP "adm warp_in_cta"   # #5: adm_wk without the groups below
+mutant_assert rau_admit CCV_MUT_DRAIN_NOLEAD admit_drain_gated   # WA rev 276 (2): the drain's gate without crd's lead (crl)
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
-for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
+for c in kendlate kvopen norank fbkill ageorder nobu dropkeep; do control rau_ctx $c; done   # dropkeep: WA re:WI-114 (4b), a dropped send's credit a cycle late
 mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant rau_ctx CCV_MUT_WAKE_NOLEAD   # re:PI-24: a restore-allocate before the trio's wake is CCV_WAKE_LAT - 1 old
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
@@ -165,10 +188,18 @@ mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
+mutant_assert rau_ctx CCV_MUT_MIG_IN_KILL mig_in_kill   # WA re:WI-113 (4): no restore-allocate or trio for a warp in the kill leaves after kill_valid
+mutant_assert rau_ctx CCV_MUT_REFUND_TWICE cr_bound   # WA re:WI-117 (1a)(i): a drop refunded twice leaves [0, DEPTH]
 # PF-63/64 (WA re:TI-808; RAU tab rev 182): the WAIT trigger, the wakes and rau_dcu_clr
-mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "ooe_demote valid"   # control wait-no-competitor-demotes
-mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "ooe_demote valid"  # control P-on-wait-off
+# control wait-no-competitor-demotes. Its first divergence is ocnt 9 (edmv &
+# edmf) at cycle 506 since 49ef082d3's stimulus; at 5fc1248e6 it was ooe_demote
+# valid at cycle 7867 (WI, the 0280cc7f3 gate)
+mutant_first rau_ctx CCV_MUT_WAIT_NO_COMP "counter 9"
+mutant_first rau_ctx CCV_MUT_P_ON_WAIT_OFF "syu_alloc valid"  # control P-on-wait-off: the demote's syu_alloc (op 2), a cycle ahead of its ooe_demote
 mutant rau_ctx CCV_MUT_WAKE_OR_DROP                             # control wake-or-drop: CRU's wake not ORed
+mutant rau_ctx CCV_MUT_WAKE_ID_LATE                             # twake/mwake ids are broadcasts: taken with their valid
+mutant rau_ctx CCV_MUT_FSEL_LAUNCH_ONLY                        # re:WI-112: fet_mig code_bounds need fsel at a restore pick
+mutant rau_ctx CCV_MUT_SLOT_ALT                                # rau_tb: the slot held out every cycle (a gated RAU picks another tier1_id)
 mutant rau_ctx CCV_MUT_WOKEN_LOST                               # a wake with its WAIT trigger lost at the demote
 mutant_first rau_ctx CCV_MUT_DCU_CLR_LATE "rau_dcu_clr"         # control dcu-clr-late
 mutant_first rau_ctx CCV_MUT_DCU_CLR_SKIP_KILL "rau_dcu_clr"    # control dcu-clr-skip-kill
@@ -177,4 +208,23 @@ bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B
 # double send trips cr_bound first on some seeds (3, 4, 5, 6, 8 since PF-63/64's stimulus) and mig_cap on others (1, 2, 7).
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap --seed 2
 mutant_seeds rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE cr_bound 3 4 5 6 8   # WA re:WI-121: the other seeds (3, 6 for 1, 7 at PF-63/64's stimulus, where 1 and 7 fail by mig_cap first)
+# the parent, ccv_rau (Q1 quiesced, WA rev 244): A gated against B overridden.
+# rau_tb never compares the outputs while rst_n is low (finding 3; permanent,
+# WA re:WI-113 (3): --known is accepted and ignored) and holds the 10 outbound
+# wakes A == B from rst_n's rise, all 1 in that cycle (wake_post_reset; control
+# c1, CCV_MUT_WAKE_RST0, must fail it); QSC_ZERO, never quiesced, must still
+# pass (control c2).
+bench rau test/rau/cg-build.sh rau "$B/rau" -- "$B/rau/tb" --known
+bench rau_zero test/rau/cg-build.sh rau "$B/rau.zero" CCV_MUT_QSC_ZERO -- "$B/rau.zero/tb" --known --skip counters --segs 0
+mutant_case rau CCV_MUT_QSC_ONE csr_asleep   # control c1: always quiesced
+mutant_case rau CCV_MUT_QSC_NO_I gev_cr
+mutant_case rau CCV_MUT_QSC_NO_A zero_cr
+mutant_case rau CCV_MUT_QSC_NO_CR ctx_cr
+mutant_case rau CCV_MUT_QSC_NO_K mc_slow
+mutant_case rau CCV_MUT_QSC_NO_LEAD mc_slow
+mutant_case rau CCV_MUT_QSC_NO_HOLD mc_slow        # WA re:WI-114: caught once the stretch is gone
+mutant_case rau CCV_MUT_QSC_NO_C c_live          # WA re:WI-113 (6): twake/mwake on a dropped edge, dead with a context live
+mutant_case rau CCV_MUT_WAKE_RST0 zero_cr        # control c1: the wakes reset to 0 (wake_post_reset)
+# own, the stretch and the reset term, whose mutants survived every case,
+# are removed (WA re:WI-114); own_b2b, lead_gap and rst_csr stay as stimulus
 exit $fail

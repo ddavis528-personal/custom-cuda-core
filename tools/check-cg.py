@@ -3536,6 +3536,20 @@ def rst_lat():
         return None
 
 
+# The selftest's fixtures are no RTL tops of the design: while it runs, the
+# global balance is report-only unless a control names its depth, whatever
+# params' CCV_RST_LAT says (TI-975: at 2, seven passing fixtures failed).
+FIXTURE_LAT = False
+
+
+def policy_lat(want_lat=None):
+    """The depth policy() holds RST-2 global to: want_lat when given, else
+    params' CCV_RST_LAT, or None (report-only) in the selftest (TI-975)."""
+    if want_lat is not None:
+        return want_lat
+    return None if FIXTURE_LAT else rst_lat()
+
+
 def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     """The global balance (RST-2 across blocks, Q-37): each block's latency
     and each repeater kind's, and the spread. With `want` (CCV_RST_LAT;
@@ -3558,7 +3572,12 @@ def reset_global(units, blocks, want=None, tree=None, why=None, tp=None):
     for name, l in sorted(blocks.items()):
         lat["block " + name] = l
     for u in units:
-        if u.module == RPT and getattr(u, "rst_own", None):
+        # A repeater the design instantiates (rtl/top/rpt-units.json, from
+        # gen-top) is held to the depth; a bench's own repeater unit (test/cg's
+        # rpt, at the module's default RST_STAGES) is no instance of the
+        # design's, and its own RST-1 and RST-2 are still checked (TI-972).
+        if (u.module == RPT and getattr(u, "rst_own", None)
+                and getattr(u, "src", None) == RPT_UNITS_REL):
             lat["repeater %s" % u.name] = max(u.rst_own)
     def say(k, v):
         if v is not None:
@@ -3835,28 +3854,29 @@ def unit_flops(u, f):
 
 
 def block_budget(findings, parts, units):
-    """What the module budgets took still counts against each block's
+    """Every flop outside the rules counts against each block's
     CCV_CG_BUDGET_PCT, per instance over the block's hierarchy, its
-    hardening wrapper's included, and so do its repeaters' control pulses
-    and the flops a block-charged waiver takes ("lead": true or "credit":
-    true, any rule): Daniel's rulings let a module waive the flops that
-    hold an interface lead signal (RI-15, RA rev 87) or capture a
-    credit-return pulse (RI-14, RA rev 88) on the condition that they fit
-    the block's 2%, and this is that check (RI-17).
+    hardening wrapper's included: what the module budgets took, its
+    repeaters' control pulses, the flops ANY waiver takes, and a ratchet's
+    (Daniel, 2026-12-23: "the 2 percent number must always include all
+    flops"). A block architect's module waiver is provisional and never
+    takes flops out of the block's 2%; a block over it goes to Daniel. The
+    marks ("lead", "credit", "block"; RI-15, RI-14, DI-238) once chose which
+    waived flops counted (RI-17); now they only say why.
 
     As a sum of parts (Daniel, 2026-11-06; block_parts): the block's flops,
     and each take's, are its instances' units' replayed netlists', each at
     the instance's parameters, over a structural read of the hierarchy; no
     whole-block synthesis. An instance no unit measures at its parameters is
     a failure. Returns the blocks' lines and the failures."""
-    took = [f for f in findings if f.status in ("module", "wrapper") or block_charged(f)]
+    took = [f for f in findings if f.status in ("module", "wrapper", "waived", "ratchet")]
     lines, fails = [], []
     for name, top, files, bbs in parts:
         total, inst, cover, st = block_parts(name, top, files, bbs, units)
         fails += cover
         el = {"total": total, "inst": inst}
         budget = el["total"] * BUDGET_PCT / 100.0
-        used, ctl, wvd, items, charged = 0, 0, 0, [], set()
+        used, ctl, wvd, rat, items, charged = 0, 0, 0, 0, [], set()
         for f in took:
             # A register's flops count once in the block too (charge_key).
             if charge_key(f) in charged:
@@ -3867,20 +3887,24 @@ def block_budget(findings, parts, units):
                 used += n
                 ctl += n if f.status == "wrapper" else 0
                 wvd += n if f.status == "waived" else 0
+                rat += n if f.status == "ratchet" else 0
                 items.append((n, f))
         extra = ["%d of them repeater control" % ctl] if ctl else []
-        extra += ["%d of them waived as lead, credit or block flops" % wvd] if wvd else []
+        extra += ["%d of them waived in their modules" % wvd] if wvd else []
+        extra += ["%d of them on the ratchet" % rat] if rat else []
         lines.append("block budget: %-8s %6d flops in %d unit(s) at their instances' "
-                     "parameters (structural read %.1f s), %.1f allowed, %d auto-waived in its "
+                     "parameters (structural read %.1f s), %.1f allowed, %d outside the rules in its "
                      "modules%s" % (name, el["total"], len(inst), st.seconds, budget, used,
                                     " (%s)" % "; ".join(extra) if extra else ""))
         if used > budget:
             worst = ", ".join("%s %s (%d%s)" % (f.module, "/".join(sorted(f.regs)), n,
-                                                ", waived" if f.status == "waived" else "")
+                                                {"waived": ", waived", "ratchet": ", ratchet"}
+                                                .get(f.status, ""))
                               for n, f in sorted(items, key=lambda x: -x[0])[:3])
-            fails.append("block %s: %d flops auto-waived in its modules%s, over its %g%% of %d "
-                         "flops (%.1f); largest: %s"
-                         % (name, used, " (%d by lead, credit or block waivers)" % wvd if wvd else "",
+            fails.append("block %s: %d flops outside the rules in its modules%s, over its %g%% "
+                         "of %d flops (%.1f); a waiver takes no flop out of it, and a block over "
+                         "it goes to Daniel (2026-12-23); largest: %s"
+                         % (name, used, " (%s)" % "; ".join(extra) if extra else "",
                             BUDGET_PCT, el["total"], budget, worst))
     return lines, fails
 
@@ -4099,7 +4123,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in reset_parts:
         _, blats[name] = block_reset(name, top, files, bbs, units)
     lines = module_budget(findings, units, waivers, arrivals)
-    glines, gfails = reset_global(units, blats, rst_lat() if want_lat is None else want_lat)
+    glines, gfails = reset_global(units, blats, policy_lat(want_lat))
     lines += glines
     fails += gfails
     for f in findings:
@@ -4201,6 +4225,7 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
 
 
 RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
+RPT_UNITS_REL = os.path.relpath(RPT_UNITS, ROOT)
 
 
 def load_units(files=None):
@@ -4735,7 +4760,7 @@ def charged_budget_selftest(expect):
             globals()["block_parts"] = lambda *a, t=total: (
                 t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
             _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-            expect(bool(bf) == over and (not over or any("8 by lead, credit or block waivers" in x
+            expect(bool(bf) == over and (not over or any("8 of them waived in their modules" in x
                                                          and "11 flops" in x for x in bf)),
                    "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
                    % (total, bf))
@@ -4743,7 +4768,8 @@ def charged_budget_selftest(expect):
         globals()["block_parts"] = saved
     #     Unmarked, the waiver still takes the captures before the allowance
     #     (WI-125, IN-155, WA rev 264): all 8 waived, the 3 flops auto-waived,
-    #     and only those 3 count against the block's 2% (3 of 300 hold).
+    #     and all 11 still count against the block's 2% (Daniel, 2026-12-23:
+    #     a waiver takes no flop out of it): 11 of 300 fail, 11 of 1000 hold.
     fails, fs, _ = run(w)
     expect(not fails and fs[-1].status == "module"
            and all(f.status == "waived" and not block_charged(f) for f in fs[:-1]),
@@ -4751,11 +4777,24 @@ def charged_budget_selftest(expect):
            % (fails, [f.status for f in fs]))
     saved = globals()["block_parts"]
     try:
+        for total, over in ((300, True), (1000, False)):
+            globals()["block_parts"] = lambda *a, t=total: (
+                t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+            bl, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+            expect(bool(bf) == over
+                   and any("11 outside the rules" in x and "8 of them waived in their modules" in x
+                           for x in bl),
+                   "a block of %d flops: an unmarked waiver's 8 flops left out of its 2%%: "
+                   "%s; %s" % (total, bl, bf))
+        #     Ratcheted flops count too: the 8 on the ratchet, not waived,
+        #     with the 3 taken, are 11 of 300.
+        for f in fs[:-1]:
+            f.status = "ratchet"
         globals()["block_parts"] = lambda *a: (
             300, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
         bl, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
-        expect(not bf and any("3 auto-waived" in x for x in bl),
-               "an unmarked waiver's 8 flops counted against the block: %s; %s" % (bl, bf))
+        expect(bf and any("8 of them on the ratchet" in x for x in bl),
+               "a block's ratcheted flops left out of its 2%%: %s; %s" % (bl, bf))
     finally:
         globals()["block_parts"] = saved
     #     The control: marked but refused (max_flops 0), the captures spend
@@ -4804,7 +4843,7 @@ def scenario_charge_selftest(expect):
            "one 8-flop register short in two scenarios was not taken once: %s; %s"
            % ([f.status for f in fs], lines))
     bl, bf = block(fs, 400)
-    expect(not bf and any("8 auto-waived" in x for x in bl),
+    expect(not bf and any("8 outside the rules" in x for x in bl),
            "one register short in two scenarios was charged twice in the block: %s; %s" % (bl, bf))
     #     The controls: two registers, or two gates of one, are two charges.
     for a, b, what in ((("nolo_q", "nolo_en"), ("rdy_q", "rdy_en"), "two registers"),
@@ -4816,7 +4855,7 @@ def scenario_charge_selftest(expect):
         for f in fs:
             f.status = "module"
         bl, bf = block(fs, 400)
-        expect(bool(bf) and any("16 flops auto-waived" in x for x in bf),
+        expect(bool(bf) and any("16 flops outside the rules" in x for x in bf),
                "%s taken were not charged 16 in the block: %s; %s" % (what, bl, bf))
 
 
@@ -4829,7 +4868,10 @@ def reset_global_selftest(expect):
     (AR 598 (2)): a block at 1 with one tree stage to it passes, and one at
     2 with one tree stage fails over."""
     class _R:
-        module, name, rst_own = RPT, "rpt_x", {2: {"r_q"}}
+        module, name, rst_own, src = RPT, "rpt_x", {2: {"r_q"}}, RPT_UNITS_REL
+
+    class _B:
+        module, name, rst_own, src = RPT, "rpt_bench", {1: {"r_q"}}, "test/cg/cg-units.json"
 
     blocks = {"aa": 2, "bb": 1, "cc": 3, "dd": None}
     why = {"dd": "no reset path from the top's rst_n: u_blk's tp_rst, which carries its "
@@ -4864,9 +4906,33 @@ def reset_global_selftest(expect):
            "RST-2 global let a measured block off on a stale test-port entry: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 2)
     expect(not fails, "RST-2 global refused a block and repeater at the depth: %s" % fails)
+    # TI-972: a bench's repeater unit at the default RST_STAGES is no
+    # instance of the design's and is not held; the design's at 1 still is.
+    lines, fails = reset_global([_R(), _B()], {"aa": 2}, 2)
+    expect(not fails and not any("rpt_bench" in x for x in lines),
+           "RST-2 global held a bench's own repeater unit to CCV_RST_LAT: %s %s" % (fails, lines))
+    _R1 = type("_R1", (_R,), {"rst_own": {1: {"r_q"}}})
+    _, fails = reset_global([_R1(), _B()], {"aa": 2}, 2)
+    expect(len(fails) == 1 and "repeater rpt_x" in fails[0] and "needs +1" in fails[0],
+           "RST-2 global let a design repeater at 1 off beside a bench's: %s" % fails)
     _, fails = reset_global([_R()], {"aa": 2}, 1)
     expect(len(fails) == 2 and any("repeater rpt_x" in x for x in fails),
            "RST-2 global missed a repeater kind over the depth: %s" % fails)
+    # TI-975: the selftest's own policy() calls are report-only whatever
+    # params hold; a control that names the depth still gets it, and the
+    # real run (FIXTURE_LAT off) still reads params.
+    global rst_lat, FIXTURE_LAT
+    real, was = rst_lat, FIXTURE_LAT
+    try:
+        rst_lat = lambda: 2
+        FIXTURE_LAT = True
+        expect(policy_lat() is None and policy_lat(2) == 2,
+               "the selftest held its fixtures to params' CCV_RST_LAT: %s %s"
+               % (policy_lat(), policy_lat(2)))
+        FIXTURE_LAT = False
+        expect(policy_lat() == 2, "the real run left params' CCV_RST_LAT out: %s" % policy_lat())
+    finally:
+        rst_lat, FIXTURE_LAT = real, was
     _, fails = reset_global([], {"aa": 1}, 2, {"block aa": 1})
     expect(not fails, "RST-2 global left out the tree's stage (1 own + 1 tree): %s" % fails)
     _, fails = reset_global([], {"aa": 2}, 2, {"block aa": 1})
@@ -5204,6 +5270,15 @@ def compact_selftest(expect, units, mods):
 
 
 def selftest():
+    global FIXTURE_LAT
+    FIXTURE_LAT = True
+    try:
+        return _selftest()
+    finally:
+        FIXTURE_LAT = False
+
+
+def _selftest():
     bad = []
     os.makedirs(os.path.join(BUILD, "fixture"), exist_ok=True)
     bench = os.path.join(BUILD, "fixture", "bench")
@@ -5549,8 +5624,9 @@ def selftest():
     #     A lead waiver ("lead": true) excuses its module on the condition
     #     that its flops fit the block's 2% (Daniel's ruling on RI-15, RA rev
     #     87; RI-17): d_q's 16 flops, waived as a lead in cg_fx_form, put a
-    #     305-flop block over its 6.1. The same waiver without the mark is not
-    #     charged, and a mark that is not a boolean is refused. A credit
+    #     305-flop block over its 6.1. The same waiver without the mark is
+    #     charged too (Daniel, 2026-12-23), and a mark that is not a boolean
+    #     is refused. A credit
     #     waiver ("credit": true, Daniel on RI-14, RA rev 88) is charged the
     #     same way.
     p_wv = ("fx_wv", "cg_fx_blk_wv", ["test/cg/fixtures/%s.sv" % m for m in
@@ -5559,17 +5635,17 @@ def selftest():
                 "by": "TI", "date": "2026-11-06"}, **d_most)
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, lead=True)], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
+           and any("block fx_wv" in x and "waived in their modules" in x for x in fails),
            "a block over its 2%% with a lead waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [dict(w_d, credit=True)], parts=[p_wv])
-    expect(any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails),
+    expect(any("block fx_wv" in x and "waived in their modules" in x for x in fails),
            "a block over its 2%% with a credit waiver's flops passed: %s" % fails)
     #     A block waiver ("block": true, DI-238, MA rev 564) is charged the
     #     same way, and only with the ruling it rests on.
     fails, fs = run_policy(("cg_fx_form", "cg_fx_wide"),
                            [dict(w_d, block=True, ruling="MA rev 564")], parts=[p_wv])
     expect(any(f.status == "waived" for f in has("CG-1", "cg_fx_form", "d_q", fs))
-           and any("block fx_wv" in x and "by lead, credit or block waivers" in x for x in fails)
+           and any("block fx_wv" in x and "waived in their modules" in x for x in fails)
            and not any("ruling" in x for x in fails),
            "a block over its 2%% with a block waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block=True)])
@@ -5577,9 +5653,11 @@ def selftest():
            "a block waiver without its ruling passed")
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, block="yes", ruling="MA rev 564")])
     expect(any("block is 'yes'" in x for x in fails), "a block mark that is not a boolean passed")
+    #     Unmarked, the same waiver's flops count all the same (Daniel,
+    #     2026-12-23: a waiver takes no flop out of the block's 2%).
     fails, _ = run_policy(("cg_fx_form", "cg_fx_wide"), [w_d], parts=[p_wv])
-    expect(not any("block fx_wv" in x for x in fails),
-           "a block was charged a waiver not marked as a lead: %s" % fails)
+    expect(any("block fx_wv" in x and "waived in their modules" in x for x in fails),
+           "a block over its 2%% with an unmarked waiver's flops passed: %s" % fails)
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, lead="yes")])
     expect(any("lead is 'yes'" in x for x in fails), "a lead mark that is not a boolean passed")
     fails, _ = run_policy(("cg_fx_form",), [dict(w_d, credit=1)])

@@ -205,6 +205,9 @@ MAP = [
     ("tools/check-sv-hosted.sh", ["svh"]),
     ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats", "links"]),   # check-links runs the S0 suite
     ("tools/skel-expect.py", ["skel", "links"]),   # check-skel evals its counts
+    # check-skel and check-kernel run it on ccv-skel's port dumps (RA-34);
+    # check-links runs the whole of check-skel.
+    ("tools/check-port-dump.py", ["skel", "kernel", "links"]),
     ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
@@ -218,6 +221,9 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Its own section only (SW-19's log move, e3d7b4d94, ran ALL; the
+    # 2026-12-24 scope report's map gap).
+    ("tools/check-pca-formal.sh", ["pca_formal"]),
     ("tools/check-syu-rtl.sh", ["syu_rtl"]),
     # The interim tops whose block sums are ruled (MA 630, DI-272): read by
     # check-cg's and check-ngd's block sums and block read alone.
@@ -582,6 +588,9 @@ def selftest():
     expect(scope(["somewhere/new.txt"])[0] == ALL, "a path the map does not name was scoped")
     expect(scope(["tools/verify.sh"])[0] == ALL, "a change to the gate itself was scoped")
     expect(scope(["tools/new-check.py"])[0] == ALL, "a new tool was scoped")
+    s = scope(["tools/check-port-dump.py"])[0]
+    expect(s != ALL and {"skel", "kernel", "links"} <= set(s),
+           "check-port-dump.py did not reach check-skel, check-kernel and check-links: %s" % (s,))
     expect(scope(["test/new/x.sv"])[0] == ALL, "a new test directory was scoped")
     expect(scope(["sim/src/x.cpp"])[0] == ALL, "ccv-sim's side of sim/ was scoped")
     s, _ = scope(["rtl/ooe/ooe_rob_w.sv"])
@@ -661,7 +670,7 @@ def selftest():
     expect(s != ALL and {"cg", "ngd"} <= set(s), "test/dec/cg-units.json skips check-cg or check-ngd: %s" % s)
     for p, j in (("test/dec/run-rtl.sh", "dec_rtl"), ("test/dec/run-formal.sh", "dec_formal"),
                  ("tools/check-dec-rtl.sh", "dec_rtl"), ("tools/check-dec-formal.sh", "dec_formal"),
-                 ("sim/dec/dec_core.cpp", "dec_rtl")):
+                 ("sim/dec/dec_core.cpp", "dec_rtl"), ("tools/check-pca-formal.sh", "pca_formal")):
         s, _ = scope([p])
         expect(s != ALL and j in s, "%s skips %s: %s" % (p, j, s))
     s, _ = scope(["rtl/dec/dec_slot.sv"])

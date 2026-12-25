@@ -207,6 +207,7 @@ void Core::retire(unsigned s) {
   Slot &x = slots_[s];
   x.st = S::Retiring;
   x.syu_free_pend = true;   // a CTA with no barriers still sends its free (L2)
+  x.syu_free_vis = now_ + 1 + k_.syu_free_lat;
   x.drained = false;
   x.drain_waited = false;
   // PF-58 opens at a retire while a CTA waits at the order's head (it was
@@ -602,11 +603,13 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   // (no reservation) on the three command channels (WA-21 (f); WA's E5).
   // rcu_mig's is a backstop: RAU's own count keeps it from ever declining
   // alone (RA 190; WA, re WI rev 19 (1)).
-  if (in.credits[kChRcuMig] == 0 && in.credits[kChOoeDemote] && in.credits[kChSyuAlloc] &&
+  // WA rev 273 (B2): a demote's syu_alloc with no hold may not leave beside a held one.
+  const unsigned sy_cr = k_.syu_dm_lat || !in.busy_sy ? in.credits[kChSyuAlloc] : 0;
+  if (in.credits[kChRcuMig] == 0 && in.credits[kChOoeDemote] && sy_cr &&
       in.credits[kChFetMig] && in.credits[kChPcaMig])
     fail("condition 6 declines warp %u's demotion on rcu_mig's credit alone", w);
-  if (in.credits[kChSyuAlloc] == 0) syu_cr_dm_ = true;   // stall.syu_alloc_credit
-  if (in.credits[kChOoeDemote] == 0 || in.credits[kChSyuAlloc] == 0 || in.credits[kChRcuMig] == 0 ||
+  if (sy_cr == 0) syu_cr_dm_ = true;   // stall.syu_alloc_credit
+  if (in.credits[kChOoeDemote] == 0 || sy_cr == 0 || in.credits[kChRcuMig] == 0 ||
       in.credits[kChFetMig] == 0 || in.credits[kChPcaMig] == 0)
     return decline("decline_cmd_credit", "decline_cmd_credit");
   // Send: ooe_demote and syu_alloc demote in one cycle (WA-10 (1)). Never a
@@ -805,7 +808,13 @@ void Core::syuCreditStall(const In &in) {
 
 void Core::decideAlloc(const In &in, Out &o) {
   bool alloc_taken = false, syu_taken = o.syu.has_value();
-  unsigned alloc_left = in.credits[kChOoeAlloc], syu_left = in.credits[kChSyuAlloc] - (syu_taken ? 1 : 0);
+  // WA rev 273 (B): an op with no hold may not leave beside a held send on its
+  // channel (busy_*); a held op (B1's restore-activate ooe_alloc excepted) may.
+  const unsigned sy0 = in.busy_sy ? 0 : in.credits[kChSyuAlloc];
+  const unsigned sya = k_.syu_act_lat ? in.credits[kChSyuAlloc] : sy0;
+  const unsigned aoa = k_.act_lead && in.busy_ao ? 0 : in.credits[kChOoeAlloc];
+  unsigned alloc_left = in.credits[kChOoeAlloc], syu_left = sy0 - (syu_taken && sy0 ? 1 : 0);
+  const unsigned syu_left_a = sya - (syu_taken && sya ? 1 : 0);
   // WA rev 143, WI-65 (8) (ii): one-level static-priority grants over wants.
   // A kind's want reads only its own candidates and credits; its grant is
   // its want and no higher kind's want on a shared channel (ooe_alloc
@@ -815,14 +824,15 @@ void Core::decideAlloc(const In &in, Out &o) {
   const bool w_dt = syu_taken;
   bool w_fr = false, w_sf = false, w_ac = false;
   if (gs) {
-    const bool ao = in.credits[kChOoeAlloc] != 0, sy = in.credits[kChSyuAlloc] != 0;
+    const bool ao = in.credits[kChOoeAlloc] != 0, sy = sy0 != 0;
     for (unsigned w = 0; w != kCtx; ++w) {
       w_fr = w_fr || (ao && ctx_[w].free_pend && seen(vis_[w]));
-      w_ac = w_ac || (ao && sy && ctx_[w].activate_pend && seen(vis_[w]));
+      w_ac = w_ac || (aoa && sya && ctx_[w].activate_pend && seen(vis_[w]));
     }
-    for (unsigned s = 0; s != kCtas; ++s) w_sf = w_sf || (sy && slots_[s].syu_free_pend && !slots_[s].cfg_pend);
+    for (unsigned s = 0; s != kCtas; ++s)
+      w_sf = w_sf || (sy && slots_[s].syu_free_pend && !slots_[s].cfg_pend && seen(slots_[s].syu_free_vis));
   }
-  const bool w_ad = admit_pend_ >= 0 && in.credits[kChSyuAlloc] && in.credits[kChMiuCta];
+  const bool w_ad = admit_pend_ >= 0 && sy0 && in.credits[kChMiuCta];
   // free > restore-activate > restore-allocate > launch; lowest context first.
   if (alloc_left) {
     for (unsigned w = 0; w != kCtx && !alloc_taken; ++w) {
@@ -843,7 +853,7 @@ void Core::decideAlloc(const In &in, Out &o) {
   if (gs ? (w_sf && !w_dt) : (!syu_taken && syu_left)) {
     for (unsigned s = 0; s != kCtas; ++s) {
       Slot &x = slots_[s];
-      if (!x.syu_free_pend || x.cfg_pend) continue;
+      if (!x.syu_free_pend || x.cfg_pend || !seen(x.syu_free_vis)) continue;
       if (gs) grantCheck(o, false, true, in, "syu free");
       SyuAlloc y;
       y.op = kSyuFree;
@@ -863,7 +873,7 @@ void Core::decideAlloc(const In &in, Out &o) {
     }
   }
   // restore-activate with its syu_alloc restore: they slip together (E6, G5).
-  if (gs ? (w_ac && !w_fr && !w_dt && !w_sf) : (!alloc_taken && alloc_left && !syu_taken && syu_left)) {
+  if (gs ? (w_ac && !w_fr && !w_dt && !w_sf) : (!alloc_taken && alloc_left && aoa && !syu_taken && syu_left_a)) {
     for (unsigned w = 0; w != kCtx; ++w) {
       if (!ctx_[w].activate_pend) continue;
       if (!seen(vis_[w])) { ++stat_["lat_wait_activate"]; continue; }
@@ -950,6 +960,21 @@ void Core::pickStage1() {
       int &b = kind == 0 ? n.q : n.p;
       if (b < 0 || before(w, unsigned(b))) b = int(w);
     }
+    // WA rev 273, the pick bypass: a context joining QUEUED this cycle (its
+    // admission's row write) is a stage-1 candidate now, not a cycle on.
+    bool byp = false;
+    if (k_.pick_bypass && k_.admit_join && k_.decision_lat == 0)   // stage 2 must see its join
+      for (const AdmJoin &j : adm_joins_) {
+        if (j.due != now_) continue;
+        for (unsigned w = 0; w != kCtx; ++w) {
+          const Context &c = ctx_[w];
+          if (!((j.mask >> w) & 1u) || held(w) || !c.adm_pend || c.st != W::Queued || !slots_[c.cta].cfg_sent ||
+              !seen(vis_[w]))
+            continue;
+          if (n.q < 0 || before(w, unsigned(n.q))) n.q = int(w), byp = true;
+        }
+      }
+    if (byp) ++stat_["pick_bypass"];
     for (unsigned w = 0; w != kCtx; ++w)
       if (!held(w) && pickStateOk(w, 2) && (n.o < 0 || before(w, unsigned(n.o)))) n.o = int(w);
   }
@@ -1389,7 +1414,7 @@ void Core::decideGridEvt(const In &in, Out &o) {
   if (!kedge_prev_)
     for (unsigned e = 0; e != kGrids; ++e) {
       const Grid &g = grids_[e];
-      if (int(e) == sent || g.st == G::Free || !g.accepted_sent || !(g.done_pend || g.killed_pend)) continue;
+      if (int(e) == sent || g.st == G::Free || !g.accepted_sent || !(g.done_pend || g.killed_pend) || now_ < g.evt_vis) continue;
       nr |= 1u << e;
       if (g.killed_pend) nk |= 1u << e, gev_cause_[e] = g.kill_cause;
     }
@@ -1405,7 +1430,7 @@ void Core::decideZero(const In &in, Out &o) {
   if (reset_zero_pend_) pick = -1;
   else
     for (unsigned s = 0; s != kCtas && pick == -2; ++s)
-      if (slots_[s].zero_pend) pick = int(s);
+      if (slots_[s].zero_pend && now_ >= slots_[s].zero_vis) pick = int(s);
   if (pick == -2) return;
   if (!k_.self_zero && !in.credits[kChSpmZero]) {
     h_.hit("zero_credit_wait");
@@ -1879,7 +1904,7 @@ void Core::takeStatus(const Status &s) {
   if (s.exited) {
     if (c.st == W::Active && !c.free_pend) {
       c.free_pend = true;
-      vis_[w] = lat();
+      vis_[w] = lat() + k_.free_lat;
       c.exit_at = now_;
       if (h_.note) h_.note("exit", w);
     } else if (c.st == W::Demoting) {
@@ -1953,6 +1978,28 @@ void Core::takeReady(unsigned w, bool syu) {
   if (!syu && kend_now_ && !inKill(w) && ctxInKill(w)) {
     if (!k_.miu_strays) fail("MIU sends warp %u a ready after its kill ack (kend's cycle)", w);
     h_.hit("ready_after_kill_ack");
+    return;
+  }
+  // re:OI-477 (WA rev 254): while the warp's kill is open, MIU may send only
+  // the one ready it owed when the kill opened (kill_owed_); any other is
+  // MIU's error unless strays are still legal. Either is dropped, as before.
+  // MIU's ack, once registered (acked_ holds the cycles before this one), ends
+  // what it may send: an owed ready after it is one after the ack, failed as
+  // kend's is (re:WI-119 (2)); the kill itself closes a cycle later, on the latch.
+  if (!syu && inKill(w) && kill_st_ == KillSt::Wait && ((acked_ >> kMiuAck) & 1u)) {   // acked_ clears entering Wait
+    if (!k_.miu_strays) fail("MIU sends warp %u a ready after its kill ack", w);
+    h_.hit("ready_after_kill_ack");
+    return;
+  }
+  if (!syu && inKill(w)) {
+    if ((kill_owed_ >> w) & 1u) {
+      if (k_.brk != "kill-owed-sticky") kill_owed_ &= ~(1u << w);
+      h_.hit("ready_in_kill_owed");
+    } else {
+      if (!k_.miu_strays && k_.brk != "kill-ready-unchecked")
+        fail("MIU sends warp %u a ready during its kill, none owed", w);
+      h_.hit("ready_in_kill");
+    }
     return;
   }
   if (!syu && !ctxInKill(w) && ready_owed_[w]) {
@@ -2093,10 +2140,12 @@ void Core::takeDrain(unsigned level) {
     if (g.ctas_live == 0) {
       if (g.kill_cause_set && !g.in_kill) g.killed_pend = true;
       else if (g.st == G::Draining && !g.kill_cause_set) g.done_pend = true;
+      g.evt_vis = now_ + 1 + k_.retire_lat;   // now_ + 1: as ruled (a drain's marks are read next cycle)
     }
     if (x.spm_base != x.spm_limit) {
       x.st = S::Zeroing;
       x.zero_pend = true;
+      x.zero_vis = now_ + 1 + k_.retire_lat;
     } else {
       x = Slot{};   // an empty region: straight to FREE (WA-24 (c))
       x.fresh = true;
@@ -2234,6 +2283,18 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
     }
   kill_kind_ = kind;
   kill_mask_ = mask;
+  // re:OI-477 (WA rev 254): which warps owe MIU a ready as the kill opens.
+  // A warp already in a kill this one preempts keeps its bit.
+  {
+    uint32_t owed = kill_owed_ & mask;
+    for (unsigned w = 0; w != kCtx; ++w)
+      if ((mask >> w) & 1u) {
+        const Context &c = ctx_[w];
+        const bool mig = c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Parked;
+        if (ready_owed_[w] || (mig && !c.ready_miu)) owed |= 1u << w;
+      }
+    kill_owed_ = owed;
+  }
   kill_grids_ = host_grids;
   kill_epoch_ = (kill_epoch_ + 1) % kEpochs;
   kill_start_at_ = now_;
@@ -2297,6 +2358,7 @@ void Core::endKill() {
          (unsigned long long)(now_ - kill_start_at_));
   kend_pend_ = true;
   kend_mask_ = kill_mask_;
+  if (k_.brk != "kill-owed-sticky") kill_owed_ = 0;   // re:OI-477: the snapshot ends with the kill
   kend_mc_ = mc;
   kill_st_ = KillSt::None;
   ended_now_ = true;
