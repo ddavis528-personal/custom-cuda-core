@@ -686,9 +686,9 @@
       "name": "CCV_W_FAIR_CNT",
       "value": 6,
       "status": "provisional",
-      "derive": "clog2(CCV_FAIR_N)",
-      "source": "DA's response IS-17 (2026-10-21)",
-      "doc": "FET's pick counter for the fairness rule, which migrates with the warp's PCs so a swap does not reset it.",
+      "derive": "clog2(CCV_FAIR_N + 1)",
+      "source": "DA's response IS-17 (2026-10-21); FI-34 (1)",
+      "doc": "FET's pick counter for the fairness rule, which migrates with the warp's PCs so a swap does not reset it. It holds 0 to CCV_FAIR_N, both ends: a demotion sets it to N (FI-34 (1)), so a power-of-two N needs the extra bit.",
       "decided_at": "with CCV_FAIR_N"
     },
     {
