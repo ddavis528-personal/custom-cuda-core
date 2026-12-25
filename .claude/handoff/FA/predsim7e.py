@@ -311,6 +311,7 @@ def run(recs, a):
     m = mm[False] + mm[True]
     for k_, v_ in mm[True].items():
         if isinstance(k_, str): m['w_' + k_] = v_
+        else: m[('w',) + k_] = v_
     return m
 
 def main():
