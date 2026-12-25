@@ -27,8 +27,8 @@ file's git log and `MA/history.md`.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 769, IS 217, CP 169, OI 646, RA 249, RI 183, MA 708, FA 86, SA 32,
-DA 156, MI 281, WA 269, DI 361, TI 954, AR 608, SW 70, IN 153. MA 556
+Conventions 24, OA 769, IS 217, CP 169, OI 646, RA 249, RI 183, MA 709, FA 86, SA 32,
+DA 156, MI 281, WA 269, DI 361, TI 954, AR 608, SW 70, IN 161. MA 556
 and MA 561 answered SW's route (11 and 7 rows: AR-515, AR-516, OA-664,
 TI-794, TI-798, WA rev 168, WA rev 169) with one single-Re pointer row
 each, so the route counts them: write every answer with one exact row id in Re, never
@@ -42,7 +42,7 @@ None beyond the push of this commit.
 
 Full detail of every item, word for word: `MA/open-work.md`.
 
-- **MI-262 / MA 706-708 (rung MI, IN):** the interim top is in MI's gate (873e4359e, not yet pushed: MA checks the feedback file once it is). Signatures stand. ams: 4 copies by slot, or 10x4. mq's 40 ungated flops accepted, MI to cite MIU's block 2%. ids.qid stays a test port until IN's lint form for a backward read through another block (MA 707; DCU will need it too). (d) pen/pe, lv, rr accepted; tm must be the line's lanes (not am) and tl the leader's line. Wait: IN on MA 707, MI's tm/tl.
+- **MI-262 / MA 706-708 (rung MI, IN):** the interim top is in MI's gate (873e4359e, not yet pushed: MA checks the feedback file once it is). Signatures stand. ams: 4 copies by slot, or 10x4. mq's 40 ungated flops accepted, MI to cite MIU's block 2%. ids.qid stays a test port until IN's lint form for a backward read through another block (MA 707; DCU will need it too). (d) pen/pe, lv, rr accepted; tm must be the line's lanes (not am) and tl the leader's line. IN-180 / MA 709 (rung IN): IN builds the outside-leg L23 form (schema, links, DCU RTL, ahead as the sum), MA signs ids.qid for both blocks, retired once ccv_top checks it. Wait: IN's form, MI's tm/tl.
 - **MI-261 / MA 703-705 (rung MI):** MIU interim top (gate-scratch/MI-top 50b32c444). The 55 CCV-L23 loops are signed on DCU's terms once each empty assert/control list has one (mq x20, rec/rg.fr, rg/late.bt, rg.qv/qt, ids.qid). (a) a2 flops req_id at H+2 (2:1 of ids.pid and lead.pi by pr) with kept k1/k2 copies; (b) agu8 flops am at A2 with kept copies for a2, rg and snd; (c) mq's candidates widen to NC=7, MI to report the free-path NGD; (d) the test ports stay, MI proposes producers and MA rules each; (e) qid's loop as drafted, its why naming DCU's leg; (f) split the ports. Wait: MI's producer row for (d) and its NGD at 7.
 - **MI-257 / MA 700-702 (DA ruled 2026-12-23):** cap 2 taken as landed (85ddd45d5) at S1 +0.43% (binding +0.41%); holds lifted (SW rung). Fix is PF-70 (perf-register, high priority, after block construction). MA still owes: the MIU spec tab to the cap-2 defaults (REC_CAP 2, PASS_REGS 7, S1_BYPASS 3, PASS_BIND 3) and the drain's level attribute. MA 701 closed IN-173 (DCU block-2% headroom 81 flops; DI-312: DI-310's 6-flop reset stage pending, MA's waiver rows draw on it).
 - MI-226 (MI 250): cm32 gap is 91% the record path (records 4.20M,
