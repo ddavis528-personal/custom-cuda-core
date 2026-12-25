@@ -13,7 +13,9 @@
 #     ilv (an interleaved lane's word as its sum's), local (a local lane's byte as its sum's)
 #     held (blind to A2's dropped pass a cycle on: MA-54's early free, MA rev 588)
 #     portfree (a port free kept beside the early free: mq_free_held, MA rev 589)
-#     and freens (blind to candidate registers past the first NS: MA 704 (c))
+#     freens (blind to candidate registers past the first NS: MA 704 (c)) and, blind to
+#     each other stage's hold (ccv_miu.feedback.json's stale reads), heldpick, heldq,
+#     heldmiss, heldmiss1, heldlaunch and heldfail
 #   miu_agu8: test/miu/agu8_tb.cpp, one lane octet's A1 sums and F-ALIGN,
 #            O-83's decision (MI-25 (D)), controls xfer (O-80's size ignored),
 #            sext (disp unsigned), lane0 (lane d taken as 0), noshift (b
@@ -46,7 +48,8 @@
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
 #     nobusy (no hold for a first pass), nomlc (mlc_miss dropped) and
-#     nocredit (cr ignored) and early (dn a cycle early: the floor check),
+#     nocredit (cr ignored) and early (dn a cycle early: the floor check) and
+#     btlate (a back's tag a cycle late),
 #   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
 #     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
 #     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
@@ -70,7 +73,9 @@
 #     nofree (record 0 never freed: the liveness check fires) and ldkeep
 #     (the free leaves the leaders: a pick's L may not lead itself), presel
 #     and freelag (a free in the count a cycle on, not two: MI-105) and
-#     dnfe (an entry's done blind to a failure in hand: MA-54); and
+#     dnfe (an entry's done blind to a failure in hand: MA-54), btstale and
+#     qtstale (a back's or query's tag read stale) and qvearly (a query's
+#     valid a cycle early); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
 #     while a record holds its entry), and miu_rec_80, the same bench
@@ -104,7 +109,8 @@
 #     lanes alone), noline (its line alone; MA rev 312), noent (an offer's entry; MA rev 497), and the
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
-#     (the pick modelled as the lowest pending id, not round robin); and
+#     (the pick modelled as the lowest pending id, not round robin), qidlate
+#     (a read's req_id a cycle late: rl_live); and
 #     miu_ids_norr, the RTL built to pick the lowest (CCV_CTL_IDS_NORR), with
 #     quarter 0's reads all kept: x_wait (each id launched within QN x 256
 #     cycles of its keep; MA, re:MI-87) must fire,
@@ -163,6 +169,12 @@ control miu_mq ilv
 control miu_mq local
 control miu_mq held
 control miu_mq freens
+control miu_mq heldpick
+control miu_mq heldq
+control miu_mq heldmiss
+control miu_mq heldmiss1
+control miu_mq heldlaunch
+control miu_mq heldfail
 # portfree (MI-212, MA rev 589): a port free kept beside the early free; the
 # module's mq_free_held assertion must fire (the bench stops there).
 if [ -x "$B/miu_mq/tb" ] && ! "$B/miu_mq/tb" --control portfree >"$B/miu_mq.portfree.log" 2>&1 &&
@@ -199,6 +211,9 @@ control miu_ids noent
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
+# qidlate: a read's req_id a cycle late; the stale id releases one already
+# free, and rl_live must fire.
+assert_control miu_ids qidlate rl_live
 # x_wait's control (MA, re:MI-87): the RTL built to pick the lowest pending id
 # (CCV_CTL_IDS_NORR), the bench keeping quarter 0's reads; it must fail.
 if test/miu/cg-build.sh miu_ids_norr "$B/miu_ids_norr" >"$B/miu_ids_norr.build.log" 2>&1 &&
@@ -230,6 +245,7 @@ control miu_late nobusy
 control miu_late nomlc
 control miu_late nocredit
 control miu_late early
+control miu_late btlate
 bench miu_out test/miu/cg-build.sh miu_out "$B/miu_out" -- "$B/miu_out/tb"
 control miu_out collide
 control miu_out stall
@@ -305,6 +321,9 @@ control miu_rec freelag
 control miu_rec dnfe
 control miu_rec nopage
 control miu_rec nobypass
+control miu_rec btstale
+control miu_rec qtstale
+control miu_rec qvearly
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0

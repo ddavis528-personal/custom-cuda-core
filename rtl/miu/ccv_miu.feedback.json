@@ -904,10 +904,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldpick"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldpick, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.pe_cm00h": {
       "from": "u_pass.pe_cm02h",
@@ -917,10 +919,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldpick"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldpick, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.qe_cm00h": {
       "from": "u_pass.qe_cm02h",
@@ -930,10 +934,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldq"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldq, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.qx_cm00h": {
       "from": "u_pass.qx_cm02h",
@@ -943,10 +949,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldq"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldq, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.qr_cm00h": {
       "from": "u_pass.qr_cm02h",
@@ -956,10 +964,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldq"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldq, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.ni_cm00h": {
       "from": "u_pass.ni_cm02h",
@@ -969,10 +979,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldq"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldq, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.tx_cm00h": {
       "from": "u_pass.tx_cm03h",
@@ -982,10 +994,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldmiss"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldmiss, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.te_cm00h": {
       "from": "u_pass.te_cm03h",
@@ -995,10 +1009,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldmiss"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldmiss, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.tv_cm00h": {
       "from": "u_pass.tv_cm04h",
@@ -1008,10 +1024,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldmiss1"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldmiss1, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.tw_cm00h": {
       "from": "u_pass.te_cm04h",
@@ -1021,10 +1039,12 @@
         "u_pass"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldmiss1"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldmiss1, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.lv_cm00h": {
       "from": "u_lead.pv_cm06h",
@@ -1035,10 +1055,12 @@
         "u_lead"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldlaunch"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldlaunch, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.lr_cm00h": {
       "from": "u_lead.pr_cm06h",
@@ -1049,10 +1071,12 @@
         "u_lead"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldlaunch"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldlaunch, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.le_cm00h": {
       "from": "u_lead.pe_cm06h",
@@ -1063,10 +1087,12 @@
         "u_lead"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldlaunch"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldlaunch, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.dp_cm00h": {
       "from": "u_a2.pd_cm07h",
@@ -1140,10 +1166,12 @@
         "u_rec"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "heldfail"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion or mq_tb control names this port's stale read"
+      "why": "miu_mq's queue state at 01 (its header, Stages: the free state and the preselected entry are queue state at 01), written from later stages' flops on its 00 ports (MA-54, MA rev 588: an entry done and held by no pipeline stage frees, once); no mq assertion covers this port's read (the held set is a pass in flight, not a protocol state of the queue's own); mq_tb control heldfail, the model blind to this stage's hold, frees the entry under its pass"
     },
     "u_mq.dn_cm00h": {
       "from": [
@@ -1224,10 +1252,12 @@
         "u_late"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "ldkeep"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "the record free: miu_late frees the record with its completion (fr, its 04, block 13; miu_late header), and miu_rec drops it the cycle after; no assertion in miu_rec_rg"
+      "why": "the record free: miu_late frees the record with its completion (fr, its 04, block 13; miu_late header), and miu_rec drops it the cycle after; no assertion in miu_rec_rg; rec_tb control ldkeep (the free leaves the leaders, as a missed fr would)"
     },
     "u_rec.fva_cm00h": {
       "from": "u_a2.pd_cm07h",
@@ -1309,10 +1339,12 @@
         "u_rsp"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "btstale"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader"
+      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader; rec_tb control btstale (the back's tag read stale)"
     },
     "u_late.bt_cm01h": {
       "from": "u_rsp.pt_cm13h",
@@ -1323,10 +1355,12 @@
         "u_rsp"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "btlate"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader"
+      "why": "the back ports: a pass's data went at miu_rsp's flop (bv, here at 00; miu_late header, as miu_rec_rg's bv/bt), block 13, read in the record's frame; bv itself is still a test port (rsp's ps is guarded by dv); no assertion in the reader; late_tb control btlate (the tag a cycle late: mlc_miss on another record)"
     },
     "u_rg.qv_cm00h": {
       "from": "u_hitq.qv_cm09h",
@@ -1338,10 +1372,12 @@
         "u_hitq"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "qvearly"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg"
+      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg; rec_tb control qvearly (the valid a cycle early, the lanes under the last query's tag)"
     },
     "u_rg.qt_cm01h": {
       "from": "u_hitq.qt_cm10h",
@@ -1353,10 +1389,12 @@
         "u_hitq"
       ],
       "assert": [],
-      "control": [],
+      "control": [
+        "qtstale"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg"
+      "why": "miu_rec's query: qv at its 00, the tag at 01, is miu_hitq's qv_cm09h/qt_cm10h, so the lanes land at 12, R1 (miu_hitq header, MI-80): the record group's second frame; no assertion in miu_rec_rg; rec_tb control qtstale (the query's tag read stale)"
     },
     "u_ids.qid_cm05h": {
       "from": [
@@ -1370,11 +1408,15 @@
         "u_ids",
         "u_rcap{i}"
       ],
-      "assert": [],
-      "control": [],
+      "assert": [
+        "rl_live"
+      ],
+      "control": [
+        "qidlate"
+      ],
       "by": "MA (pending)",
       "date": "",
-      "why": "miu_ids' read side: a read is numbered back from the free vector its release changes, the read 05 (miu_ids header), at R2 from miu_rcap's capture (13). The loop closes through DCU (the id rides the request out and the response brings it back), outside ccv_miu, so no instance chain closes it here; rs_lead and rd_rng guard the read, not its stage"
+      "why": "miu_ids' read side: a read is numbered back from the free vector its release changes, the read 05 (miu_ids header), at R2 from miu_rcap's capture (13). The loop closes through DCU, outside ccv_miu, so no instance chain closes it here: the id leaves at H+2 (miu_a2's rq_cm07h, the req_id on the DCU request), DCU's response brings it back at R1, miu_rcap flops it at R1+1 (rid_cm13h), and miu_ids reads it as qid at its 05. A stale qid releases an id already free: rl_live fires (rs_lead and rd_rng guard the read, not its stage); ids_tb control qidlate (the req_id a cycle late) fires it"
     },
     "u_mq.cv_cm00h": {
       "from": "u_pass.cv_cm02h",

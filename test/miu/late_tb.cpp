@@ -27,7 +27,9 @@
 // --control nobusy models no hold for a first pass's completion;
 // --control nomlc drops mlc_miss; --control nocredit ignores cr;
 // --control early raises miu_rec's dn a cycle early (a record completing
-// before the data floor), which the floor check must catch.
+// before the data floor), which the floor check must catch; --control
+// btlate drives a back's tag a cycle late (the stale read of bt that CCV-L23
+// declares in ccv_miu.feedback.json: mlc_miss lands on another record).
 // Each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_late.h"
@@ -167,6 +169,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   b.dut->rst_n = 1;
   b.edge();
 
+  uint32_t bt_prev = 0;   // --control btlate
   for (uint64_t c = b.cyc; b.cyc < n + 5; ++c) {
     const bool work = b.cyc < n;
     // ---- allocate --------------------------------------------------------
@@ -215,7 +218,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       } else {
         bt = uint32_t(rng());   // a payload without its valid: anything
       }
-      b.dut->bt_cm01h = bt;
+      // --control btlate: the tag a cycle late (the module reads last
+      // cycle's bt under this cycle's back), mlc_miss on time.
+      b.dut->bt_cm01h = ctl == "btlate" ? bt_prev : bt;
+      bt_prev = bt;
       b.dut->bl_cm01h = bl;
     }
     // ---- dn and re --------------------------------------------------------
@@ -379,7 +385,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "nobusy" && ctl != "nomlc" && ctl != "nocredit" && ctl != "early") {
+      if (ctl != "nobusy" && ctl != "nomlc" && ctl != "nocredit" && ctl != "early" && ctl != "btlate") {
         std::fprintf(stderr, "late: unknown control %s\n", ctl.c_str());
         return 2;
       }

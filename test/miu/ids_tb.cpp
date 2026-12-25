@@ -27,7 +27,9 @@
 // lookup's id held; notag keeps an id's pass bit, tag and lanes from its
 // previous take; nomask keeps its lanes alone from it, noline its line
 // (MA rev 312) alone; noent models an offer's MQ entry (xe, MA rev 497)
-// as the next entry, not its row's.
+// as the next entry, not its row's; qidlate drives each read's req_id a
+// cycle late (the stale read of qid that CCV-L23 declares in
+// ccv_miu.feedback.json: the read takes another id's row).
 // Re-asks (MI-85, MA rev 314): one read in eight is kept (rk) in place of
 // its release, its id pending; each quarter's offer (xv, xi, its row's line
 // and tag) is checked against the model's round-robin pick, picked at
@@ -68,7 +70,7 @@ static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * k
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr, noent };
+enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr, noent, qidlate };
 // The norr build (test/miu/cg-build.sh miu_ids_norr, CCV_CTL_IDS_NORR): the
 // RTL picks the lowest pending id, as the model does here, and quarter 0's
 // reads are all kept, so its low ids pend again and again and a high one
@@ -266,6 +268,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   std::vector<unsigned> kq;      // ids kept last cycle, pending from this edge
   auto inKq = [&](unsigned id) { return std::find(kq.begin(), kq.end(), id) != kq.end(); };
   unsigned rdid[kNR] = {};       // the ids read last cycle
+  uint32_t qid_prev = 0;         // --control qidlate: last cycle's qid word
   for (unsigned i = 0; i < n; ++i) {
     // The DUT's picks now, against the model's.
     ++b.checked;
@@ -436,7 +439,10 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     b.dut->xd_cm06h = xdw;
     b.dut->xm_cm06h = xmw;
     b.dut->qv_cm05h = qvw;
-    b.dut->qid_cm05h = qidw;
+    // --control qidlate: each read's req_id a cycle late (the module reads
+    // last cycle's qid under this cycle's qv).
+    b.dut->qid_cm05h = ctl == Ctl::qidlate ? qid_prev : qidw;
+    qid_prev = qidw;
     b.edge();
     // The model at the edge.
     bool was_empty[kNS];
@@ -510,6 +516,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::starve ? " control starve:"
                    : ctl == Ctl::norr   ? " control norr:"
                    : ctl == Ctl::noent  ? " control noent:"
+                   : ctl == Ctl::qidlate ? " control qidlate:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -537,6 +544,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "starve")) ctl = Ctl::starve;
       else if (!std::strcmp(argv[i + 1], "norr")) ctl = Ctl::norr;
       else if (!std::strcmp(argv[i + 1], "noent")) ctl = Ctl::noent;
+      else if (!std::strcmp(argv[i + 1], "qidlate")) ctl = Ctl::qidlate;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;

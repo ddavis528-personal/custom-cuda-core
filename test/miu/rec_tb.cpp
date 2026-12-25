@@ -52,7 +52,11 @@
 // MA 627) and nobypass (the model without the S1 bypass, MA 694: nx loads
 // a cycle later than the RTL's) and presel
 // (rge blind to the preselections, MA rev 338) and dnfe (an entry's done
-// blind to a failure in hand, MA-54: the entry would free with lanes to ask). REC_DBG set to an entry traces it for the first 60 cycles.
+// blind to a failure in hand, MA-54: the entry would free with lanes to ask)
+// and, for the record groups' stale reads that CCV-L23 declares in
+// ccv_miu.feedback.json, btstale (a back's tag read stale: the port's last
+// one kept), qtstale (a query's tag likewise) and qvearly (a query's valid
+// read a cycle early, its lanes under the last query's tag). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
 #include "Vrec_top.h"
 #include "verilated.h"
@@ -451,10 +455,13 @@ struct Bench {
     // The ports' flops.
     n.fv1 = in.fv; n.fv2 = o.fv1;
     n.bv1 = in.bv; n.bv2 = o.bv1;
-    n.qv1 = in.qv; n.qv2 = o.qv1;
+    // --control qvearly: a query's valid read a cycle early (its lanes read
+    // under the last query's tag); --control btstale and qtstale: a back's
+    // or a query's tag read stale (the port's last tag kept).
+    n.qv1 = in.qv; n.qv2 = ctl == "qvearly" ? in.qv : o.qv1;
     if (o.fv1) for (unsigned j = 0; j < kNF; ++j) n.ft[j] = in.ft[j];
-    if (o.bv1) for (unsigned j = 0; j < kNB; ++j) n.bt[j] = in.bt[j];
-    if (o.qv1) for (unsigned j = 0; j < kNQ; ++j) n.qt[j] = in.qt[j];
+    if (o.bv1 && ctl != "btstale") for (unsigned j = 0; j < kNB; ++j) n.bt[j] = in.bt[j];
+    if (o.qv1 && ctl != "qtstale") for (unsigned j = 0; j < kNQ; ++j) n.qt[j] = in.qt[j];
     // The entries.
     for (unsigned e = 0; e < kNE; ++e) next_snd(o, o.s[e], n.s[e], e, in);
     // The claim miu_snd's mv rests on: at its pick, L leads itself already
@@ -1034,7 +1041,8 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag" && ctl != "dnfe" && ctl != "nopage" && ctl != "nobypass" &&
+          ctl != "btstale" && ctl != "qtstale" && ctl != "qvearly") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

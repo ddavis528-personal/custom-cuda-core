@@ -31,7 +31,13 @@
 // portfree a port free kept beside the early free (mq_free_held fires), and
 // --control freens the model blind to candidate registers past the first NS
 // (MA 704 (c): an entry held in a register its slot is not offering would
-// free early); each must fail.
+// free early). The pass pipe's other stages each have one, the model blind
+// to that stage's hold (an entry freeing under a pass of it; the stale reads
+// CCV-L23 declares in ccv_miu.feedback.json): heldpick (miu_pass's pick, pk
+// and pe), heldq (its TLB queue: qe, qx, qr, ni), heldmiss (the TLB miss, tx
+// and te), heldmiss1 (its held cycle, tv and tw), heldlaunch (miu_lead's
+// launch: lv, lr, le) and heldfail (miu_rec's failed entries, rf). Each must
+// fail.
 // MA-54 (MA rev 588): the bench also plays miu_snd's done and the pass
 // pipe's stages, and an entry done and held by no stage frees, once; fq is
 // the free list's copy. The candidates are miu_pass's NC = 7 registers,
@@ -417,7 +423,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (ps) {
       auto *d = b.dut.get();
       const bool pk = bit(); const unsigned pe = ent();
-      d->pk_cm00h = pk; d->pe_cm00h = pe; holdo(pk, pe);
+      // --control heldpick: the model blind to miu_pass's pick (pk, pe).
+      d->pk_cm00h = pk; d->pe_cm00h = pe; holdo(pk && ctl != "heldpick", pe);
       unsigned qe = 0, qx = 0, cv = 0, cr = 0, ck = 0, tq = 0, lv = 0, lr = 0, le = 0, dp = 0, de = 0, dv = 0, dd = 0;
       uint64_t ce = 0;
       const unsigned qr = below(kNS), ni = ps ? below(kNS + 1) : 0;
@@ -446,8 +453,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         qe |= eq << (k * kEW); qx |= unsigned(x) << k;
         lv |= unsigned(l) << k; lr |= unsigned(lrr) << k; le |= el << (k * kEW);
         dp |= unsigned(p_) << k; de |= ep << (k * kEW); dv |= unsigned(v_) << k; dd |= ev << (k * kEW);
-        holdo(((k - qr) & (kNS - 1)) < ni && !x, eq);
-        holdo(l && !lrr, el);
+        // --control heldq: the model blind to miu_pass's TLB queue (qe, qx,
+        // qr, ni); --control heldlaunch: to miu_lead's launch (lv, lr, le).
+        holdo(((k - qr) & (kNS - 1)) < ni && !x && ctl != "heldq", eq);
+        holdo(l && !lrr && ctl != "heldlaunch", el);
         holdo(p_, ep);
         holdo(v_ && ctl != "held", ev);
       }
@@ -457,10 +466,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       d->dp_cm00h = dp; d->de_cm00h = de; d->dv_cm00h = dv; d->dd_cm00h = dd;
       const bool tx = bit(), tv = bit(); const unsigned te = ent(), tw = ent();
       d->tx_cm00h = tx; d->te_cm00h = te; d->tv_cm00h = tv; d->tw_cm00h = tw;
-      holdo(tx, te); holdo(tv, tw);
+      // --control heldmiss: the model blind to the TLB miss (tx, te);
+      // --control heldmiss1: to its held cycle (tv, tw).
+      holdo(tx && ctl != "heldmiss", te); holdo(tv && ctl != "heldmiss1", tw);
       uint64_t rf = 0;
       for (unsigned e = 0; e < kNE; ++e) if (bit() && below(4) == 0) rf |= uint64_t(1) << e;
-      d->rf_cm00h = rf; hd |= rf; ho |= rf;
+      // --control heldfail: the model blind to miu_rec's failed entries (rf).
+      d->rf_cm00h = rf;
+      if (ctl != "heldfail") { hd |= rf; ho |= rf; }
     }
     for (unsigned e : done) dn |= uint64_t(1) << e;
     b.dut->dn_cm00h = dn;
@@ -523,7 +536,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held" && ctl != "portfree" &&
-          ctl != "freens") {
+          ctl != "freens" && ctl != "heldpick" && ctl != "heldq" && ctl != "heldmiss" && ctl != "heldmiss1" &&
+          ctl != "heldlaunch" && ctl != "heldfail") {
         std::fprintf(stderr, "mq: unknown control %s\n", ctl.c_str());
         return 2;
       }
