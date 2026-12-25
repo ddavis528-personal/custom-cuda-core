@@ -32,6 +32,16 @@
   rtl/lint/ to s1d (tools/gate-scope.py, the content-aware scopes). Next
   candidates: tools/shim/ (RTL + ccv_slang's readers), ccv_slang.py by its
   importers' API closure, check-cg.py per function for ngd.
+- Block-scoped waivers and a budget directory (Daniel, 2026-12-25, in chat:
+  a clock-gate waiver change reran every block; split the global files
+  into block-scoped ones, each able to affect only its block and rerunning
+  only that block, and the same for the other waiver files; move the
+  budget files out of the RTL). Daniel's picks: `rtl/<blk>/budget/` per
+  block; budgets only (*.ngd.json move; *.feedback.json and *.tp.txt stay
+  beside the RTL). Plan (task 92): (1) the global files map to their
+  readers' sections (WAIVER_READERS), (2) check-cg/check-ngd run a block's
+  units alone, gate-scope passing the blocks, (3) split the files per
+  block into rtl/<blk>/budget/ with a same-block guard, move the budgets.
 
 Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
 container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:

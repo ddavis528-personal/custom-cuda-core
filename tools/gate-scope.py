@@ -368,6 +368,19 @@ MAP = [
     # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
     ("rtl/declare-ratchet.json", ["s1d"]),
     ("rtl/v95-ratchet.json", ["s1d"]),
+    # The global waiver, ratchet and baseline files reach only the sections
+    # whose tools read them (Daniel, 2026-12-25: a waiver change reran every
+    # section). WAIVER_READERS in the selftest holds each file to the tools
+    # named here: a new reader elsewhere fails it.
+    ("rtl/cg-waivers.json", ["cg"]),
+    ("rtl/cg-ratchet.json", ["cg"]),
+    ("rtl/array-cg-ratchet.json", ["cg"]),
+    ("rtl/size-ratchet.json", ["cg", "ngd"]),      # check-ngd's size_fail reads it
+    ("rtl/ngd-ratchet.json", ["ngd"]),
+    ("rtl/ngd-fanout-baseline.json", ["ngd"]),
+    ("rtl/macro-waivers.json", ["ngd"]),
+    ("rtl/stage-ratchet.json", ["s1d"]),
+    ("rtl/conn-ratchet.json", ["s1d"]),
     # The lint's fixtures: the lint alone reads them (check-1d, s1d). Every
     # other walk of rtl/ skips rtl/lint/ (check-cg's DESIGN_SKIP, the lint's
     # module_index) or cannot see a fixture; LINT_FIXTURE_GUARDS in the
@@ -856,6 +869,50 @@ def reader_problems(root=ROOT, files=None):
         if not n:
             bad.append("%s: LINT_API's pattern finds no lint-rtl name" % f)
     return bad
+
+
+# WAIVER_READERS: each global waiver, ratchet and baseline file the map
+# scopes narrowly, and the only tools whose code may name it. A tool that
+# reads one and is not listed would run in a section the map does not gate.
+WAIVER_READERS = {
+    "rtl/cg-waivers.json": {"tools/check-cg.py"},
+    "rtl/cg-ratchet.json": {"tools/check-cg.py"},
+    "rtl/array-cg-ratchet.json": {"tools/check-cg.py"},
+    "rtl/size-ratchet.json": {"tools/check-cg.py"},
+    "rtl/ngd-ratchet.json": {"tools/check-ngd.py"},
+    "rtl/ngd-fanout-baseline.json": {"tools/check-ngd.py"},
+    "rtl/macro-waivers.json": {"tools/check-ngd.py"},
+    "rtl/stage-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
+    "rtl/conn-ratchet.json": {"tools/lint-rtl.py", "tools/check-1d.sh"},
+}
+
+
+def waiver_reader_problems(files):
+    """WAIVER_READERS: files {path: text} of the code that could read one
+    (git's tools/, test/, sim/, .github/, .claude/ as tracked() lists them).
+    Each file named in code outside its listed readers is a problem."""
+    bad = []
+    for f, readers in WAIVER_READERS.items():
+        base = os.path.basename(f)
+        for p, t in sorted(files.items()):
+            # A patch is data another tool applies, not a reader.
+            if p in readers or p == GATE_SCOPE or p.endswith((".patch", ".diff")):
+                continue
+            if base in "\n".join(code_lines(t)):
+                bad.append("%s names %s, which the map scopes to its readers %s alone"
+                           % (p, f, ", ".join(sorted(readers))))
+    return bad
+
+
+def tracked_text(root=ROOT):
+    files = {}
+    for f in tracked(root):
+        try:
+            with open(os.path.join(root, f), errors="replace") as fh:
+                files[f] = fh.read()
+        except OSError:
+            pass
+    return files
 
 
 def fixture_problems(fx, design, ends):
@@ -1380,6 +1437,22 @@ def selftest():
         f2 = dict(fx)
         f2.update(pfx)
         expect(fixture_problems(f2, design, ends), "a planted rtl/lint/ fixture passed: %s" % why)
+    # WAIVER_READERS: each global waiver file reaches its readers' sections
+    # alone, the tree names none outside them, and a planted reader fails.
+    for f, readers in WAIVER_READERS.items():
+        s, _ = scope([f])
+        expect(s != ALL and "s1b" not in s and "top" not in s,
+               "%s gates more than its readers' sections: %s" % (f, s))
+    src = tracked_text()
+    for x in waiver_reader_problems(src):
+        bad.append("waiver readers: %s" % x)
+    src2 = dict(src)
+    src2["tools/new-reader.py"] = "W = os.path.join(ROOT, 'rtl', 'cg-waivers.json')\n"
+    expect(waiver_reader_problems(src2), "a planted reader of rtl/cg-waivers.json passed")
+    src2 = dict(src)
+    src2["tools/new-reader.py"] = "# rtl/cg-waivers.json, in a comment only\n"
+    expect(waiver_reader_problems(src2) == waiver_reader_problems(src),
+           "a comment naming rtl/cg-waivers.json counted as a reader")
     for x in bad:
         sys.stderr.write("gate-scope selftest: %s\n" % x)
     if not bad:
