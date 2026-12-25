@@ -286,6 +286,11 @@ private:
       g.bp_loop = unsigned(std::strtoul(envs("CCV_FET_BP_LOOP", "3").c_str(), nullptr, 0));
       if (g.bp_loop != 3 && g.bp_loop != 2) k.fail("fet model: CCV_FET_BP_LOOP=%u: 3 or 2", g.bp_loop);
       if (g.bp_loop != 3) k.hit("fet_bp_loop_knob");
+      // F18 (3)'s two sizes, for Daniel's choice (AR 618): 24k, or 12k.
+      const std::string rung = envs("CCV_FET_BP_RUNG", "24k");
+      if (rung != "24k" && rung != "12k") k.fail("fet model: CCV_FET_BP_RUNG=%s: 24k or 12k", rung.c_str());
+      g.bp_small = rung == "12k";
+      if (g.bp_small) k.hit("fet_bp_rung_12k");
     }
     // F17 (8)'s warm region for the counters (a check: the oracle answers).
     warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);

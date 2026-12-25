@@ -99,17 +99,33 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
-1b. FA-41 (FA rev 210-211): model F18 (FET rev 190, (2)-(8), (12)) behind
-   CCV_FET_PRED=f18: bins, six microtests with controls, report (floors on
-   six benches, penalty with B's refill, S1 IPC vs BTFN, ckpt_full_warm,
-   BP_LOOP 2 vs 3). F18's text is in the scratchpad (f18.md; re-read the
-   live FET tab after a compaction). Questions first: FI-26 (FA: predsim6
-   normative?, block indexing, rets without OOE's ptgt compare, register
-   jumps absent from the ISA, penalty definition, benches) and FI-27 (TI:
-   F18 params, ptgt gated, coremark128priv N=2 needs 13.9 GB). Plan once
-   answered: slice A (B pipe, FTQ, A following, BTB, L0, RAS, BTFN
-   directions), slice B (TAGE, local, chooser, training, repair, filter),
-   slice C (ptgt, rets), then the benches.
+1b. FA-41 / F18 (FET tab rev 225; text in the live doc, F18 (2)-(14)):
+   behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
+   CCV_FET_BP_RUNG=24k|12k, bins fet_bp_loop_knob, fet_bp_rung_12k).
+   Pushed c7b0b05e8 (slices A, B at FET rev 201). In the working tree on
+   top, to gate next: rev 222 (BTB keeps its two lowest controls; the
+   checkpoint carries the lookup's Look and training trains the stored
+   provider if its tag matches; filter at enqueue, a duplicate dropped
+   whole; upd_steal; ret_btb_ok/ret_ras_ok; the 12k rung, tag
+   (pcx^fold9^fold8<<1) mod 2^9) and L0 (rev 225, FI-29): 16 entries a
+   slot (Slot::l0, cfg.l0, 0 off), B0 hit writes its block at vis=now+1,
+   its paired lookup holds a pipe next cycle (l0p, res_next) or B0 waits
+   (l0_pipe_wait); the model reads the tables at B0, timing B1's.
+   full_vis = B1 + loop: l0Check (in aSync) confirms (LRU), overrides
+   while the block is in bq (alt: B3's block and state; flush behind,
+   A's queue cut, B from B3's next), or stands once D passed it (l0_done;
+   l0_stand). D sees only ctl0 (L0's end control) before full_vis; other
+   controls bp_late. Misses write L0 at vis (l0_write). Tests f18_l0
+   (gap 1), f18_l0_over (122 overrides, 2 mispredicts), f18_btb3; the toy
+   OOE drops a warp's younger resolutions at a redirect (a harness race L0
+   exposed). 55 tests, 80 controls. FI-29 answered (FET rev 225); its (6)
+   (histories under back-to-back hits: each lookup sees its predecessors')
+   was added after FA's read: unanswered, the model is exact there.
+   Next: gate; kernels (scratchpad runkp.sh, l0k/ l0k12/); benches (six
+   floors; mkcfg.py via SWEEP), penalty split, S1 IPC vs BTFN at both
+   rungs, ckpt_full_warm, BP_LOOP 2 vs 3. coremark32priv N=2 warm, f18
+   before rev 222: 93.7% (floor 96.9), 2.62M cycles vs BTFN 3.94M; btb
+   thrash (bump 22974 of 23375 allocs) the suspect.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -122,5 +138,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 74, FA 211, AR 625, FET spec tab 190, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 80, FA 221, AR 625, FET spec tab 225, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

@@ -72,13 +72,20 @@ struct Look {
 /// histories (per slot).
 class Dir {
 public:
-  explicit Dir(unsigned slots) : lhist_(slots, std::vector<uint16_t>(2 * kLhRows, 0)) { reset(); }
+  /// small: the 12 KB rung (F18 (3), AR 618), for Daniel's choice: tagged
+  /// tables of 1,024 entries with 9-bit tags, 64 local-history rows a slot
+  /// and a local table of 4,096. Each index loses a bit.
+  explicit Dir(unsigned slots, bool small = false)
+      : rb_(small ? 9 : 10), tb_(small ? 9 : 10), lb_(small ? 11 : 12), lh_rows_(small ? kLhRows / 2 : kLhRows),
+        lhist_(slots, std::vector<uint16_t>(2 * lh_rows_, 0)) {
+    reset();
+  }
 
   void reset() {
-    for (auto &t : tagged_) t.assign(2 * kTageRows, Tagged());
+    for (auto &t : tagged_) t.assign(2u << rb_, Tagged());
     base_.assign(2 * kBaseRows, 2);
     chooser_.assign(2 * kBaseRows, 1);
-    local_.assign(2 * kLocalPerSlot, 2);
+    local_.assign(2u << lb_, 2);
     for (auto &l : lhist_) l.assign(l.size(), 0);
     filter_.clear();
     updates_ = 0;
@@ -86,23 +93,25 @@ public:
 
   static unsigned histLen(unsigned i) { return 4u << i; }   // 4, 8, 16, 32, 64
 
-  static unsigned row(unsigned i, uint64_t pc, const Hist &h) {
+  unsigned row(unsigned i, uint64_t pc, const Hist &h) const {
     const uint64_t win = pc >> 5;
     const unsigned L = histLen(i), P = L < 16 ? L : 16;
-    uint64_t r = (win ^ (win >> 10) ^ fold(h.g, L, 10) ^ (fold(h.p, P, 10) << 1) ^ (0x9e5u * i)) % kTageRows;
+    uint64_t r = (win ^ (win >> 10) ^ fold(h.g, L, 10) ^ (fold(h.p, P, 10) << 1) ^ (0x9e5u * i)) % (1u << rb_);
     return unsigned((r & ~uint64_t(1)) | (win & 1));
   }
-  static unsigned tagOf(unsigned i, uint64_t pc, const Hist &h) {
+  /// The 12 KB rung's tag: FI's reading of "folded to 9 bits" (FI-29),
+  /// the same form one bit narrower.
+  unsigned tagOf(unsigned i, uint64_t pc, const Hist &h) const {
     const unsigned L = histLen(i);
-    return unsigned(((pc >> 1) ^ fold(h.g, L, 10) ^ (fold(h.g, L, 9) << 1)) % 1024);
+    return unsigned(((pc >> 1) ^ fold(h.g, L, tb_) ^ (fold(h.g, L, tb_ - 1) << 1)) % (1u << tb_));
   }
   static unsigned plainIdx(uint64_t pc, unsigned c) { return 2 * unsigned((pc >> 5) % kBaseRows) + c; }
-  static unsigned lhIdx(uint64_t pc, unsigned c) { return 2 * unsigned((pc >> 5) % kLhRows) + c; }
-  static unsigned localIdx(uint64_t pc, unsigned c, uint16_t lh) {
+  unsigned lhIdx(uint64_t pc, unsigned c) const { return 2 * unsigned((pc >> 5) % lh_rows_) + c; }
+  unsigned localIdx(uint64_t pc, unsigned c, uint16_t lh) const {
     const uint64_t win = pc >> 5;
-    uint64_t r = (win ^ (win >> 12) ^ fold(lh, 16, 12)) % kLocalPerSlot;
+    uint64_t r = (win ^ (win >> lb_) ^ fold(lh, 16, lb_)) % (1u << lb_);
     r = (r & ~uint64_t(1)) | (win & 1);
-    return kLocalPerSlot * c + unsigned(r);
+    return (1u << lb_) * c + unsigned(r);
   }
 
   /// A lookup with the slot's histories as they stand (B1 to B3). btfn is
@@ -157,36 +166,45 @@ public:
     struct BW { uint8_t arr, v; unsigned idx; };   // arr 0 base, 1 chooser, 2 local
     std::vector<TW> t;
     std::vector<BW> b;
-    unsigned did = 0;   // 1 filtered, 2 allocated, 4 same-tag, 8 aged
+    unsigned did = 0;   // 2 allocated, 4 same-tag, 8 aged, 16 provider gone
   };
 
+  /// The duplicate filter (F18 (13), rev 222): checked at enqueue against
+  /// the last 16 updates enqueued, so a duplicate never takes a queue entry.
+  /// Its key is (PC 23, fold(g, 64, 12), outcome). True: a duplicate.
+  bool dup(uint64_t pc, const Hist &h, bool taken) {
+    const uint64_t key = ((pc & 0x7fffff) << 13) | (fold(h.g, 64, 12) << 1) | (taken ? 1u : 0u);
+    for (uint64_t k : filter_)
+      if (k == key) return true;
+    filter_.push_back(key);
+    if (filter_.size() > kFilter) filter_.pop_front();
+    return false;
+  }
+
   /// Training at resolution (F18 (13), Training): the read and the
-  /// modification, with the checkpoint's histories. A split never reaches
-  /// here. The filter is its own flops, updated at the read.
-  Plan read(uint64_t pc, unsigned c, bool btfn, const Hist &h, unsigned li, uint16_t lh, bool taken, bool filter_on,
-            bool sametag_on) {
+  /// modification. o is B's lookup as the checkpoint kept it (its provider
+  /// table and the four predictions; FI-28 (10)); the indices come from the
+  /// checkpoint's histories. A split never reaches here.
+  Plan read(uint64_t pc, unsigned c, bool btfn, const Hist &h, uint16_t lh, const Look &o, bool taken,
+            bool sametag_on) const {
     Plan w;
-    const Look o = lookWith(pc, c, btfn, h, li, lh);
     // The local table and the chooser always train.
     const unsigned lx = localIdx(pc, c, lh), px = plainIdx(pc, c);
     w.b.push_back({2, satv(local_[lx], taken == btfn ? 1 : -1, 0, 3), lx});
     if (o.local != o.tage) w.b.push_back({1, satv(chooser_[px], o.local == taken ? 1 : -1, 0, 3), px});
-    // The duplicate filter gates TAGE and the base: (PC 23, fold(g, 64, 12), outcome).
-    const uint64_t key = ((pc & 0x7fffff) << 13) | (fold(h.g, 64, 12) << 1) | (taken ? 1u : 0u);
-    if (filter_on) {
-      for (uint64_t k : filter_)
-        if (k == key) { w.did |= 1; return w; }
-      filter_.push_back(key);
-      if (filter_.size() > kFilter) filter_.pop_front();
-    }
     auto tw = [&](unsigned i, const Tagged &e) {
       w.t.push_back({i, 2 * row(i, pc, h) + c, e.tag, e.ctr, e.u});
     };
     if (o.prov >= 0) {
+      // The provider B found, trained only if its tag still matches.
       Tagged p = entry(o.prov, pc, c, h);
-      p.ctr = int8_t(satv8(p.ctr, taken ? 1 : -1, -4, 3));
-      if (o.prov_pred != o.alt_pred) p.u = satv(p.u, o.prov_pred == taken ? 1 : -1, 0, 3);
-      tw(unsigned(o.prov), p);
+      if (p.tag == tagOf(unsigned(o.prov), pc, h)) {
+        p.ctr = int8_t(satv8(p.ctr, taken ? 1 : -1, -4, 3));
+        if (o.prov_pred != o.alt_pred) p.u = satv(p.u, o.prov_pred == taken ? 1 : -1, 0, 3);
+        tw(unsigned(o.prov), p);
+      } else {
+        w.did |= 16;
+      }
     } else {
       w.b.push_back({0, satv(base_[px], taken == btfn ? 1 : -1, 0, 3), px});
     }
@@ -220,7 +238,7 @@ public:
     for (const Plan::TW &t : w.t) tagged_[t.i][t.idx] = {t.tag, t.ctr, t.u};
     for (const Plan::BW &b : w.b) (b.arr == 0 ? base_ : b.arr == 1 ? chooser_ : local_)[b.idx] = b.v;
     unsigned did = w.did;
-    if (!(did & 1) && ++updates_ % kAgePeriod == 0) {
+    if (++updates_ % kAgePeriod == 0) {
       for (auto &t : tagged_)
         for (Tagged &e : t) e.u >>= 1;
       did |= 8;
@@ -228,10 +246,10 @@ public:
     return did;
   }
 
-  /// A read and its write at once (the tests').
+  /// A lookup, then its read and write at once (the tests').
   unsigned train(uint64_t pc, unsigned c, bool btfn, const Hist &h, unsigned li, uint16_t lh, bool taken,
-                 bool filter_on, bool sametag_on) {
-    return write(read(pc, c, btfn, h, li, lh, taken, filter_on, sametag_on));
+                 bool sametag_on) {
+    return write(read(pc, c, btfn, h, lh, lookWith(pc, c, btfn, h, li, lh), taken, sametag_on));
   }
 
 private:
@@ -252,6 +270,7 @@ private:
     const int n = int(v) + d;
     v = int8_t(n < lo ? lo : n > hi ? hi : n);
   }
+  unsigned rb_, tb_, lb_, lh_rows_;   ///< row, tag and local-index bits; local-history rows
   std::array<std::vector<Tagged>, kTables> tagged_;
   std::vector<uint8_t> base_, chooser_, local_;
   std::vector<std::vector<uint16_t>> lhist_;
@@ -298,11 +317,11 @@ public:
     return -1;
   }
 
-  /// D allocates a control it found unlisted (F18 (4)). A window with both
-  /// slots taken gives up the slot with the higher offset (FI's reading:
-  /// the earlier control is always reached first). Returns its slot. bumped
-  /// reports a valid control replaced. brk-free: no LRU, the first way.
-  int allocate(uint64_t pc, K kind, uint64_t target, unsigned len, bool *bumped = nullptr) {
+  /// D allocates a control it found unlisted (F18 (4)). A window keeps its
+  /// two lowest-offset controls (F18 (14)): a third below one of them
+  /// replaces the higher, and one above both is never listed (-1). Returns
+  /// its slot. bumped reports a valid control replaced.
+  int allocate(uint64_t pc, K kind, uint64_t target, unsigned len, bool *bumped = nullptr, bool keep_low = true) {
     const uint64_t win = pc >> 5;
     Entry *e = find(win, true);
     if (!e) {
@@ -325,7 +344,10 @@ public:
     }
     if (same >= 0) c = unsigned(same);
     else if (freec >= 0) c = unsigned(freec);
-    else c = e->ctl[0].off > e->ctl[1].off ? 0 : 1;
+    else {
+      c = e->ctl[0].off > e->ctl[1].off ? 0 : 1;
+      if (off > e->ctl[c].off && keep_low) return -1;
+    }
     if (bumped) *bumped = same < 0 && freec < 0;
     e->ctl[c] = Ctl{kind, off, target, len};
     return int(c);

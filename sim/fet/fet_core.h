@@ -38,6 +38,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -129,8 +130,10 @@ struct Cfg {
   /// (fet_bp.h). Off, F17 (4)'s rules (pred_btfn) stand.
   bool f18 = false;
   unsigned bp_loop = 3;          ///< CCV_FET_BP_LOOP: B1 to the slot's next B1 (F18 (2); 3, or 2 to price it)
+  bool bp_small = false;         ///< CCV_FET_BP_RUNG=12k: F18 (3)'s 12 KB rung (AR 618), for Daniel's choice
   unsigned ftq = 4;              ///< CCV_FET_FTQ_ENTRIES (F18 (3))
   unsigned bp_pipes = 2;         ///< CCV_FET_BP_PIPES (F18 (2))
+  unsigned l0 = 16;              ///< F18 (2)'s L0 entries a slot (16; 0 off, for BP_LOOP's own test)
   unsigned upd_q = 8;            ///< CCV_FET_BP_UPDQ: the update queue a bank (F18 (6))
   unsigned ras = 8;              ///< CCV_FET_RAS_ENTRIES (F18 (3))
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
@@ -265,7 +268,7 @@ public:
   uint64_t lanePc(unsigned slot, unsigned lane) const { return slot_[slot].pc[lane]; }
   uint32_t liveMask(unsigned slot) const { return slot_[slot].live; }
   /// F18: a slot's local-history entry (the tests' check of its repair).
-  uint16_t localHist(unsigned slot, unsigned idx) const { return dir_.lhAt(slot, idx); }
+  uint16_t localHist(unsigned slot, uint64_t pc, unsigned c) const { return dir_.lhAt(slot, dir_.lhIdx(pc, c)); }
   /// The PC FET holds for the lowest of `lanes` of the warp (an own_pc
   /// beat's wait, for the wrapper's check side), or 0.
   uint64_t ownPc(unsigned warp, uint32_t lanes) const {
@@ -314,6 +317,8 @@ private:
     unsigned ras_ptr = 0, ras_n = 0;
     uint64_t ras_top = 0;    ///< the RAS after the control's own push or pop
     uint64_t ptgt = 0;       ///< model-only: a ret's target as the RAS (or BTB) gave it
+    bool ptgt_btb = false;   ///< model-only: ptgt is the BTB's held target (an empty RAS)
+    bp::Look lk;             ///< B's lookup: its provider table and four predictions (FI-28 (10))
   };
   /// A byte of the queue. va is the model's, for the assertion that D's PC
   /// is the head's address; the RTL holds none.
@@ -330,7 +335,10 @@ private:
     unsigned lh_idx = 0;
     unsigned ras_ptr = 0, ras_n = 0;    ///< after its own push or pop
     uint64_t ras_top = 0;
+    bp::Look lk;                        ///< a branch's lookup, for training
+    bool from_btb = false;              ///< a ret predicted from the BTB's held target
   };
+  struct L0Alt;
   /// F18 (2): a fetch block. vis: the first cycle A and D see it (B3 wrote
   /// the FTQ the cycle before).
   struct Block {
@@ -340,7 +348,38 @@ private:
     bp::Hist h0;                        ///< the histories at its start
     unsigned ras_ptr = 0, ras_n = 0;
     uint64_t ras_top = 0;
+    // F18 (14), FI-29: a block L0 gave at B0. Until full_vis (its paired
+    // lookup's B3) D sees only ctl0, the end control L0 named; from then,
+    // ctl. differ: B3's block (alt) is not L0's (end, next PC, kind), and
+    // B3 overrides at full_vis, or L0's stands if D has issued its end.
+    bool l0 = false, differ = false;
+    uint64_t full_vis = 0;
+    std::vector<BCtl> ctl0;
+    std::shared_ptr<L0Alt> alt;
+    bool l0_write = false;              ///< a block whose start missed L0: written to L0 at vis
   };
+  /// A local-history write B made at a lookup (the model's undo record).
+  struct LhW { unsigned idx = 0; uint16_t was = 0, now = 0; };
+  /// B3's block where it is not L0's, with the slot's state after it.
+  struct L0Alt {
+    uint64_t end = 0, next = 0;
+    bool taken = false;
+    std::vector<BCtl> ctl;
+    bp::Hist h;
+    unsigned ras_ptr = 0, ras_n = 0;
+    uint64_t ras_top = 0;
+    std::vector<LhW> lhw;
+  };
+  /// F18 (2), (14): an L0 entry, a slot's next-block predictor.
+  struct L0E {
+    bool v = false;
+    uint64_t start = 0, end = 0, next = 0, cpc = 0;   ///< cpc: the taken control's PC
+    bp::Btb::K kind = bp::Btb::K::None;
+    unsigned len = 0;
+    uint64_t lru = 0;
+  };
+  /// The forced walk's end: L0's taken control (FI-29 (2)).
+  struct Force { uint64_t cpc = 0, end = 0, next = 0; bp::Btb::K kind = bp::Btb::K::None; unsigned len = 0; };
   /// Read: granted at c0, the line due at c4 (F16 (0)). Fault: A stops,
   /// D issues the F-FETCH (F7).
   enum class Miss : uint8_t { None, Port, Read, Itlb, Fill, Fault };
@@ -449,6 +488,11 @@ private:
     bool bp_tb = false;                ///< a predicted-taken control issued: the next cycle may be a taken bubble
     bool bp_tb_landed = false;         ///< ... and its next block had landed then
     bool bp_late_false = false;        ///< a block landed listing a taken control D had already passed
+    std::array<L0E, 16> l0{};          ///< F18 (2): L0, 16 entries, fully associative, LRU
+    uint64_t l0_clock = 0;
+    bool l0p = false;                  ///< an L0 hit's paired lookup enters B1 this cycle
+    unsigned l0p_bank = 0;
+    std::deque<Block> l0_done;         ///< L0 blocks D passed before their B3
   };
   std::vector<Slot> slot_;
   std::vector<unsigned> epoch_;
@@ -514,7 +558,7 @@ private:
   // F18's shared arrays, and their write queues a bank (F18 (6), (13) ports).
   bp::Dir dir_;
   bp::Btb btb_;
-  struct Upd { uint64_t pc = 0; unsigned c = 0, lh_idx = 0; bool btfn = false, taken = false; bp::Hist h; uint16_t lh = 0; };
+  struct Upd { uint64_t pc = 0; unsigned c = 0; bool btfn = false, taken = false; bp::Hist h; uint16_t lh = 0; bp::Look lk; };
   std::array<std::deque<Upd>, 2> updq_;
   std::vector<bp::Dir::Plan> upd_write_;   ///< read last cycle, written now
   struct BtbW { int what = 0; uint64_t pc = 0, target = 0; bp::Btb::K kind = bp::Btb::K::None; unsigned c = 0, len = 0; };
@@ -597,7 +641,12 @@ private:
   void aGo(Slot &x, uint64_t pc);      ///< A to pc with no lost cycle, the line wait as a jump keeps it
   void bpRestart(Slot &x, uint64_t pc);   ///< the FTQ flushes; B's first lookup at A's first cycle
   void bStage();                       ///< B1 for up to bp_pipes slots, the update and BTB writes
-  Block bLook(Slot &x, unsigned s);    ///< one lookup at B1 (B3's result, written at vis - 1)
+  Block bLook(Slot &x, unsigned s, const Force *f = nullptr, std::vector<LhW> *rec = nullptr);   ///< one lookup at B1 (B3's result, written at vis - 1)
+  void l0Check(Slot &x);               ///< B3 of L0 blocks due now: confirm, override or stand; L0 writes
+  void l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bp::Btb::K kind, uint64_t cpc, unsigned len);
+  int l0Find(const Slot &x, uint64_t start) const;
+  void bqFlush(Slot &x);               ///< the FTQ, B's pipe and L0's lookups in flight
+  const std::vector<BCtl> &vctl(const Block &b) const { return b.l0 && now_ < b.full_vis ? b.ctl0 : b.ctl; }
   void rasPush(Slot &x, uint64_t v);
   bool rasPop(Slot &x, uint64_t &v);
   void rasSnap(const Slot &x, unsigned &ptr, unsigned &n, uint64_t &top) const;

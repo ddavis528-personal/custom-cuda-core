@@ -56,7 +56,7 @@ const char *stallName(Stall s) {
   return n[unsigned(s)];
 }
 
-Core::Core(const Cfg &cfg) : cfg_(cfg), dir_(cfg.slots) {
+Core::Core(const Cfg &cfg) : cfg_(cfg), dir_(cfg.slots, cfg.bp_small) {
   slot_.resize(cfg_.slots);
   for (Slot &x : slot_) x.lb.assign(cfg_.line, 0);
   epoch_.assign(cfg_.warps, 0);
@@ -577,10 +577,12 @@ void Core::applyRedirect(unsigned s) {
     if (c.kind == Kind::Branch && c.listed && (r.taken == 0 || r.taken == c.group || brk("train-split")))
       bpTrain(c, r.taken != 0, warm);
     if (c.kind == Kind::Ret) {
-      btbq_[unsigned(c.br_pc >> 5) & 1u].push_back({2, c.br_pc, r.target, bp::Btb::K::Ret, 0, 0});
-      // Model-only, until slice C predicts rets (F5's stop stands): was the
-      // RAS's target the one OOE resolved?
-      binW(c.ptgt == r.target ? "ret_ras_right" : "ret_ras_wrong", warm);
+      btbq_[unsigned(c.br_pc >> 5) & 1u].push_back({2, c.br_pc, r.target + (brk("ret-btb-plant") ? 2 : 0),
+                                                     bp::Btb::K::Ret, 0, 0});
+      // Until OOE's ptgt compare lands, F5's stop stands (F18 (14)):
+      // ret_ras_ok counts a pop equal to the resolved target; ret_btb_ok,
+      // model-only, the BTB's held target when it is.
+      if (c.ptgt == r.target) binW(c.ptgt_btb ? "ret_btb_ok" : "ret_ras_ok", warm);
     }
   }
   // A redirect to c frees c and every checkpoint younger (F14 (7)), written
@@ -716,7 +718,7 @@ void Core::discardStream(Slot &x) {
   x.pick_at = UINT64_MAX;
   x.fault_at = x.fault_vis = 0;   // a stream's pending fault goes with it
   x.fault_now = x.fault_nx = false;
-  x.bq.clear();   // F18: the FTQ and B's pipe flush with the stream
+  bqFlush(x);   // F18: the FTQ and B's pipe flush with the stream
   x.a_i = 0;
   x.a_free = true;
   x.bp_tb = x.bp_late_false = false;
@@ -965,10 +967,18 @@ void Core::decode(unsigned s, Out &) {
         break;
       }
       if (fb)
-        for (const BCtl &k : fb->ctl) {
+        for (const BCtl &k : vctl(*fb)) {
           if (k.pc == x.dpc && k.kind == bk && !brk("btb-match-off")) lc = &k;
           else if (k.pc >= x.dpc && k.pc < x.dpc + p.bytes && !lf) lf = &k;
         }
+      // F18 (14): in an L0 block before its B3, D takes only the end
+      // control L0 named; any other control waits for B3 (bp_late).
+      if (bk != BK::None && fb && !lc && fb->l0 && now_ < fb->full_vis && !brk("bp-late-skip")) {
+        binW("bp_late", warmOf(x));
+        why = Stall::BpLate;
+        latHold(x);
+        break;
+      }
     }
     // F15 (15)'s interim mode: past a live unresolved guarded branch, only
     // the rows the stubs carry issue; any other holds. brk wp-row-skip: no
@@ -1143,7 +1153,7 @@ void Core::decode(unsigned s, Out &) {
       uint64_t rt = 0;
       if (fb) { rp = fb->ras_ptr; rn = fb->ras_n; rt = fb->ras_top; } else rasSnap(x, rp, rn, rt);
       if (fb)
-        for (const BCtl &q2 : fb->ctl) {
+        for (const BCtl &q2 : vctl(*fb)) {
           if (q2.pc >= x.dpc) break;
           ph = q2.h;
           if (q2.kind == BK::Branch) bp::Dir::shift(ph, q2.pc, q2.taken);
@@ -1173,7 +1183,8 @@ void Core::decode(unsigned s, Out &) {
         }
         rp = lc->ras_ptr; rn = lc->ras_n; rt = lc->ras_top;
         if (k) {
-          if (bk == BK::Ret) k->ptgt = lc->target;
+          if (bk == BK::Ret) { k->ptgt = lc->target; k->ptgt_btb = lc->from_btb; }
+          k->lk = lc->lk;
           k->listed = true;
           k->h = lc->h;
           k->lh = lc->lh;
@@ -1546,7 +1557,8 @@ void Core::demote(unsigned s) {
   for (unsigned c = 0; c != cfg_.ckpts; ++c) freeCkpt(x, c);
   x.h = bp::Hist();
   x.ras_ptr = x.ras_n = 0;
-  x.bq.clear();
+  bqFlush(x);
+  for (L0E &e : x.l0) e.v = false;
   x.a_i = 0;
   // 6. The pointer moves on to a live lane; the counter is set to N, so
   // lane r's group takes the first pick after the restore (TI-27 (c)).
@@ -2217,7 +2229,7 @@ bool Core::rasPop(Slot &x, uint64_t &v) {
 
 void Core::bpRestart(Slot &x, uint64_t pc) {
   if (!cfg_.f18) return;
-  x.bq.clear();
+  bqFlush(x);
   x.a_i = 0;
   x.a_free = true;
   x.b_pc = pc;
@@ -2230,11 +2242,15 @@ void Core::bpPopFront(Slot &x) {
     fail("fet: warp %u's D passes a block A has not read (F18)", x.warp);
     return;
   }
+  if (x.bq.front().l0) x.l0_done.push_back(x.bq.front());   // passed before its B3
   x.bq.pop_front();
   --x.a_i;
 }
 
-Core::Block Core::bLook(Slot &x, unsigned s) {
+Core::Block Core::bLook(Slot &x, unsigned s, const Force *f, std::vector<LhW> *rec) {
+  // f: the walk along L0's path (FI-29 (2)): the controls before L0's taken
+  // control go on not taken, it is taken to L0's next PC, and the walk ends
+  // there. Its bins are the full walk's, so it counts none.
   using K = bp::Btb::K;
   Block b;
   b.start = x.b_pc;
@@ -2242,66 +2258,210 @@ Core::Block Core::bLook(Slot &x, unsigned s) {
   b.end = b.next = (win + 1) << 5;
   b.h0 = x.h;
   rasSnap(x, b.ras_ptr, b.ras_n, b.ras_top);
-  bp::Btb::Entry *e = brk("btb-off") ? nullptr : btb_.find(win, true);
-  if (!e) return b;
-  unsigned ord[2] = {0, 1};
-  if (e->ctl[1].off < e->ctl[0].off) std::swap(ord[0], ord[1]);
-  for (unsigned c : ord) {
-    const bp::Btb::Ctl &t = e->ctl[c];
-    if (t.kind == K::None) continue;
-    const uint64_t pc = (win << 5) + 2 * t.off;
-    if (pc < b.start) continue;
-    BCtl k;
-    k.pc = pc;
-    k.kind = t.kind;
-    k.c = c;
-    k.len = t.len;
-    k.target = t.target;
-    k.h = x.h;
-    k.btfn = t.target < pc;
-    switch (t.kind) {
+  bp::Btb::Entry *e = brk("btb-off") ? nullptr : btb_.find(win, !f);
+  bool forced = false;
+  auto act = [&](BCtl &k, bool taken) {
+    switch (k.kind) {
     case K::Branch: {
-      const bp::Look o = dir_.look(s, pc, c, k.btfn, x.h);
+      const bp::Look o = dir_.look(s, k.pc, k.c, k.btfn, x.h);
       k.taken = brk("dir-nt") ? false : o.pred;
+      if (f) k.taken = taken;
       k.lh = o.lh;
       k.lh_idx = o.lh_idx;
-      bp::Dir::shift(x.h, pc, k.taken);
-      dir_.writeLh(s, o.lh_idx, uint16_t(o.lh << 1 | (k.taken ? 1u : 0u)));
-      bin(o.pred == o.local && o.pred != o.tage ? "bp_pick_local" : "bp_pick_tage");
+      k.lk = o;
+      bp::Dir::shift(x.h, k.pc, k.taken);
+      const uint16_t v = uint16_t(o.lh << 1 | (k.taken ? 1u : 0u));
+      if (rec) rec->push_back({o.lh_idx, dir_.lhAt(s, o.lh_idx), v});
+      dir_.writeLh(s, o.lh_idx, v);
+      if (!f) bin(o.pred == o.local && o.pred != o.tage ? "bp_pick_local" : "bp_pick_tage");
       break;
     }
     case K::Jump: k.taken = true; break;
-    case K::Call: k.taken = true; rasPush(x, pc + t.len); break;
+    case K::Call: k.taken = true; rasPush(x, k.pc + k.len); break;
     case K::Ret: {
       k.taken = true;
       uint64_t v = 0;
       if (rasPop(x, v)) k.target = v;
-      else binW("ret_btb", warmOf(x));   // F18 (4): the BTB's last target
+      else { if (!f) binW("ret_btb", warmOf(x)); k.from_btb = true; }   // F18 (4): the BTB's held target
       break;
     }
     case K::None: break;
     }
+    if (f && k.pc == f->cpc) k.target = f->next;
     rasSnap(x, k.ras_ptr, k.ras_n, k.ras_top);
-    b.ctl.push_back(k);
-    if (k.taken) {
-      b.taken = true;
-      b.end = pc + t.len;
-      b.next = k.target;
-      break;
+  };
+  if (e) {
+    unsigned ord[2] = {0, 1};
+    if (e->ctl[1].off < e->ctl[0].off) std::swap(ord[0], ord[1]);
+    for (unsigned c : ord) {
+      const bp::Btb::Ctl &t = e->ctl[c];
+      if (t.kind == K::None) continue;
+      const uint64_t pc = (win << 5) + 2 * t.off;
+      if (pc < b.start) continue;
+      if (f && f->kind != K::None && pc > f->cpc) break;
+      if (f && pc != f->cpc && t.kind != K::Branch) continue;   // not on L0's path
+      BCtl k;
+      k.pc = pc;
+      k.kind = t.kind;
+      k.c = c;
+      k.len = t.len;
+      k.target = t.target;
+      k.h = x.h;
+      k.btfn = t.target < pc;
+      const bool end = f && pc == f->cpc;
+      if (end) { k.kind = f->kind; k.len = f->len; forced = true; }
+      act(k, end);
+      b.ctl.push_back(k);
+      if (k.taken) {
+        b.taken = true;
+        b.end = pc + k.len;
+        b.next = k.target;
+        break;
+      }
     }
   }
+  if (f && f->kind != K::None && !forced) {
+    // L0 names a control the BTB no longer lists: its own, taken.
+    BCtl k;
+    k.pc = f->cpc;
+    k.kind = f->kind;
+    k.len = f->len;
+    k.target = f->next;
+    k.h = x.h;
+    k.btfn = f->next < f->cpc;
+    act(k, true);
+    b.ctl.push_back(k);
+    b.taken = true;
+  }
+  if (f) { b.end = f->end; b.next = f->next; b.taken = f->kind != K::None; }
   return b;
 }
 
+int Core::l0Find(const Slot &x, uint64_t start) const {
+  for (unsigned i = 0; i != std::min<unsigned>(cfg_.l0, unsigned(x.l0.size())); ++i)
+    if (x.l0[i].v && x.l0[i].start == start) return int(i);
+  return -1;
+}
+
+void Core::l0Write(Slot &x, uint64_t start, uint64_t end, uint64_t next, bp::Btb::K kind, uint64_t cpc,
+                   unsigned len) {
+  const unsigned n = std::min<unsigned>(cfg_.l0, unsigned(x.l0.size()));
+  if (!n) return;
+  int i = l0Find(x, start);
+  if (i < 0) {
+    i = 0;
+    for (unsigned k = 0; k != n; ++k) {
+      if (!x.l0[k].v) { i = int(k); break; }
+      if (x.l0[k].lru < x.l0[unsigned(i)].lru) i = int(k);
+    }
+  }
+  L0E &e = x.l0[unsigned(i)];
+  e.v = true;
+  e.start = start;
+  e.end = end;
+  e.next = next;
+  e.kind = kind;
+  e.cpc = cpc;
+  e.len = len;
+  e.lru = ++x.l0_clock;
+  bin("l0_write");
+}
+
+void Core::bqFlush(Slot &x) {
+  x.bq.clear();
+  x.l0_done.clear();   // a flush discards the lookups in flight
+  x.l0p = false;
+}
+
+// F18 (14) and FI-29 (2): an L0 block's B3. Confirmed, L0's entry is
+// touched. Differing, B3 overrides while D has not passed the block (its
+// block replaces L0's, the FTQ behind it flushes, and B goes on from B3's
+// next PC); once D has issued the block's end, L0's prediction stands
+// (l0_stand). Either way L0 is rewritten with B3's result. Blocks whose
+// start missed L0 are written to it as they land.
+void Core::l0Check(Slot &x) {
+  using K = bp::Btb::K;
+  auto kindOf = [](const BCtl *k) { return k ? k->kind : K::None; };
+  auto writeAlt = [&](const Block &b) {
+    const L0Alt &a = *b.alt;
+    const BCtl *k = a.taken && !a.ctl.empty() ? &a.ctl.back() : nullptr;
+    l0Write(x, b.start, a.end, a.next, kindOf(k), k ? k->pc : 0, k ? k->len : 0);
+  };
+  while (!x.l0_done.empty() && x.l0_done.front().full_vis <= now_) {
+    const Block &b = x.l0_done.front();
+    if (b.differ) {
+      binW("l0_stand", warmOf(x));
+      writeAlt(b);
+    } else {
+      const int i = l0Find(x, b.start);
+      if (i >= 0) x.l0[unsigned(i)].lru = ++x.l0_clock;
+      bin("l0_confirm");
+    }
+    x.l0_done.pop_front();
+  }
+  for (size_t i = 0; i < x.bq.size(); ++i) {
+    Block &b = x.bq[i];
+    if (b.l0_write && b.vis <= now_) {
+      b.l0_write = false;
+      const BCtl *k = b.taken && !b.ctl.empty() ? &b.ctl.back() : nullptr;
+      l0Write(x, b.start, b.end, b.next, kindOf(k), k ? k->pc : 0, k ? k->len : 0);
+    }
+    if (!b.l0 || b.full_vis > now_) continue;
+    b.l0 = false;
+    if (!b.differ) {
+      const int e = l0Find(x, b.start);
+      if (e >= 0) x.l0[unsigned(e)].lru = ++x.l0_clock;
+      bin("l0_confirm");
+      continue;
+    }
+    if (brk("l0-override-off")) { binW("l0_stand", warmOf(x)); writeAlt(b); continue; }
+    binW("l0_override", warmOf(x));
+    writeAlt(b);
+    const L0Alt &a = *b.alt;
+    // A past the block: its bytes after the block's end leave the queue,
+    // and A stands at L0's end of the block again.
+    const uint64_t old_end = b.end;
+    if (x.a_i > i) {
+      size_t keep = 0;
+      for (size_t j = 0; j <= i; ++j) keep += x.bq[j].end - (j == 0 ? std::max(x.dpc, x.bq[0].start) : x.bq[j].start);
+      if (keep > x.q.size() || (keep && x.q[keep - 1].va != old_end - 1)) {
+        fail("fet: warp %u's queue does not end block %llx at %llx (L0 override)", x.warp,
+             (unsigned long long)b.start, (unsigned long long)old_end);
+        return;
+      }
+      x.q.erase(x.q.begin() + long(keep), x.q.end());
+      x.a_i = unsigned(i);
+      aGo(x, old_end);
+    }
+    b.end = a.end;
+    b.next = a.next;
+    b.taken = a.taken;
+    b.ctl = a.ctl;
+    b.differ = false;
+    x.bq.erase(x.bq.begin() + long(i) + 1, x.bq.end());
+    x.l0p = false;
+    x.h = a.h;
+    rasRestore(x, a.ras_ptr, a.ras_n, a.ras_top);
+    for (const LhW &w : a.lhw) dir_.writeLh(unsigned(&x - slot_.data()), w.idx, w.now);
+    x.b_pc = a.next;
+    x.b_at = now_;
+    break;
+  }
+}
+
 void Core::bpTrain(const Ckpt &c, bool taken, bool warm) {
+  // F18 (13): the duplicate filter checks at enqueue; a duplicate never
+  // takes a queue entry (FI's reading, FI-29: the local table and chooser
+  // of a duplicate do not train either).
+  if (!brk("filter-off") && dir_.dup(c.br_pc, c.h, taken)) { binW("bp_filtered", warm); return; }
   Upd u;
   u.pc = c.br_pc;
   u.c = c.bc;
-  u.lh_idx = c.lh_idx;
   u.btfn = c.btfn;
   u.taken = taken;
   u.h = c.h;
   u.lh = c.lh;
+  u.lk = c.lk;
   auto &q = updq_[unsigned(u.pc >> 5) & 1u];
   if (q.size() >= cfg_.upd_q) { binW("upd_drop", warm); return; }
   q.push_back(u);
@@ -2310,8 +2470,8 @@ void Core::bpTrain(const Ckpt &c, bool taken, bool warm) {
 void Core::bpBtbWrite(const BtbW &w) {
   if (w.what == 1) {
     bool bumped = false;
-    btb_.allocate(w.pc, w.kind, w.target, w.len, &bumped);
-    bin("btb_alloc");
+    if (btb_.allocate(w.pc, w.kind, w.target, w.len, &bumped, !brk("btb-keep-any")) < 0) bin("btb_unlisted");
+    else bin("btb_alloc");
     if (bumped) bin("btb_bump");
   } else if (w.what == 2) {
     const int c = btb_.listed(w.pc, w.kind);
@@ -2325,23 +2485,110 @@ void Core::bpBtbWrite(const BtbW &w) {
 void Core::bStage() {
   if (!cfg_.f18) return;
   bool used[2] = {false, false};
+  // F18 (13), rev 222: a bank whose update queue is full gives its read
+  // port to the update for this cycle; B's lookup there waits (upd_steal).
+  bool steal[2];
+  for (unsigned bank = 0; bank != 2; ++bank) steal[bank] = updq_[bank].size() >= cfg_.upd_q && !brk("steal-off");
   unsigned pipes = cfg_.bp_pipes;
   int first = -1;
+  // F18 (14): an L0 hit's paired lookup enters B1 the cycle after its B0,
+  // in the pipe its B0 counted on; a bank conflict or a steal holds it a
+  // cycle (its B3, full_vis, a cycle later), keeping the pipe.
+  unsigned res_next = 0;   // pipes the paired lookups hold next cycle
+  std::vector<uint8_t> held(cfg_.slots, 0);   // 1: its paired lookup entered B1; 2: it waits
   for (unsigned k = 0; k != cfg_.slots; ++k) {
     const unsigned s = (b_rr_ + k) % cfg_.slots;
     Slot &x = slot_[s];
+    if (!x.l0p) continue;
+    if (pipes) --pipes;
+    const unsigned bank = x.l0p_bank;
+    const bool st = steal[bank], bc = used[bank] && !brk("bank-free");
+    if (st || bc) {
+      binW(st ? "upd_steal" : "bank_conflict", warmOf(x));
+      for (Block &b : x.bq)
+        if (b.l0 && b.full_vis > now_) ++b.full_vis;
+      for (Block &b : x.l0_done) ++b.full_vis;
+      held[s] = 2;
+      ++res_next;
+      continue;
+    }
+    used[bank] = true;
+    x.l0p = false;
+    held[s] = 1;   // its one B1 this cycle; B0 may hit L0 beside it
+    bin("bp_lookup");
+  }
+  for (unsigned k = 0; k != cfg_.slots; ++k) {
+    const unsigned s = (b_rr_ + k) % cfg_.slots;
+    Slot &x = slot_[s];
+    if (held[s] == 2) continue;
     if (!x.active || !x.stream || x.demoting || x.killed || now_ < x.a_go || now_ < x.b_at) continue;
     if (x.bq.size() - x.a_i >= cfg_.ftq) { bin("ftq_full"); continue; }
-    if (!pipes) { bin("bp_pipe_busy"); continue; }
-    // F18 (2): each structure banked by win & 1; the later lookup waits.
     const unsigned bank = unsigned(x.b_pc >> 5) & 1u;
-    if (used[bank] && !brk("bank-free")) { binW("bank_conflict", warmOf(x)); continue; }
+    const unsigned loop = brk("bp-loop-1") ? 1 : cfg_.bp_loop;
+    // B0: L0 (F18 (2), (14)). A hit writes its block to the FTQ at B0's
+    // end and needs a pipe for its lookup next cycle, or B0 waits. The
+    // model reads the tables for that lookup now; its timing is B1's.
+    const int li = brk("l0-off") ? -1 : l0Find(x, x.b_pc);
+    if (li >= 0) {
+      if (res_next >= cfg_.bp_pipes) { bin("l0_pipe_wait"); continue; }
+      const L0E e = x.l0[unsigned(li)];
+      std::vector<LhW> rec;
+      Block fb = bLook(x, s, nullptr, &rec);
+      const BCtl *fk = fb.taken && !fb.ctl.empty() ? &fb.ctl.back() : nullptr;
+      const bool same = fb.end == e.end && fb.next == e.next && (fk ? fk->kind : bp::Btb::K::None) == e.kind;
+      Block b;
+      if (same) {
+        b = std::move(fb);
+      } else {
+        auto a = std::make_shared<L0Alt>();
+        a->end = fb.end;
+        a->next = fb.next;
+        a->taken = fb.taken;
+        a->ctl = fb.ctl;
+        a->h = x.h;
+        rasSnap(x, a->ras_ptr, a->ras_n, a->ras_top);
+        a->lhw = rec;
+        // Undo the full walk; B goes on along L0's path until B3.
+        for (auto w = rec.rbegin(); w != rec.rend(); ++w) dir_.writeLh(s, w->idx, w->was);
+        x.h = fb.h0;
+        rasRestore(x, fb.ras_ptr, fb.ras_n, fb.ras_top);
+        Force f;
+        f.cpc = e.cpc;
+        f.end = e.end;
+        f.next = e.next;
+        f.kind = e.kind;
+        f.len = e.len;
+        b = bLook(x, s, &f, nullptr);
+        b.alt = a;
+        b.differ = true;
+      }
+      b.l0 = true;
+      if (b.taken && !b.ctl.empty()) b.ctl0.push_back(b.ctl.back());
+      b.vis = now_ + 1;
+      b.full_vis = now_ + 1 + loop;
+      x.b_pc = b.next;
+      x.b_at = now_ + 1;
+      x.l0p = true;
+      x.l0p_bank = bank;
+      ++res_next;
+      x.bq.push_back(std::move(b));
+      binW("l0_hit", warmOf(x));
+      if (first < 0) first = int(s);
+      continue;
+    }
+    // An L0 miss: B1 in B0's cycle (FI-29 (1)), a slot's one B1 a cycle.
+    if (held[s]) continue;
+    if (!pipes) { bin("bp_pipe_busy"); continue; }
+    // F18 (2), (14): each structure banked by win & 1; the later lookup in
+    // round-robin order waits a cycle and keeps its pipe.
+    if (steal[bank]) { binW("upd_steal", warmOf(x)); --pipes; continue; }
+    if (used[bank] && !brk("bank-free")) { binW("bank_conflict", warmOf(x)); --pipes; continue; }
     used[bank] = true;
     --pipes;
     if (first < 0) first = int(s);
     Block b = bLook(x, s);
-    const unsigned loop = brk("bp-loop-1") ? 1 : cfg_.bp_loop;
     b.vis = now_ + loop;
+    b.l0_write = cfg_.l0 != 0;
     x.b_pc = b.next;
     x.b_at = now_ + loop;
     x.bq.push_back(b);
@@ -2356,16 +2603,15 @@ void Core::bStage() {
     if (used[bank]) continue;
     if (!updq_[bank].empty()) {
       const Upd &u = updq_[bank].front();
-      reads.push_back(dir_.read(u.pc, u.c, u.btfn, u.h, u.lh_idx, u.lh, u.taken, !brk("filter-off"),
-                                !brk("sametag-off")));
+      reads.push_back(dir_.read(u.pc, u.c, u.btfn, u.h, u.lh, u.lk, u.taken, !brk("sametag-off")));
       updq_[bank].pop_front();
     }
   }
   for (const bp::Dir::Plan &w : upd_write_) {
     const unsigned did = dir_.write(w);
     bin("bp_train");
-    if (did & 1) bin("bp_filtered");
     if (did & 2) bin("tage_alloc");
+    if (did & 16) bin("tage_prov_gone");
     if (did & 4) bin("tage_sametag");
     if (did & 8) bin("tage_age");
   }
@@ -2391,6 +2637,7 @@ void Core::aGo(Slot &x, uint64_t pc) {
 
 void Core::aSync(Slot &x) {
   if (!cfg_.f18 || !x.stream) return;
+  l0Check(x);
   while (x.a_i < x.bq.size()) {
     Block &b = x.bq[x.a_i];
     if (b.vis > now_) return;
