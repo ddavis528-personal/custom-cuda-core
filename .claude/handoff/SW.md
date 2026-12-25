@@ -25,6 +25,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - CI on release d29a212d6 (SWEEP-20): run 51660163016 CANCELLED at GitHub's
   6 h cap (no failure; ngd+cg serialized, ~15% headroom before). No cache.
   SW-21 to IN (rev 82), SWEEP-20 row CI text at rev 83; re-run asked of Daniel.
+  IN-179 (IN rev 160): CI split into two halves + join pushed as 3fc9a5c84,
+  measured on dispatch run 51710336318; SWEEP-21 should carry it to release.
 - Next: the daily task's SWEEP-21. It takes SI 9b960d1b3 (SI-38 says it
   settles SW-18's cg-waivers hunk), MI 221dc9311 (SW-20's fix), DI bf0a3b868
   (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), TI 2765f5b60 (TI-989: CCV_RST_LAT = 2,
