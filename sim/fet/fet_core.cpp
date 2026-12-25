@@ -559,6 +559,7 @@ void Core::applyRedirect(unsigned s) {
   // (the model's bit beside the checkpoint) and counted divergent when its
   // taken_mask is neither empty nor the whole group the checkpoint saved.
   const bool warm = ckWarm(s, r.ckpt);
+  pen_warm_ = warm;
   resolvedBin(c, warm);
   if (c.kind == Kind::Branch) {
     binW(c.bwd != brk("bin-sign-swap") ? "mispredict_bwd" : "mispredict_fwd", warm);
@@ -606,6 +607,7 @@ void Core::applyRedirect(unsigned s) {
   x.prio = true;   // the redirected slot's first request: priority (2)
   x.start_cause = Stall::Redirect;
   latArm(x, LatK::Redirect, x.redirect_at);
+  x.lw.pen_warm = pen_warm_;
   // The redirect pick at t+1, without the tree (F6): the lower of the target
   // and the fall-through (or the stay PC), of the sides that have lanes;
   // the fairness override at its limit beats it (F14 (6)). P is now, A at
@@ -803,6 +805,8 @@ void Core::decode(unsigned s, Out &) {
     const Stall st = issued ? Stall::Issued : why;
     x.last = st;
     ++stall_count_[unsigned(st)];
+    if (warmOf(x)) ++stall_warm_[unsigned(st)];
+    if (x.lw.k == LatK::Redirect && st == Stall::BpLate) ++x.lw.pen_bp;
   };
   if (!x.active) return;
   // A kill's t+1 (kill_valid's flop: no slot issues), a demotion's slot
@@ -1716,6 +1720,25 @@ void Core::latCheck(Slot &x, unsigned len, bool fault) {
   const unsigned k = unsigned(w.k);
   const bool straddle = x.dpc % cfg_.chunk + len > cfg_.chunk;
   const bool lb = w.path == 1;
+  if (w.k == LatK::Redirect && !fault) {
+    // The penalty, held or not: F6's stages by the path the bytes came
+    // through (the I-cache's when none), D's waits on B, and the rest.
+    // brk pen-skew: a cycle more than D saw (its own control).
+    const uint64_t tot = now_ + 1 - w.t0 + (brk("pen-skew") ? 1 : 0);
+    const uint64_t fix = std::min<uint64_t>(tot, lb ? lat::kRedirectLb : lat::kRedirectIc);
+    const uint64_t bp = std::min<uint64_t>(tot - fix, w.pen_bp);
+    binW("pen_n", w.pen_warm);
+    binWv("pen_cycles", w.pen_warm, tot);
+    binWv("pen_fixed", w.pen_warm, fix);
+    binWv("pen_bp_late", w.pen_warm, bp);
+    binWv("pen_other", w.pen_warm, tot - fix - bp);
+    static const unsigned kEdge[] = {4, 8, 9, 10, 12, 16, 24, 32, 64};
+    static const char *const kHist[] = {"pen_le4", "pen_le8", "pen_9", "pen_10", "pen_le12", "pen_le16",
+                                        "pen_le24", "pen_le32", "pen_le64", "pen_gt64"};
+    unsigned b = 0;
+    while (b != 9 && tot > kEdge[b]) ++b;
+    binW(kHist[b], w.pen_warm);
+  }
   if (fault || w.held || straddle || !w.path || (lb && (w.k == LatK::Launch || w.k == LatK::Restore))) {
     bin(kHeld[k]);
     return;

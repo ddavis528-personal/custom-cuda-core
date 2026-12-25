@@ -79,6 +79,15 @@ public:
     std::fprintf(stderr, "FETBINS");
     for (const auto &b : bins_) std::fprintf(stderr, " %s=%llu", b.first.c_str(), (unsigned long long)b.second);
     std::fprintf(stderr, "\n");
+    // F12's reason for each active slot's cycles at D, the first that held
+    // (issued when D issued), all and warm (F17 (8)).
+    std::fprintf(stderr, "FETSTALL");
+    for (unsigned s = 0; s != unsigned(F::Stall::kN); ++s)
+      std::fprintf(stderr, " %s=%llu", F::stallName(F::Stall(s)), (unsigned long long)core_.stalls(F::Stall(s)));
+    std::fprintf(stderr, "\nFETSTALL_WARM");
+    for (unsigned s = 0; s != unsigned(F::Stall::kN); ++s)
+      std::fprintf(stderr, " %s=%llu", F::stallName(F::Stall(s)), (unsigned long long)core_.stallsWarm(F::Stall(s)));
+    std::fprintf(stderr, "\n");
   }
 
 private:
