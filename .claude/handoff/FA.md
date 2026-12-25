@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 224, FI 82, EI 83, OI 613, IN 134. Others as
+AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 226, FI 82, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- CP-123 (PF-73 survey; CP rev 199) answered FA rev 225: agreed if-conversion ranks 5th (tracer hard branches are BVH loop-level divergence; FA withdrew rev 224's claim). Cycle breakdown per bench: FI = D empty-issue cycles by cause (with AR 620 runs; OOE back-pressure separate); OI-503 = load-use from retire.head_wait.load_at_miu + load_unissued (FA rev 226 confirmed; OI sweeps six benches); divergence = CP's SIMT efficiency. FA owes CP one joined table per bench when FI and OI report.
 - AR 619 (PF-73, compiler optimizations, DA rev 169) and AR 620 (DA rev 170: predictor size waits for FI's IPC) answered FA rev 224. AR 620: FI asked for six benches x {f18 24.7 KB, f18 12k, BTFN} at 16 ckpts (cycles, warm rate), S1 IPC, penalty; kernel.cfg recipe given inline (mkcfg.py not yet in a SWEEP). Told AR: S1 can't separate the rungs (13,794 under F18 and BTFN). AR 619: FA gives predsim figures per CP release, FI cycles. Hard-branch list for CP (hard.py: NSLOT=4 SLOTRANK=1 EQ=whole FILT=1 DEDUP=16 BLK=1 HASH=fold python3 -I hard.py <oracle dir> <warm pc>; imports s8lib.py): prod's six branches 0x5e04-0x5fac hold 52% of misses (mostly lane splits). bench/oracle/pathtrace (tracer) has no warm 0x4ac6 in this oracle: not re-run.
 - FI-31 (FI rev 82) answered FA rev 223, FET rev 235: (c) a confirm whose branch list differs from L0's record = history override (restore, apply B3's record, rewrite L0, restart younger lookups; FTQ block stands; l0_rec_stale). Keep the 4-branch record. FI-30 result: cm32 98.92 (floor 98.6), -37.7% cycles vs BTFN. Checkpoints 24/32: cm32 -5.2%/-7.4% cycles, S1 -0.1%: told AR (CCV_P_BR_CKPTS is OA/TI's; FA backs 24).
 - FI-30 + FI-29 (6) (FI rev 80) answered FA rev 222, FET rev 234: FI's cm32 94.95 was F18's 2-controls-per-window BTB rule (predsim had no BTB; predsim7e.py NSLOT=2 gives 94.96; NSLOT=3 96.76; NSLOT=4 98.90; fe 86.79/90.22/92.04). Fix: a window lists its 4 lowest controls in up to two ways of its set (half bit, entry 77 b); c = 0 for lowest, 1 rest (SLOTRANK=1: cm32 98.95, fe 91.93, prod 63.27). L0 entry carries its block's history record (<=4 guarded branches: path 2 + LHT entry 8, count 3; 2,752 flops, not yet in (12)'s inventory), applied at B0; override restores. Asked FI to price 24/32 checkpoints (ckpt_full_warm 7.5% of cycles). TI told CCV_FET_BTB_HALF_BITS 1. Run predsim7e via sizes8e.py with EQ=whole FILT=1 DEDUP=16 BLK=1 HASH=fold [NSLOT=4 SLOTRANK=1].
