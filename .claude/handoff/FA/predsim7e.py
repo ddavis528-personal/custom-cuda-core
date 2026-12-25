@@ -21,6 +21,8 @@ LSPEC = os.environ.get('LSPEC') == '1'
 BLK = os.environ.get('BLK') == '1'; HF = os.environ.get('HASH') == 'fold'
 SLOT = {}; OVER = set()
 def slot(pc):
+    if os.environ.get('SLOTRANK'):
+        ws = WSEEN.get(pc >> 5, {pc}); return 0 if all(x >= pc for x in ws) else 1
     w = pc >> 5; l = SLOT.setdefault(w, [])
     if pc not in l: l.append(pc)
     i = l.index(pc)
@@ -45,7 +47,7 @@ def tix(pc, hh, pp, i, L, tsz, tagm):
 def bix(pc, size):
     if BLK: return ((pc >> 5) % (size // 2)) * 2 + slot(pc)
     return (pc >> 1) % size
-EQ = os.environ.get('EQ', ''); DEDUP = int(os.environ.get('DEDUP', '0')); BYP = int(os.environ.get('BYP', '0'))
+EQ = os.environ.get('EQ', ''); NSLOT = int(os.environ.get('NSLOT', '0')); WSEEN = {}; DEDUP = int(os.environ.get('DEDUP', '0')); BYP = int(os.environ.get('BYP', '0'))
 class Tage:
     def __init__(s, base_bits=12, tbits=10, tag_bits=9, hl=(5, 11, 22, 44), ctr_bits=3):
         s.bsz = 1 << base_bits
@@ -155,6 +157,10 @@ def run(recs, a):
         if kind == 'mark':
             warm[w] = True; continue
         m = mm[warm.get(w, False)]
+        listed = True
+        if NSLOT and kind != 'mark':
+            ws = WSEEN.setdefault(pc >> 5, set()); ws.add(pc)
+            listed = sum(1 for x in ws if x < pc) < NSLOT
         if kind == 'return':
             m['res'] += 1; m['ret'] += 1
             st = ras[w]
@@ -184,6 +190,8 @@ def run(recs, a):
             else: pt_eff = pt
         else: pt_eff = pt
         if BYP and (pc, h) in byp: pt_eff = byp[(pc, h)]
+        if not listed:
+            pt_eff = back; m['unlisted'] += 1
         if out != 2 and pt_eff == T: m['ok_hyb'] += 1
         if pc not in seen:
             seen.add(pc)
@@ -273,6 +281,7 @@ def run(recs, a):
             else:
                 eqr.add(ek); eqq.append(ek)
                 if len(eqq) > 16: eqr.discard(eqq.popleft())
+        if not listed: eqdup = True
         if not eqdup: pend.append((pc, h, info, out, pt, w, back))
         while len(pend) > a.delay:
             q = pend.popleft()
@@ -287,7 +296,7 @@ def run(recs, a):
                     byp[(q[0], q[1])] = q[3] == 1; bq.append((q[0], q[1]))
                     if len(bq) > BYP: byp.pop(bq.popleft(), None)
         lp.update(w, pc, back, out)
-        if a.local and out != 2 and not (eqdup and EQ == 'whole'):
+        if a.local and out != 2 and listed and not (eqdup and EQ == 'whole'):
             lpend.append((lk, T, pl_, pt, pc))
         while len(lpend) > a.delay:
             (qk, qT, qpl, qpt, qpc) = lpend.popleft()

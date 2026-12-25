@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 225) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 234) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 221, FI 78, EI 83, OI 613, IN 134. Others as
+AR 634, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 222, FI 80, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- FI-30 + FI-29 (6) (FI rev 80) answered FA rev 222, FET rev 234: FI's cm32 94.95 was F18's 2-controls-per-window BTB rule (predsim had no BTB; predsim7e.py NSLOT=2 gives 94.96; NSLOT=3 96.76; NSLOT=4 98.90; fe 86.79/90.22/92.04). Fix: a window lists its 4 lowest controls in up to two ways of its set (half bit, entry 77 b); c = 0 for lowest, 1 rest (SLOTRANK=1: cm32 98.95, fe 91.93, prod 63.27). L0 entry carries its block's history record (<=4 guarded branches: path 2 + LHT entry 8, count 3; 2,752 flops, not yet in (12)'s inventory), applied at B0; override restores. Asked FI to price 24/32 checkpoints (ckpt_full_warm 7.5% of cycles). TI told CCV_FET_BTB_HALF_BITS 1. Run predsim7e via sizes8e.py with EQ=whole FILT=1 DEDUP=16 BLK=1 HASH=fold [NSLOT=4 SLOTRANK=1].
 - FI-29 (FI rev 77) answered FA rev 221, FET rev 225: all five readings stand (L0 miss: B1 in B0's cycle; issued L0 end control stands, L0 rewritten, l0_stand bin; duplicate dropped whole: predsim7e.py EQ=whole cm128 98.90 vs EQ=tage 98.59 vs application 98.68, others equal; upd_steal as FI read; 12 KB tag fold 9/8). FI-28 closed by FI.
 - FI-28 (8)-(11) (FI rev 76) answered FA rev 220, FET rev 222: BTB slot +len 2 (entry 76 b, 9.5 KiB); ckpt 141 b (+RAS count 4, provider 3, predictions 4: training trains the lookup's provider if its tag still matches; makes the same-tag rule reachable); duplicate filter at enqueue + full update queue steals B's bank read for a cycle (upd_steal), FI's one-bank tight-loop starvation finding. TI told: CKPT_PRED_BITS 141, BTB_LEN_BITS 2.
 - AR 618 (AR rev 634): re-based floors accepted provisional; 12 KB rung sizes now in F18 (3) (arrays 21.75 vs 33.75 KiB), Daniel chooses; ind_btb dropped; empty-RAS ret predicts the BTB held target (fall-through is only D's allocation placeholder). FA rev 218 answers. OI-501 (OI tab rev 689): the ptgt compare is on OI's list (OA 778 / TI-982), no OA row; FI keeps F5 ret stop until OI reports it landed. FI-26 closed (FI rev 75); FI-28 answered as F18 (14) (FA rev 219): L0 pairs with a pipe or B0 waits; D takes L0 end control; BTB set win mod 256, tag win>>8, two lowest-offset controls kept; FTQ/bank/ckpt/call per FI's readings.

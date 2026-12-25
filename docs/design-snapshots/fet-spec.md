@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=225 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 225 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=234 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 234 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -881,7 +881,7 @@ The 0.3 covers the gap FA has seen between FI’s model and predsim (FI rev 73).
 
 | Structure | Size | Notes |
 | --- | --- | --- |
-| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits and two control slots, each with offset 4, length 2 (2, 4, 6 or 8 bytes, for a call’s return address and a block’s end; FI-28 (8)), kind 3 and target 23 (a direct control’s target, or a ret’s or register jump’s last resolved target, (4)). About 9.5 KB | Kinds: branch, jump, call, ret, register jump |
+| BTB | 1,024 windows of 32 B, 4-way, pseudo-LRU. Each entry has a tag of 10 bits, a half bit (a window takes up to two ways for its four lowest controls, (14); rev 227) and two control slots, each with offset 4, length 2 (2, 4, 6 or 8 bytes, for a call’s return address and a block’s end; FI-28 (8)), kind 3 and target 23 (a direct control’s target, or a ret’s or register jump’s last resolved target, (4)). About 9.5 KB | Kinds: branch, jump, call, ret, register jump |
 | TAGE base | 4,096 x 2 bits | Indexed by PC |
 | TAGE tagged tables | 5 x 2,048 x (tag 10, counter 3, useful 2) | Histories 4, 8, 16, 32 and 64, plus 16 bits of path |
 | Local histories | per slot, 256 x 16 bits | Indexed by PC |
@@ -984,8 +984,8 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 | TAGE tagged tables, 5 x 2,048 x 15 | 153,600 | 10 RFs of 1,024 x 15, two banks a table |
 | base, chooser (4,096 x 2 each), local table (8,192 x 2) | 32,768 | RFs, two banks each |
 | local histories, 4 slots x 256 x 16 | 16,384 | 4 RFs of 512 B, one a slot, unbanked (AR 616 (4)) |
-| BTB, 1,024 x 76 (tag 10, two control slots of 32, valid and LRU) | 77,824 | 2 SRAMs of 4.75 KiB |
-| **arrays** | **280,576 (34.25 KiB): 9.5 KiB SRAM, 24.75 KiB RF (rev 211: no indirect table, BTB length field)** |  |
+| BTB, 1,024 x 77 (tag 10, half 1, two control slots of 32, valid and LRU) | 78,848 | 2 SRAMs of 4.8 KiB |
+| **arrays** | **281,600 (34.4 KiB): 9.6 KiB SRAM, 24.75 KiB RF (rev 227: no indirect table, BTB length and half bits)** |  |
 | RAS 4 x (8 x 23 + 3) | 748 | flops |
 | global and path history 4 x 80 | 320 | flops |
 | FTQ 4 x 4 x 113 | 1,808 | flops |
@@ -1015,7 +1015,7 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 
 - `pcx` = PC >> 1.
 - `win` = PC >> 5, the 32-byte window.
-- `c`, 0 or 1, is the BTB control slot that lists the branch.
+- `c` is 0 for the lowest-offset control its window's BTB entries list, and 1 for the others (rev 227). Controls 2 and 3 of a window share c = 1's entries with control 1. Their TAGE tags tell them apart. In predsim7e (SLOTRANK=1 NSLOT=4) this gives cm32 98.95, front end 91.93 and prod 63.27.
 - `fold(x, L, n)` is the XOR of the successive n-bit pieces of x’s low L bits.
 - `g` is the slot’s 64-bit global history, and `p` its 16-bit path history.
 - `bank` = win & 1, for every structure. A hashed row index (r below, and the local table's) has its bit 0 replaced by win & 1, so a lookup knows its bank before it hashes.
@@ -1070,10 +1070,10 @@ Calls, rets and jumps shift nothing into either. A redirect repairs both as (6) 
   - Each L0 hit is paired with a full lookup of the same block, which enters B1 the next cycle in a pipe. A slot that gets no pipe that cycle does neither: B0 waits. So every block B3 confirms was looked up exactly once.
   - While L0 keeps hitting, a slot starts a lookup every cycle it holds a pipe. The 3-cycle loop binds only on an L0 miss or an override.
   - D takes the L0 block’s taken control at the block’s end from L0: taken, with the target being the next PC. Any other control in the block waits until B3’s block lands, and that wait counts in bp\_late.
-  - L0 is written, LRU, by each B3 block whose start PC missed L0 or that B3 overrode. A confirm compares end, next PC and kind; a hit that confirms only touches LRU.
+  - L0 is written, LRU, by each B3 block whose start PC missed L0 or that B3 overrode. A confirm compares end, next PC and kind; a hit that confirms only touches LRU. Histories under L0 hits (FI-29 (6); rev 233). An L0 entry also keeps its block’s history record, as B3 made it: each guarded branch the block lists (at most 4) with its path bits (pcx & 3) and its local-history entry, and its direction (not taken, but the end control taken). An L0 hit at B0 applies the record to the slot’s global, path and local histories in that cycle, so the next lookup’s B1 reads them shifted, as predsim has it. A confirming B3 writes no history. An overriding B3 restores the histories to the block’s start and applies its own block, and every younger lookup of the slot restarts, as at any override. An l0\_stand keeps L0’s record. So FI’s reading, that each lookup sees its predecessors’ shifts, is the design, exactly. The record is 43 bits: a count of 3, then per branch its path bits 2 and its local-history entry 8. Over the four slots’ 16 entries each, that is 2,752 flops, which (12)’s inventory does not yet count. FI may price a 2-branch record (23 bits) against it.
 - **BTB.**
   - set = win mod 256; tag = (win >> 8) mod 2^10, which holds all of win; bank = win & 1.
-  - A window keeps its two lowest-offset controls, since the earliest ones are always reached. A control later than both is never listed: each encounter is btb\_miss, with D’s rules in (4).
+  - A window lists its four lowest-offset controls in up to two ways of its set (rev 227; FI-30). Each entry has a half bit beside its tag. Half 0 lists the window’s two lowest controls, and half 1 the next two. Both are read in the same set access, since a set is one SRAM row. An allocation rewrites the row and keeps the window’s controls in offset order, so a new lower control moves the higher one into half 1. Each way ages by its own LRU; a window that loses half 0 keeps half 1’s controls listed. A fifth control is never listed; each encounter is btb\_miss, with D’s rules in (4). The two-per-window rule cost cm32 3.94 points and the front end 5.25 (predsim7e NSLOT=2: 94.96 and 86.79, against 98.90 and 92.04 at four; FI-30 measured 94.95). Three per window gives 96.76 and 90.22. The front end has one window with five controls (0.03% of resolutions).
 - **FTQ.**
   - A block holds its entry until A has read its last chunk.
   - Lookups in flight count against the room.
