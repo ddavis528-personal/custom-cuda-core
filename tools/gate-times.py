@@ -216,7 +216,7 @@ _HEADS = {}   # commit -> the remote branches that carry it
 def _commit_facts(repo, commit):
     """A commit's session trailer and the remote branches that carry it,
     each asked of git once per run: the per-agent caches below share them
-    (the report took over 30 minutes asking them again per record)."""
+    (the report took over 40 minutes on 107 records asking them again)."""
     if commit not in _SESS:
         _SESS[commit] = _git(repo, "log", "-1",
                              "--format=%(trailers:key=Claude-Session,valueonly)",
@@ -252,20 +252,13 @@ def peer_gated(repo, commit, own, mine, cache):
     return ok
 
 
-def range_files(repo, base, commit):
-    """{file: [non-merge commits in base..commit that touch it]}, from one
-    git log (was one per file). --no-renames: a rename touches both names,
-    as a path-limited log of either name sees it."""
-    out = {}
-    cur = None
-    for line in _git(repo, "log", "--no-merges", "--no-renames",
-                     "--format=@%H", "--name-only",
-                     "%s..%s" % (base, commit)).splitlines():
-        if line.startswith("@"):
-            cur = line[1:]
-        elif line and cur:
-            out.setdefault(line, []).append(cur)
-    return out
+def file_commits(repo, base, commit, f):
+    """The non-merge commits in base..commit that explain f's change: a
+    path-limited log, whose history simplification drops a side branch's
+    commit to f that a merge then discarded (a whole-range log keeps it, and
+    read 0.3 points less re-gated on 107 records)."""
+    return _git(repo, "log", "--format=%H", "--no-merges",
+                "%s..%s" % (base, commit), "--", f).split()
 
 
 def regated(recs, repo, own, mine, out=sys.stdout):
@@ -279,10 +272,9 @@ def regated(recs, repo, own, mine, out=sys.stdout):
         r_own = {"origin/" + r["branch"]} if r.get("branch") else own
         cache = caches.setdefault((tuple(r_mine), tuple(sorted(r_own))), {})
         base = r["bases"][0]
-        touched = range_files(repo, base, r["commit"])
         peer_file = {}
         for f in r["files"]:
-            cs = touched.get(f, [])
+            cs = file_commits(repo, base, r["commit"], f)
             peer_file[f] = bool(cs) and all(peer_gated(repo, c, r_own, r_mine, cache)
                                             for c in cs)
         st = sum(r["sections"].values())
