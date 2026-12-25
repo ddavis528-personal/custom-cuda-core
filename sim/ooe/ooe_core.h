@@ -934,6 +934,19 @@ struct Config {
   unsigned rs_warp_cap_rcu = 0, rs_warp_cap_miu = 0;
   bool inject_atom_early_wake = false;
   bool inject_atom_demote_mid = false;
+  /// OA 782 (1) (ii)'s controls: ath, the demote's hold on a started
+  /// atomic at the head, ends at its last write's completion (atom_final),
+  /// not at its retirement. 1: the no-replay assertion catches the demote
+  /// that passes in between; 2: that assertion off too, so the replay
+  /// re-sends the performed atomic (check failures).
+  unsigned inject_ath_final = 0;
+  /// OA 782 (1) (i)'s control: an atomic's first A1 ignores an accepted
+  /// demotion (dp); the no-A1-after-acceptance assertion must catch it.
+  bool inject_atom_after_accept = false;
+  /// OA 782 (2)'s controls: a restored warp is not exempt from the stall
+  /// fallback (trigger 2) before its head retires once. 1: the assertion
+  /// catches the report; 2: that assertion off too, so slotform livelocks.
+  unsigned inject_fallback_no_exempt = 0;
   /// OA 640 control: dp gates every A1, a started atomic's next pass too, so
   /// the demote's hold on it never ends (the warp never drains).
   bool inject_dp_no_exempt = false;

@@ -28,7 +28,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_warp_cap", &rs_warp_cap}, {"decq", &decq}, {"decq_warp_max", &decq_warp_max},
       {"phys_regs", &phys_regs}, {"pred_regs", &pred_regs},
       {"fl_buf", &fl_buf}, {"fl_banks", &fl_banks}, {"fl_free_lag", &fl_free_lag},
-      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"drain_fixed_max", &drain_fixed_max}, {"kill_fixed_max", &kill_fixed_max}, {"decq_stuck_max", &decq_stuck_max}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
+      {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"drain_fixed_max", &drain_fixed_max}, {"kill_fixed_max", &kill_fixed_max}, {"decq_stuck_max", &decq_stuck_max}, {"inject_ath_final", &inject_ath_final}, {"inject_fallback_no_exempt", &inject_fallback_no_exempt}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
       {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
@@ -64,7 +64,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_kill_keep_queue", &inject_kill_keep_queue},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
                                      {"inject_held_resume_past", &inject_held_resume_past},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_rename_stall", &inject_rename_stall}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_pxfer_narrow", &inject_pxfer_narrow}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"inject_rename_stall", &inject_rename_stall}, {"inject_atom_after_accept", &inject_atom_after_accept}, {"inject_memop_data_foot", &inject_memop_data_foot}, {"inject_pxfer_narrow", &inject_pxfer_narrow}, {"inject_memop_pipes_wide", &inject_memop_pipes_wide}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
@@ -2771,7 +2771,8 @@ bool Core::atomIssueOk(unsigned e) const {
   // OA 640: no atomic starts while a demote is past the slot (dp); one
   // already started runs its passes, which the squash waits for.
   return !r.squashed && !r.atom_pass && !r.atom_final && s.count && s.st == WarpState::kActive &&
-         (s.head == x.rob || cfg_.inject_atom_off_head) && !(s.dp && (!r.atom_started || cfg_.inject_dp_no_exempt));
+         (s.head == x.rob || cfg_.inject_atom_off_head) &&
+         !(s.dp && !(cfg_.inject_atom_after_accept && !r.atom_started) && (!r.atom_started || cfg_.inject_dp_no_exempt));
 }
 
 bool Core::atomFinishing(const RsEntry &x) const {
@@ -2784,7 +2785,12 @@ bool Core::atomAtHead(unsigned slot) const {
   const Slot &s = slot_[slot];
   if (!s.count) return false;
   const RobEntry &h = s.rob[s.head];
-  return h.valid && h.atomic && h.atom_started && !h.atom_final;
+  // OA 782 (1) (ii): from a sent A1 until the atomic retires, not only
+  // until its last write completes; a replay from that gap would re-send a
+  // performed atomic. A faulted atomic performed nothing (V-72: it faults
+  // on its first pass only), so it holds nothing.
+  if (cfg_.inject_ath_final) return h.valid && h.atomic && h.atom_started && !h.atom_final;
+  return h.valid && h.atomic && h.atom_started && !h.fault;
 }
 
 void Core::atomFree(RobEntry &r) {
@@ -3669,9 +3675,20 @@ void Core::control() {
       }
       s.dp = false;
     } else if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
+      // OA 782 (1) (i): accepted, so no new atomic starts while it waits.
+      s.dp = true;
       demotes_held_.push_back(w);
       count("demote.held_atomic");
       continue;
+    } else {
+      s.dp = false;
+    }
+    // OA 782 (1) (ii): no demote passes an atomic that has sent A1 and not
+    // retired (one only at the head: atomIssueOk, V-69).
+    if (cfg_.inject_ath_final != 2 && !cfg_.inject_atom_demote_mid && s.count) {
+      const RobEntry &h = s.rob[s.head];
+      if (h.valid && h.atomic && h.atom_started && !h.fault)
+        err("OA 782: warp %u's demotion passes its atomic (rob tag %u), sent and not retired", w, tagOf(unsigned(si), s.head));
     }
     // Squash to retirement (Demotion): the resume PC is the oldest
     // unretired instruction's, or the next after the last retirement.
@@ -4499,7 +4516,13 @@ void Core::retire() {
       // only for the RAU fallback-policy runs that still set it, until RAU
       // keeps its own timer.
       const unsigned lim = cfg_.demote_fallback;
-      if (lim && stall > lim && !s.stalled_reported) {
+      // OA 782 (2): a restored warp is exempt until its head retires once,
+      // so every demote and restore round retires an instruction.
+      const bool exempt = !s.retired_since_restore && !cfg_.inject_fallback_no_exempt;
+      if (lim && stall > lim && !s.stalled_reported && exempt) count("demote_trigger.fallback_exempt");
+      if (lim && stall > lim && !s.stalled_reported && !exempt) {
+        if (!s.retired_since_restore && cfg_.inject_fallback_no_exempt != 2)
+          err("OA 782: warp %u reports the stall fallback after its restore, before its head retired", s.warp);
         out.status.push_back({s.warp, false, true, miss && (s.miss_reported || cfg_.inject_fallback_claims_mlc),
                                  s.retired_since_restore});
         s.stalled_reported = true;
@@ -5405,6 +5428,11 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     if ((r.squashed || !s.count || s.head != x.rob) && !cfg_.inject_atom_off_head)
       err("V-69: rob tag %u's atomic read issues away from its warp's head", is.rob_tag);
     if (r.atom_pass) err("V-69: rob tag %u's atomic reads again before its pass's write", is.rob_tag);
+    // OA 782 (1) (i): no atomic's first A1 from a slot whose demotion is
+    // accepted (dp: from acceptance to the squash; the slot is not Active
+    // after it, until the restore completes).
+    if (!r.atom_started && s.dp)
+      err("OA 782: rob tag %u's atomic sends A1 after warp %u's demotion was accepted", is.rob_tag, s.warp);
     if (!r.atom_started) {
       ++histograms["atomic.head_wait"][r.atom_waiting ? now_ - r.atom_ready_at : 0];
       count("atomic");

@@ -2431,6 +2431,56 @@ fc "$L.ctl.log" decq_stuck_late "OA 593: the decode queue full" || why="$why ren
 if [ -z "$why" ]; then say "transp4: decode queue full, none leaving (OA 593)" "PASS (longest $(cover "$L.log" decq_stuck_max), pinned under 86; rename stalled caught)"
 else bad "transp4: decode queue full, none leaving (OA 593)" "failed:$why"; fi
 
+# OA 782 (1): atomics and demotion interlock both ways. A demote is held
+# while the head's atomic has sent A1 and not retired (ath to retirement,
+# not to atom_final), and an accepted demotion lets no atomic send A1 until
+# the restore. atom and cas under RAU's mlc policy at demote_fallback=50 and
+# RAU's burst demotes must run clean. Controls on atom: ath ending at
+# atom_final (inject_ath_final=1) is caught by the demote-passes-atomic
+# assertion, and with that assertion off too (=2) the replay applies the
+# atomic twice (mem_mismatch); A1 after acceptance (inject_atom_after_accept,
+# demote_hold_lag=4 opening the window) is caught. cas never reaches the
+# window under mlc, so its controls are atom's.
+# OA 782 (2): a restored warp is exempt from the trigger-2 fallback until its
+# head retires once. slotform under the MIU and RAU models must finish clean,
+# the exemption used; without it (inject_fallback_no_exempt=1) the assertion
+# fires, and with the assertion off too (=2) slotform hangs.
+E1="$E0 CCV_RAU_IMPL=model"
+MLC1="CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50"
+why=""
+for k in atom cas; do
+  for v in mlc burst; do
+    L="$B/kernel_oa782_${k}_$v"
+    if [ $v = mlc ]; then $E1 $MLC1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L.log" 2>&1
+    else $E0 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L.log" 2>&1; fi
+    [ "$(field "$L.log" finished)" = 1 ] && [ "$(field "$L.log" check_failures)" = 0 ] && [ "$(field "$L.log" mem_mismatch)" = 0 ] \
+      || why="$why $k.$v(finished=$(field "$L.log" finished),check_failures=$(field "$L.log" check_failures),mem_mismatch=$(field "$L.log" mem_mismatch))"
+  done
+done
+L="$B/kernel_oa782_ctl"
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,inject_ath_final=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.ath1.log" 2>&1
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,inject_ath_final=2 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.ath2.log" 2>&1
+$E1 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_fallback=50,demote_hold_lag=4,inject_atom_after_accept=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$L.acc.log" 2>&1
+grep -aqF "demotion passes its atomic" "$L.ath1.log" || why="$why ath-final-not-caught"
+grep -aqF "OA 782" "$L.ath2.log" && why="$why ath-final-2-still-asserts"
+[ "$(field "$L.ath2.log" mem_mismatch)" -gt 0 ] 2>/dev/null || why="$why ath-final-2-no-double-apply"
+grep -aqF "sends A1 after warp" "$L.acc.log" || why="$why a1-after-accept-not-caught"
+if [ -z "$why" ]; then say "atom, cas: atomics x demotion interlock (OA 782)" "PASS (mlc and burst clean; ath-final, double apply, A1-after-accept caught)"
+else bad "atom, cas: atomics x demotion interlock (OA 782)" "failed:$why"; fi
+why=""
+E2="$E1 CCV_MIU_IMPL=model CCV_MLC_WARM=1 CCV_RAU_DEMOTE=mlc"
+L="$B/kernel_oa782_slot"
+$E2 CCV_OOE_CONFIG=demote_fallback=50 CCV_OOE_STATS="$L.json" "$SKEL" --kernel build/oracle/slotform/oracle.jsonl >"$L.log" 2>&1
+$E2 CCV_OOE_CONFIG=demote_fallback=50,inject_fallback_no_exempt=1 "$SKEL" --kernel build/oracle/slotform/oracle.jsonl --cycles 60000 >"$L.fb1.log" 2>&1
+$E2 CCV_OOE_CONFIG=demote_fallback=50,inject_fallback_no_exempt=2 "$SKEL" --kernel build/oracle/slotform/oracle.jsonl --cycles 60000 >"$L.fb2.log" 2>&1
+[ "$(field "$L.log" finished)" = 1 ] && [ "$(field "$L.log" check_failures)" = 0 ] || why="$why slotform(finished=$(field "$L.log" finished),check_failures=$(field "$L.log" check_failures))"
+ex=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('counters',{}).get('demote_trigger.fallback_exempt',0))" "$L.json" 2>/dev/null)
+[ "${ex:-0}" -gt 0 ] || why="$why exemption-unused"
+grep -aqF "reports the stall fallback after its restore" "$L.fb1.log" || why="$why no-exempt-not-caught"
+[ "$(field "$L.fb2.log" finished)" = 0 ] || why="$why no-exempt-2-did-not-hang"
+if [ -z "$why" ]; then say "slotform, MIU+RAU: restored warp's fallback exemption (OA 782)" "PASS (finished clean, exempt $ex times; no-exempt caught, and hangs unasserted)"
+else bad "slotform, MIU+RAU: restored warp's fallback exemption (OA 782)" "failed:$why"; fi
+
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
 # written, so MIU's syndrome finds it. Its control, dcu-ecc-recode, sends
