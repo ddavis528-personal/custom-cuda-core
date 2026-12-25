@@ -3213,3 +3213,19 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   are pricing before if-conversion is ranked. Warp-cooperative traversal
   is a source change, not a compiler one: it may come as a second export,
   and the current tracer stays the bench of record.
+- **Item (1) released** (CP-124; f8e394b, source 4740b2f). Two-address
+  copies became three-address, measured in issue groups against
+  `kernels-base/`. Most kernels gain up to 15%, but pathtrace-prod got
+  worse by 3.7% and prod-mw by 10.4%. Divergent kernels move by tens of
+  percent with any change to block layout, under lowest-PC-first
+  reconvergence, so their counts can't measure a compiler change.
+  sel stays off for the same reason: spp1 got 58% worse.
+- **Order** (AR 623): layout for reconvergence comes first. In every
+  structured region, the post-dominator sits at a higher PC than the
+  region's blocks, so lowest-PC-first reconverges there by construction.
+  A per-kernel check flags each region that breaks the rule. Then the
+  traversal study, then constants. For coremark, scheduling comes before
+  register pressure (FA rev 231: a third of retire stalls are loads, two
+  fifths are execution latency). FA says whether any case needs a hardware
+  reconvergence hint (an ISA change, a new item for Daniel). f8e394b is
+  pinned only once FI's cycles show a gain by the S1 bar.

@@ -511,6 +511,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   from ops.json + a folded-source order bug; fixed, frontend, pathtrace,
   pathtrace-prod run clean; rides TI's next push with pin 885d950. prod-mw
   not named. When it lands, FA's other-bench cycles follow (AR 622 revisit).
+- CP-124 (CP rev 200): PF-73 (1) released f8e394b; issue groups -0.3..-15%,
+  but prod +3.7%, prod-mw +10.4%: divergent kernels are layout noise under
+  min-PC. AR 623 (.1007948, rev 639; CP, FA notified): layout-for-
+  reconvergence first (IPDOM above region in PC; per-kernel check), then
+  traversal, then (2); coremark (4) before (3); sel off; f8e394b pinned
+  only after FI cycles show gain. WATCH: FA on whether a HW reconvergence
+  hint is needed (-> new PF item, Daniel).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
