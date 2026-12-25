@@ -483,6 +483,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   F18 and BTFN alike (too few branches to warm), so size rests on the six
   benches; FI runs both rungs + BTFN per bench. PF-73 first targets: six
   tracer branches 52% of pathtrace misses (mostly lane splits). In PF-71/73.
+- CP-123 (CP rev 199): PF-73 survey; order copies, constants, reg pressure,
+  sched, if-conv, unroll, inline; no ISA change; -base twins; CP builds (1).
+  AR 621 (.1005330, rev 637; CP, FA notified): order provisional; reconcile
+  the 4 traversal branches (37.5% of tracer misses) as a push/pop
+  restructure before ranking if-conv; warp-cooperative traversal only as a
+  second export, bench of record unchanged without Daniel. STILL ASKED
+  DANIEL: decide the predictor size on the six benches' cycles (S1 blind)?
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

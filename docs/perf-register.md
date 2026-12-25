@@ -3179,3 +3179,16 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   lexer and symbol lookup. In pathtrace-prod (and -mw), six branches at
   0x5e04-0x5fac hold 52% of 35.8%, mostly lane splits (0x5f2a 16.0%).
   FA expects if-converting those six to gain the most of anything here.
+- **CP's survey** (CP-123, AR 621). No ISA change is needed. The
+  provisional order, by issue-group share: three-address copies and sel;
+  constants; register pressure; scheduling for the interleave;
+  if-conversion; unrolling; inlining and strength reduction. FA's stall
+  breakdown fixes the order past the second, in cycles. Each release keeps
+  a `-base` twin with every PF-73 flag off. Short forward branches are
+  0.6% of issue groups or less, except in the front end (3.6%). The
+  tracer's hardest branches are not that kind. 0x5f2a and 0x5f34 (push)
+  and 0x5f64 and 0x5f6e (descend) hold 37.5% of its misses. They could be
+  converted only by restructuring push, descend and pop, which CP and FA
+  are pricing before if-conversion is ranked. Warp-cooperative traversal
+  is a source change, not a compiler one: it may come as a second export,
+  and the current tracer stays the bench of record.
