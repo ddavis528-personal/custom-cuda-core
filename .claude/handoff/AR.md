@@ -490,6 +490,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   restructure before ranking if-conv; warp-cooperative traversal only as a
   second export, bench of record unchanged without Daniel. STILL ASKED
   DANIEL: decide the predictor size on the six benches' cycles (S1 blind)?
+- FA rev 227 (re:AR 621): all three taken. Stall breakdown under way (FI,
+  OI). The 4 traversal branches' bound: prod 63.1% -> 69.3% predict-correct
+  (37.6% of misses); CP asked for an export so FI prices cycles. FYI.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
