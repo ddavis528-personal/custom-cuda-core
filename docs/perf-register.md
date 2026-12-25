@@ -3238,7 +3238,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   FAIR_N = 48 holds today's layout together (+53% issue groups with
   fairness off), and is re-swept once CP's layout lands.
 - **Layout for reconvergence released** (CP-125; 548a464, source
-  92009b6, `-ccv-reconv-layout`). `tools/check-layout.py` finds no
+  92009b6, `-ccv-reconv-layout`). CP's layout check finds no
   violation in the 95 functions; the base export has 410 regions and 97
   loop exits that break the invariant. Issue groups against base (not yet
   cycles): pathtrace-prod -56.9%, prod-mw -58.1%, pathtrace -22.9%,
