@@ -657,18 +657,18 @@
    "rule": "CG-3",
    "target": "ld_q_cm02h",
    "floor_pct": {
-    "idle": 72,
+    "idle": 65,
     "medium": 65,
     "high": 55
    },
    "measured_pct": {
-    "idle": 74,
+    "idle": 67,
     "medium": 67,
     "high": 57
    },
-   "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). At 80 records (unit miu_rec_80, MA on MI-194) the same 3000- and 4000-cycle scenarios give each record a tenth of the cycles, so a slice is a handful of enabled cycles and one repeat mark costs 14 to 33 points: records 35, 41, 42, 46, 47, 60 and 61 measure 57 to 74% on 3 to 61 enabled cycles; the module's 2% takes the smallest, and records 47 (71% of 7, high), 60 (67% of 6, medium; 67% of 3, high) and 61 (67% of 3, high) are left to this waiver. Lengthening the 80-record scenarios to the 8-record unit's cycles a record would add about an hour to the gate's longest section. Floors 2 under the lowest slice in each scenario over both units. Since the record split (MA revs 572-573, MI-207) the leaders live in miu_rec_rg, a group of 20 records at 80 (units miu_rec_rg_80_g0..3) and all 8 at 8 (miu_rec_rg_g0): a group's 2% (223 flops at 80) has 108 left after its other findings, under one record's 160, so every record under 75% falls to this waiver: lowest 74% idle, 67% medium, 57% high (g2 record 6, 7 cycles).",
+   "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). At 80 records (unit miu_rec_80, MA on MI-194) the same 3000- and 4000-cycle scenarios give each record a tenth of the cycles, so a slice is a handful of enabled cycles and one repeat mark costs 14 to 33 points: records 35, 41, 42, 46, 47, 60 and 61 measure 57 to 74% on 3 to 61 enabled cycles; the module's 2% takes the smallest, and records 47 (71% of 7, high), 60 (67% of 6, medium; 67% of 3, high) and 61 (67% of 3, high) are left to this waiver. Lengthening the 80-record scenarios to the 8-record unit's cycles a record would add about an hour to the gate's longest section. Floors 2 under the lowest slice in each scenario over both units. Since the record split (MA revs 572-573, MI-207) the leaders live in miu_rec_rg, a group of 20 records at 80 (units miu_rec_rg_80_g0..3) and all 8 at 8 (miu_rec_rg_g0): a group's 2% (223 flops at 80) has 108 left after its other findings, under one record's 160, so every record under 75% falls to this waiver: lowest 74% idle, 67% medium, 57% high (g2 record 6, 7 cycles). Cap 2 (DA's flip, MA 694-696) marks two records a pick, so a repeat mark lands on a short slice more often: in miu_rec_rg_g0 idle, record 4 changes on 2 of its 3 enabled cycles (67%), and the idle floor is 2 under it (65); every other idle slice is 75% or more.",
    "by": "MI",
-   "date": "2026-12-16"
+   "date": "2026-12-22"
   },
   {
    "module": "dcu_mon",
@@ -1393,6 +1393,58 @@
    "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-21"
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_ooe_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to OOE (syu_ooe_rel_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_rau's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "wake_rau_cb04h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "why": "The outbound wake to RAU (syu_rau_ready_wake) (S19), one keep copy of four (NGD-7: a register that drives an output is copied), written every cycle on core_clk from the inbound wakes and valids, the sideband and kill window (sv, sv2, sv3) and !qsc: the channel's lead signal, high in each of the CCV_WAKE_LAT cycles before every valid. Its every term is an input or the window, so no enable from SYU's own flops covers it (CG-5), and it must change while SYU sleeps. The module's allowance (7) takes the 1-flop findings in name order, kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet; this copy and wake_ooe's are charged to SYU's 2% as lead flops (Daniel's ruling on RI-15, RA rev 87, DA rev 109).",
+   "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+   "date": "2026-12-21",
+   "lead": true
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "ca_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 0-15), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "cb_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 16-31), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
+  },
+  {
+   "module": "ccv_syu",
+   "rule": "CG-1",
+   "target": "co_rst_r01h_n",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "SI (SYU tab S19 rev 177; SI-37)",
+   "date": "2026-12-23",
+   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (the gate, the CSR header, front, bar, ans), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
   }
- ]
+]
 }

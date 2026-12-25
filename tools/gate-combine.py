@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Join a gate split across containers (OI-101; DA, 2026-11-01).
 
-    tools/gate-combine.py <local build/verify> <imported build/verify>...
+    tools/gate-combine.py [--clean] [--commit SHA] [--cache-into DIR]
+                          <local build/verify> <imported build/verify>...
     tools/gate-combine.py --selftest
 
 Each directory holds a run's manifest.json (tools/verify.sh writes one every
@@ -12,6 +13,15 @@ run) and its section logs. The joined gate passes only if:
     imported run with the local run marking it `elsewhere`;
   - each imported section's log is the one its manifest hashed, and reads
     no FAILED line.
+With --clean (CI's split release gate, SW-21): every run is also the clean
+gate's own half: no --cached, no --changed base, no section left out of
+scope, so the joined gate is the full clean gate, every netlist built in its
+own job from nothing.
+--commit SHA: every run is of SHA (CI: the commit its jobs checked out, which
+names the cache tools/cache-publish.sh uploads). --cache-into DIR: once the
+join passes, the union of the synth-cache beside each run's build/verify
+(entries are keyed by content, so the same key is the same netlist) goes
+into DIR, for that publish; a run with no synth-cache beside it is refused.
 Prints `SPLIT PASS -- ...` (or `SPLIT SCOPED PASS` beside --changed) and
 exits 0, or names every refusal and exits 1. Never a plain PASS.
 """
@@ -19,7 +29,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+
+CACHE_ENTRY = re.compile(r"(abc-)?[0-9a-f]{64}\.(json|blif|log)$")
 
 
 def load(d):
@@ -27,11 +40,21 @@ def load(d):
         return json.load(fh)
 
 
-def combine(local_dir, imported_dirs):
+def combine(local_dir, imported_dirs, clean=False, commit=None):
     bad = []
     loc = load(local_dir)
     imps = [(d, load(d)) for d in imported_dirs]
+    if commit and loc["commit"] != commit:
+        bad.append("%s ran %s, not %s" % (local_dir, loc["commit"][:7], commit[:7]))
     for d, m in [(local_dir, loc)] + imps:
+        if clean:
+            if m.get("cached", True):
+                bad.append("%s reused netlists (--cached or --changed): not a clean gate's half" % d)
+            if m.get("base"):
+                bad.append("%s was scoped to the change since %s: not a clean gate's half" % (d, m["base"][:7]))
+            sc = sorted(j for j, v in m["sections"].items() if v["outcome"] == "scope")
+            if sc:
+                bad.append("%s left %s out of its scope: not a clean gate's half" % (d, " ".join(sc)))
         if m["commit"] != loc["commit"] or m["tree"] != loc["tree"]:
             bad.append("%s ran %s (tree %s), not %s (tree %s)"
                        % (d, m["commit"][:7], m["tree"][:7], loc["commit"][:7], loc["tree"][:7]))
@@ -77,11 +100,34 @@ def combine(local_dir, imported_dirs):
             bad.append("section %s failed here" % j)
     if bad:
         return False, bad
-    kind = "SPLIT SCOPED PASS" if loc.get("base") else "SPLIT PASS"
+    kind = ("SPLIT CLEAN PASS" if clean else
+            "SPLIT SCOPED PASS" if loc.get("base") else "SPLIT PASS")
     return True, ["%s -- %d of %d sections: here %s; imported %s; commit %s"
                   % (kind, len(need), len(loc["sections"]), " ".join(here) or "-",
                      " ".join("%s(%s)" % (j, covered[j][0]) for j in there) or "-",
                      loc["commit"][:7])]
+
+
+def merge_caches(dirs, into):
+    """The union of the synth-cache beside each run directory, into `into`.
+    Returns (entries copied, [refusals])."""
+    srcs, bad = [], []
+    for d in dirs:
+        src = os.path.join(os.path.dirname(os.path.abspath(d)), "synth-cache")
+        if os.path.isdir(src):
+            srcs.append(src)
+        else:
+            bad.append("%s has no synth-cache beside it" % d)
+    if bad:
+        return 0, bad
+    os.makedirs(into, exist_ok=True)
+    n = 0
+    for src in srcs:
+        for f in sorted(os.listdir(src)):
+            if CACHE_ENTRY.match(f) and not os.path.exists(os.path.join(into, f)):
+                shutil.copyfile(os.path.join(src, f), os.path.join(into, f))
+                n += 1
+    return n, []
 
 
 def selftest():
@@ -89,8 +135,8 @@ def selftest():
     bad = []
     root = tempfile.mkdtemp(prefix="gate-combine-")
 
-    def run(name, commit="c1", tree="t1", dirty=False, base="", secs=None, logs=None):
-        d = os.path.join(root, name)
+    def run(name, commit="c1", tree="t1", dirty=False, base="", secs=None, logs=None, cached=True):
+        d = os.path.join(root, name, "verify")
         os.makedirs(d)
         s = {}
         for j, o in (secs or {}).items():
@@ -100,7 +146,7 @@ def selftest():
             s[j] = {"outcome": o, "log": hashlib.sha256(body).hexdigest()}
         with open(os.path.join(d, "manifest.json"), "w") as fh:
             json.dump({"commit": commit, "tree": tree, "dirty": dirty, "base": base,
-                       "cached": True, "sections": s}, fh)
+                       "cached": cached, "sections": s}, fh)
         return d
 
     def expect(ok, want, what):
@@ -130,11 +176,43 @@ def selftest():
     expect(combine(L, [R9])[0], False, "an imported log edited after its manifest was accepted")
     L2 = run("L2", secs={"a": "pass", "cg": "fail"})
     expect(combine(L2, [])[0], False, "a local failure was accepted")
+    # --clean (CI's split release gate, SW-21): both halves the clean gate's.
+    CL = run("CL", cached=False, secs={"a": "pass", "ngd": "pass", "cg": "elsewhere"})
+    CR = run("CR", cached=False, secs={"a": "elsewhere", "ngd": "elsewhere", "cg": "pass"})
+    ok, why = combine(CL, [CR], clean=True)
+    expect(ok and why[0].startswith("SPLIT CLEAN PASS"), True, "a clean split was refused by --clean: %s" % why)
+    expect(combine(CL, [run("CR2", secs={"a": "elsewhere", "ngd": "elsewhere", "cg": "pass"})],
+                   clean=True)[0], False, "--clean accepted a half that reused netlists")
+    expect(combine(run("CL3", cached=False, base="b1", secs={"a": "pass", "ngd": "pass", "cg": "elsewhere"}),
+                   [CR], clean=True)[0], False, "--clean accepted a scoped half")
+    expect(combine(run("CL4", cached=False, secs={"a": "scope", "ngd": "pass", "cg": "elsewhere"}),
+                   [CR], clean=True)[0], False, "--clean accepted a half with a section out of scope")
+    expect(combine(L, [R], clean=True)[0], False, "--clean accepted two cached halves")
+    expect(combine(CL, [CR], clean=True, commit="c1")[0], True, "--commit refused its own commit")
+    expect(combine(CL, [CR], clean=True, commit="c9")[0], False, "--commit accepted another commit's run")
+    # --cache-into: the union of both halves' caches, entries only.
+    k1, k2, k3 = "1" * 64, "2" * 64, "3" * 64
+    for side, names in (("CL", [k1 + ".json", "abc-" + k2 + ".blif", k1 + ".json.lock", ".gate"]),
+                        ("CR", [k1 + ".json", k3 + ".json"])):
+        sc = os.path.join(root, side, "synth-cache")
+        os.makedirs(sc)
+        for f in names:
+            with open(os.path.join(sc, f), "w") as fh:
+                fh.write(side)
+    into = os.path.join(root, "union")
+    n, why = merge_caches([CL, CR], into)
+    got = sorted(os.listdir(into)) if os.path.isdir(into) else []
+    expect((n, why, got), (3, [], sorted(["abc-" + k2 + ".blif", k1 + ".json", k3 + ".json"])),
+           "--cache-into's union is not both halves' entries alone: %s" % ((n, why, got),))
+    n, why = merge_caches([CL, R], os.path.join(root, "union2"))
+    expect(bool(why), True, "--cache-into accepted a half with no synth-cache")
     for x in bad:
         sys.stderr.write("gate-combine selftest: %s\n" % x)
     if not bad:
         print("  split gate: another commit, tree or dirty run, a gap, a double, an imported "
-              "failure or edited log are each refused (11 controls)")
+              "failure or edited log are each refused; --clean refuses a cached, scoped or "
+              "part-scoped half, --commit another commit, --cache-into a half with no "
+              "cache, and its union is both halves' entries alone (19 controls)")
     return 1 if bad else 0
 
 
@@ -142,9 +220,27 @@ def main():
     a = sys.argv[1:]
     if a == ["--selftest"]:
         return selftest()
+    clean, commit, into = False, None, None
+    while a and a[0].startswith("--"):
+        if a[0] == "--clean":
+            clean, a = True, a[1:]
+        elif a[0] in ("--commit", "--cache-into") and len(a) >= 2:
+            if a[0] == "--commit":
+                commit = a[1]
+            else:
+                into = a[1]
+            a = a[2:]
+        else:
+            sys.exit(__doc__)
     if len(a) < 1:
         sys.exit(__doc__)
-    ok, lines = combine(a[0], a[1:])
+    ok, lines = combine(a[0], a[1:], clean=clean, commit=commit)
+    if ok and into:
+        n, why = merge_caches(a, into)
+        if why:
+            ok, lines = False, why
+        else:
+            lines.append("synth-cache: %d entries from %d runs into %s" % (n, len(a), into))
     for l in lines:
         print(("  " if ok else "  refused: ") + l)
     return 0 if ok else 1

@@ -247,7 +247,7 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
           if (kChanLevel[m.chanInstOf(s).chan]) m.rx(s).forceCredit();
       });
     else
-      m.step(c < KernelEnd::kReset);
+      m.step(c < KernelEnd::kRelease);
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
@@ -318,6 +318,7 @@ int main(int argc, char **argv) {
                       brk == "free-new" || brk == "one-line" ||
                       brk == "corrupt-group-mask" || brk == "fair-off" ||
                       brk == "fair-late" || brk == "split-swap" ||
+                      brk == "fet-merge-word" || brk == "fet-group-blind" || brk == "xlane-ordered-corrupt" ||
                       brk == "no-st-wait" || brk == "stld-blocks-all" || brk == "early-mark" || brk == "beats-dead" ||
                       brk == "no-ro" || brk == "atom-one-slot" || brk == "atom-lane-old" ||
                       brk == "atom-one-pass" || brk == "atom-no-more" || brk == "atom-descending" ||

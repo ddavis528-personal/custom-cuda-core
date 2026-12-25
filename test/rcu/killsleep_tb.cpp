@@ -180,6 +180,9 @@ int run_cg(const std::string &scenario, const char *vcd) {
     b.step(false, 0, 0);
   }
   b.dut->rst_n = 1;
+  // No kill inside the reset's latency (CCV_RST_LAT, AR 598): OOE's own
+  // reset holds it that long. The same settle as run()'s.
+  for (int i = 0; i < 8; ++i) b.step(false, 0, 0);
   std::mt19937 rng(0x6b73u);
   auto coin = [&](double p) { return std::uniform_real_distribution<double>(0, 1)(rng) < p; };
   const unsigned n = scenario == "idle" ? 3000 : 4000;

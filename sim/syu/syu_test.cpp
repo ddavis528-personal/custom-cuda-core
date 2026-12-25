@@ -802,6 +802,19 @@ void tP14(Rig &t, Result &res) {
   EXPECT(t.bin("syu_p14_stage2") == 2);
 }
 
+// SI-37: a twake and an mwake each land on a context with no wait while
+// SYU is otherwise quiet, every credit home: the slice's wake bit alone
+// holds SYU awake for its cycle (ans's qsc_wake_bit; TOP_QSC_NOWAKEBIT's
+// case), now that ev leads the bit into the slice's gate.
+void tWakeAlone(Rig &t, Result &res) {
+  t.cta(1); t.step(12);
+  t.in.twake = true; t.in.twake_id = 0; t.step(12);
+  EXPECT(t.core.wakePending(0));
+  EXPECT(t.on(kFetRel, 0).empty() && t.on(kCruWait, 0).empty());
+  t.in.mwake = true; t.in.mwake_id = 0; t.step(12);
+  EXPECT(t.on(kFetRel, 0).empty() && t.on(kCruWait, 0).empty());
+}
+
 // S3 kinds 5 and 6, S8: mwait with nothing armed passes; armed, it sends
 // the bound and an mwake releases it, then cancels the timer with a 0.
 void tMwait(Rig &t, Result &res) {
@@ -1204,7 +1217,7 @@ const std::vector<std::pair<const char *, Test>> kTests = {
     {"injected-free", tInjectedFree}, {"injected-kill", tInjectedKill},
     {"count-1", tCount1}, {"count-10", tCount10}, {"forwards", tForwards},
     {"bypass", tBypass}, {"phase", tPhase}, {"nanowait", tNanowait}, {"mwait", tMwait},
-    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"p14", tP14}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
+    {"demote", tDemote}, {"kill", tKill}, {"late-report", tLateReport}, {"order", tOrder}, {"p14", tP14}, {"wake-alone", tWakeAlone}, {"credit-counted-bound", tCreditCounted}, {"p13-sweep", tP13Sweep}, {"credit-check-bound", tCreditCheck}, {"op-behind-report", tOpBehindReport}, {"op-oldest", tOpOldest},
     {"credit", tCredit}, {"finish", tFinish}, {"area", tArea},
     {"re-wait", tReWait}, {"op-behind", tOpBehind}, {"drain-yield", tDrainYield},
     {"drain-stale", tDrainStale}, {"row-write-hold", tRowWriteHold},
@@ -1250,6 +1263,31 @@ void tEndsCruRoom(Rig &t, Result &res) {
   t.in.can[kCruWait] = true;
   for (unsigned i = 0; i != 40; ++i) { t.step(); nb += t.core.barTaken(); }
   EXPECT(nb == 8 && ncru() == 8);
+}
+
+// SI-35 (SA, re:SI-35): the cfcr loop's control. As ends-cru-room, but the
+// returns come back one at a time with gaps, so each landed credit is the
+// only room D has: front's cru test counts it the cycle it lands (cfcr) and
+// cfree from the next. Counting it again the cycle after (FRONT_CFCRHOLD,
+// the cfcr loop's control) lets a take go with no credit for it, a cycle
+// before the model's: ccv_syu's bench fails it on the compare.
+constexpr unsigned N_DRIP = 8;
+void tEndsCruDrip(Rig &t, Result &res) {
+  t.cta(N_DRIP);
+  t.in.can[kCruWait] = false;
+  unsigned nb = 0;
+  const auto ncru = [&t] { unsigned n = 0; for (const auto &o : t.sent) n += o.s.chan == kCruWait; return n; };
+  for (unsigned w = 0; w != N_DRIP; ++w) { t.report(w, kNanowait, 0, ~0u, ~0u, 100); t.step(); nb += t.core.barTaken(); }
+  for (unsigned i = 0; i != 8; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == 4 && ncru() == 4);
+  for (unsigned i = 0; i != 4 * N_DRIP; ++i) {
+    t.in.can[kCruWait] = true; t.step(); nb += t.core.barTaken();
+    t.in.can[kCruWait] = false;
+    for (unsigned j = 0; j != 3; ++j) { t.step(); nb += t.core.barTaken(); }
+  }
+  t.in.can[kCruWait] = true;
+  for (unsigned i = 0; i != 40; ++i) { t.step(); nb += t.core.barTaken(); }
+  EXPECT(nb == N_DRIP && ncru() == N_DRIP);
 }
 
 // The same queue killed: the warp's entries are void, and its reservation
@@ -1425,7 +1463,7 @@ const std::vector<std::pair<std::string, Test>> kTopTests = [] {
 
 const std::vector<std::pair<std::string, Test>> kEndsTests = [] {
   std::vector<std::pair<std::string, Test>> v{{"ends-cru-tight", tEndsCruTight}, {"ends-fet-dry", tEndsFetDry},
-                                              {"ends-cru-room", tEndsCruRoom},
+                                              {"ends-cru-room", tEndsCruRoom}, {"ends-cru-drip", tEndsCruDrip},
                                               {"ends-kill-twice", tEndsKillTwice}};
   for (unsigned o = 0; o != 8; ++o) {
     v.push_back({"ends-kill-" + std::to_string(o), [o](Rig &t, Result &r) { tEndsKillAt(t, r, o); }});

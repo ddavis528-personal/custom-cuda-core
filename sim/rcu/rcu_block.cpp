@@ -196,18 +196,22 @@ private:
     // OOE wakes it early behind an L1 load and replays it on a miss.
     if (op->cross) k_.executing("rcu", is.tid);
     if (!r) return;
+    // A collective issued in a group other than ccv-sim's is grouping-
+    // dependent (TI-881 (d)): held as its check is, and not a failure.
     if (pw)
       if (const RegVal *d = r->predDef())
-        if (pval != d->p)
+        if (pval != d->p && !(op->cross && k_.groupHeld("rcu", is.tid, "collective result")))
           k_.fail("rcu: seq %llu P%u = %08x, oracle %08x", (unsigned long long)r->seq, d->idx, pval, d->p);
     if (op->gdst && !op->ret) {
       const RegVal *d = r->gprDef();
       if (!d) { k_.fail("rcu: seq %llu writes a GPR ccv-sim does not", (unsigned long long)r->seq); return; }
       for (unsigned l = 0; l != R::kLanes; ++l)
         if (((lanes >> l) & 1u) && (gnew[l] & em) != (d->v[l] & em)) {
-          if (op->cross)
-            k_.failHeld("rcu", is.tid, "rcu: seq %llu R%u lane %u = %08x, oracle %08x", (unsigned long long)r->seq,
-                        d->idx, l, gnew[l], d->v[l]);
+          if (op->cross) {
+            if (!k_.groupHeld("rcu", is.tid, "collective result"))
+              k_.failHeld("rcu", is.tid, "rcu: seq %llu R%u lane %u = %08x, oracle %08x", (unsigned long long)r->seq,
+                          d->idx, l, gnew[l], d->v[l]);
+          }
           else
             k_.fail("rcu: seq %llu R%u lane %u = %08x, oracle %08x", (unsigned long long)r->seq, d->idx, l,
                     gnew[l], d->v[l]);

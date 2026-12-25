@@ -231,6 +231,14 @@ module ccv_ooe (
 `ifdef CCV_TRACE
   assign ooe_fet_ckpt_free_tid = '0;
 `endif
+  assign fet_ooe_ptgt_s0_credit = '0;
+  assign fet_ooe_ptgt_s0_stall = '0;
+  assign fet_ooe_ptgt_s1_credit = '0;
+  assign fet_ooe_ptgt_s1_stall = '0;
+  assign fet_ooe_ptgt_s2_credit = '0;
+  assign fet_ooe_ptgt_s2_stall = '0;
+  assign fet_ooe_ptgt_s3_credit = '0;
+  assign fet_ooe_ptgt_s3_stall = '0;
   assign rau_ooe_alloc_credit = '0;
   assign rau_ooe_alloc_stall = '0;
   assign ooe_rau_status_valid = '0;

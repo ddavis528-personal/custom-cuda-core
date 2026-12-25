@@ -89,6 +89,7 @@ module miu_lead #(
   parameter  int KW = 3,                                      // a lookup's kind (miu_kind_pkg)
   parameter  int TW = 8,                                      // a pass's tag {record, L}
   parameter  int IW = ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU,      // req_id, 8
+  parameter  int NC = 7,                                      // miu_pass's candidate registers (MA 696)
   localparam int LW = 41,                                     // a PA line, PA[47:7]
   localparam int EW = $clog2(NE),
   localparam int SW = 9,                                      // lead_set_index: [15:7]
@@ -125,15 +126,16 @@ module miu_lead #(
   // miu_pass's candidates (MI-52, MA rev 224): candidate k stands at H-1
   // (the lead), miu_pass's flop of its take at H, and
   // the register's fields, which hold through H.
-  input  logic [NS-1:0]       cv_cm04h,
-  input  logic [NS-1:0]       tq_cm05h,
-  input  logic [NS*LW-1:0]    ca_cm05h,      // PA line: set index [8:0], bank [BW-1:0]
-  input  logic [NS*FW-1:0]    cf_cm05h,
-  input  logic [NS*KW-1:0]    ck_cm05h,
-  input  logic [NS*TW-1:0]    ct_cm05h,
-  input  logic [NS*EW-1:0]    ce_cm05h,
-  input  logic [NS-1:0]       cr_cm05h,      // a re-ask: it launches with ci, taking no id
-  input  logic [NS*IW-1:0]    ci_cm05h,
+  // Register r is on slot r mod NS (MA 696).
+  input  logic [NC-1:0]       cv_cm04h,
+  input  logic [NC-1:0]       tq_cm05h,
+  input  logic [NC*LW-1:0]    ca_cm05h,      // PA line: set index [8:0], bank [BW-1:0]
+  input  logic [NC*FW-1:0]    cf_cm05h,
+  input  logic [NC*KW-1:0]    ck_cm05h,
+  input  logic [NC*TW-1:0]    ct_cm05h,
+  input  logic [NC*EW-1:0]    ce_cm05h,
+  input  logic [NC-1:0]       cr_cm05h,      // a re-ask: it launches with ci, taking no id
+  input  logic [NC*IW-1:0]    ci_cm05h,
   // H+1: lookup slot k's req valid and lead_set_index (DCU), and the spend
   // (miu_cred).
   output logic [NS-1:0]       rv_cm06h,
@@ -184,7 +186,7 @@ module miu_lead #(
   // ---- The valids, a cycle on: an address in A1 (CG-5) -------------------
   // And which pass candidates stood at H-1: a take is possible now.
   logic [NS-1:0] v_q_cm05h;
-  logic [NS-1:0] cq_q_cm05h;
+  logic [NC-1:0] cq_q_cm05h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       v_q_cm05h  <= '0;
@@ -388,21 +390,34 @@ module miu_lead #(
   // on the leader adders' path to lsi (dh, base: the whole 25, MIU tab rev
   // 163); used ORs both after the flops, and ud_cm06h, miu_pass's used, is
   // the same decode from a third copy of each.
+  // The take per slot (a slot takes one register at most), and its re-ask.
+  logic [NS-1:0] ts_cm05h, tr_cm05h;
+  always_comb begin
+    ts_cm05h = '0;
+    tr_cm05h = '0;
+    for (int r = 0; r < NC; r++) begin
+      ts_cm05h[r % NS] |= tq_cm05h[r];
+      tr_cm05h[r % NS] |= tq_cm05h[r] && cr_cm05h[r];
+    end
+  end
   (* keep *) logic [NS-1:0]    ru_q_cm05h;
   (* keep *) logic [NS-1:0]    rvo_q_cm06h;
   (* keep *) logic [NS-1:0]    qvo_q_cm06h;
   (* keep *) logic [NS*BW-1:0] bk_q_cm05h;
-  (* keep *) logic [NS-1:0]    pu_q_cm05h;
-  (* keep *) logic [NS*BW-1:0] pb_q_cm05h;
-  (* keep *) logic [NS-1:0]    ruo_q_cm06h, puo_q_cm06h;
-  (* keep *) logic [NS*BW-1:0] bko_q_cm06h, pbo_q_cm06h;
+  (* keep *) logic [NC-1:0]    pu_q_cm05h;
+  (* keep *) logic [NC*BW-1:0] pb_q_cm05h;
+  (* keep *) logic [NS-1:0]    ruo_q_cm06h;
+  (* keep *) logic [NC-1:0]    puo_q_cm06h;
+  (* keep *) logic [NS*BW-1:0] bko_q_cm06h;
+  (* keep *) logic [NC*BW-1:0] pbo_q_cm06h;
+  (* keep *) logic [NC-1:0]    psq_q_cm06h;  // the take, for the outputs' select
   logic [NS-1:0] it_q_cm06h, pv_q_cm06h;
   logic pay_en_cm05h;
   assign pay_en_cm05h = |v_q_cm05h;
   // cq a cycle on (cs): a register's fields hold from its candidate's first
   // cycle to the cycle after its take, and it reloads only while free (no
   // candidate), so they load here once, on cq's first cycle.
-  logic [NS-1:0] cs_q_cm05h;
+  logic [NC-1:0] cs_q_cm05h;
   logic rv_en_cm05h;
   assign rv_en_cm05h = pay_en_cm05h || c_q_cm05h || (|ru_q_cm05h) || (|pu_q_cm05h) || (|cs_q_cm05h) ||
                       rst_r01h;
@@ -413,22 +428,25 @@ module miu_lead #(
       pu_q_cm05h  <= rst_r01h ? '0 : tq_cm05h;
       puo_q_cm06h <= rst_r01h ? '0 : tq_cm05h;
       rvo_q_cm06h <= rst_r01h ? '0 : rv_d_cm05h;
-      qvo_q_cm06h <= rst_r01h ? '0 : rv_d_cm05h | tq_cm05h;
-      it_q_cm06h  <= rst_r01h ? '0 : rv_d_cm05h | (tq_cm05h & ~cr_cm05h);
-      pv_q_cm06h  <= rst_r01h ? '0 : tq_cm05h;
+      psq_q_cm06h <= rst_r01h ? '0 : tq_cm05h;
+      qvo_q_cm06h <= rst_r01h ? '0 : rv_d_cm05h | ts_cm05h;
+      it_q_cm06h  <= rst_r01h ? '0 : rv_d_cm05h | (ts_cm05h & ~tr_cm05h);
+      pv_q_cm06h  <= rst_r01h ? '0 : ts_cm05h;
       cs_q_cm05h  <= rst_r01h ? '0 : cq_q_cm05h;
     end
   end
   // The pass's fields, a guarded payload read only under pv, loaded per
-  // slot on the first cycle its candidate stood at H-1 (cq and not cs).
-  logic [NS*LW-1:0] pa_q_cm06h;
-  logic [NS*FW-1:0] pf_q_cm06h;
-  logic [NS*KW-1:0] pk_q_cm06h;
-  logic [NS*TW-1:0] pt_q_cm06h;
-  logic [NS*EW-1:0] pe_q_cm06h;
-  logic [NS-1:0]    pr_q_cm06h;
-  logic [NS*IW-1:0] pi_q_cm06h;
-  for (genvar k = 0; k < NS; k++) begin : g_pp
+  // register on the first cycle its candidate stood at H-1 (cq and not
+  // cs); a slot's outputs are its taken register's (psq), a 2:1 AND-OR
+  // after the flops (MA 696).
+  (* keep *) logic [NC*LW-1:0] pa_q_cm06h;   // kept: not merged with pb, which reaches used
+  logic [NC*FW-1:0] pf_q_cm06h;
+  logic [NC*KW-1:0] pk_q_cm06h;
+  logic [NC*TW-1:0] pt_q_cm06h;
+  logic [NC*EW-1:0] pe_q_cm06h;
+  logic [NC-1:0]    pr_q_cm06h;
+  logic [NC*IW-1:0] pi_q_cm06h;
+  for (genvar k = 0; k < NC; k++) begin : g_pp
     logic pp_en_cm05h;
     assign pp_en_cm05h = cq_q_cm05h[k] && !cs_q_cm05h[k];
     always_ff @(posedge miu_core_clk) begin
@@ -443,6 +461,19 @@ module miu_lead #(
         pb_q_cm05h[k*BW +: BW]  <= ca_cm05h[k*LW +: BW];
         pbo_q_cm06h[k*BW +: BW] <= ca_cm05h[k*LW +: BW];
       end
+    end
+  end
+  always_comb begin
+    pa_cm06h = '0; pf_cm06h = '0; pk_cm06h = '0; pt_cm06h = '0;
+    pe_cm06h = '0; pr_cm06h = '0; pi_cm06h = '0;
+    for (int r = 0; r < NC; r++) begin
+      pa_cm06h[(r % NS)*LW +: LW] |= {LW{psq_q_cm06h[r]}} & pa_q_cm06h[r*LW +: LW];
+      pf_cm06h[(r % NS)*FW +: FW] |= {FW{psq_q_cm06h[r]}} & pf_q_cm06h[r*FW +: FW];
+      pk_cm06h[(r % NS)*KW +: KW] |= {KW{psq_q_cm06h[r]}} & pk_q_cm06h[r*KW +: KW];
+      pt_cm06h[(r % NS)*TW +: TW] |= {TW{psq_q_cm06h[r]}} & pt_q_cm06h[r*TW +: TW];
+      pe_cm06h[(r % NS)*EW +: EW] |= {EW{psq_q_cm06h[r]}} & pe_q_cm06h[r*EW +: EW];
+      pr_cm06h[r % NS]            |= psq_q_cm06h[r] && pr_q_cm06h[r];
+      pi_cm06h[(r % NS)*IW +: IW] |= {IW{psq_q_cm06h[r]}} & pi_q_cm06h[r*IW +: IW];
     end
   end
   (* keep *) logic [NS*SW-1:0] lsi_q_cm06h;
@@ -477,10 +508,12 @@ module miu_lead #(
     used_cm05h = '0;
     udd_cm06h   = '0;
     for (int k = 0; k < NS; k++) begin
-      used_cm05h = used_cm05h | ({NB{ru_q_cm05h[k]}} & (NB'(1) << bk_q_cm05h[k*BW +: BW])) |
-                                ({NB{pu_q_cm05h[k]}} & (NB'(1) << pb_q_cm05h[k*BW +: BW]));
-      udd_cm06h   = udd_cm06h | ({NB{ruo_q_cm06h[k]}} & (NB'(1) << bko_q_cm06h[k*BW +: BW])) |
-                              ({NB{puo_q_cm06h[k]}} & (NB'(1) << pbo_q_cm06h[k*BW +: BW]));
+      used_cm05h = used_cm05h | ({NB{ru_q_cm05h[k]}} & (NB'(1) << bk_q_cm05h[k*BW +: BW]));
+      udd_cm06h   = udd_cm06h | ({NB{ruo_q_cm06h[k]}} & (NB'(1) << bko_q_cm06h[k*BW +: BW]));
+    end
+    for (int r = 0; r < NC; r++) begin
+      used_cm05h = used_cm05h | ({NB{pu_q_cm05h[r]}} & (NB'(1) << pb_q_cm05h[r*BW +: BW]));
+      udd_cm06h   = udd_cm06h | ({NB{puo_q_cm06h[r]}} & (NB'(1) << pbo_q_cm06h[r*BW +: BW]));
     end
   end
   assign rv_cm06h  = rvo_q_cm06h;
@@ -496,19 +529,15 @@ module miu_lead #(
   assign it_cm06h  = it_q_cm06h;
   assign ud_cm06h  = udd_cm06h;
   assign pv_cm06h  = pv_q_cm06h;
-  assign pa_cm06h  = pa_q_cm06h;
-  assign pf_cm06h  = pf_q_cm06h;
-  assign pk_cm06h  = pk_q_cm06h;
-  assign pt_cm06h  = pt_q_cm06h;
-  assign pe_cm06h  = pe_q_cm06h;
-  assign pr_cm06h  = pr_q_cm06h;
-  assign pi_cm06h  = pi_q_cm06h;
 
   // A valid launches only with a memop in A1 (its payload's enable).
   `CCV_ASSERT(rv_pay, (rv_d_cm05h == '0) || pay_en_cm05h)
   // A pass is taken only after its candidate stood, and never on a slot
   // whose first pass launches (MI-52: miu_pass's own is the footprint's).
   `CCV_ASSERT(pass_pay, (tq_cm05h == '0) || c_q_cm05h)
+  // A slot takes one register at most, and only one that stood.
+  `CCV_ASSERT(pass_slot, (tq_cm05h & ~cq_q_cm05h) == '0 &&
+                         (NC <= NS || $countones(tq_cm05h) == $countones(ts_cm05h)))
 
 endmodule
 `undef CCV_CLK

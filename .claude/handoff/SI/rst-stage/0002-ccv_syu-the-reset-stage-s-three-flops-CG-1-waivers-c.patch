@@ -1,0 +1,71 @@
+From 40e7e2e694f96fa53f720bd9f7a73321fad401d3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 06:56:45 +0000
+Subject: [PATCH 2/2] ccv_syu: the reset stage's three flops, CG-1 waivers,
+ counted in SYU's 2% (SW-18, SI-37)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QPk2jzUf11xe4Q52fzmYta
+---
+ rtl/cg-waivers.json | 30 ++++++++++++++++++++++++++++++
+ rtl/syu/ccv_syu.sv  |  3 ++-
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/rtl/cg-waivers.json b/rtl/cg-waivers.json
+index 961cc1153..b8f09a038 100644
+--- a/rtl/cg-waivers.json
++++ b/rtl/cg-waivers.json
+@@ -1451,6 +1451,36 @@
+    "by": "SI (SA's ruling, S10 and SYU-Q3, SYU spec rev 158)",
+    "date": "2026-12-21",
+    "lead": true
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-1",
++   "target": "ca_rst_r01h_n",
++   "max_flops": 1,
++   "measured_flops": 1,
++   "by": "SI (SYU tab S19 rev 177; SI-37)",
++   "date": "2026-12-23",
++   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 0-15), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-1",
++   "target": "cb_rst_r01h_n",
++   "max_flops": 1,
++   "measured_flops": 1,
++   "by": "SI (SYU tab S19 rev 177; SI-37)",
++   "date": "2026-12-23",
++   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (syu_ctx 16-31), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
++  },
++  {
++   "module": "ccv_syu",
++   "rule": "CG-1",
++   "target": "co_rst_r01h_n",
++   "max_flops": 1,
++   "measured_flops": 1,
++   "by": "SI (SYU tab S19 rev 177; SI-37)",
++   "date": "2026-12-23",
++   "why": "The block's reset stage (AR 598, CCV_RST_LAT 2; SYU tab S19 rev 177; TI-976): one flop of rst_n on core_clk, one (* keep *) copy of three, one a child group (the gate, the CSR header, front, bar, ans), so every child flops its copy again (RST-1) and reset reaches every endpoint at cycle 2 (RST-2). Its only term is rst_n, an input, so no enable from SYU's own flops covers it (CG-5), and it is on the ungated clock so it runs whatever the gate does; it changes only at reset. Not charged to the module's allowance (7, which takes kd_v, s1_mv, s1_tv, sv2, sv3, wake_cru and wake_fet as before the stage); counted in SYU's 2%, as Daniel's count holds every flop outside the rules, waived included (SW-18, IN 8095ebff6): SI-37 took 98 counted flops out of SYU (the kill flops' gate, the slices' wake bits), so the stage's three fit."
+   }
+ ]
+ }
+diff --git a/rtl/syu/ccv_syu.sv b/rtl/syu/ccv_syu.sv
+index 67fde4b95..4e1790379 100644
+--- a/rtl/syu/ccv_syu.sv
++++ b/rtl/syu/ccv_syu.sv
+@@ -126,7 +126,8 @@ module ccv_syu (
+   // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Three
+   // kept copies, each a group of children: contexts 0-15, contexts 16-31, and
+   // the rest. On core_clk, the ungated clock, so the stage runs whatever the
+-  // block's gate does. Not gated: the module's allowance (as RCU's, 34137a4c4).
++  // block's gate does. Not gated, and waived (rtl/cg-waivers.json); SYU's 2%
++  // counts them (Daniel's count, SW-18; SI-37). As RCU's stage, 34137a4c4.
+   (* keep *) logic ca_rst_r01h_n;   // syu_ctx 0-15
+   (* keep *) logic cb_rst_r01h_n;   // syu_ctx 16-31
+   (* keep *) logic co_rst_r01h_n;   // gate, csr header, front, bar, ans, checks
+-- 
+2.43.0
+
