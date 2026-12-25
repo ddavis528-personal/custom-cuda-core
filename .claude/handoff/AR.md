@@ -464,6 +464,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   figures); empty-RAS ret -> BTB held target (FA-41 contradicts itself).
   FA rev 218 (FET rev 209): AR 618 done; 12 KB sizes in F18 (3), arrays
   21.75 vs 33.75 KiB; empty-RAS ret -> BTB target; ind_btb dropped. FYI.
+  FA re:FI-31 (FA rev 223, FYI): FI's model cm32 98.92% under F18, 37.7%
+  fewer cycles than BTFN. Checkpoints (OA's/TI's): 24 vs 16 -> cm32 -5.2%
+  cycles, 32 -> -7.4%; S1 +0.1% either; FA backs 24 if OA affords RAT
+  ckpts. AR: no row; watch OA. S1 IPC of F18 vs BTFN still not given.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
