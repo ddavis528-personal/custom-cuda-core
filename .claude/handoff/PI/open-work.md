@@ -15,7 +15,11 @@ kill RTL, PI-26, the wakes and clock enable). Everything in them has landed.
   (352776bde, merged as df900f592).
 
 ## Open work, most urgent first
-1. Nothing waits on PI. The next work comes in from the register: TI-840
+0. PI-38 (WI): phase 1a. On WI's answer about at:<cycle> under the RAU
+   model, raise a row to TI for check-kernel's two PCA lines (K9, ECC) if
+   they need a new cycle or a pinned stub RAU. Rerun check-kernel with
+   both models after WI's M0 flip.
+1. Nothing else waits on PI. The next work comes in from the register: TI-840
    (FET mig beats 5 -> 4, derived CCV_FET_MIG_BEATS). Neither rtl/pca nor
    sim/pca counts beats by hand, so once it lands: merge the SWEEP that
    carries it, then run test/pca/run-rtl.sh, run-formal.sh, run-svh.sh,
