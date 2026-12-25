@@ -1,5 +1,5 @@
 {
- "_comment": "Clock-gating and logic-depth units for MI's MIU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2, MIU tab rev 147). Each bench is the module's value-model bench (test/miu/*_tb.cpp) in its --cg mode, built by test/miu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. miu_cap is one address slot's ccv_rcu_miu_addr capture at its one size; miu_pair pairs the four slots' addresses with their memops at its one size (LAG 3, 40 entries, the 63-bit A1 view of miu_mq); miu_mq is the memop queue's slice 1 at its one size (40 entries, 10 a slot, the 126-bit payload). miu_agu8 is one slot's lane octet of A1's sums at its one size (8 lanes, the ordinary and sized forms; MI-21 holds the slot, local and private forms). miu_cred is the DCU bank credits and the A1 credit gate at its one size (8 banks, 16 entry and 12 store-data credits a bank). miu_form is the slot, local and private forms' state and H flops at its one size (MI-21; ports drafted in MI-22, R(ctx) by MI-23 (b)): 8 CTA slots, 16 windows each, 4 slots' reads of the 40-entry A1 view. miu_form's netlist replay harness builds with clang++ (replay_cxx, as RI-10's rcu_bank_slice): g++ peaked at 11559 MiB on it cold, clang++ at 564 MiB, the same measurement (OA-505, MI-48).",
+ "_comment": "Clock-gating and logic-depth units for MI's MIU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'; the partition is MA's Phase 2, MIU tab rev 147). Each bench is the module's value-model bench (test/miu/*_tb.cpp) in its --cg mode, built by test/miu/cg-build.sh at the unit's parameters: idle is reset and then no work, medium work on about a third of the cycles, high work nearly every cycle. miu_cap is one address slot's ccv_rcu_miu_addr capture at its one size; miu_pair pairs the four slots' addresses with their memops at its one size (LAG 3, 40 entries, the 63-bit A1 view of miu_mq); miu_mq is the memop queue's slice 1 at its one size (40 entries, 10 a slot, the 126-bit payload). miu_agu8 is one slot's lane octet of A1's sums at its one size (8 lanes, the ordinary and sized forms; MI-21 holds the slot, local and private forms). miu_cred is the DCU bank credits and the A1 credit gate at its one size (8 banks, 16 entry and 12 store-data credits a bank). miu_form is the slot, local and private forms' state and H flops at its one size (MI-21; ports drafted in MI-22, R(ctx) by MI-23 (b)): 8 CTA slots, 16 windows each, 4 slots' reads of the 40-entry A1 view. miu_form's netlist replay harness builds with clang++ (replay_cxx, as RI-10's rcu_bank_slice): g++ peaked at 11559 MiB on it cold, clang++ at 564 MiB, the same measurement (OA-505, MI-48). ccv_miu is the block top (IN-168 (3), DCU's ccv_dcu form, DI-316): its own flops are the block's reset stage (AR 598), seven kept copies of rst_n, and every child, grandchildren included, is a blackbox; its bench (test/miu/tb_cg_miu.sv) runs the whole block, idle reset and nothing, medium and high the ten inbound wakes and CSR reads, so check-cg's block walk counts the stage (RST-2).",
  "units": [
   {
    "name": "miu_cap",
@@ -472,6 +472,55 @@
     "scope": "rec_top.g_snd[0].u_snd"
    },
    "replay_cxx": "clang++"
+  },
+  {
+   "name": "ccv_miu",
+   "module": "ccv_miu",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/generated/ccv_csr_pkg.sv",
+    "rtl/miu/miu_kind_pkg.sv",
+    "rtl/miu/ccv_miu.sv"
+   ],
+   "blackbox": {
+    "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+    "ccv_common_cr_cnt": "rtl/common/ccv_common_cr_cnt.sv",
+    "ccv_common_cr_nxt": "rtl/common/ccv_common_cr_nxt.sv",
+    "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+    "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv",
+    "ccv_common_secded_syn": "rtl/common/ccv_common_secded_syn.sv",
+    "miu_a2": "rtl/miu/miu_a2.sv",
+    "miu_agu8": "rtl/miu/miu_agu8.sv",
+    "miu_cap": "rtl/miu/miu_cap.sv",
+    "miu_cred": "rtl/miu/miu_cred.sv",
+    "miu_ecc": "rtl/miu/miu_ecc.sv",
+    "miu_ext": "rtl/miu/miu_ext.sv",
+    "miu_form": "rtl/miu/miu_form.sv",
+    "miu_grp": "rtl/miu/miu_grp.sv",
+    "miu_hitq": "rtl/miu/miu_hitq.sv",
+    "miu_ids": "rtl/miu/miu_ids.sv",
+    "miu_kind_pkg": "rtl/miu/miu_kind_pkg.sv",
+    "miu_late": "rtl/miu/miu_late.sv",
+    "miu_lead": "rtl/miu/miu_lead.sv",
+    "miu_mq": "rtl/miu/miu_mq.sv",
+    "miu_out": "rtl/miu/miu_out.sv",
+    "miu_pair": "rtl/miu/miu_pair.sv",
+    "miu_pass": "rtl/miu/miu_pass.sv",
+    "miu_rcap": "rtl/miu/miu_rcap.sv",
+    "miu_rec": "rtl/miu/miu_rec.sv",
+    "miu_rec_rg": "rtl/miu/miu_rec_rg.sv",
+    "miu_rsp": "rtl/miu/miu_rsp.sv",
+    "miu_snd": "rtl/miu/miu_snd.sv",
+    "miu_tlb": "rtl/miu/miu_tlb.sv"
+   },
+   "params": {},
+   "clock": "core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh ccv_miu {dir}",
+    "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+    "scope": "tb_cg_miu.dut"
+   }
   }
  ]
 }
