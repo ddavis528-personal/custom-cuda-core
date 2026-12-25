@@ -22,29 +22,25 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI on release d29a212d6 (SWEEP-20): DONE, attempt 2 green 10:27 UTC, cache published (SW rev 84). Was: run 51660163016 CANCELLED at GitHub's
-  6 h cap (no failure; ngd+cg serialized, ~15% headroom before). No cache.
-  SW-21 to IN (rev 82), SWEEP-20 row CI text at rev 83; re-run on Daniel's go (12-25): attempt 2 asked 02:40, job started 05:12 UTC (6 h cap 11:12);
-  ci-watch relaunched in 105-min legs (rc=3 means relaunch).
-  IN-179 (IN rev 160): CI split into two halves + join pushed as 3fc9a5c84,
-  measured on dispatch run 51710336318; SWEEP-21 should carry it to release.
-- Next: the daily task's SWEEP-21. It takes SI 9b960d1b3 (SI-38 says it
-  settles SW-18's cg-waivers hunk), MI 221dc9311 (SW-20's fix), DI bf0a3b868
-  (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), TI 2765f5b60 (TI-989: CCV_RST_LAT = 2,
-  carries SI-37, PI ff770e49a and SWEEP-20's source; verified), and the default
-  branch if it carries the settled hunk; pre-check check-cg on block syu first.
+- CI on release b4cf5a580 (SWEEP-21, source 06245bab4): run 51841623509,
+  the first on release with IN-179's split CI (3fc9a5c84). ci-watch task
+  bvjg8gr4t, 105-min legs (rc=3: relaunch; rc=1: triage at once). On green
+  with the synth-cache asset: put the run, times and asset in the SWEEP-21
+  row's CI text (find "CI on release: running; ...") and close SW-21.
+- Next: the daily task's SWEEP-22. MI's ccr-58815650-0ch1hh waits on SW-22
+  (its check-kernel.sh conflict with TI); OI's waits on SW-23 (TI-992: OI
+  re-measures DRAIN_FIXED under RST_LAT=2; the param stays 18). Skip OI
+  again unless OI has answered.
 
 ## Open work
 
-- Open SW rows: SW-18 (block syu 65 flops over its 2%, b94fe229e on TI,
-  SI and the default branch; SA-35, SI-37; Daniel's under his 12-23 rule).
-  SW-19 (PCA formal eng_kill_all timeouts; closes once IN c000244e1 and PI
-  023ecba55 have swept in). SW-13 (IN: notice.py route rings tab-less RH; drop RH
-  from needs by hand until it lands). Closed: SW-3 to SW-17 (SW-17 at
-  rev 64 by SWEEP-16: SI's and EI's roster sessions are released, so both
-  are merged and rung now). MI's FYI (SW-15): the dcu=model,miu=model
-  gather row gave 2, not 3, pre-merge; if DCU's model becomes the default
-  and that row goes red, it is that, not a new break.
+- Open SW rows: SW-21 (IN: CI's 6 h cap; closes when the split CI goes
+  green on b4cf5a580), SW-22 (MI vs TI on tools/check-kernel.sh; MI
+  settles), SW-23 (OI's DRAIN_FIXED control red with TI's RST_LAT=2; OI),
+  SW-13 (IN: notice.py route rings tab-less RH; drop RH from needs by hand
+  until it lands). Closed at revs 89-93: SW-18, SW-19, SW-20. MI's FYI
+  (SW-15): the dcu=model,miu=model gather row gave 2, not 3, pre-merge; if
+  DCU's model becomes the default and that row goes red, it is that.
 - Routes: 1 to 3 ran 12-15, route 4 on 12-16, route 5 on 12-17, route 6
   on 12-18 after SWEEP-13, route 7 on 12-19 after SWEEP-14's two reds
   (rang AR, CP, FA, FI, MI, OI, PI, RA, RI, TI, WA), route 8 on 12-19
@@ -70,7 +66,13 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-20** (12-24, regular, attempt 2): release d29a212d6 from
+- **Last: SWEEP-21** (12-25, regular, attempt 2): release b4cf5a580 from
+  06245bab4; merged 15 (TI, IN, WA, DI, WI, FA, SI, AR, RI, OA, RH, PI,
+  FI, EI, MA); MI left out on a conflict (SW-22); attempt 1 red on OI's
+  control, OI skipped (SW-23). Row at SW rev 88. Route 14 rang FI (DA revs
+  169-171) and TI (CP-124); CP-120 dropped (TI-993); 93 waiting;
+  bookmarks as of route 14. CI running (above).
+- SWEEP-20 (12-24, regular, attempt 2): release d29a212d6 from
   40eaa31b4; merged SA, IN, PI, MA; MI and DI skipped (SW-20), TI, SI and
   default skipped (SW-18); row at SW rev 78, SW-20 at rev 80; CI running.
   Route 13 rang nobody (TI WI-136 dropped on the ring check; 74 waiting;

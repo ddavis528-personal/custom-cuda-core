@@ -205,3 +205,18 @@ on Daniel's go, attempt 2 green 12-25 05:12 to 10:27 UTC (5 h 15 m), synth cache
 synth-cache-d29a212d6...tgz published. Row CI text at SW rev 84; SW-21 note at
 rev 85 (SW-21 stays open until IN-179's split reaches release). SW-19 stays open:
 IN c000244e1 and PI 023ecba55 are not yet in release.
+
+SWEEP-21 (12-25, regular, the daily task): attempt 1 red on OI's
+DRAIN_FIXED negative control with TI's CCV_RST_LAT=2 (SW-23; TI-992: OI
+re-measures, the param stays 18); branch reset to 04a20063c and relaunched
+with --skip=ccr-57eff422-5tdecg. Attempt 2 PASS; release b4cf5a580 from
+06245bab4 (a snapshot commit: check ancestry against the source sha).
+Merged 15: TI(90), IN rzr9cy(32), WA(6), DI(64), WI(12), FA(54), SI(6),
+AR(42), RI(4), OA(21), RH(2), PI(6), FI(23), EI(4), MA(11). MI(41) left out
+on tools/check-kernel.sh (SW-22). It carries IN c000244e1 and PI 023ecba55
+(SW-19 closed, rev 93), SW-18's settled cg hunk (closed, rev 90), DI's and
+MI's SW-20 fix via DI (closed, rev 89) and IN-179's split CI 3fc9a5c84.
+Row at SW rev 88. CI run 51841623509 on release: running.
+Route 14 (after SWEEP-21): 171 lines; rang FI (DA revs 169, 170, 171) and
+TI (CP-124); CP-120 dropped on the ring check (TI-993); 93 waiting, 73
+stuck lines. Bookmarks as of route 14.
