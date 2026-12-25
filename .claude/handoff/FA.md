@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 153) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 156) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 624, OA 778, TI 971, IS 240, CP 194, WA 230, SA 8, FA 199, FI 73, EI 83, OI 613, IN 134. Others as
+AR 624, OA 778, TI 975, IS 240, CP 195, WA 230, SA 8, FA 201, FI 73, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- TI-988 (FA rev 200): coremark128priv back to 1 iteration in the gate; TI to build a streaming oracle load after ptgt, so F18 sizing can measure 128 warm. CP-119 (FA rev 201, FET rev 156): CP adopts the boundary PC for all workloads; launch.txt carries `warm <record pc>` (compiler 5d07cbb), the export fails below 20k; warm-by-difference kept as an unused fallback; WARM_BASE ask withdrawn. NEXT: when CP names the frontend release, measure it with predsim2 (scalar-class; the workload option (a) turns on) and bring it to AR beside the tracer.
 - FI rev 73 (d18c71645): _warm twins + ind bins in. coremark32priv N=2 model BTFN warm 62.6% (predsim2 63.0, so its ladder stands). ckpt_full ~9% of warm cycles on one warp: F18 sizes the checkpoint count (capacity, S1 bar). FA rev 199: ckpt_full warm reading confirmed; coremark128priv at 2 iterations needs 14 GB, so it stays at 1 iteration in the gate (TI), and its warm figure comes from sizing runs.
 - **CP-118 (FA rev 197, FET rev 153): the path tracer cannot meet 97%.** CP release 9648d59 (pathtrace 4 spp, pathtrace-spp1; one warp of 32). Warm by difference: large 62.5%, 28.1% of resolutions are lane splits, PF-72 rungs 53-60, perfect-split ceiling 90.6, per-lane CPU view 84.2. Misses: BVH traversal (kernel.s 0x0ff2 stack-loop exit, 0x1048 leaf, 0x12e0/12e8, 0x1110 slab). Options to Daniel via AR: (a) floor on scalar-class only, tracer sized by S1 cost (FA recommends); (b) per-lane scoring; (c) if-conversion. F17 (8) gained warm-by-difference (one-warp shapes); TI asked for WARM_BASE. To rerun: fetch the release into scratch (git -C build/compiler.git fetch <tip>; archive), write scratch kernel.cfg with SOURCE=core:<abs kernel.s>, pokes from launch.txt, CCV_ORACLE_DIR=scratch gen-oracle; then `.claude/handoff/FA/tracer.py <full> <spp1>` and `perlane.py`. F18 waits on Daniel for the tracer; CoreMark target unchanged.
 - TI-984 (f0459d9b4, gate-scratch/TI-fet881): TI-881 built, 78/79 pass under FET model, spinwait stops at fet_group_dependent. FA rev 196: (d) confirmed (order, not only group, for cross-lane reads), narrowed: stop only on a value difference with an unordered other-lane write; barrier-ordered reads exempt (a difference = FAIL), TI adds a control; spinwait stop correct (FYI CP, IS); optional end-state check.
