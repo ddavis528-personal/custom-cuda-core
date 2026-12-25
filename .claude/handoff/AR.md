@@ -488,14 +488,19 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   AR 621 (.1005330, rev 637; CP, FA notified): order provisional; reconcile
   the 4 traversal branches (37.5% of tracer misses) as a push/pop
   restructure before ranking if-conv; warp-cooperative traversal only as a
-  second export, bench of record unchanged without Daniel. STILL ASKED
-  DANIEL: decide the predictor size on the six benches' cycles (S1 blind)?
+  second export, bench of record unchanged without Daniel.
 - FA rev 227 (re:AR 621): all three taken. Stall breakdown under way (FI,
   OI). The 4 traversal branches' bound: prod 63.1% -> 69.3% predict-correct
   (37.6% of misses); CP asked for an export so FI prices cycles. FYI.
 - FA-42 (FA rev 228): front end, tracer, pathtrace-prod(-mw) don't run in
   the skeleton yet (mem_mismatch, faults); TI asked to fix. AR 620's cycles
-  cover cm32/cm128 only until then; the size figure for Daniel waits on TI.
+  cover cm32/cm128 only until then.
+- DANIEL 12-25 (DA .168121, rev 171): "We can decide based on the benches
+  that run now and then revisit when we have more to judge". AR 622
+  (.1007112, rev 638; FA notified): FA reports cm32/cm128 cycles at both
+  rungs vs BTFN, penalty, predsim rates on all six, and a recommendation,
+  without waiting on FA-42. WHEN FA ANSWERS: take the size to Daniel;
+  revisit when the other four benches run. (Answers AR's S1-blind question.)
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

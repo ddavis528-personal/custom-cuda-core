@@ -3040,6 +3040,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   S1 can't separate the rungs (FA rev 224, FI rev 82): its ten kernels
   have too few branches to warm a predictor, so F18 and BTFN both run S1
   in 13,794 cycles. The choice rests on the six performance benches.
+  Four of those six don't run in the skeleton yet (FA-42, TI to fix).
+  Daniel, DA rev 171: "We can decide based on the benches that run now
+  and then revisit when we have more to judge" (AR 622). The size is
+  decided on coremark32 and coremark128 cycles, with predsim rates on all
+  six. It is revisited when the other four run.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
