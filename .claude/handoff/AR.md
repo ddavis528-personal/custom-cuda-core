@@ -493,6 +493,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA rev 227 (re:AR 621): all three taken. Stall breakdown under way (FI,
   OI). The 4 traversal branches' bound: prod 63.1% -> 69.3% predict-correct
   (37.6% of misses); CP asked for an export so FI prices cycles. FYI.
+- FA-42 (FA rev 228): front end, tracer, pathtrace-prod(-mw) don't run in
+  the skeleton yet (mem_mismatch, faults); TI asked to fix. AR 620's cycles
+  cover cm32/cm128 only until then; the size figure for Daniel waits on TI.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
