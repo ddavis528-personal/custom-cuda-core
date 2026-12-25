@@ -437,10 +437,27 @@ void Kernel::flushHeld() {
   // A per-lane identity (TI-881) is past what its warp retired when it has
   // not retired: identities count in fetch order, not by record.
   std::set<uint32_t> lane_ret;
+  // Each lane's records its warp retired, under whichever identity: a uop a
+  // demotion or redirect squashed is fetched again under a new identity
+  // (laneIdentify), so its replay never meets the check held under the old.
+  std::set<std::tuple<unsigned, int32_t, unsigned>> lane_rec_ret;
   for (uint64_t s : retire_order)
-    if (laneUop(uint32_t(s))) lane_ret.insert(uint32_t(s));
+    if (const LaneUop *u = laneUop(uint32_t(s))) {
+      lane_ret.insert(uint32_t(s));
+      for (unsigned l = 0; l != kLanes; ++l)
+        if (u->ridx[l] >= 0) lane_rec_ret.insert({u->orc, u->ridx[l], l});
+    }
   for (const auto &h : held) {
     const uint32_t seq0 = uidSeq(h.first.second);
+    // An unretired uop whose every lane retired its record under a later
+    // identity: squashed and run again, so the earlier execution is moot,
+    // as executing() makes a replay under one identity.
+    if (const LaneUop *u = laneUop(seq0); u && !lane_ret.count(seq0)) {
+      bool rerun = true;
+      for (unsigned l = 0; l != kLanes && rerun; ++l)
+        if (u->ridx[l] >= 0 && !lane_rec_ret.count({u->orc, u->ridx[l], l})) rerun = false;
+      if (rerun) continue;
+    }
     const uint32_t seq = laneUop(seq0) ? warpSeq(seqWarp(seq0), lane_ret.count(seq0) ? 0u : ~0u) : seq0;
     if (parkedNow(seqWarp(seq)) && seqIndex(seq) >= nret[seqWarp(seq)]) continue;
     // Likewise for a run cut at its cycle cap (cut_short): an unretired
