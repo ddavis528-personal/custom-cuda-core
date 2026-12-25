@@ -1,0 +1,18 @@
+{
+  "_comment": "Fixture for bad_feedback.sv's reference_lanebad: refused, cb_cy06h is left out of the loop. DO NOT FIX.",
+  "reads": {
+    "ok_nx_cy02h": {
+      "from": {
+        "ca_cy06h": 4
+      },
+      "loop": [
+        "ok_cy03h",
+        "okd_cy04h",
+        "cnt_cy05h"
+      ],
+      "by": "OA",
+      "date": "2026-12-22",
+      "why": "cb_cy06h left out: lane 0's write comes from it (OA 771 (3))"
+    }
+  }
+}

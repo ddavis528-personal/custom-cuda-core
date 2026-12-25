@@ -523,6 +523,7 @@ struct Bench {
     chk("kill_valid", dut->kv_ca02h, s.kv);
     chk("kill_warp_mask", dut->kmask_ca02h, s.mask);
     chk("mask, ctx's copy", dut->kmask_c_ca02h, s.mask);
+    chk("mask, SYU's net", dut->kmask_s_ca02h, s.mask);
     chk("kill_epoch", dut->kep_ca02h, s.epoch);
     chk("hk0", dut->hk0_ca02h, s.hk0);
     if (s.kv || s.hk0) chk("kind", dut->kkind_ca02h, s.kind);
