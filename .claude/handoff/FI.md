@@ -99,34 +99,24 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
-1b. FA-41 / F18 (FET tab rev 225; text in the live doc, F18 (2)-(14)):
+1b. FA-41 / F18 (FET tab rev 234; text in the live doc, F18 (2)-(14)):
    behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
-   CCV_FET_BP_RUNG=24k|12k, bins fet_bp_loop_knob, fet_bp_rung_12k).
-   Pushed c7b0b05e8 (slices A, B at FET rev 201) and 67b092e57: rev 222 (BTB keeps its two lowest controls; the
-   checkpoint carries the lookup's Look and training trains the stored
-   provider if its tag matches; filter at enqueue, a duplicate dropped
-   whole; upd_steal; ret_btb_ok/ret_ras_ok; the 12k rung, tag
-   (pcx^fold9^fold8<<1) mod 2^9) and L0 (rev 225, FI-29): 16 entries a
-   slot (Slot::l0, cfg.l0, 0 off), B0 hit writes its block at vis=now+1,
-   its paired lookup holds a pipe next cycle (l0p, res_next) or B0 waits
-   (l0_pipe_wait); the model reads the tables at B0, timing B1's.
-   full_vis = B1 + loop: l0Check (in aSync) confirms (LRU), overrides
-   while the block is in bq (alt: B3's block and state; flush behind,
-   A's queue cut, B from B3's next), or stands once D passed it (l0_done;
-   l0_stand). D sees only ctl0 (L0's end control) before full_vis; other
-   controls bp_late. Misses write L0 at vis (l0_write). Tests f18_l0
-   (gap 1), f18_l0_over (122 overrides, 2 mispredicts), f18_btb3; the toy
-   OOE drops a warp's younger resolutions at a redirect (a harness race L0
-   exposed). 55 tests, 80 controls. FI-29 answered (FET rev 225); its (6)
-   (histories under back-to-back hits: each lookup sees its predecessors')
-   was added after FA's read: unanswered, the model is exact there.
-   Kernels at both rungs: 70 clean, the rest FI-15's nine. FI-29 answered
-   (response row, FI rev 80). FI-30 (FA): coremark32priv N=2 warm with L0
-   94.95% vs floor 96.9 (2.584M cycles, BTFN 3.94M): btb_unlisted 19,258,
-   3,091 of 3,400 warm mispredicts forward (BTFN fallback); asks whether
-   predsim7 lists more than two controls a window. Next: FA's answer; benches (six
-   floors; mkcfg.py via SWEEP), penalty split, S1 IPC vs BTFN at both
-   rungs, ckpt_full_warm, BP_LOOP 2 vs 3.
+   CCV_FET_BP_RUNG=24k|12k). Pushed 6f51669c9 (gate b5952c146, SCOPED PASS):
+   rev 234's BTB (a window's four lowest controls in up to two ways, half
+   bit; offset order; a fifth never listed; per-way LRU), c = 0 only for
+   the window's lowest listed control, and L0's history record (up to 4
+   branches; applied at B0; an override undoes the slot's lh log to the
+   block's start, Slot::lhlog, Block::lhpos; a confirming hit whose record
+   lists B3's branches must leave B3's histories: live fail). Knobs, out
+   of reported runs: CCV_FET_L0_REC=2, CCV_FET_L0_REC_REFRESH=1,
+   CCV_FET_CKPTS (cap below CCV_P_BR_CKPTS). 56 tests, 82 controls.
+   cm32 N=2 warm: 98.92% (floor 98.6), 2,454,917 cycles; 24/32 checkpoints
+   (scratch /home/user/fi-ck, CCV_P_BR_CKPTS 8, never pushed) -5.2%/-7.4%;
+   S1 13794 -> 13780; 2-branch record +0.2%. Reported FI-30 response
+   (FI rev 82). FI-31 open (FA): stale L0 record kept by confirms (790 of
+   175k confirms on cm32, none warm). Logs: scratchpad warm/cm32-*.log.
+   Next: FA's answers; the other five benches (mkcfg.py via SWEEP),
+   penalty split, BP_LOOP 2 vs 3, the 12k rung on cm32.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -139,5 +129,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 80, FA 221, AR 625, FET spec tab 225, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 82, FA 222, AR 625, FET spec tab 234, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
