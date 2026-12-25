@@ -27,8 +27,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   release: running; ..." text and close SW-19. Red: gate-triage at once.
 - Next: the daily task's SWEEP-21. It takes SI 9b960d1b3 (SI-38 says it
   settles SW-18's cg-waivers hunk), MI 221dc9311 (SW-20's fix), DI bf0a3b868
-  (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), and TI and the default branch
-  if they carry the settled hunk; pre-check check-cg on block syu first.
+  (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), TI 2765f5b60 (TI-989: CCV_RST_LAT = 2,
+  carries SI-37, PI ff770e49a and SWEEP-20's source; verified), and the default
+  branch if it carries the settled hunk; pre-check check-cg on block syu first.
 
 ## Open work
 
