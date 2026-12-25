@@ -1,6 +1,18 @@
 {
   "module": "miu_lead",
   "ports": {
+    "qvk_cm06h": {
+      "required": 0.0,
+      "by": "MA (MA 659 option (1), MA 666; AR-591; TI-948)",
+      "date": "2026-12-24",
+      "why": "The request's valid_k<j> copies, each straight from its own (* keep *) flop, bit-equal to qv: wire only (DCU's in-side arrival on the zero-cycle end, MA 659)."
+    },
+    "lsik_cm06h": {
+      "required": 0.0,
+      "by": "MA (MA 659 option (1), MA 666; AR-591; TI-948)",
+      "date": "2026-12-24",
+      "why": "The request's lead_set_index_k<j> copies, each straight from its own (* keep *) flop, bit-equal to lsi: wire only (MA 671's required 0 on MIU's side; DCU's arrival 2.2)."
+    },
     "v_cm04h": {
       "arrival": 0.0,
       "by": "MA",

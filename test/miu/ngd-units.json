@@ -18,6 +18,39 @@
         "rtl/miu/miu_ecc.sv"
       ],
       "params": {}
+    },
+    {
+      "name": "miu_top",
+      "module": "ccv_miu",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/miu/miu_kind_pkg.sv",
+        "rtl/miu/ccv_miu.sv"
+      ],
+      "blackbox": {
+        "ccv_common_clk": "rtl/clk/ccv_common_clk.sv",
+        "ccv_common_csr_hdr": "rtl/common/ccv_common_csr_hdr.sv",
+        "miu_a2": "rtl/miu/miu_a2.sv",
+        "miu_agu8": "rtl/miu/miu_agu8.sv",
+        "miu_cap": "rtl/miu/miu_cap.sv",
+        "miu_cred": "rtl/miu/miu_cred.sv",
+        "miu_ext": "rtl/miu/miu_ext.sv",
+        "miu_form": "rtl/miu/miu_form.sv",
+        "miu_hitq": "rtl/miu/miu_hitq.sv",
+        "miu_ids": "rtl/miu/miu_ids.sv",
+        "miu_late": "rtl/miu/miu_late.sv",
+        "miu_lead": "rtl/miu/miu_lead.sv",
+        "miu_mq": "rtl/miu/miu_mq.sv",
+        "miu_out": "rtl/miu/miu_out.sv",
+        "miu_pair": "rtl/miu/miu_pair.sv",
+        "miu_pass": "rtl/miu/miu_pass.sv",
+        "miu_rcap": "rtl/miu/miu_rcap.sv",
+        "miu_rec": "rtl/miu/miu_rec.sv",
+        "miu_rec_rg": "rtl/miu/miu_rec_rg.sv",
+        "miu_rsp": "rtl/miu/miu_rsp.sv",
+        "miu_snd": "rtl/miu/miu_snd.sv",
+        "miu_tlb": "rtl/miu/miu_tlb.sv"
+      }
     }
   ]
 }

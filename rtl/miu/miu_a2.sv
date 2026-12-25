@@ -62,7 +62,10 @@
 // which come with its single address from miu_lead.
 //
 // Flops (tag 07): per lookup slot the PA (48), pa_fold, perms, drop, the
-// L0 miss and its VPN; per address slot the no-hit. Clocked by this
+// L0 miss and its VPN, req_id (MA 704 (a): a re-ask's id or miu_ids's
+// preselected one, by miu_lead's pr) and the DCU request's two copies of
+// req_id, pa_fold and drop, each its own (* keep *) register; per address
+// slot the no-hit. Clocked by this
 // module's flop of the address slots' valids two cycles on (CG-5). Inputs
 // are flops (arrival 0), lc_cm06h miu_agu8's (* keep *) copies of lanes 0's
 // and 16's lines for miu_grp's far lanes (MA rev 209, fix (i)); every
@@ -111,8 +114,10 @@ module miu_a2 #(
   input  logic [NS*FW-1:0]    ppf_cm06h,     // its pa_fold
   input  logic [NS*TW-1:0]    ppt_cm06h,     // its tag
   input  logic [NS*EW-1:0]    ppe_cm06h,     // its MQ entry
-  input  logic [NS-1:0]       ppr_cm06h,     // a re-ask
-  input  logic [NS*IW-1:0]    ppi_cm06h,     //   its id
+  input  logic [NS-1:0]       ppr_cm06h,     // a re-ask (miu_lead's pr: only on a pass it took)
+  input  logic [NS*IW-1:0]    ppi_cm06h,     //   its id (miu_lead's pi)
+  // ---- miu_ids's preselected id, per lookup slot (MA 704 (a)) -------------
+  input  logic [NS*IW-1:0]    pid_cm06h,
   // ---- miu_agu8's and miu_form's flops: per address slot -----------------
   input  logic [NS*NQ*VW-1:0] va_cm06h,      // each octet's lane 0 sum
   input  logic [NS*VW-1:0]    c_cm06h,       // the local form's C
@@ -139,6 +144,17 @@ module miu_a2 #(
   output logic [NS-1:0]       ms_cm07h,      // L0 miss, to miu_tlb's refill
   output logic [NS*32-1:0]    vpn_cm07h,     // the leader's VPN, to miu_tlb
   output logic [NS-1:0]       nh_cm07h,      // per address slot: the no-hit
+  // The req payload's req_id (MA 704 (a)): a re-ask's held id (miu_lead's
+  // pi, by its pr), else miu_ids's preselected id, a 2:1 at the flop's D.
+  output logic [NS*IW-1:0]    rq_cm07h,
+  // The DCU request's copies (MA 704 (a)): per slot k, copy j = 1..2 of
+  // req_id (req_id_k<j>) at [(k*2 + j-1)*IW +: IW], of pa_fold
+  // (pa_fold_k<j>) at [(k*2 + j-1)*FW +: FW] and of drop (drop_k<j>) at
+  // [k*2 + j-1], each from its own (* keep *) flop, equal to its field bit
+  // for bit; k1 for DCU banks 0-3, k2 for banks 4-7.
+  output logic [NS*2*IW-1:0]  rqk_cm07h,
+  output logic [NS*2*FW-1:0]  pfk_cm07h,
+  output logic [NS*2-1:0]     drk_cm07h,
   // A pass's fate (MI-52 (2), MI-85): quarter q's re-ask launched past A2
   // (xc) or was dropped (xd), by its id's quarter (miu_ids); slot k's other
   // pass dropped (pd, the requester's failure lead), its tag and entry a
@@ -351,9 +367,10 @@ module miu_a2 #(
   // The payload under an address slot's memop in A2; the miss and the
   // no-hit also the cycle after, to clear them (CG-5: this module's flops).
   logic [NS*48-1:0] pa_q_cm07h;
-  logic [NS*FW-1:0] pf_q_cm07h;
+  (* keep *) logic [NS*FW-1:0] pf_q_cm07h;   // kept: never merged with its copies (pfk)
   logic [NS*PM-1:0] pm_q_cm07h;
-  logic [NS-1:0]    dr_q_cm07h, ms_q_cm07h, nh_q_cm07h;
+  (* keep *) logic [NS-1:0]    dr_q_cm07h;   // kept: never merged with its copies (drk)
+  logic [NS-1:0]    ms_q_cm07h, nh_q_cm07h;
   logic [NS*32-1:0] vpn_q_cm07h;
   logic pay_en_cm06h;
   assign pay_en_cm06h = v_q_cm06h;
@@ -384,6 +401,43 @@ module miu_a2 #(
   assign ms_cm07h  = ms_q_cm07h;
   assign vpn_cm07h = vpn_q_cm07h;
   assign nh_cm07h  = nh_q_cm07h;
+
+  // ---- req_id and the DCU request's copies (MA 704 (a)) -------------------
+  // A re-ask keeps its id (miu_lead's pr and pi: set only on a pass it took
+  // that is a re-ask); a first pass and any other pass take slot k's
+  // preselected id (miu_ids). The 2:1 sits at the flop's D, on the id's
+  // path alone, as an AND-OR: so written, check-ngd's mapping keeps the
+  // drop's and ppa's paths at their depth before it (MA 704 (a)).
+  logic [NS*IW-1:0] rq_d_cm06h;
+  always_comb
+    for (int k = 0; k < NS; k++)
+      rq_d_cm06h[k*IW +: IW] = ({IW{ppr_cm06h[k]}} & ppi_cm06h[k*IW +: IW]) |
+                               ({IW{!ppr_cm06h[k]}} & pid_cm06h[k*IW +: IW]);
+  (* keep *) logic [NS*IW-1:0] rq_q_cm07h;
+  always_ff @(posedge miu_core_clk) begin
+    if (lk_en_cm06h) rq_q_cm07h <= rq_d_cm06h;
+  end
+  assign rq_cm07h = rq_q_cm07h;
+  // Copy j of every slot is a register of its own, (* keep *), so synthesis
+  // merges none of the bit-equal flops (one register's bit-equal bits fold
+  // into one flop); each under its field's enable.
+  for (genvar j = 0; j < 2; j++) begin : g_cp
+    (* keep *) logic [NS*IW-1:0] rqk_q_cm07h;
+    (* keep *) logic [NS*FW-1:0] pfk_q_cm07h;
+    (* keep *) logic [NS-1:0]    drk_q_cm07h;
+    always_ff @(posedge miu_core_clk) begin
+      if (lk_en_cm06h) begin
+        rqk_q_cm07h <= rq_d_cm06h;
+        pfk_q_cm07h <= pf_d_cm06h;
+        drk_q_cm07h <= dr_d_cm06h;
+      end
+    end
+    for (genvar k = 0; k < NS; k++) begin : g_k
+      assign rqk_cm07h[(k*2 + j)*IW +: IW] = rqk_q_cm07h[k*IW +: IW];
+      assign pfk_cm07h[(k*2 + j)*FW +: FW] = pfk_q_cm07h[k*FW +: FW];
+      assign drk_cm07h[k*2 + j]            = drk_q_cm07h[k];
+    end
+  end
 
   // ---- A pass's fate -------------------------------------------------------
   // Its loss is the bank's alone; a re-ask reports to its id's quarter, any

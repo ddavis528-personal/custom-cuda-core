@@ -39,7 +39,7 @@
 // Inputs from the memop channel are capture flops' (arrival 0), and miu_mq's
 // view is its flops (arrival 0): the read mux is this module's, ahead of its
 // own flops, so nothing runs through miu_mq input to output. Every output
-// comes straight from a flop.
+// comes straight from a flop, miu_form's pen and pe (MA 706) included.
 //
 // The reference is the MIU model's pairing (sim/miu/miu_block.cpp pairs by
 // rob_tag; the two agree wherever the contract holds), and
@@ -92,7 +92,13 @@ module miu_pair #(
   // H-1: the lookup slots A1's memops own next cycle, by footprint (MI-52,
   // MA rev 224): miu_pass's candidate on slot k is taken only if k is not
   // in it. Every paired memop's pipes, from row rp's cells.
-  output logic [NS-1:0]    own_cm04h
+  output logic [NS-1:0]    own_cm04h,
+  // miu_form's pairing (MA 706): pen, row rp holds a memop now (this
+  // module's own H-1 enable, pe_en), and pe, each slot's paired entry at
+  // H-1, the pe flops' (* keep *) copy, slot k's at [k*EW +: EW], a guarded
+  // payload read only the cycle after pen. Both straight from flops.
+  output logic             pen_cm03h,
+  output logic [NS*EW-1:0] pe_cm04h
 );
 
   if (LAG < 2) begin : g_lag
@@ -186,7 +192,7 @@ module miu_pair #(
   end
   logic             pnew_q_cm04h;
   logic [NS-1:0]    pvh_q_cm04h;
-  logic [NS*EW-1:0] pe_q_cm04h;
+  (* keep *) logic [NS*EW-1:0] pe_q_cm04h;   // kept: pek_q is its copy out (MA 706)
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) pnew_q_cm04h <= 1'b0;
     else          pnew_q_cm04h <= pe_en_cm03h;
@@ -199,6 +205,33 @@ module miu_pair #(
   end
   logic [NS-1:0] pv_q_cm04h;
   assign pv_q_cm04h = pvh_q_cm04h & {NS{pnew_q_cm04h}};
+
+  // miu_form's copies (MA 706). pe: a (* keep *) copy of pe_q, under its
+  // gate. pen: pe_en from flops alone. A cell holds what mv_q wrote into
+  // its row, and the row is read LAG - 1 cycles after its write, before it
+  // is written again, so pe_en is |mv_q delayed LAG - 1 cycles: two flops
+  // at LAG 3 (tags 02, 03), written every cycle (a level, outside the
+  // gates). Assertion pen_row holds the two equal.
+  (* keep *) logic [NS*EW-1:0] pek_q_cm04h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pe_en_cm03h) pek_q_cm04h <= pe_d_cm03h;
+  end
+  assign pe_cm04h = pek_q_cm04h;
+  if (LAG != 3) begin : g_penlag
+    $error("miu_pair: pen's delay is built for LAG 3, not %0d", LAG);
+  end
+  logic pn_q_cm02h;
+  (* keep *) logic pen_q_cm03h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      pn_q_cm02h  <= 1'b0;
+      pen_q_cm03h <= 1'b0;
+    end else begin
+      pn_q_cm02h  <= |mv_q_cm01h;
+      pen_q_cm03h <= pn_q_cm02h;
+    end
+  end
+  assign pen_cm03h = pen_q_cm03h;
 
   // The footprints A1 holds next cycle: row rp's cells' pipes, ORed. Under
   // the row's gate, and the cycle after to clear it (CG-5, CG-3).
@@ -291,6 +324,8 @@ module miu_pair #(
   // slot (RCU's addr-lead mutation; bench control addr-lead) would pair
   // with nothing, or with another memop's entry.
   `CCV_ASSERT(addr_lead, (av_cm03h & ~pv_d_cm03h) == '0)
+  // MA 706: pen, from |mv_q's delay, is the ring's own row-rp enable.
+  `CCV_ASSERT(pen_row, pen_q_cm03h == pe_en_cm03h)
 
 endmodule
 `undef CCV_CLK

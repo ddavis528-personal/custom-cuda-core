@@ -78,6 +78,222 @@
       "by": "MA (MA rev 654, MA 659; MA 666 under DA-114; AR-592; DI-297)",
       "date": "2026-12-20",
       "why": "Arrival 0: the sender drives this end from kept copy flops, bit-equal, at arrival 0 (MA 659, option (1)); a zero-cycle receiving end of the second kind, DCU's logic before its first flop held to the rest of the cycle (AR rev 285 (5), links.json no_flop_port_budget)."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k1": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k2": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k3": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k4": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k5": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k6": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k7": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s0_payload.lead_set_index_k8": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k1": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k2": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k3": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k4": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k5": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k6": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k7": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s1_payload.lead_set_index_k8": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k1": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k2": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k3": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k4": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k5": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k6": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k7": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s2_payload.lead_set_index_k8": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k1": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k2": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k3": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k4": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k5": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k6": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k7": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
+    },
+    "miu_dcu_req_s3_payload.lead_set_index_k8": {
+      "arrival": 2.2,
+      "by": "AR-593 (re:DI-297) (3), MA 669; DA rev 121's path (AR 362 Strawman B)",
+      "date": "2026-12-20",
+      "why": "DCU's in-side on the zero-cycle end's set lead, every copy: MIU drives it from its kept lead flops, required 0 on MIU's side (MA 669), so 0 + 22.8 (dcu_bctl's lsb_cc01h) <= 25, headroom 2.2. The payload's other bits keep the port's arrival 0. A change taking the pair past 25 goes to AR, never a waiver."
     }
   }
 }

@@ -19,7 +19,8 @@ module rec_top #(
   parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT,
   parameter  int NL = ccv_params_pkg::CCV_WARP_LANES,
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS,
-  parameter  int NF = 2 * ccv_params_pkg::CCV_MIU_PIPES,
+  parameter  int NA = ccv_params_pkg::CCV_MIU_PIPES,   // miu_a2's failure ports
+  localparam int NF = NA + 2,   // the bench's failure ports: 0 miu_pass's tx, 1 its tx1, 2.. miu_a2's pd
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NQ = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NG = NR > 8 ? 4 : 1,   // MA rev 573: no split at 8 records
@@ -66,7 +67,7 @@ module rec_top #(
   output logic [NE*TW-1:0]   tn1_cm02h,
   input  logic               pk_cm01h,
   input  logic [EW-1:0]      pe_cm01h,
-  input  logic [NF-1:0]      fv_cm00h,
+  input  logic [NF-1:0]      fv_cm00h,   // split to the modules' ports by source below (MA 705 (f))
   input  logic [NF*TW-1:0]   ft_cm01h,
   input  logic [NB-1:0]      bv_cm00h,
   input  logic [NB*TW-1:0]   bt_cm01h,
@@ -96,11 +97,13 @@ module rec_top #(
   localparam int QI = NR / NS > 1 ? $clog2(NR / NS) : 1;
   logic [NG*NS*QI-1:0] psg;
   logic [NG*NS-1:0]    pvg;
-  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NG(NG), .HW(HW), .XA(XA)) u_rec (
+  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NA(NA), .NG(NG), .HW(HW), .XA(XA)) u_rec (
     .miu_core_clk, .rst_n,
     .rq_cm00h, .rr_cm01h, .rge_cm02h,
     .av_cm01h, .ae_cm01h, .ar_cm01h, .ps_cm00h(psg), .pv_cm00h(pvg), .hi_cm01h, .xa_cm01h,
-    .fv_cm00h, .ft_cm01h,
+    .fva_cm00h(fv_cm00h[NF-1:2]), .fta_cm01h(ft_cm01h[NF*TW-1:2*TW]),
+    .fvp_cm00h(fv_cm00h[0]), .ftp_cm01h(ft_cm01h[0 +: TW]),
+    .fvp1_cm00h(fv_cm00h[1]), .ftp1_cm01h(ft_cm01h[TW +: TW]),
     .fe_cm02h(fe),
     .re_cm02h, .fr_cm01h, .cp_cm02h(cph)
   );
@@ -111,12 +114,15 @@ module rec_top #(
     for (genvar i = 0; i < NRG; i++) begin : g_r
       assign cp_cm02h[(g*NRG + i)*CP +: NL*LB] = cl[i*NL*LB +: NL*LB];
     end
-    miu_rec_rg #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ), .NG(NG), .GI(g)) u_rg (
+    miu_rec_rg #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NA(NA), .NB(NB), .NQ(NQ), .NG(NG), .GI(g)) u_rg (
       .miu_core_clk, .rst_n,
       .rq_cm00h, .ps_cm00h(psg[g*NS*QI +: NS*QI]), .pv_cm00h(pvg[g*NS +: NS]),
       .av_cm01h, .ae_cm01h, .am_cm01h, .lo_cm01h,
       .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml), .mt1_cm02h(mt1), .ml1_cm02h(ml1),
-      .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h,
+      .fva_cm00h(fv_cm00h[NF-1:2]), .fta_cm01h(ft_cm01h[NF*TW-1:2*TW]),
+      .fvp_cm00h(fv_cm00h[0]), .ftp_cm01h(ft_cm01h[0 +: TW]),
+      .fvp1_cm00h(fv_cm00h[1]), .ftp1_cm01h(ft_cm01h[TW +: TW]),
+      .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h,
       .qm_cm03h(qm_cm03h[g*NQ*NL +: NQ*NL]),
       .fl_cm03h(flg[g*NE*NL +: NE*NL]),
       .dn_cm02h(dn_cm02h[g*NRG +: NRG]), .fr_cm01h(fr_cm01h[g*NRG +: NRG]), .cl_cm02h(cl)

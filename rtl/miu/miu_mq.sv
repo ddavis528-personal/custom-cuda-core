@@ -48,10 +48,11 @@
 //   07     the lane map (lm), read by R1
 // The free state and the preselected entry (fr, psel, pre) are queue state
 // at 01; the payload array is the queue's, written at 01 and tagged 02. The
-// free ports are decoded to an entry's bit before their flop (rel), and the
-// payload's mem_op (a bulk discard) chooses last between next states
-// computed both ways from flops, so the payload's no-flop end reaches state
-// through a compare and a mux.
+// free ports are decoded to an entry's bit before their flop (rp; MA-54's
+// early free, ea, has its own; rel joins them after), and the payload's
+// mem_op (a bulk discard) chooses last between next states computed both
+// ways from flops, so the payload's no-flop end reaches state through a
+// compare and a mux.
 //
 // Inputs are capture flops' or no-flop ends (arrival 0); every enable comes
 // from this module's own flops (CG-5): the memop's valid and the freed
@@ -69,6 +70,7 @@ module miu_mq #(
   parameter  int NS = ccv_params_pkg::CCV_MIU_PIPES,          // arrival slots, 4
   parameter  int NC = ccv_prov_pkg::CCV_MEMOP_CREDITS,        // entries a slot, 10
   parameter  int NF = ccv_params_pkg::CCV_MIU_PIPES,          // free ports, 4
+  parameter  int NR = 7,                                      // miu_pass's candidate registers, its NC (MA 696, MA 704 (c))
   localparam int NE = NS * NC,                                 // entries, 40
   localparam int EW = $clog2(NE),
   // The memop payload (ccv_ooe_miu_memop_t, packed, its first field the
@@ -107,10 +109,11 @@ module miu_mq #(
   // ---- MA-54 (MA revs 315, 588): a record load's entry frees past A2 -----
   // Entry e frees when its miu_snd says it is done (live, every lane sent, no
   // request staged, no failure standing) and no stage of the pass pipe holds
-  // a pass of it: the pick, the TLB's queue, the candidates (and the take),
-  // a TLB miss and its held cycle, the launch, A2's next cycle under its drop
-  // and the dropped pass a cycle on, and miu_rec's failed entries. Each is
-  // another module's flop; walker reads and re-asks name no entry.
+  // a pass of it: the pick, the TLB's queue, every candidate register (and
+  // the take), a TLB miss and its held cycle, the launch, A2's next cycle
+  // under its drop and the dropped pass a cycle on, and miu_rec's failed
+  // entries. Each is another module's flop; walker reads and re-asks name no
+  // entry.
   input  logic [NE-1:0]    dn_cm00h,     // miu_snd e's done
   input  logic             pk_cm00h,     // miu_pass: an entry picked
   input  logic [EW-1:0]    pe_cm00h,
@@ -118,11 +121,14 @@ module miu_mq #(
   input  logic [NS-1:0]    qx_cm00h,
   input  logic [SB-1:0]    qr_cm00h,
   input  logic [CW-1:0]    ni_cm00h,
-  input  logic [NS-1:0]    cv_cm00h,     //   its candidates, re-ask flags, kinds, entries
-  input  logic [NS-1:0]    cr_cm00h,
-  input  logic [NS*KW-1:0] ck_cm00h,
-  input  logic [NS*EW-1:0] ce_cm00h,
-  input  logic [NS-1:0]    tq_cm00h,     //   a candidate taken (its fields still held)
+  // The candidates are every one of miu_pass's NR registers (its NC), not a
+  // slot's offer (MA 704 (c)): a register its slot is not offering still
+  // holds its entry, which would otherwise free early.
+  input  logic [NR-1:0]    cv_cm00h,     //   its candidates, re-ask flags, kinds, entries
+  input  logic [NR-1:0]    cr_cm00h,
+  input  logic [NR*KW-1:0] ck_cm00h,
+  input  logic [NR*EW-1:0] ce_cm00h,
+  input  logic [NR-1:0]    tq_cm00h,     //   a candidate taken (its fields still held)
   input  logic             tx_cm00h,     //   a TLB miss, its entry
   input  logic [EW-1:0]    te_cm00h,
   input  logic             tv_cm00h,     //   and a cycle on
@@ -166,7 +172,7 @@ module miu_mq #(
   // The free ports are decoded to one bit an entry before the flop: rel[e],
   // entry e is freed now.
   logic [NS-1:0] mv_q_cm01h;
-  logic [NE-1:0] rel_cm00h, rel_cm01h;
+  logic [NE-1:0] ea_cm00h, rel_cm01h;
   logic [NE-1:0] frv_cm01h;    // the free list, flat
   logic [NE-1:0] rp_cm00h;     // the free ports'
   logic [NE-1:0] hd_cm00h;     // a stage of the pass pipe holds a pass of e
@@ -182,11 +188,13 @@ module miu_mq #(
     for (int e = 0; e < NE; e++) begin
       hd_cm00h[e] = (pk_cm00h && pe_cm00h == EW'(e)) || (tx_cm00h && te_cm00h == EW'(e)) ||
                     (tv_cm00h && tw_cm00h == EW'(e)) || rf_cm00h[e];
+      for (int r = 0; r < NR; r++)          // every candidate register (MA 704 (c))
+        hd_cm00h[e] = hd_cm00h[e] ||
+          ((cv_cm00h[r] || tq_cm00h[r]) && !cr_cm00h[r] && ck_cm00h[r*KW +: KW] != miu_kind_pkg::K_WALK &&
+           ce_cm00h[r*EW +: EW] == EW'(e));
       for (int k = 0; k < NS; k++)
         hd_cm00h[e] = hd_cm00h[e] ||
           (qv[k] && qe_cm00h[k*EW +: EW] == EW'(e)) ||
-          ((cv_cm00h[k] || tq_cm00h[k]) && !cr_cm00h[k] && ck_cm00h[k*KW +: KW] != miu_kind_pkg::K_WALK &&
-           ce_cm00h[k*EW +: EW] == EW'(e)) ||
           (lv_cm00h[k] && !lr_cm00h[k] && le_cm00h[k*EW +: EW] == EW'(e)) ||
           (dp_cm00h[k] && de_cm00h[k*EW +: EW] == EW'(e)) ||
           (dv_cm00h[k] && dd_cm00h[k*EW +: EW] == EW'(e));
@@ -195,21 +203,28 @@ module miu_mq #(
   // Level-sensitive (MA rev 588): done and held are states, so a pass that
   // ends after its entry is done still frees it. The cycle after a free its
   // miu_snd is still live (fq clears it a cycle on), so rel masks it.
-  // rel is read only by its flop, so it may read that flop (the D side's
+  // ea is read only by its flop, so it may read rel (the D side's
   // feedback, CCV-L23).
   // Masked the cycle after a free (rel) and while the entry is free (the
   // free list, a cycle on): miu_snd is live until fq, the list's copy, has
   // reached it and cleared it.
-  assign rel_cm00h = rp_cm00h | (dn_cm00h & ~hd_cm00h & ~rel_cm01h & ~frv_cm01h);
+  // The early free and the ports' are flopped apart and joined after their
+  // flops (rel): the held set, an OR over every stage and all NR candidate
+  // registers (MA 704 (c)), ends at its flop with one gate past it.
+  assign ea_cm00h = dn_cm00h & ~hd_cm00h & ~rel_cm01h & ~frv_cm01h;
+  logic [NE-1:0] rp_q_cm01h, ea_q_cm01h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       mv_q_cm01h <= '0;
-      rel_cm01h  <= '0;
+      rp_q_cm01h <= '0;
+      ea_q_cm01h <= '0;
     end else begin
       mv_q_cm01h <= mv_cm00h;
-      rel_cm01h  <= rel_cm00h;
+      rp_q_cm01h <= rp_cm00h;
+      ea_q_cm01h <= ea_cm00h;
     end
   end
+  assign rel_cm01h = rp_q_cm01h | ea_q_cm01h;
 
   // A bulk discard on slot j (its mem_op on the wire now) takes no entry.
   // The payload's only path to state: everything it steers is computed both
@@ -406,6 +421,14 @@ module miu_mq #(
   // MA-54's free once (MA rev 588): never beside a free port's for one entry,
   // and never the cycle after the entry's free (its snd still live then).
   `CCV_ASSERT(mq_free_once, (rp_cm00h & dn_cm00h & ~hd_cm00h & ~rel_cm01h) == '0)
+  // The held set's stale reads (ccv_miu.feedback.json: every 00 port the
+  // held set reads, each its stage's own lag): a stage of the pass pipe
+  // holds a pass only of an entry in use, never one free or freed now. Each
+  // port's lag lines the stages up so a pass is held without a gap from its
+  // pick to its last stage; a port read a cycle later than declared leaves
+  // a cycle no stage holds it, the entry frees under its pass, and the late
+  // hold then names it here.
+  `CCV_ASSERT(mq_hold_live, (hd_cm00h & (frv_cm01h | rel_cm01h)) == '0)
 
 endmodule
 `undef CCV_CLK

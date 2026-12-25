@@ -39,7 +39,11 @@
 // model ignores the index's scale), lowest (the model's leader is a group's
 // lowest active lane, the pick the fixed leader replaced), passused (the
 // model's used counts first passes alone), and with --credit, passrule (rev 235's
-// pass gate, used ? ge2 : ge1, which takes a count below 0).
+// pass gate, used ? ge2 : ge1, which takes a count below 0). The module's
+// cred_left (a bank launched on last cycle still reads ge1: the gate's stale
+// count left a launch's credit) holds in every run, the random gate held to
+// it; control gelate (credit mode: ge1/ge2 a cycle past miu_cred's lag, the
+// count's stale read a cycle staler) must trip it.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_lead.h"
 #include "verilated.h"
@@ -55,7 +59,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNL = 32, kNQ = 4, kNB = 8, kSW = 9;
+constexpr unsigned kNS = 4, kNL = 32, kNQ = 4, kNB = 8, kSW = 9, kNK = 8;
 constexpr unsigned kNC = 7;   // miu_pass's registers, register r on slot r % kNS (MA 696)
 constexpr unsigned kLW = 41, kFW = 3, kEW = 6;
 
@@ -262,6 +266,21 @@ struct Bench {
       std::fprintf(stderr, "lead: cycle %llu: qv %x pv %x it %x ud %02x, want %x %x %x %02x\n",
                    (unsigned long long)cyc, unsigned(dut->qv_cm06h), unsigned(dut->pv_cm06h),
                    unsigned(dut->it_cm06h), unsigned(dut->ud_cm06h), rv | ts, ts, it, ud);
+    // The request's fanout copies (TI-948): each equals its field, every
+    // cycle. Control copyslot: copy j of slot k against slot k+1's field.
+    for (unsigned k = 0; k < kNS; ++k) {
+      const unsigned src = ctl == "copyslot" ? (k + 1) % kNS : k;
+      const unsigned qf = unsigned(dut->qv_cm06h) >> src & 1u;
+      const unsigned lf = unsigned(uint64_t(dut->lsi_cm06h) >> (src * kSW)) & 0x1ffu;
+      for (unsigned j = 0; j < kNK; ++j) {
+        ++checked;
+        const unsigned qc = unsigned(dut->qvk_cm06h >> (k * kNK + j)) & 1u;
+        const unsigned lc = unsigned(getBits(dut->lsik_cm06h, (k * kNK + j) * kSW, kSW));
+        if ((qc != qf || lc != lf) && ++fails <= 20)
+          std::fprintf(stderr, "lead: cycle %llu: slot %u copy %u: valid %u set %03x, want %u %03x\n",
+                       (unsigned long long)cyc, k, j + 1, qc, lc, qf, lf);
+      }
+    }
     for (unsigned r = 0; r < kNC; ++r) {
       if (!(tq >> r & 1u)) continue;
       ++checked;
@@ -375,6 +394,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, bo
   unsigned vnext = 0, ge1 = 0xff, ge2 = 0xff, cvprev = 0, cvnext = 0;
   std::array<Cand, kNC> cand{};
   unsigned avail[kNB], last[kNB] = {}, ge1p = 0xff, ge2p = 0xff, udp = 0, cov_low = 0;
+  unsigned gl1 = 0xff, gl2 = 0xff;   // last cycle's gate (control gelate)
   for (auto &x : avail) x = kQD;
   int low = int(kQD);
   for (unsigned i = 0; i < n; ++i) {
@@ -447,8 +467,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, bo
         }
       }
     }
+    // The protocol (cred_left): a bank launched on last cycle (used) still
+    // had a launch's credit before that launch is counted, so ge1 stands on
+    // it; the exact count (--credit) holds it, the random gate is held to it.
+    if (!credit) { ge1 |= unsigned(b.dut->ud_cm06h); }
     ge1p = ge1; ge2p = ge2; udp = unsigned(b.dut->ud_cm06h);
-    b.step(vnext, a, ge1, ge2, cvnext, tq, cand);
+    // --control gelate (with --credit): ge1/ge2 reach miu_lead a cycle past
+    // miu_cred's lag (the stale read a cycle staler); cred_left must fire.
+    const unsigned dg1 = ctl == "gelate" ? gl1 : ge1, dg2 = ctl == "gelate" ? gl2 : ge2;
+    gl1 = ge1; gl2 = ge2;
+    b.step(vnext, a, dg1, dg2, cvnext, tq, cand);
     if (credit)
       for (unsigned q = 0; q < kNB; ++q) {
         const int left = int(avail[q]) - int(b.spend[q]);
@@ -484,6 +512,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, bo
       ++b.fails;
     }
   }
+  // fatalOnError is off (the run goes on past an assertion): one that fired
+  // fails the run all the same.
+  if (b.ctx->gotError()) {
+    std::fprintf(stderr, "lead: an assertion failed\n");
+    ++b.fails;
+  }
   std::printf("lead%s %s%s: %llu cycles, %u values checked, %u mismatches: %s\n",
               ctl.empty() ? ":" : (" control " + ctl + ":").c_str(), rnd ? "random" : scenario.c_str(), credit ? " (credit)" : "",
               (unsigned long long)b.cyc, b.checked, b.fails, b.fails ? "FAIL" : "PASS");
@@ -501,7 +535,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "used" && ctl != "scale" && ctl != "lowest" && ctl != "passused" && ctl != "passrule" &&
-          ctl != "slotsel") {
+          ctl != "slotsel" && ctl != "copyslot" && ctl != "gelate") {
         std::fprintf(stderr, "lead: unknown control %s\n", ctl.c_str());
         return 2;
       }
@@ -517,5 +551,6 @@ int main(int argc, char **argv) {
     }
   bool credit = false;
   for (int i = 1; i < argc; ++i) credit = credit || !std::strcmp(argv[i], "--credit");
+  credit = credit || ctl == "gelate";   // gelate is a credit-mode control
   return run(scenario, vcd, ctl, credit);
 }

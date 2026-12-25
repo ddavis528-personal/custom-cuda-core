@@ -300,6 +300,20 @@ module miu_late #(
   always_comb
     for (int r = 0; r < NR; r++) rin_cm04h[r] = |rs_cm04h[r*NS +: NS];
   `CCV_ASSERT(entry_in_range, rst_r01h || (dn_cm04h & ~rin_cm04h) == '0)
+  // The back's stale tag (ccv_miu.feedback.json: bt, miu_rsp's flop, read in
+  // the record's frame a cycle after its valid): a pass's data goes before
+  // its record is complete, and miu_rec's dn rises three cycles after the
+  // last back's valid, so a back's tag in this module's 02 flops never names
+  // a done record. A tag read a cycle staler names the record of the port's
+  // last back, or none: one done, or soon to be, and mlc_miss lands on it.
+  logic [NB-1:0] bd_cm04h;        // back j names a done record
+  always_comb
+    for (int j = 0; j < NB; j++) begin
+      bd_cm04h[j] = 1'b0;
+      for (int r = 0; r < NR; r++)
+        bd_cm04h[j] |= bv_q_cm02h[j] && bt_q_cm02h[j*GT + LW +: RW] == RW'(r) && dn_cm04h[r];
+    end
+  `CCV_ASSERT(back_open, rst_r01h || bd_cm04h == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

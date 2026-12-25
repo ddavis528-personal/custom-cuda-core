@@ -28,11 +28,31 @@
 // it took an entry, --control ilv an interleaved lane's word as its sum's,
 // --control local a local lane's byte as its sum's, and --control held the
 // model blind to A2's dropped pass a cycle on (MA-54's stage), --control
-// portfree a port free kept beside the early free (mq_free_held fires); each
-// must fail.
+// portfree a port free kept beside the early free (mq_free_held fires), and
+// --control freens the model blind to candidate registers past the first NS
+// (MA 704 (c): an entry held in a register its slot is not offering would
+// free early). The pass pipe's other stages each have one, the model blind
+// to that stage's hold (an entry freeing under a pass of it; the stale reads
+// CCV-L23 declares in ccv_miu.feedback.json): heldpick (miu_pass's pick, pk
+// and pe), heldq (its TLB queue: qe, qx, qr, ni), heldmiss (the TLB miss, tx
+// and te), heldmiss1 (its held cycle, tv and tw), heldlaunch (miu_lead's
+// launch: lv, lr, le) and heldfail (miu_rec's failed entries, rf). Each must
+// fail.
+// The held set's ports name only entries in use (held, and not freed last
+// cycle): a stage holds a pass of a live entry, which no free reaches while
+// held (the module's mq_hold_live). Its controls drive one port group to the
+// RTL a cycle later than its lag (the stale read a cycle staler; the model
+// sees it on time), so an entry frees under its pass and the late hold names
+// it: pklate (pk, pe), qlate (qe, qx, qr, ni), cvlate (cv, cr, ck, ce, tq),
+// txlate (tx, te), tvlate (tv, tw), lvlate (lv, lr, le), dplate (dp, de),
+// dvlate (dv, dd) and rflate (rf); each must trip mq_hold_live. dnport: a done
+// entry no stage holds also sent to a free port (miu_snd's done standing
+// beside a port's free of its entry), which must trip mq_free_once.
 // MA-54 (MA rev 588): the bench also plays miu_snd's done and the pass
 // pipe's stages, and an entry done and held by no stage frees, once; fq is
-// the free list's copy.
+// the free list's copy. The candidates are miu_pass's NC = 7 registers,
+// register r on lookup slot r mod NS (MA 696), each loaded at random: a slot
+// with two loaded offers only one, and the other still holds its entry.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_mq.h"
 #include "ccv_params.h"
@@ -40,6 +60,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -54,6 +75,7 @@
 namespace {
 
 constexpr unsigned kNS = 4, kNC = 10, kNE = kNS * kNC, kNF = 4, kEW = 6;
+constexpr unsigned kNR = 7;   // miu_pass's candidate registers (its NC; MA 696, MA 704 (c))
 // miu_mq's views, from the generated widths as the RTL takes them (OI-318:
 // rob_tag went 7 to 8 bits, HI 63 to 64).
 constexpr unsigned kHW = ccv::prov::kWRobTag + 2 + ccv::prov::kWRsIdx + ccv::prov::kWPhysReg +
@@ -122,6 +144,7 @@ struct Bench {
   unsigned cov_full = 0, cov_owed = 0, cov_discard = 0, cov_noise = 0, cov_four_free = 0;
   unsigned cov_ilv = 0, cov_loc = 0, cov_a2four = 0, cov_xslot = 0;
   unsigned cov_early = 0, cov_held = 0;   // MA-54: frees past A2, done entries a stage held
+  unsigned cov_ns = 0;   // a done entry held only by a register whose slot has another loaded (MA 704 (c))
   // A2's writes in flight (at 04, 05, 06), the entries scheduled, and the
   // lane maps landed.
   std::vector<A2w> a2_[3];
@@ -344,6 +367,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   unsigned cred[kNS];
   for (unsigned j = 0; j < kNS; ++j) cred[j] = kNC;
   std::set<unsigned> done, drop;   // MA-54: entries the bench's snd calls done; freed, done falls next
+  // The held set's ports as driven last cycle (the late controls' values).
+  struct Hp {
+    unsigned pk = 0, pe = 0, qe = 0, qx = 0, qr = 0, ni = 0, cv = 0, cr = 0, ck = 0, tq = 0;
+    unsigned tx = 0, te = 0, tv = 0, tw = 0, lv = 0, lr = 0, le = 0, dp = 0, de = 0, dv = 0, dd = 0;
+    uint64_t ce = 0, rf = 0;
+  } hp;
   for (unsigned i = 0; i < n; ++i) {
     // Phases: random mode alternates a filling phase (few frees, slots run
     // out of credits) with a draining one (many frees, slot-heavy bursts).
@@ -401,47 +430,113 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     const unsigned ps = scenario == "idle" ? 0 : scenario == "medium" ? 2 : rnd ? 5 : 7;
     std::vector<unsigned> dl(done.begin(), done.end());
-    auto ent = [&]() { return !dl.empty() && below(2) ? dl[below(unsigned(dl.size()))] : below(kNE); };
-    auto bit = [&]() { return below(10) < ps; };
+    // The protocol: a stage holds a pass only of an entry in use, held and
+    // not freed last cycle (mq_hold_live); with none, no stage holds one.
+    std::vector<unsigned> lv_;
+    for (const auto &[e, p] : b.held)
+      if (!pending.count(e)) lv_.push_back(e);
+    auto ent = [&]() {
+      return !dl.empty() && below(2) ? dl[below(unsigned(dl.size()))]
+             : lv_.empty()           ? 0u
+                                     : lv_[below(unsigned(lv_.size()))];
+    };
+    auto bit = [&]() { return below(10) < ps && !lv_.empty(); };
     uint64_t hd = 0, dn = 0;
+    uint64_t hcb = 0, hcs = 0;   // held by a candidate register: its slot with another loaded, or not
+    uint64_t ho = 0;             // held by a stage other than the candidates
     auto hold = [&](bool v, unsigned e) { if (v) hd |= uint64_t(1) << e; };
+    auto holdo = [&](bool v, unsigned e) { if (v) ho |= uint64_t(1) << e; hold(v, e); };
     if (ps) {
       auto *d = b.dut.get();
       const bool pk = bit(); const unsigned pe = ent();
-      d->pk_cm00h = pk; d->pe_cm00h = pe; hold(pk, pe);
-      unsigned qe = 0, qx = 0, cv = 0, cr = 0, ck = 0, ce = 0, tq = 0, lv = 0, lr = 0, le = 0, dp = 0, de = 0, dv = 0, dd = 0;
-      const unsigned qr = below(kNS), ni = ps ? below(kNS + 1) : 0;
-      for (unsigned k = 0; k < kNS; ++k) {
-        const unsigned eq = ent(), ec = ent(), el = ent(), ep = ent(), ev = ent();
-        const bool x = below(4) == 0, c = bit(), rr = below(4) == 0, t = bit(), l = bit(), lrr = below(4) == 0;
+      // --control heldpick: the model blind to miu_pass's pick (pk, pe).
+      Hp cur;
+      cur.pk = pk; cur.pe = pe; holdo(pk && ctl != "heldpick", pe);
+      unsigned qe = 0, qx = 0, cv = 0, cr = 0, ck = 0, tq = 0, lv = 0, lr = 0, le = 0, dp = 0, de = 0, dv = 0, dd = 0;
+      uint64_t ce = 0;
+      const unsigned qr = below(kNS), ni0 = ps ? below(kNS + 1) : 0, ni = lv_.empty() ? 0 : ni0;
+      // The candidate registers, every one of miu_pass's NC (MA 704 (c)):
+      // register r on slot r mod NS, loaded (cv) or taken this cycle (tq).
+      unsigned ec[kNR];
+      bool ch[kNR];
+      unsigned loaded[kNS] = {};
+      for (unsigned k = 0; k < kNR; ++k) {
+        ec[k] = ent();
+        const bool c = bit(), rr = below(4) == 0, t = bit();
         const unsigned kk = below(8);
+        cv |= unsigned(c) << k; cr |= unsigned(rr) << k; ck |= kk << (k * 3); tq |= unsigned(t) << k;
+        ce |= uint64_t(ec[k]) << (k * kEW);
+        loaded[k % kNS] += c || t;
+        ch[k] = (c || t) && !rr && kk != 7;
+        // --control freens: the model sees only the first NS registers.
+        hold(ch[k] && (ctl != "freens" || k < kNS), ec[k]);
+      }
+      for (unsigned k = 0; k < kNR; ++k)
+        if (ch[k]) (loaded[k % kNS] > 1 ? hcb : hcs) |= uint64_t(1) << ec[k];
+      for (unsigned k = 0; k < kNS; ++k) {
+        const unsigned eq = ent(), el = ent(), ep = ent(), ev = ent();
+        const bool x = below(4) == 0, l = bit(), lrr = below(4) == 0;
         const bool p_ = bit(), v_ = bit();
         qe |= eq << (k * kEW); qx |= unsigned(x) << k;
-        cv |= unsigned(c) << k; cr |= unsigned(rr) << k; ck |= kk << (k * 3); ce |= ec << (k * kEW); tq |= unsigned(t) << k;
         lv |= unsigned(l) << k; lr |= unsigned(lrr) << k; le |= el << (k * kEW);
         dp |= unsigned(p_) << k; de |= ep << (k * kEW); dv |= unsigned(v_) << k; dd |= ev << (k * kEW);
-        hold(((k - qr) & (kNS - 1)) < ni && !x, eq);
-        hold((c || t) && !rr && kk != 7, ec);
-        hold(l && !lrr, el);
-        hold(p_, ep);
-        hold(v_ && ctl != "held", ev);
+        // --control heldq: the model blind to miu_pass's TLB queue (qe, qx,
+        // qr, ni); --control heldlaunch: to miu_lead's launch (lv, lr, le).
+        holdo(((k - qr) & (kNS - 1)) < ni && !x && ctl != "heldq", eq);
+        holdo(l && !lrr && ctl != "heldlaunch", el);
+        holdo(p_, ep);
+        holdo(v_ && ctl != "held", ev);
       }
-      d->qe_cm00h = qe; d->qx_cm00h = qx; d->qr_cm00h = qr; d->ni_cm00h = ni;
-      d->cv_cm00h = cv; d->cr_cm00h = cr; d->ck_cm00h = ck; d->ce_cm00h = ce; d->tq_cm00h = tq;
-      d->lv_cm00h = lv; d->lr_cm00h = lr; d->le_cm00h = le;
-      d->dp_cm00h = dp; d->de_cm00h = de; d->dv_cm00h = dv; d->dd_cm00h = dd;
+      cur.qe = qe; cur.qx = qx; cur.qr = qr; cur.ni = ni;
+      cur.cv = cv; cur.cr = cr; cur.ck = ck; cur.ce = ce; cur.tq = tq;
+      cur.lv = lv; cur.lr = lr; cur.le = le;
+      cur.dp = dp; cur.de = de; cur.dv = dv; cur.dd = dd;
       const bool tx = bit(), tv = bit(); const unsigned te = ent(), tw = ent();
-      d->tx_cm00h = tx; d->te_cm00h = te; d->tv_cm00h = tv; d->tw_cm00h = tw;
-      hold(tx, te); hold(tv, tw);
+      cur.tx = tx; cur.te = te; cur.tv = tv; cur.tw = tw;
+      // --control heldmiss: the model blind to the TLB miss (tx, te);
+      // --control heldmiss1: to its held cycle (tv, tw).
+      holdo(tx && ctl != "heldmiss", te); holdo(tv && ctl != "heldmiss1", tw);
       uint64_t rf = 0;
-      for (unsigned e = 0; e < kNE; ++e) if (bit() && below(4) == 0) rf |= uint64_t(1) << e;
-      d->rf_cm00h = rf; hd |= rf;
+      for (unsigned e = 0; e < kNE; ++e)
+        if (bit() && below(4) == 0 && b.held.count(e) && !pending.count(e)) rf |= uint64_t(1) << e;
+      // --control heldfail: the model blind to miu_rec's failed entries (rf).
+      cur.rf = rf;
+      if (ctl != "heldfail") { hd |= rf; ho |= rf; }
+      // The late controls: one port group driven as it stood last cycle.
+      Hp dr = cur;
+      if (ctl == "pklate") { dr.pk = hp.pk; dr.pe = hp.pe; }
+      if (ctl == "qlate") { dr.qe = hp.qe; dr.qx = hp.qx; dr.qr = hp.qr; dr.ni = hp.ni; }
+      if (ctl == "cvlate") { dr.cv = hp.cv; dr.cr = hp.cr; dr.ck = hp.ck; dr.ce = hp.ce; dr.tq = hp.tq; }
+      if (ctl == "txlate") { dr.tx = hp.tx; dr.te = hp.te; }
+      if (ctl == "tvlate") { dr.tv = hp.tv; dr.tw = hp.tw; }
+      if (ctl == "lvlate") { dr.lv = hp.lv; dr.lr = hp.lr; dr.le = hp.le; }
+      if (ctl == "dplate") { dr.dp = hp.dp; dr.de = hp.de; }
+      if (ctl == "dvlate") { dr.dv = hp.dv; dr.dd = hp.dd; }
+      if (ctl == "rflate") dr.rf = hp.rf;
+      hp = cur;
+      d->pk_cm00h = dr.pk; d->pe_cm00h = dr.pe;
+      d->qe_cm00h = dr.qe; d->qx_cm00h = dr.qx; d->qr_cm00h = dr.qr; d->ni_cm00h = dr.ni;
+      d->cv_cm00h = dr.cv; d->cr_cm00h = dr.cr; d->ck_cm00h = dr.ck; d->ce_cm00h = dr.ce; d->tq_cm00h = dr.tq;
+      d->lv_cm00h = dr.lv; d->lr_cm00h = dr.lr; d->le_cm00h = dr.le;
+      d->dp_cm00h = dr.dp; d->de_cm00h = dr.de; d->dv_cm00h = dr.dv; d->dd_cm00h = dr.dd;
+      d->tx_cm00h = dr.tx; d->te_cm00h = dr.te; d->tv_cm00h = dr.tv; d->tw_cm00h = dr.tw;
+      d->rf_cm00h = dr.rf;
     }
+    // --control dnport: a done entry no stage holds sent to a port too, its
+    // done standing beside the port's free (mq_free_once must fire).
+    if (ctl == "dnport")
+      for (unsigned e : done)
+        if (frees.size() < kNF && !pending.count(e) && !(hd >> e & 1) &&
+            std::find(frees.begin(), frees.end(), e) == frees.end())
+          frees.push_back(e);
     for (unsigned e : done) dn |= uint64_t(1) << e;
     b.dut->dn_cm00h = dn;
     std::vector<unsigned> early;
     for (unsigned e : done) {
       if (pending.count(e)) continue;   // freed last cycle: its snd is still live
+      // MA 704 (c)'s case: held only by a register its slot may not be
+      // offering (another of the slot's registers loaded).
+      b.cov_ns += (hcb >> e & 1) && !(hcs >> e & 1) && !(ho >> e & 1);
       if (hd >> e & 1) { ++b.cov_held; continue; }
       early.push_back(e);
       drop.insert(e);
@@ -470,11 +565,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if ((b.dut->cr_cm02h >> j) & 1) ++cred[j];
   }
   if (rnd && (!b.cov_full || !b.cov_owed || !b.cov_discard || !b.cov_noise || !b.cov_four_free ||
-              !b.cov_ilv || !b.cov_loc || !b.cov_a2four || !b.cov_xslot || !b.cov_early || !b.cov_held)) {
+              !b.cov_ilv || !b.cov_loc || !b.cov_a2four || !b.cov_xslot || !b.cov_early || !b.cov_held || !b.cov_ns)) {
     std::fprintf(stderr, "mq: coverage: slot full %u, credits owed %u, discards %u, noise %u, 3+ frees a slot %u, "
-                 "A2 interleaved %u, local %u, four slots %u, another slot's entry %u\n",
+                 "A2 interleaved %u, local %u, four slots %u, another slot's entry %u, early frees %u, "
+                 "done and held %u, held by a register its slot may not offer %u\n",
                  b.cov_full, b.cov_owed, b.cov_discard, b.cov_noise, b.cov_four_free, b.cov_ilv, b.cov_loc,
-                 b.cov_a2four, b.cov_xslot);
+                 b.cov_a2four, b.cov_xslot, b.cov_early, b.cov_held, b.cov_ns);
     ++b.fails;
   }
   std::printf("mq%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -493,7 +589,11 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held" && ctl != "portfree") {
+      if (ctl != "slot" && ctl != "discard" && ctl != "ilv" && ctl != "local" && ctl != "held" && ctl != "portfree" &&
+          ctl != "freens" && ctl != "heldpick" && ctl != "heldq" && ctl != "heldmiss" && ctl != "heldmiss1" &&
+          ctl != "heldlaunch" && ctl != "heldfail" && ctl != "pklate" && ctl != "qlate" && ctl != "cvlate" &&
+          ctl != "txlate" && ctl != "tvlate" && ctl != "lvlate" && ctl != "dplate" && ctl != "dvlate" &&
+          ctl != "rflate" && ctl != "dnport") {
         std::fprintf(stderr, "mq: unknown control %s\n", ctl.c_str());
         return 2;
       }

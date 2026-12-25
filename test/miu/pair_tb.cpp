@@ -19,7 +19,11 @@
 // pairing on the memop's arrival slot instead of its lead pipe, --control
 // lag one cycle late, and --control addr-lead lands each address on its
 // memop's arrival slot, not its lead pipe (MA 642: miu_pair's addr_lead
-// assertion); each must fail.
+// assertion); each must fail. miu_form's pairing (MA 706) is checked every
+// cycle too: pen at V, row rp holds a memop (a bulk discard's included),
+// and pe at H-1, each lead pipe's paired entry (a guarded payload, under
+// the pairing); --control penlate models pen a cycle late, --control
+// peslot slot k's pe as slot k + 1's, and each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_pair.h"
 #include "verilated.h"
@@ -86,6 +90,7 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   unsigned cov_quad = 0, cov_off_lead = 0, cov_bulk = 0, cov_b2b = 0, cov_noise = 0, cov_own = 0;
   unsigned cov_x = 0;   // the transfer decodes seen, a bit each (5 can occur)
+  unsigned cov_pen = 0, cov_pe = 0;   // miu_form's pairing, pen set and pe checked (MA 706)
   std::string control;
   // Memops by the cycle of their valid, the newest at the back.
   std::deque<std::vector<Memop>> hist;
@@ -199,6 +204,31 @@ struct Bench {
                      (unsigned long long)cyc, k, e, m->entry, e == m->entry ? " (fields differ)" : "");
     }
     for (unsigned k = 0; k < kNS; ++k) prev_a1[k] = a1_m && pairOn(*a1_m, k);
+    // V (03): pen, row rp holds a memop, the memops whose valid was at
+    // M = c + 1 - LAG (penlate: a cycle earlier's).
+    {
+      const std::vector<Memop> *p_m = at(kLAG - 1 + late + (control == "penlate" ? 1 : 0));
+      const bool want = p_m && !p_m->empty();
+      ++checked;
+      cov_pen += want;
+      if (bool(dut->pen_cm03h) != want && ++fails <= 20)
+        std::fprintf(stderr, "pair: cycle %llu: pen %d, want %d\n",
+                     (unsigned long long)cyc, int(dut->pen_cm03h), int(want));
+    }
+    // H-1 (04): pe, slot k's paired entry, under its pairing (peslot: slot
+    // k + 1's memop's entry, where that slot pairs too).
+    if (const std::vector<Memop> *e_m = at(kLAG + late)) {
+      for (unsigned k = 0; k < kNS; ++k) {
+        const Memop *m = pairOn(*e_m, control == "peslot" ? (k + 1) % kNS : k);
+        if (!m || !pairOn(*e_m, k)) continue;
+        ++checked;
+        ++cov_pe;
+        const unsigned e = unsigned(dut->pe_cm04h >> (k * kEW)) & ((1u << kEW) - 1);
+        if (e != m->entry && ++fails <= 20)
+          std::fprintf(stderr, "pair: cycle %llu: pe[%u] %u, want %u\n",
+                       (unsigned long long)cyc, k, e, m->entry);
+      }
+    }
     // H-1: the footprints A1 holds next cycle (MI-52), every memop's pipes.
     if (const std::vector<Memop> *o_m = at(kLAG + late)) {
       unsigned want = 0;
@@ -288,9 +318,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     std::fprintf(stderr, "pair: coverage: transfer decodes %04x, want 0351\n", b.cov_x);
     ++b.fails;
   }
-  if (rnd && (!b.cov_quad || !b.cov_off_lead || !b.cov_bulk || !b.cov_b2b || !b.cov_noise || !b.cov_own)) {
-    std::fprintf(stderr, "pair: coverage: four memops %u, off their lead %u, bulk %u, back to back %u, noise %u\n",
-                 b.cov_quad, b.cov_off_lead, b.cov_bulk, b.cov_b2b, b.cov_noise);
+  if (rnd && (!b.cov_quad || !b.cov_off_lead || !b.cov_bulk || !b.cov_b2b || !b.cov_noise || !b.cov_own ||
+              !b.cov_pen || !b.cov_pe)) {
+    std::fprintf(stderr, "pair: coverage: four memops %u, off their lead %u, bulk %u, back to back %u, noise %u, "
+                 "pen %u, pe %u\n",
+                 b.cov_quad, b.cov_off_lead, b.cov_bulk, b.cov_b2b, b.cov_noise, b.cov_pen, b.cov_pe);
     ++b.fails;
   }
   std::printf("pair%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -309,7 +341,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "arrival" && ctl != "lag" && ctl != "addr-lead") {
+      if (ctl != "arrival" && ctl != "lag" && ctl != "addr-lead" && ctl != "penlate" && ctl != "peslot") {
         std::fprintf(stderr, "pair: unknown control %s\n", ctl.c_str());
         return 2;
       }

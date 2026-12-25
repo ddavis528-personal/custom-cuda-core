@@ -249,9 +249,10 @@ struct Bench {
       setb(dut->tg_cm01h, e * kTW, kTW, in.tg[e]);
       setb(dut->vn_cm01h, e * kAW, kAW, in.vn[e]);
       setb(dut->tn_cm01h, e * kTW, kTW, in.tn[e]);
-      setb(dut->va1_cm01h, e * kOW, kOW, in.va1[e]);
+      // va1, vn1: miu_snd's whole line (MA 705 (f)), way 0's page over the offset.
+      setb(dut->va1_cm01h, e * kAW, kAW, (in.va[e] >> kOW << kOW) | in.va1[e]);
       setb(dut->rt1_cm01h, e * kTW, kTW, in.rt1[e]);
-      setb(dut->vn1_cm01h, e * kOW, kOW, in.vn1[e]);
+      setb(dut->vn1_cm01h, e * kAW, kAW, (in.vn[e] >> kOW << kOW) | in.vn1[e]);
       setb(dut->tn1_cm01h, e * kTW, kTW, in.tn1[e]);
     }
     dut->p1_cm01h = in.p1;
@@ -632,6 +633,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   Gen gp(0x9a1);   // the pairs' own stream
   unsigned ppair = 0;
   bool alloc_ever[kNE] = {};
+  // An entry's requests carry tags of their own (as a later pass's {record,
+  // L} names one request: pick_once): each entry numbers its requests' tags,
+  // way 1's too, so no two of its requests in flight share one.
+  unsigned tcn[kNE] = {};
+  unsigned tc_ok = 0, tc_short = 0;   // last cycle's takes' banks: within the gate, past it
+  auto uniq = [&](Req &q, unsigned e) { q.tg = tcn[e]++ & 0xFFu; q.t1 = tcn[e]++ & 0xFFu; };
   // used: last cycle's launches per bank, as miu_lead flops them. A first
   // pass launches the cycle after A1 owns its slot, on a bank of its own
   // (its own stream); a pass two cycles after its take (H-1 to H+1). lu is
@@ -689,6 +696,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         for (unsigned j = 0; j < nr; ++j) {
           Req q = rndReq(g.r);
           if (x.cls == 2) rndPair(q, gp.r, ppair);
+          uniq(q, e);
           x.u.push_back(q);
         }
       } else if (!x.cls && !x.out && x.u.empty() && g.pct(2)) {
@@ -761,6 +769,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       in.ge1 |= unsigned(g.pct(pgate)) << bk;
       in.ge2 |= unsigned(g.pct(pgate - 10)) << bk;
     }
+    // The count behind the gate (take_credit): a take with no launch on its
+    // bank and ge2 leaves the bank two cycles' credit a cycle on, as no spend
+    // is counted on it between; a take past the gate (only a stale read's,
+    // under a control) may find it short, and the bench plays it short.
+    in.ge1 = (in.ge1 | tc_ok) & ~tc_short;
+    in.ge2 = (in.ge2 | tc_ok) & ~tc_short;
     in.used = lu;
     // The walker: one read, while wb is low and none sent in the last cycles.
     if (!b.dut->wb_cm02h && walk_quiet == 0 && g.pct(pw)) {
@@ -786,17 +800,56 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       res_vpn = tq.front();
       tq.pop_front();
     }
-    b.drive(in);
+    {
+      // --control rflate: the requester's ports (levels, lines, tags, kinds,
+      // rm and the pairs') driven as they stood last cycle, a cycle past
+      // their lag; --control xvlate: miu_ids' offers likewise. The model
+      // sees them on time; the RTL picks a request again the cycle its mask
+      // has passed, and pick_stands (xpick_stands) must fire.
+      In dr = in;
+      if (ctl == "rflate") {
+        dr.rg = prev.rg; dr.rf = prev.rf; dr.rd = prev.rd; dr.rm = prev.rm; dr.p1 = prev.p1; dr.pn1 = prev.pn1;
+        for (unsigned e = 0; e < kNE; ++e) {
+          dr.va[e] = prev.va[e]; dr.kd[e] = prev.kd[e]; dr.tg[e] = prev.tg[e]; dr.vn[e] = prev.vn[e];
+          dr.tn[e] = prev.tn[e]; dr.va1[e] = prev.va1[e]; dr.rt1[e] = prev.rt1[e]; dr.vn1[e] = prev.vn1[e];
+          dr.tn1[e] = prev.tn1[e];
+        }
+      }
+      // --control gelate: miu_cred's ge1/ge2 a cycle past their lag;
+      // --control usedlate: miu_lead's used likewise. take_credit must fire.
+      if (ctl == "gelate") { dr.ge1 = prev.ge1; dr.ge2 = prev.ge2; }
+      if (ctl == "usedlate") dr.used = prev.used;
+      if (ctl == "xvlate") {
+        dr.xv = prev.xv;
+        for (unsigned k = 0; k < kNS; ++k) {
+          dr.xi[k] = prev.xi[k]; dr.xl[k] = prev.xl[k]; dr.xt[k] = prev.xt[k]; dr.xe[k] = prev.xe[k];
+        }
+      }
+      b.drive(dr);
+    }
     bool picked = false, took[kNC] = {};
     const Model o = b.m;
     b.edge();
     b.m = b.next(o, in, picked, took);
     b.vq_due = pv_seen;
     b.check();
+    // The RTL's takes, by bank: within the gate (as the bench drove it on
+    // time) or past it.
+    tc_ok = tc_short = 0;
+    for (unsigned k = 0; k < kNC; ++k)
+      if (b.dut->tq_cm03h >> k & 1) {
+        const unsigned bk = unsigned(getb(b.dut->ca_cm02h, k * kLW, 3));
+        ((in.ge2 >> bk & 1) && !(in.used >> bk & 1) ? tc_ok : tc_short) |= 1u << bk;
+      }
+    tc_ok &= ~tc_short;
     // The requester sees the pick, a miss and a take.
     if (pv_seen) tq.push_back(uint32_t(b.dut->vq_cm03h));
     pv_seen = b.dut->pv_cm02h;
-    const int pe = b.m.pv && picked ? int(b.m.pe) : -1;
+    // The pick the requester sees is the RTL's (pk, pe), as in MIU: with
+    // the model in step the same, and a model-only control then fails on
+    // mismatches, not on pick_once (a request the RTL picks leaves its queue).
+    const int pe = b.dut->pk_cm02h ? int(b.dut->pe_cm02h) : -1;
+    (void)picked;
     for (unsigned e = 0; e < kNE; ++e) {
       Ent &x = ent[e];
       if (int(e) != pe) { x.p1 = x.p2 = false; continue; }
@@ -812,17 +865,21 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (b.rd_pair >= 0) { ++ent[b.rd_pair].out; ++picks; }
     // miu_ids sees a pick (in flight: held a cycle more), a miss (offered
     // again a cycle on) and a take (the re-ask launched).
-    for (unsigned k = 0; k < kNS; ++k) {
-      if (b.m.px == int(k)) { xq[k].st = 2; xq[k].hold = 1; }
+    for (unsigned k = 0; k < kNS; ++k)
       if (b.m.xm >> k & 1) { xq[k].st = 3; xq[k].hold = 1; }
-    }
     for (unsigned k = 0; k < kNC; ++k)
       if (took[k] && o.cr[k]) xq[o.ci[k] % kNS].st = 0;
+    // The pick miu_ids sees is the RTL's (xg), as in MIU, and it holds the
+    // offer a cycle on whatever else the model ends for the quarter: a
+    // model-only control (xmask) then fails on mismatches, not on
+    // xpick_stands. With the model in step, no miss or take meets a pick.
+    for (unsigned k = 0; k < kNS; ++k)
+      if (b.dut->xg_cm02h >> k & 1) { xq[k].st = 2; xq[k].hold = 1; }
     if (b.m.tx || b.m.tx1) {
       Ent &x = ent[b.m.te];
       const unsigned nm = b.m.tx + b.m.tx1;
       x.out = x.out > nm ? x.out - nm : 0;
-      if (x.cls == 0 || x.cls == 2) { x.cls = 2; x.u.push_back(rndReq(g.r)); }
+      if (x.cls == 0 || x.cls == 2) { x.cls = 2; Req q = rndReq(g.r); uniq(q, b.m.te); x.u.push_back(q); }
       ends += nm;
     }
     for (unsigned k = 0; k < kNC; ++k)
@@ -835,8 +892,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned k = 0; k < kNC; ++k)
       if (took[k]) lc |= 1u << unsigned(o.ca[k] & (kNB - 1));
     lu = la; la = lb; lb = lc; lc = 0;
-    prev = in;
+    // The memop valid that pairs with pme (cme a cycle ago): last cycle's,
+    // read before prev moves on.
     pmv = prev.mv;
+    prev = in;
     for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }
   }
   if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
@@ -895,7 +954,8 @@ int main(int argc, char **argv) {
       if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
           ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask" && ctl != "overpass" &&
           ctl != "overfirst" && ctl != "pairgate" && ctl != "pairroom" && ctl != "pairmiss" && ctl != "pairdrop" &&
-          ctl != "slotfree" && ctl != "qroom" && ctl != "rrfixed" && ctl != "csmap") {
+          ctl != "slotfree" && ctl != "qroom" && ctl != "rrfixed" && ctl != "csmap" &&
+          ctl != "rflate" && ctl != "xvlate" && ctl != "gelate" && ctl != "usedlate") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }

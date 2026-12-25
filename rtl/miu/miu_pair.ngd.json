@@ -1,0 +1,17 @@
+{
+  "module": "miu_pair",
+  "ports": {
+    "pen_cm03h": {
+      "required": 0.0,
+      "by": "MA (MA 706)",
+      "date": "2026-12-25",
+      "why": "miu_form's pen: row rp holds a memop now (miu_pair's own H-1 enable), straight from its flop, |mv_q delayed LAG - 1 cycles (assertion pen_row); miu_form's enable flop reads it at arrival 3 (MI-22, MA rev 187), so out 0 meets it with room."
+    },
+    "pe_cm04h": {
+      "required": 0.0,
+      "by": "MA (MA 706)",
+      "date": "2026-12-25",
+      "why": "miu_form's pe: each slot's paired entry at H-1, a (* keep *) copy of miu_pair's pe_q flops under their gate, straight from its flop; miu_form reads it at arrival 0 (MI-22, MA rev 185)."
+    }
+  }
+}
