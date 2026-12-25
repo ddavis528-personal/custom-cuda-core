@@ -246,7 +246,7 @@ CONN = {
     "a2.l0pm_cm11h":   ("tlb.l0pm_cm11h", "a2: miu_tlb's L0"),
 
     # ---- miu_ids x1 -----------------------------------------------------------
-    "ids.lv_cm05h":  ("tp", "ids: 'A1: slot k holds a lookup, which may take its id in A2 next cycle': ?? no A1 lookup-slot valid exists (miu_lead's are 06; pair.a1v_cm05h is per address slot; miu_pair's footprint flop own_q is H-1, tag 04, not H: unwired under MA 706 (b))"),
+    "ids.lv_cm04h":  ("pair.own_cm04h", "ids: 'H-1: slot k's lookup reaches A1 next cycle': miu_pair's footprint flop own_q, the lookup slots A1's memops own next cycle; miu_ids flops it into its A1 lead (MA 710)"),
     "ids.tk_cm06h":  ("lead.it_cm06h", "ids: the take of slot k's preselected id (miu_lead's it)"),
     "ids.te_cm06h":  ("lead.pe_cm06h", "ids: the lookup's MQ entry ?? miu_lead's pe is a pass's entry only; a first pass's entry has no miu_lead output"),
     "ids.tp_cm06h":  ("lead.pv_cm06h", "ids: whether it is a record's pass ?? miu_lead's pv (any pass, the walker's included)"),

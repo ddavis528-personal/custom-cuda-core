@@ -121,7 +121,8 @@
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
 #     (the pick modelled as the lowest pending id, not round robin), qidlate
-#     (a read's req_id a cycle late: rl_live); and
+#     (a read's req_id a cycle late: rl_live), lvlate (the A1 lead on
+#     the H-1 port, a cycle late; MA 710); and
 #     miu_ids_norr, the RTL built to pick the lowest (CCV_CTL_IDS_NORR), with
 #     quarter 0's reads all kept: x_wait (each id launched within QN x 256
 #     cycles of its keep; MA, re:MI-87) must fire,
@@ -241,6 +242,7 @@ control miu_ids noent
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
+control miu_ids lvlate
 # qidlate: a read's req_id a cycle late; the stale id releases one already
 # free, and rl_live must fire.
 assert_control miu_ids qidlate rl_live

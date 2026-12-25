@@ -32,7 +32,6 @@ module ccv_miu (
   ,input  logic [31:0] tp_tlb_fppn_cm06h
   ,input  logic [2:0] tp_tlb_ffold_cm06h
   ,input  logic [0:0] tp_tlb_fpm_cm06h
-  ,input  logic [3:0] tp_ids_lv_cm05h
   ,input  logic [127:0] tp_ids_tm_cm06h
   ,input  logic [163:0] tp_ids_tl_cm06h
   ,input  logic [0:0] tp_ids_rs_cm04h
@@ -2075,7 +2074,7 @@ module ccv_miu (
   miu_ids u_ids (
     .miu_core_clk(gclk),
     .rst_n(rst_n),
-    .lv_cm05h(tp_ids_lv_cm05h),
+    .lv_cm04h(pair_own_cm04h),
     .tk_cm06h(lead_it_cm06h),
     .te_cm06h(lead_pe_cm06h),
     .tp_cm06h(lead_pv_cm06h),

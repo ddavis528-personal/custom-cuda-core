@@ -16,7 +16,6 @@ tp_tlb_fvpn_cm06h
 tp_tlb_fppn_cm06h
 tp_tlb_ffold_cm06h
 tp_tlb_fpm_cm06h
-tp_ids_lv_cm05h
 tp_ids_tm_cm06h
 tp_ids_tl_cm06h
 tp_ids_rs_cm04h
