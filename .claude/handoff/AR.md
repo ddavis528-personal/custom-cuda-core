@@ -405,6 +405,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   AR 612 (.991239, rev 628; CP, FA notified): CP realistic tracer
   (branch-free slab, while-while, prod if-conv, multi-warp); FA measures
   incl. PF-72; if no design reaches 97%, back to Daniel.
+- FA re:AR-611/612 (FA rev 202, .212945; read alone, FA bookmark STAYS 179):
+  front end (CP 18788c3, warm 0x4b42, 1 thread, 70,973 warm res) BTFN 60.5
+  / TAGE 91.5 / +local 90.9 / large 91.2; capacity flat (18-bit tables,
+  hist 256: 91.0). Misses: lexer whitespace/next-char/identifier exits,
+  name-compare exit (~half), parser rest. FA: table-driven lexer removes
+  some, not the length exits; else only if-conv/dual-path (S1), not for
+  v1. TAKEN TO DANIEL (AR 612 (2)); asked: front end to production form
+  (CP), and whether the floor should be restated as a cost metric. No row.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
