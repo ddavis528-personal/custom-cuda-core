@@ -2424,7 +2424,12 @@ void Core::l0Check(Slot &x) {
       const int i = l0Find(x, b.start);
       if (i >= 0) x.l0[unsigned(i)].lru = ++x.l0_clock;
       bin("l0_confirm");
-      if (b.rec_stale && cfg_.l0_rec_refresh) l0Write(x, b.start, b.end, b.next, b.taken, b.ctl);
+      // A stale record once D passed the block: L0 takes B3's record and
+      // the histories stand, as at an l0_stand (FI's reading of rev 235).
+      if (b.rec_stale) {
+        binW("l0_rec_stale_late", warmOf(x));
+        writeAlt(b);
+      }
     }
     x.l0_done.pop_front();
   }
@@ -2436,15 +2441,19 @@ void Core::l0Check(Slot &x) {
     }
     if (!b.l0 || b.full_vis > now_) continue;
     b.l0 = false;
+    const bool hist = !b.differ && b.rec_stale && !brk("l0-stale-keep");
     if (!b.differ) {
       const int e = l0Find(x, b.start);
       if (e >= 0) x.l0[unsigned(e)].lru = ++x.l0_clock;
       bin("l0_confirm");
-      if (b.rec_stale && cfg_.l0_rec_refresh) l0Write(x, b.start, b.end, b.next, b.taken, b.ctl);
-      continue;
+      if (!hist) continue;
+      // Rev 235 (FI-31): a confirm whose branch list differs from L0's
+      // record overrides the histories; the block stands.
+      binW("l0_hist_override", warmOf(x));
+    } else {
+      if (brk("l0-override-off")) { binW("l0_stand", warmOf(x)); writeAlt(b); continue; }
+      binW("l0_override", warmOf(x));
     }
-    if (brk("l0-override-off")) { binW("l0_stand", warmOf(x)); writeAlt(b); continue; }
-    binW("l0_override", warmOf(x));
     writeAlt(b);
     const L0Alt &a = *b.alt;
     // A past the block: its bytes after the block's end leave the queue,
@@ -2467,6 +2476,7 @@ void Core::l0Check(Slot &x) {
     b.taken = a.taken;
     b.ctl = a.ctl;
     b.differ = false;
+    b.rec_stale = false;
     x.bq.erase(x.bq.begin() + long(i) + 1, x.bq.end());
     x.l0p = false;
     // The histories go back to the block's start and take B3's block
@@ -2575,12 +2585,19 @@ void Core::bStage() {
         rasRestore(x, fb.ras_ptr, fb.ras_n, fb.ras_top);
       };
       const bp::Hist h_full = x.h;   // what B3's block leaves (the record's check)
-      Block b;
-      if (same) {
-        back();
-        b = std::move(fb);
-      } else {
-        auto a = std::make_shared<L0Alt>();
+      // Whether L0's record lists B3's branches (rev 235: a confirm whose
+      // list differs overrides the histories; FI-31).
+      unsigned nb = 0;
+      bool match = true;
+      for (const BCtl &q : fb.ctl) {
+        if (q.kind != bp::Btb::K::Branch) continue;
+        if (nb < e.nrec && (e.rec[nb].pc != q.pc || e.rec[nb].taken != q.taken || e.rec[nb].lh_idx != q.lh_idx)) match = false;
+        ++nb;
+      }
+      if (std::min(nb, std::min<unsigned>(cfg_.l0_rec, 4)) != e.nrec) match = false;
+      std::shared_ptr<L0Alt> a;
+      if (!same || !match) {   // B3's block and the state it leaves
+        a = std::make_shared<L0Alt>();
         a->end = fb.end;
         a->next = fb.next;
         a->taken = fb.taken;
@@ -2588,6 +2605,16 @@ void Core::bStage() {
         a->h = x.h;
         rasSnap(x, a->ras_ptr, a->ras_n, a->ras_top);
         a->lhw.assign(x.lhlog.begin() + long(mark - x.lhlog_base), x.lhlog.end());
+      }
+      Block b;
+      if (same) {
+        back();
+        b = std::move(fb);
+        if (!match) {
+          b.rec_stale = true;
+          b.alt = a;
+        }
+      } else {
         back();
         // D's view of L0's block: its controls along L0's path.
         Force f;
@@ -2610,20 +2637,10 @@ void Core::bStage() {
         bLh(x, s, e.rec[r].lh_idx, uint16_t(dir_.lhAt(s, e.rec[r].lh_idx) << 1 | (e.rec[r].taken ? 1u : 0u)));
       }
       // A confirming hit whose record lists B3's branches leaves the
-      // histories B3's block would (rev 233). One written before the BTB
-      // listed a branch the block now has is stale: a confirm keeps it
-      // (FI-31); a short record (l0_rec 2, priced) may also differ.
+      // histories B3's block would (rev 233); one whose record is stale
+      // (written before the BTB listed them) is a history override at B3
+      // (rev 235); a short record (l0_rec 2, priced) may also differ.
       if (same) {
-        unsigned nb = 0;
-        bool match = true;
-        for (const BCtl &q : b.ctl) {
-          if (q.kind != bp::Btb::K::Branch) continue;
-          if (nb < e.nrec && (e.rec[nb].pc != q.pc || e.rec[nb].taken != q.taken || e.rec[nb].lh_idx != q.lh_idx)) match = false;
-          ++nb;
-        }
-        const unsigned want = std::min(nb, std::min<unsigned>(cfg_.l0_rec, 4));
-        if (want != e.nrec) match = false;
-        b.rec_stale = !match;
         if (!match) binW("l0_rec_stale", warmOf(x));
         else if (nb > e.nrec) bin("l0_rec_short");
         if (match && nb <= e.nrec && !(x.h == h_full) && !brk("l0-rec-off"))

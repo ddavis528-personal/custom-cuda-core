@@ -2654,6 +2654,43 @@ void tF18Btb5(Ctx &c) {
            (ull)h.bins["btb_miss"], un, kN);
 }
 
+/// Rev 235 (FI-31): an L0 entry written while the BTB listed none of its
+/// block's branches has an empty history record. B3, finding them listed,
+/// confirms the block but overrides the histories: the block stands, L0
+/// takes B3's record, and later hits carry it. Two not-taken branches in a
+/// window, then the loop branch. Control l0-stale-keep (the confirm keeps
+/// the stale record: every hit is stale).
+void tF18L0Stale(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0x1b0000);
+  a.alu(1);
+  a.padTo(0x1b0020);
+  const uint64_t top = a.pc();
+  a.braPred(0x1b0040);
+  a.braPred(0x1b0040);
+  a.padTo(0x1b0040);
+  const uint64_t lb = a.braPred(top);
+  a.alu(2);
+  a.exit();
+  h.load(a);
+  const unsigned kN = 40;
+  h.outcome = [=](uint64_t pc, uint64_t n) { return pc == lb ? n < kN - 1 : false; };
+  h.launch(0, 1, 0, a.base);
+  h.run(6000);
+  c.clean(h);
+  c.expect(h.core.liveMask(0) == 0, "the warp did not finish");
+  const ull st = h.bins["l0_rec_stale"], ho = h.bins["l0_hist_override"] + h.bins["l0_rec_stale_late"], hit = h.bins["l0_hit"];
+  if (getenv("FET_F18_DUMP")) fprintf(stderr, "l0_stale: hit %llu stale %llu hist %llu late %llu write %llu over %llu stand %llu mis %llu\n", hit, st, (ull)h.bins["l0_hist_override"], (ull)h.bins["l0_rec_stale_late"], (ull)h.bins["l0_write"], (ull)h.bins["l0_override"], (ull)h.bins["l0_stand"], (ull)(h.bins["mispredict_fwd"] + h.bins["mispredict_bwd"]));
+  // The stale record's histories mislead the lookups after it until L0 is
+  // rewritten: kept, they cost overrides and a mispredict (the control).
+  const ull mis = h.bins["mispredict_fwd"] + h.bins["mispredict_bwd"], ov = h.bins["l0_override"];
+  c.expect(hit >= kN && st >= 1 && st <= 2 && ho >= 1, "l0_hit %llu, l0_rec_stale %llu (1 or 2), history overrides %llu (1 or more)", hit, st, ho);
+  c.expect(mis <= 1 && ov <= 1, "%llu mispredicts and %llu L0 overrides (1 each: the loop's exit)", mis, ov);
+}
+
 /// The BTB's two halves directly (rev 227): controls allocated out of
 /// order are listed in offset order; a fifth above four is refused; a new
 /// lower one moves the highest out; a window that loses half 0 keeps half
@@ -2688,7 +2725,7 @@ const Test kTests[] = {
     {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
     {"redirect", tRedirect},         {"btfn", tBtfn},         {"f18_loop", tF18Loop}, {"f18_l0", tF18L0}, {"f18_l0_over", tF18L0Over},
     {"f18_ras", tF18Ras},          {"f18_false", tF18False},     {"f18_repair", tF18Repair},  {"f18_filter", tF18Filter},
-    {"f18_split", tF18Split},     {"f18_btb5", tF18Btb5}, {"btb_halves", tBtbHalves},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"f18_split", tF18Split},     {"f18_btb5", tF18Btb5}, {"f18_l0_stale", tF18L0Stale}, {"btb_halves", tBtbHalves},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -2723,7 +2760,7 @@ const char *const kControls[] = {
     "kill-eats-notice", "kill-eats-fill",  "end-skip",
     // F18 (FA-41).
     "btb-off", "dir-nt", "ras-empty", "false-skip", "btb-match-off", "repair-off", "filter-off", "bp-late-skip",
-    "cut-off", "bank-free", "bp-loop-1", "train-split", "ret-btb-plant", "steal-off", "sametag-off", "btb-keep-any", "l0-off", "l0-override-off", "l0-rec-off", "l0-rec-nopath",
+    "cut-off", "bank-free", "bp-loop-1", "train-split", "ret-btb-plant", "steal-off", "sametag-off", "btb-keep-any", "l0-off", "l0-override-off", "l0-rec-off", "l0-rec-nopath", "l0-stale-keep",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

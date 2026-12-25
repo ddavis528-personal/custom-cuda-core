@@ -136,7 +136,6 @@ struct Cfg {
   unsigned bp_pipes = 2;         ///< CCV_FET_BP_PIPES (F18 (2))
   unsigned l0 = 16;              ///< F18 (2)'s L0 entries a slot (16; 0 off, for BP_LOOP's own test)
   unsigned l0_rec = 4;           ///< CCV_FET_L0_REC: branches an L0 entry's history record holds (4; 2 to price it, rev 233)
-  bool l0_rec_refresh = false;   ///< CCV_FET_L0_REC_REFRESH: a confirming B3 rewrites a stale record (priced for FI-31; off is the spec)
   unsigned upd_q = 8;            ///< CCV_FET_BP_UPDQ: the update queue a bank (F18 (6))
   unsigned ras = 8;              ///< CCV_FET_RAS_ENTRIES (F18 (3))
   unsigned banks = 1;            ///< CCV_FET_ICACHE_BANKS (1 or 2)
@@ -361,7 +360,7 @@ private:
     std::shared_ptr<L0Alt> alt;
     bool l0_write = false;              ///< a block whose start missed L0: written to L0 at vis
     uint64_t lhpos = 0;                 ///< the slot's local-history log at its start (an override's undo)
-    bool rec_stale = false;             ///< an L0 hit whose record lists other branches than B3's block
+    bool rec_stale = false;             ///< an L0 hit whose record lists other branches than B3's block (alt: B3's state)
   };
   /// A local-history write B made at a lookup (the model's undo record).
   struct LhW { unsigned idx = 0; uint16_t was = 0, now = 0; };

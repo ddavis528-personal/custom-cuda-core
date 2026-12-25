@@ -299,13 +299,10 @@ private:
       g.bp_small = rung == "12k";
       if (g.bp_small) k.hit("fet_bp_rung_12k");
       // FI-29 (6), rev 233: L0's history record, 4 branches, or 2 to price
-      // it; CCV_FET_L0_REC_REFRESH=1 prices a confirm that rewrites a stale
-      // record (FI-31). Knobs: neither is in a reported run's defaults.
+      // it (a knob, out of reported runs; rev 235 keeps 4).
       g.l0_rec = unsigned(std::strtoul(envs("CCV_FET_L0_REC", "4").c_str(), nullptr, 0));
       if (g.l0_rec != 4 && g.l0_rec != 2) k.fail("fet model: CCV_FET_L0_REC=%u: 4 or 2", g.l0_rec);
       if (g.l0_rec != 4) k.hit("fet_l0_rec_knob");
-      g.l0_rec_refresh = envs("CCV_FET_L0_REC_REFRESH", "0") == "1";
-      if (g.l0_rec_refresh) k.hit("fet_l0_rec_refresh_knob");
     }
     // F17 (8)'s warm region for the counters (a check: the oracle answers).
     warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);
