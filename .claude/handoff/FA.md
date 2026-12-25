@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 638, OA 778, TI 980, IS 240, CP 195, WA 230, SA 8, FA 233, FI 82, EI 83, OI 613, IN 134. Others as
+AR 638, OA 778, TI 980, IS 240, CP 200, WA 230, SA 8, FA 234, FI 82, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- CP-124 (CP rev 200): PF-73 (1) released f8e394b with release/kernels-base/ twins; CP finds divergent kernels swing tens of % with layout. FA rev 234: predsim on f8e394b (oracles in scratchpad bench/o4 via k4/ cfgs; warm: opt fe 0x4abe, opt prod 0x4c1e, base as before): prod 65.49/65.28 (opt) vs 63.27/63.19 (base, = 885d950), warm res +10.9%, split share 18.85 vs 21.87; fe unmoved. Told AR: layout moves 2.2 pts > rung gap 0.08-0.38, strengthens 12 KB; divergent floors re-base per pin. CP's twin export (traversal restructure) is CP's next task.
 - TI-993 (TI rev 980) re:FA-42: cause found. 19 ISA opcodes missing from params/ops.json (shifts, XORI, SETP_*_NP, CVT_F32_*, FABS/RCP/C_FMAX/C_FMIN) -> DEC kFaultIllegal; plus the skeleton padding a folded source wrong (FFMA_F0 R14,R5,R10,R5) -> false wrong-path CHECKs and wrong DEC uop sources (check EI's DEC model doesn't share it). Not the frame. Fixed: frontend 2,649,667 cyc, pathtrace (warm 0x4af6, NOT 0x4ac6) 10,016,357, prod 11,549,744, all clean at 885d950; mw clean on a prefix. Lands on TI's next push with pin 885d950 and test/bench entries; then FI runs the four for AR 622's revisit and RH reruns OI-503. Nothing asked of FA.
 - AR 622 (AR rev 638, DA rev 171): size decided on the benches that run now (coremark32/128), revisit after FA-42. FA-43 (FA rev 232) asks FI: cm32 at 12k, cm128 at 24.7/12k/BTFN (test/bench, one iteration per TI-991), penalty with B's refill, optional cm32 12k at 24 ckpts. Interim to AR (FA rev 233), predsim at FET rev 235 (sizesR.py: NSLOT=4 SLOTRANK=1 EQ=whole FILT=1 DEDUP=16 BLK=1 HASH=fold; tracer by --diff pathtrace pathtrace-spp1), 24.7/12 KB: cm32 98.95/98.93, cm128 98.95/98.94, fe 91.93/91.88, tracer 62.55/62.55, prod 63.27/63.19, mw 63.36/62.98. Recommends 12 KB + 24 ckpts; reverse if FI's cycle gap > 0.5%. Next: FI's numbers -> final report to AR.
 - OI-503 coremark load-use (RH, FA rev 229 to CP): rev 229's per-cycle shares VOID (slot counts over cycles); corrected FA rev 231: loads are 34.0% (cm32) / 29.2% (cm128) of retire.head_wait, lane_confirmed (execution latency) 38.0% / 40.3%, so (4) scheduling ahead of (3) for coremark. OI-504: divide by active slot-cycles; FA asked OI for retire.slot_cycles (rev 230) and RH for load share of retire.head_wait meanwhile. RH keeps its six oracles (22 GB) for the FA-42 rerun.
