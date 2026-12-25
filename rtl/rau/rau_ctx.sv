@@ -594,13 +594,7 @@ module rau_ctx #(
   assign imd0_ca02h = ifk_q_ca02h | ({NW{ifv_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));
   // each tier-1 slot's context id
   logic [WW-1:0] cid_ca02h [NT];
-  // WA rev 279 (re:WI-137): the head's id held in flops beside t1h_q, so the
-  // encode is off the bad-head trunk (t1h_q -> cid -> fbbad -> dmd -> act/sy)
-  logic [WW-1:0] cid_q_ca02h [NT];
-  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = cid_q_ca02h[u];
-  for (genvar u = 0; u < NT; u++) begin : g_cidc
-    `CCV_ASSERT(cid_copy, rst_r02h || !t1v_q_ca02h[u] || cid_q_ca02h[u] == enc32(32'(t1h_q_ca02h[u])))
-  end
+  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));
   logic hdm_en_ca02h;
   logic          trig_ca02h;
   logic          fbpot_ca02h;
@@ -2650,19 +2644,7 @@ module rau_ctx #(
   end
   always_ff @(posedge rau_core_clk) begin   // read only while valid
     if (t1_en_ca02h)
-      for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
-  end
-  // the head and its id load only when a slot takes a new head: one gate per slot
-  // (37 flops). The head takes hpk_q, so all 32 bits share the gate; t1h_v would
-  // leave bit 0 (which enc32 does not read) on a narrower enable outside it.
-  logic [NT-1:0] t1hl_en_ca02h;
-  for (genvar u = 0; u < NT; u++) begin : g_t1hl
-    assign t1hl_en_ca02h[u] = t1_en_ca02h & (|hpk_q_ca02h) & tsoh_q_ca02h[u];
-    always_ff @(posedge rau_core_clk) begin   // read only while valid
-      if (t1hl_en_ca02h[u]) begin
-        t1h_q_ca02h[u] <= hpk_q_ca02h; cid_q_ca02h[u] <= enc32(32'(t1h_v_ca02h[u]));
-      end
-    end
+      for (int u = 0; u < NT; u++) begin t1c_q_ca02h[u] <= t1c_v_ca02h[u]; t1h_q_ca02h[u] <= t1h_v_ca02h[u]; t1o_q_ca02h[u] <= t1o_v_ca02h[u]; end
   end
   assign sl_en_ca02h = rtfa_ca02h | ekev_q_ca02h |
                      (esyv_q_ca02h & ((esyo_q_ca02h == 2'd0) | esyd_q_ca02h)) | aev_q_ca02h;
