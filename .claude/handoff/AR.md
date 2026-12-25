@@ -473,7 +473,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (.1002839, rev 635; CP, FA notified): CP if-conversion (ISA gap -> IS),
   per-bench -O2/-O3 survey ranked by cycles, build in order as pinnable
   releases with old forms kept; FA/FI measure per release; floors re-base
-  per pin. Pong sent to WA's ping 12-25. STILL ASKED: 12 KB vs 24.7 KB.
+  per pin. Pong sent to WA's ping 12-25.
+- DANIEL 12-25 (DA .167762, rev 170): "Wait for FI's IPC figure before
+  deciding the predictor size". AR 620 (.1004469, rev 636; FA notified):
+  S1 IPC at 24.7 KB and 12 KB vs BTFN (16 ckpts), per-bench cycles and
+  rates, penalty with B's refill; FA designs to 24.7 KB meanwhile. WHEN
+  FA ANSWERS: take the two-rung S1 delta to Daniel for the size decision.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

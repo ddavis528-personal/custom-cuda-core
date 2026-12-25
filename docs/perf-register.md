@@ -3032,6 +3032,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   arrays come to 33.75 KiB. Daniel's choice: F18 as written, at about 3.5%
   of core area, or 12 KB at about 2.5%. If he takes 12 KB, the floors are
   re-set from it.
+- **Size waits for IPC** (Daniel, DA rev 170, 2026-12-25: "Wait for FI's
+  IPC figure before deciding the predictor size"; AR 620). FA reports,
+  with FI's model, S1 IPC at both rungs against BTFN, the same per
+  performance bench, and the mispredict penalty with B's refill. FA
+  designs to 24.7 KB meanwhile, and the floors above stay provisional.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
