@@ -446,7 +446,8 @@ module rau_ctx #(
   logic [WBB-1:0]  sbb_q_ca02h  [NS];
   logic [WBC-1:0]  sbc_q_ca02h  [NS];
   logic [NS-1:0]   sya_q_ca02h  [NS];      // rau_admit's syg, captured at each admission
-  logic [1:0]      sag_q_ca02h  [NS];      // the last exit's age a cycle on
+  (* keep *) logic [1:0] sag_q_ca02h  [NS];   // the last exit's age a cycle on
+  (* keep *) logic [1:0] sago_q_ca02h [NS];   // sag_q's copy for crl alone (NGD-7)
   logic [NS-1:0]   scp_q_ca02h, scs_q_ca02h, ssf_q_ca02h, srt_q_ca02h;
   logic [NP-1:0]   pf_q_ca02h;
   logic [WPL-1:0]  pfc_q_ca02h, prs_q_ca02h;
@@ -2681,6 +2682,13 @@ module rau_ctx #(
     if (rst_r02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= '0;
     else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sag_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
   end
+  always_ff @(posedge rau_core_clk) begin   // crl's copy: crl out 3.8, sag_q reaches 6.5 (NGD-7)
+    if (rst_r02h) for (int s = 0; s < NS; s++) sago_q_ca02h[s] <= '0;
+    else if (sa_en_ca02h) for (int s = 0; s < NS; s++) sago_q_ca02h[s] <= sat1(sag_v_ca02h[s]);
+  end
+  for (genvar s = 0; s < NS; s++) begin : g_sagc
+    `CCV_ASSERT(sag_copy, rst_r02h || sago_q_ca02h[s] == sag_q_ca02h[s])
+  end
   logic rtfo_ca02h, rtfh_ca02h;   // step 154: the flag alone, and the rows held
   // sag_v_dv's own term (sag_vdv_en): a dv copy still settling loads this
   // edge by itself, so the flag is not alone (a kill's age reaches DRR in
@@ -3227,11 +3235,25 @@ module rau_ctx #(
   // the next edge only where ssf_v_dv falls (the syu free, sfr) or sag_v_dv
   // reaches DRR (it copies sag_q); srt_v_dv rises only with ssf or a young age.
   // sfr from sfv's and sfs's output copies (sfv_copy, sfs_copy; NGD-7).
-  logic [NS-1:0] crl_v_ca02h;
+  logic [NS-1:0] crl_v_ca02h;   // the lead from its flops
   always_comb
     for (int s = 0; s < NS; s++)
       crl_v_ca02h[s] = (sfvo_q_ca02h & (essfo_q_ca02h == WSL'(s))) |
-                       ((sag_q_ca02h[s] == 2'(DRR)) & (sag_v_dv_ca02h[s] != 2'(DRR)));
+                       ((sago_q_ca02h[s] == 2'(DRR)) & (sag_v_dv_ca02h[s] != 2'(DRR)));
+  // crl from rau_ctx's own flops (sfvo_q, essfo_q, sago_q (sag_q's copy), sag_v_dv), no input
+  // in its cone (WA rev 277 (iii))
+  logic [NS-1:0] crl_o_ca02h;
+`ifdef CCV_MUT_CRL_NOFREE   // run-rtl.sh's mutant: the lead without the free's term
+  always_comb
+    for (int s = 0; s < NS; s++)
+      crl_o_ca02h[s] = (sago_q_ca02h[s] == 2'(DRR)) & (sag_v_dv_ca02h[s] != 2'(DRR));
+`else
+  assign crl_o_ca02h = crl_v_ca02h;
+`endif
+  // ctx_tb's led-by-crl check as an assertion (WA rev 277 (iii)): every rise
+  // of crd was led by crl the cycle before
+  `CCV_ASSERT_T(crd_led, rst_r02h || `CCV_PAST(rst_r02h) ||
+                         (crd_v_ca02h & ~`CCV_PAST(crd_v_ca02h) & ~`CCV_PAST(crl_o_ca02h)) == '0)
   assign cfree_ca02h = isf_dv_ca02h;
   assign clive_ca02h = clive_q_ca02h;
   assign sfv_ca02h   = sfvo_q_ca02h;
@@ -3288,7 +3310,7 @@ module rau_ctx #(
   assign apend_ca02h = apq_q_ca02h;
   assign sret_ca02h  = srt_v_dv_ca02h;
   assign crd_ca02h   = crd_v_ca02h;
-  assign crl_ca02h   = crl_v_ca02h;
+  assign crl_ca02h   = crl_o_ca02h;
   assign fsel_ca02h  = fselo_q_ca02h;
   assign fw_ca02h    = fwo_q_ca02h;
   always_comb begin
@@ -3358,9 +3380,28 @@ module rau_ctx #(
     if (i == 8) begin : g_c8c
       `CCV_ASSERT(c8_cover, rst_r02h || !cinc_ca02h[i][0] || cn_en_ca02h)
     end
-    always_ff @(posedge rau_core_clk) begin
-      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
-      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
+    if (i >= 2 && i < 8) begin : g_cxh   // re:WI-133 (ii): the upper bits on their own enable
+      // A +1 changes bits [31:1] only on bit 0's carry, a +2 always (inc2 keeps bit 0).
+      // So [31:1] load on a clear, a +2, or a +1 over a set bit 0, the counter's own
+      // flop; bit 0 keeps cn_en. A clear loads them when it sets one (cinc 2 or 3).
+      // Saturation and a +3 still hold (inc2), only their load is spent.
+      logic cnh_en_ca02h;
+      assign cnh_en_ca02h = (cclr_ca02h[i] & (cnz_q_ca02h[i] | cinc_ca02h[i][1])) | (cinc_ca02h[i] == 2'd2) |
+                            ((cinc_ca02h[i] == 2'd1) & cnt_q_ca02h[i][0]);
+      `CCV_ASSERT(cnh_cover, rst_r02h || !cn_en_ca02h || cnh_en_ca02h ||
+                  (cclr_ca02h[i] ? 31'(cinc_ca02h[i] >> 1) : sum_ca02h[31:1]) == cnt_q_ca02h[i][31:1])
+      always_ff @(posedge rau_core_clk) begin
+        if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
+        else begin
+          if (cn_en_ca02h) cnt_q_ca02h[i][0] <= cclr_ca02h[i] ? cinc_ca02h[i][0] : sum_ca02h[0];
+          if (cnh_en_ca02h) cnt_q_ca02h[i][31:1] <= cclr_ca02h[i] ? 31'(cinc_ca02h[i] >> 1) : sum_ca02h[31:1];
+        end
+      end
+    end else begin : g_cxa
+      always_ff @(posedge rau_core_clk) begin
+        if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
+        else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;
+      end
     end
     if (i == 8) begin : g_c8o   // step 150: ocnt's copy (NGD-7)
       (* keep *) logic [31:0] cno_q_ca02h;

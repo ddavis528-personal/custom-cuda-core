@@ -1099,7 +1099,7 @@
     "medium": 9,
     "high": 4
    },
-   "why": "Slot grids (16): change only on a slot's last live member freed (from this cycle's free), a kill or an admission. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
+   "why": "Slot grids (16, with sago_q, its copy for crl (NGD-7), 32 in one gate): change only on a slot's last live member freed (from this cycle's free), a kill or an admission. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
    "by": "WI",
    "date": "2026-12-20",
    "enable": "sa_en_ca02h"
