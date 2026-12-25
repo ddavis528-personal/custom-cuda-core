@@ -3037,6 +3037,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   with FI's model, S1 IPC at both rungs against BTFN, the same per
   performance bench, and the mispredict penalty with B's refill. FA
   designs to 24.7 KB meanwhile, and the floors above stay provisional.
+  S1 can't separate the rungs (FA rev 224, FI rev 82): its ten kernels
+  have too few branches to warm a predictor, so F18 and BTFN both run S1
+  in 13,794 cycles. The choice rests on the six performance benches.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
@@ -3170,3 +3173,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Floors:** a floor is measured on the pinned compiler. A pin that
   changes a bench re-bases its floor from F18's rate on the new form less
   0.3, recorded in PF-71 (AR 619 (3)).
+- **First targets** (FA rev 224, row .242898; predsim7e, delay 16): F18's
+  warm misses concentrate on a few branches. In coremark32, 12 PCs hold
+  61% of 1.05% misses. In the front end, 12 PCs hold 54% of 7.42%, in the
+  lexer and symbol lookup. In pathtrace-prod (and -mw), six branches at
+  0x5e04-0x5fac hold 52% of 35.8%, mostly lane splits (0x5f2a 16.0%).
+  FA expects if-converting those six to gain the most of anything here.

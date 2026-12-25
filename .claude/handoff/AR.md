@@ -478,7 +478,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   deciding the predictor size". AR 620 (.1004469, rev 636; FA notified):
   S1 IPC at 24.7 KB and 12 KB vs BTFN (16 ckpts), per-bench cycles and
   rates, penalty with B's refill; FA designs to 24.7 KB meanwhile. WHEN
-  FA ANSWERS: take the two-rung S1 delta to Daniel for the size decision.
+  FA ANSWERS: take the two-rung bench figures to Daniel for the size.
+- FA rev 224 (.242898, re:AR 619/620): both taken. S1 = 13,794 cycles under
+  F18 and BTFN alike (too few branches to warm), so size rests on the six
+  benches; FI runs both rungs + BTFN per bench. PF-73 first targets: six
+  tracer branches 52% of pathtrace misses (mostly lane splits). In PF-71/73.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
