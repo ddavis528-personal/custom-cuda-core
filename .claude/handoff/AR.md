@@ -391,6 +391,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   FET rev 153). FA rev 193 also asks whether Daniel reads a BTB miss as
   other than capacity (AR 607 listed BTB capacity as tuning). Both put to
   Daniel; F18 waits. FA bookmark stays 179 (rows 180-187 unread).
+- CP-119 (CP rev 195): warm rule settled as FA's boundary PC, tracer too
+  (compiler 5d07cbb carries the warm lines); front end BUILT, in CP's gate,
+  88,389 warm control records; F-230 (two backend gaps) fixed. Nothing
+  owed; FA to measure the front end against the floor.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
