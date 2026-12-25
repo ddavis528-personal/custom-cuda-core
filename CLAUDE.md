@@ -132,7 +132,8 @@ waiver, a budget or a ratchet.
   a side per port by default. A port over that needs budgets, in
   `<module>.ngd.json`. Every budget, waiver and ratchet entry lives in its
   block's `rtl/<blk>/budget/` (Daniel, 2026-12-25), so a change there regates
-  that block alone; `tools/ccv_budget.py --split` puts stray entries home.
+  that block alone; `tools/ccv_budget.py --split` puts stray entries home,
+  and `--resolve` settles a merge's conflict in an old `rtl/<name>.json`.
   Nothing runs straight through a module, and no logic
   sits in a parent between its children. A register that drives an output
   is copied, each copy `(* keep *)`. Fanout past 4 counts as an inverter

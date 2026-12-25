@@ -1768,7 +1768,9 @@ change there reruns check-cg and check-ngd on that block alone, with any
 other block whose RTL instances its modules; the shared directories
 (`rtl/common/`, `rtl/clk/`, `rtl/macro/` and the rest) rerun every block.
 `tools/ccv_budget.py --check`, in every gate, refuses anything else, and
-`--split` moves stray entries home after a merge.
+`--split` moves stray entries home after a merge; `--resolve` settles a
+merge that conflicts in an old `rtl/<name>.json`, applying the branch's
+change since the merge base to the block files.
 
 #### Per-instance constants: a strap or a parameter (Daniel, 2026-12-19)
 
