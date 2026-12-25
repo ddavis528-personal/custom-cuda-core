@@ -50,6 +50,10 @@ NOW (newest): TI-989: merged TI's 2765f5b60 (CCV_RST_LAT 2 with every block's re
    the 36 lead arrivals 2.2 land on main; DI-fan's rest (fanout copies, cq, cq waiver, arrivals 0) was already in
    via TI. Its gate (dc6a656f3) is RED on RST-2 global only: block miu reset at cycle 1, needs +1 stage under
    RST_LAT 2 (MI's ccv_miu has no reset stage; MI's tip lacks TI's 2765f5b60). DI-316 (rev 365, row .561473) asks MI
+- TI-998 answered in DI-317 (rev 366): the pf count bug was the model's (fillWrite left m.pf on a
+  dirty-victim entry). Fix 47e552db5 on gate-scratch/DI-ti998 for TI's pin move; on this branch as
+  b5080b0bf. SWEEP source 06245bab4 merged (de40afdb5). All held with the MI merge; backup
+  gate-scratch/DI-mimerge. Worktree $S/pin885 is TI-998's repro (skel + cm128 oracle built).
    for ccv_miu's reset stage + CG unit. Hold the merge unpushed; when MI's fix lands, merge it, one gate-push.
 Before that: DI-314 (rev 363) done: bf0a3b868 pushed (SCOPED PASS 31/40) with MI's 221dc9311 and SWEEP-20
    source 40eaa31b4 merged; re-pins stream l1_hit 408, pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2; kill-cmpl
