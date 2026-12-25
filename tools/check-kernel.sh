@@ -639,7 +639,7 @@ miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
-miu=model fet-kill-waits-exited scen=swap:1
+miu=model fet-kill-waits-exited scen=predlane:1
 miu=model lnorm1-straggler demote=385
 miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=stream
@@ -2090,7 +2090,10 @@ else
   # pf55 turned OOE's demote fallback off (OI-305 (18)), so these kernels
   # would never demote; the loop turns it back on (OI-323, re:TI-753).
   why=""; fx=0; fd=0; pd=0
-  for c in swap:1 transp4:2 predmerge:3 provswap:1 provswap:2 stall:1; do
+  # swap:1 and stall:1 reached their fatal UE only through a restored warp's
+  # immediate fallback re-demotion, which OA 782 (2) removed; gather:1 and
+  # narrowadd:1 each demote and then take the machine check's kill.
+  for c in gather:1 transp4:2 predmerge:3 provswap:1 provswap:2 narrowadd:1; do
     L="$B/kernel_mcekill_${c%%:*}_${c#*:}.log"
     CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why $c"
@@ -2104,7 +2107,7 @@ else
   done
   # FET's exited-warp ack at the kill: a UE where each implementation set
   # reaches it, kernel:inject (IMPL_PINS keys it, MI-185 (2); under the MIU
-  # model no provswap UE 1-16 does, swap's first does).
+  # model no provswap UE 1-16 does; predlane's first does, swap's since OA 782 (2) no longer).
   fke=$(impl_pins fet-kill-waits-exited scen=provswap:1); fke=${fke#scen=}
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_DCU_UE_INJECT=${fke#*:} CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel "build/oracle/${fke%%:*}/oracle.jsonl" --break fet-kill-waits-exited >"$L" 2>&1
