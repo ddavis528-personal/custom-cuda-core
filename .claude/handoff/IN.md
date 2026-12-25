@@ -45,8 +45,10 @@ state and TI's handover list: search it, don't read it whole).
   06245bab4 merged; its 6 new cg-waivers placed by ccv_budget --resolve,
   cross-checked) + in-handoff's budget/ commits and the waivers/ rework.
   The first gate (job ...212325-7656) was stopped unpushed when the user
-  asked for waivers/ apart from budget/. Next: merge into in-formal,
-  `ccv_budget.py --split` for the SWEEP's strays, gate-push once. On pass:
+  asked for waivers/ apart from budget/. in-formal fea4ba0e7 (951644903
+  merged; the SWEEP's rtl/syu/ccv_syu.feedback.json moved by --split);
+  job /root/ccv-logs/job-gate-push-20261225-222511-8966.log (wait task
+  bo4jjr82q). On pass:
   ff the hook checkout; IN row (IN-186) announcing rtl/<blk>/budget/
   (*.ngd.json) and rtl/<blk>/waivers/ (every override and feedback
   declaration), the index stubs, `--resolve` for a merge that conflicts
