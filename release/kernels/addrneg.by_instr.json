@@ -122,31 +122,15 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1031,
-   "pid": 2,
-   "tid": 0,
-   "args": {
-    "instr_uid": 9223372036854775808,
-    "unit": "txn 0",
-    "channel_id": 25,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
    "ts": 1033,
    "pid": 2,
    "tid": 0,
    "args": {
     "instr_uid": 9223372036854775808,
     "unit": "txn 0",
-    "channel_id": 24,
+    "channel_id": 26,
     "payload_lo": 0,
-    "payload_hi": 1
+    "payload_hi": 0
    }
   },
   {
@@ -156,13 +140,13 @@
    "s": "t",
    "ts": 1035,
    "pid": 2,
-   "tid": 1,
+   "tid": 0,
    "args": {
-    "instr_uid": 9223372036854775809,
-    "unit": "txn 1",
-    "channel_id": 22,
-    "payload_lo": 4096,
-    "payload_hi": 0
+    "instr_uid": 9223372036854775808,
+    "unit": "txn 0",
+    "channel_id": 25,
+    "payload_lo": 0,
+    "payload_hi": 1
    }
   },
   {
@@ -176,8 +160,8 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 26,
-    "payload_lo": 0,
+    "channel_id": 23,
+    "payload_lo": 4096,
     "payload_hi": 0
    }
   },
@@ -192,23 +176,7 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 28,
-    "payload_lo": 1073742276,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1065,
-   "pid": 2,
-   "tid": 1,
-   "args": {
-    "instr_uid": 9223372036854775809,
-    "unit": "txn 1",
-    "channel_id": 66,
+    "channel_id": 27,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -218,13 +186,29 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1066,
+   "ts": 1041,
    "pid": 2,
    "tid": 1,
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 66,
+    "channel_id": 29,
+    "payload_lo": 1073742276,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1067,
+   "pid": 2,
+   "tid": 1,
+   "args": {
+    "instr_uid": 9223372036854775809,
+    "unit": "txn 1",
+    "channel_id": 67,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -240,9 +224,9 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 27,
-    "payload_lo": 24753,
-    "payload_hi": 4287004800
+    "channel_id": 67,
+    "payload_lo": 0,
+    "payload_hi": 0
    }
   },
   {
@@ -256,7 +240,23 @@
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "txn 1",
-    "channel_id": 23,
+    "channel_id": 28,
+    "payload_lo": 24753,
+    "payload_hi": 4287004800
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1072,
+   "pid": 2,
+   "tid": 1,
+   "args": {
+    "instr_uid": 9223372036854775809,
+    "unit": "txn 1",
+    "channel_id": 24,
     "payload_lo": 6188,
     "payload_hi": 4292976672
    }
@@ -266,7 +266,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1072,
+   "ts": 1074,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -282,7 +282,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1072,
+   "ts": 1074,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -298,7 +298,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1074,
+   "ts": 1076,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -314,7 +314,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1074,
+   "ts": 1076,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -330,7 +330,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1078,
+   "ts": 1080,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -346,7 +346,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1078,
+   "ts": 1080,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -362,7 +362,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1081,
+   "ts": 1083,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -378,7 +378,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1082,
+   "ts": 1084,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -394,7 +394,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1084,
+   "ts": 1086,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -410,7 +410,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1084,
+   "ts": 1086,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -426,7 +426,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1084,
+   "ts": 1086,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -442,7 +442,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 1086,
+   "ts": 1088,
    "pid": 1000,
    "tid": 0,
    "args": {
@@ -458,7 +458,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1085,
+   "ts": 1087,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -474,55 +474,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1085,
-   "pid": 1001,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387905,
-    "unit": "instr",
-    "channel_id": 3,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1085,
-   "pid": 1001,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387905,
-    "unit": "instr",
-    "channel_id": 3,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1085,
-   "pid": 1001,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387905,
-    "unit": "instr",
-    "channel_id": 3,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1085,
+   "ts": 1087,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -544,6 +496,54 @@
    "args": {
     "instr_uid": 4611686018427387905,
     "unit": "instr",
+    "channel_id": 3,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1087,
+   "pid": 1001,
+   "tid": 0,
+   "args": {
+    "instr_uid": 4611686018427387905,
+    "unit": "instr",
+    "channel_id": 3,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1087,
+   "pid": 1001,
+   "tid": 0,
+   "args": {
+    "instr_uid": 4611686018427387905,
+    "unit": "instr",
+    "channel_id": 3,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1089,
+   "pid": 1001,
+   "tid": 0,
+   "args": {
+    "instr_uid": 4611686018427387905,
+    "unit": "instr",
     "channel_id": 7,
     "payload_lo": 0,
     "payload_hi": 0
@@ -554,13 +554,13 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1090,
+   "ts": 1092,
    "pid": 1001,
    "tid": 65283,
    "args": {
     "instr_uid": 11529495434418454529,
     "unit": "txn 65283",
-    "channel_id": 16,
+    "channel_id": 17,
     "payload_lo": 4294817535,
     "payload_hi": 4294967295
    }
@@ -570,13 +570,13 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1090,
+   "ts": 1092,
    "pid": 1001,
    "tid": 65282,
    "args": {
     "instr_uid": 11529495430123487233,
     "unit": "txn 65282",
-    "channel_id": 16,
+    "channel_id": 17,
     "payload_lo": 4294817535,
     "payload_hi": 4294967295
    }
@@ -586,13 +586,13 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1090,
+   "ts": 1092,
    "pid": 1001,
    "tid": 65281,
    "args": {
     "instr_uid": 11529495425828519937,
     "unit": "txn 65281",
-    "channel_id": 16,
+    "channel_id": 17,
     "payload_lo": 4294817535,
     "payload_hi": 4294967295
    }
@@ -602,13 +602,13 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1090,
+   "ts": 1092,
    "pid": 1001,
    "tid": 65280,
    "args": {
     "instr_uid": 11529495421533552641,
     "unit": "txn 65280",
-    "channel_id": 16,
+    "channel_id": 17,
     "payload_lo": 4294817535,
     "payload_hi": 4294967295
    }
@@ -618,7 +618,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1099,
+   "ts": 1101,
    "pid": 1001,
    "tid": 0,
    "args": {
@@ -634,13 +634,13 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1103,
+   "ts": 1105,
    "pid": 1001,
    "tid": 0,
    "args": {
     "instr_uid": 4611686018427387905,
     "unit": "instr",
-    "channel_id": 51,
+    "channel_id": 52,
     "payload_lo": 4294966272,
     "payload_hi": 4294967295
    }
@@ -650,7 +650,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 1106,
+   "ts": 1108,
    "pid": 1000,
    "tid": 0,
    "args": {

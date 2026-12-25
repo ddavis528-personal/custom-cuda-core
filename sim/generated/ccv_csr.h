@@ -155,7 +155,7 @@ constexpr Word kWindow_pca[] = {
   {"CNT_UE", 0x30, kWc, 0x00000000u, kWindow_pca_CNT_UE_f, 1, false},
 };
 
-constexpr Field kWindow_rau_KILL_LIMIT_f[] = {{"kill_limit", 15, 0, kRwIdle, 0x203Au}};
+constexpr Field kWindow_rau_KILL_LIMIT_f[] = {{"kill_limit", 15, 0, kRwIdle, 0x2082u}};
 constexpr Field kWindow_rau_KILL_STATUS_f[] = {{"acks_out", 7, 0, kW1C, 0x0u}, {"origin", 9, 8, kW1C, 0x0u}};
 constexpr Field kWindow_rau_FAULT_ID_f[] = {{"grid_tag", 7, 0, kRo, 0x0u}, {"warp_in_cta", 12, 8, kRo, 0x0u}, {"warp_id", 17, 13, kRo, 0x0u}, {"valid", 18, 18, kW1C, 0x0u}};
 constexpr Field kWindow_rau_FAULT_CTAID_f[] = {{"fault_ctaid", 31, 0, kRo, 0x0u}};
@@ -185,7 +185,7 @@ constexpr Field kWindow_rau_CNT_KILLS_HOST_f[] = {{"cnt_kills_host", 31, 0, kWc,
 constexpr Field kWindow_rau_CNT_KILLS_FAULT_f[] = {{"cnt_kills_fault", 31, 0, kWc, 0x0u}};
 constexpr Field kWindow_rau_CNT_KILLS_MACHINE_CHECK_f[] = {{"cnt_kills_machine_check", 31, 0, kWc, 0x0u}};
 constexpr Word kWindow_rau[] = {
-  {"KILL_LIMIT", 0x10, kRwIdle, 0x0000203Au, kWindow_rau_KILL_LIMIT_f, 1, false},
+  {"KILL_LIMIT", 0x10, kRwIdle, 0x00002082u, kWindow_rau_KILL_LIMIT_f, 1, false},
   {"KILL_STATUS", 0x14, kW1C, 0x00000000u, kWindow_rau_KILL_STATUS_f, 2, false},
   {"FAULT_ID", 0x18, kRo, 0x00000000u, kWindow_rau_FAULT_ID_f, 4, false},
   {"FAULT_CTAID", 0x1C, kRo, 0x00000000u, kWindow_rau_FAULT_CTAID_f, 1, false},

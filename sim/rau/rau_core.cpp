@@ -674,11 +674,14 @@ bool Core::decideDemote(const In &in, Out &o) {
 
 /// CCV_RAU_DEMOTE=at:<cycle>: a stimulus, not a policy (TI-36): from that
 /// cycle, every warp ACTIVE then is demoted, one a cycle (ooe_demote is
-/// rate 1), under conditions 1-3 and 6 only.
+/// rate 1), under conditions 1-3 and 6 only. The cycle counts from the
+/// first launch, as the stub's does (task 118): a sweep's cycles keep their
+/// place in the kernel whatever the grid and the reset zero take before it
+/// (re:PI-38).
 bool Core::decideAt(const In &in, Out &o) {
   if (k_.demote.compare(0, 3, "at:") != 0 || !demoteOn()) return false;
   const uint64_t at = std::strtoull(k_.demote.c_str() + 3, nullptr, 0);
-  if (now_ == at)
+  if (t_open_ != ~uint64_t(0) && now_ - t_open_ == at)
     for (unsigned w = 0; w != kCtx; ++w)
       if (ctx_[w].st == W::Active) at_set_ |= 1u << w;
   for (unsigned w = 0; w != kCtx; ++w) {
@@ -1232,6 +1235,7 @@ void Core::decideSlot(const In &in, Out &o) {
   a.op = launch ? kOpLaunch : kOpRestoreAlloc;
   if (k_.grant_static) grantCheck(o, true, false, in, launch ? "launch" : "restore-allocate");
   o.alloc = a;
+  if (launch && t_open_ == ~uint64_t(0)) t_open_ = now_;   // CCV_RAU_DEMOTE=at:
   if (launch) {
     FetLaunch f;
     f.warp = w;

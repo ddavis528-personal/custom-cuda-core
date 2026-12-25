@@ -250,7 +250,7 @@ package ccv_csr_pkg;
 
   // RAU's own words.
   localparam logic [5:0] CSR_RAU_KILL_LIMIT = 6'd4;   // 0x10, rw_idle
-  localparam logic [31:0] CSR_RAU_KILL_LIMIT_RESET = 32'h0000203A;
+  localparam logic [31:0] CSR_RAU_KILL_LIMIT_RESET = 32'h00002082;
   localparam int CSR_RAU_KILL_LIMIT_KILL_LIMIT_LSB = 0, CSR_RAU_KILL_LIMIT_KILL_LIMIT_W = 16;
   localparam logic [5:0] CSR_RAU_KILL_STATUS = 6'd5;   // 0x14, w1c
   localparam logic [31:0] CSR_RAU_KILL_STATUS_RESET = 32'h00000000;

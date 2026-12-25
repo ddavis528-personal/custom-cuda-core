@@ -48,7 +48,17 @@ A push to a working branch takes the scoped gate (OI-95; DA, 2026-10-31):
 sections `tools/gate-scope.py` maps the change to, with those they wait on;
 the generators, the staleness check, the toolchain, lint and the interface
 checks run every time, and schema/, params/, the gate's own tools and any
-path the map does not name run every section. Its result reads `SCOPED
+path the map does not name run every section. Three of the gate's own tools
+are scoped by what changed in them, against the base (Daniel, 2026-12-25:
+tighten the scope wherever possible): a change inside verify.sh's
+`job_<name>()` reaches that section alone, and one in its prelude or
+dispatch every section; a change to lint-rtl.py reaches its runners (s1d,
+ooe_rtl), and check-cg's, check-ngd's or ccv_slang's sections only when it
+touches a definition the names they import reach; a change to gate-scope.py
+is gated by iface and also by the base's own map, so a map change is never
+gated by less than the map before it allowed. rtl/lint/ reaches s1d alone,
+held there by the selftest's fixture guards. Without a base (`--paths`)
+each stays ALL. Its result reads `SCOPED
 PASS`, never `PASS`, and a push still never goes out red.
 Its base is two (Daniel, 2026-12-12): the newest commit the target branches
 hold and the newest release source the push carries (`release_source` in

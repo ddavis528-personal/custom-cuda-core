@@ -41,7 +41,7 @@
 //   csr_credit       out  star      Credit return for the CSR channel.
 //   clk_gated        out  observe   CCV_CHECK only: the block's clock gate is closed this cycle.
 
-localparam int CCV_NUM_CHANNELS = 70;
+localparam int CCV_NUM_CHANNELS = 71;
 
 // fet -> dec, 8/cycle
 localparam int CCV_CH_FET_DEC_INSTR = 0;
@@ -71,118 +71,120 @@ localparam int CCV_CH_OOE_MIU_RETIRE = 11;
 localparam int CCV_CH_OOE_FET_REDIRECT = 12;
 // ooe -> fet, 1/cycle
 localparam int CCV_CH_OOE_FET_CKPT_FREE = 13;
+// fet -> ooe, 4/cycle
+localparam int CCV_CH_FET_OOE_PTGT = 14;
 // miu -> spm, 4/cycle
-localparam int CCV_CH_MIU_SPM_REQ = 14;
+localparam int CCV_CH_MIU_SPM_REQ = 15;
 // spm -> miu, 4/cycle
-localparam int CCV_CH_SPM_MIU_RSP = 15;
+localparam int CCV_CH_SPM_MIU_RSP = 16;
 // miu -> dcu, 4/cycle
-localparam int CCV_CH_MIU_DCU_REQ = 16;
+localparam int CCV_CH_MIU_DCU_REQ = 17;
 // dcu -> miu, 4/cycle
-localparam int CCV_CH_DCU_MIU_RSP = 17;
+localparam int CCV_CH_DCU_MIU_RSP = 18;
 // dcu -> mlc, 1/cycle
-localparam int CCV_CH_DCU_MLC_REQ = 18;
+localparam int CCV_CH_DCU_MLC_REQ = 19;
 // mlc -> dcu, 1/cycle
-localparam int CCV_CH_MLC_DCU_RSP = 19;
+localparam int CCV_CH_MLC_DCU_RSP = 20;
 // mlc -> dcu, 1/cycle
-localparam int CCV_CH_MLC_DCU_PROBE = 20;
+localparam int CCV_CH_MLC_DCU_PROBE = 21;
 // dcu -> mlc, 1/cycle
-localparam int CCV_CH_DCU_MLC_PROBE_ACK = 21;
+localparam int CCV_CH_DCU_MLC_PROBE_ACK = 22;
 // fet -> mlc, 1/cycle
-localparam int CCV_CH_FET_MLC_IFILL = 22;
+localparam int CCV_CH_FET_MLC_IFILL = 23;
 // mlc -> fet, 1/cycle
-localparam int CCV_CH_MLC_FET_IFILL_RSP = 23;
+localparam int CCV_CH_MLC_FET_IFILL_RSP = 24;
 // miu -> fet, 1/cycle
-localparam int CCV_CH_MIU_FET_ITLB = 24;
+localparam int CCV_CH_MIU_FET_ITLB = 25;
 // fet -> miu, 1/cycle
-localparam int CCV_CH_FET_MIU_ITLB_REQ = 25;
+localparam int CCV_CH_FET_MIU_ITLB_REQ = 26;
 // mlc -> exb, 1/cycle
-localparam int CCV_CH_MLC_EXB_REQ = 26;
+localparam int CCV_CH_MLC_EXB_REQ = 27;
 // exb -> mlc, 1/cycle
-localparam int CCV_CH_EXB_MLC_RSP = 27;
+localparam int CCV_CH_EXB_MLC_RSP = 28;
 // exb -> EXTERNAL, 1/cycle
-localparam int CCV_CH_EXB_EXT_OUT = 28;
+localparam int CCV_CH_EXB_EXT_OUT = 29;
 // rau -> fet, 1/cycle
-localparam int CCV_CH_RAU_FET_LAUNCH = 29;
+localparam int CCV_CH_RAU_FET_LAUNCH = 30;
 // rau -> ooe, 1/cycle
-localparam int CCV_CH_RAU_OOE_ALLOC = 30;
+localparam int CCV_CH_RAU_OOE_ALLOC = 31;
 // ooe -> rau, 1/cycle
-localparam int CCV_CH_OOE_RAU_STATUS = 31;
+localparam int CCV_CH_OOE_RAU_STATUS = 32;
 // rau -> ooe, 1/cycle
-localparam int CCV_CH_RAU_OOE_DEMOTE = 32;
+localparam int CCV_CH_RAU_OOE_DEMOTE = 33;
 // ooe -> rau, 1/cycle
-localparam int CCV_CH_OOE_RAU_DRAINED = 33;
+localparam int CCV_CH_OOE_RAU_DRAINED = 34;
 // rau -> rcu, 1/cycle
-localparam int CCV_CH_RAU_RCU_MIG = 34;
+localparam int CCV_CH_RAU_RCU_MIG = 35;
 // ooe -> rcu, 1/cycle
-localparam int CCV_CH_OOE_RCU_MAP = 35;
+localparam int CCV_CH_OOE_RCU_MAP = 36;
 // rcu -> pca, 1/cycle
-localparam int CCV_CH_RCU_PCA_MIG = 36;
+localparam int CCV_CH_RCU_PCA_MIG = 37;
 // pca -> rcu, 1/cycle
-localparam int CCV_CH_PCA_RCU_MIG = 37;
+localparam int CCV_CH_PCA_RCU_MIG = 38;
 // fet -> pca, 1/cycle
-localparam int CCV_CH_FET_PCA_MIG = 38;
+localparam int CCV_CH_FET_PCA_MIG = 39;
 // pca -> fet, 1/cycle
-localparam int CCV_CH_PCA_FET_MIG = 39;
+localparam int CCV_CH_PCA_FET_MIG = 40;
 // rau -> fet, 1/cycle
-localparam int CCV_CH_RAU_FET_MIG = 40;
+localparam int CCV_CH_RAU_FET_MIG = 41;
 // pca -> rau, 1/cycle
-localparam int CCV_CH_PCA_RAU_MIG_DONE = 41;
+localparam int CCV_CH_PCA_RAU_MIG_DONE = 42;
 // rau -> pca, 1/cycle
-localparam int CCV_CH_RAU_PCA_MIG = 42;
+localparam int CCV_CH_RAU_PCA_MIG = 43;
 // miu -> rau, 1/cycle
-localparam int CCV_CH_MIU_RAU_READY = 43;
+localparam int CCV_CH_MIU_RAU_READY = 44;
 // rau -> miu, 1/cycle
-localparam int CCV_CH_RAU_MIU_CTA = 44;
+localparam int CCV_CH_RAU_MIU_CTA = 45;
 // ooe -> syu, 1/cycle
-localparam int CCV_CH_OOE_SYU_BAR = 45;
+localparam int CCV_CH_OOE_SYU_BAR = 46;
 // syu -> ooe, 1/cycle
-localparam int CCV_CH_SYU_OOE_REL = 46;
+localparam int CCV_CH_SYU_OOE_REL = 47;
 // syu -> fet, 1/cycle
-localparam int CCV_CH_SYU_FET_REL = 47;
+localparam int CCV_CH_SYU_FET_REL = 48;
 // syu -> rau, 1/cycle
-localparam int CCV_CH_SYU_RAU_READY = 48;
+localparam int CCV_CH_SYU_RAU_READY = 49;
 // syu -> cru, 1/cycle
-localparam int CCV_CH_SYU_CRU_WAIT = 49;
+localparam int CCV_CH_SYU_CRU_WAIT = 50;
 // rau -> syu, 1/cycle
-localparam int CCV_CH_RAU_SYU_ALLOC = 50;
+localparam int CCV_CH_RAU_SYU_ALLOC = 51;
 // ooe -> cru, 1/cycle
-localparam int CCV_CH_OOE_CRU_FAULT = 51;
+localparam int CCV_CH_OOE_CRU_FAULT = 52;
 // dcu -> cru, 1/cycle
-localparam int CCV_CH_DCU_CRU_ERR = 52;
+localparam int CCV_CH_DCU_CRU_ERR = 53;
 // cru -> dcu, 1/cycle
-localparam int CCV_CH_CRU_DCU_CFG = 53;
+localparam int CCV_CH_CRU_DCU_CFG = 54;
 // dcu -> cru, 1/cycle
-localparam int CCV_CH_DCU_CRU_CFG_RSP = 54;
+localparam int CCV_CH_DCU_CRU_CFG_RSP = 55;
 // pca -> cru, 1/cycle
-localparam int CCV_CH_PCA_CRU_ERR = 55;
+localparam int CCV_CH_PCA_CRU_ERR = 56;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_CFG = 56;
+localparam int CCV_CH_CRU_RAU_CFG = 57;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_GRID = 57;
+localparam int CCV_CH_CRU_RAU_GRID = 58;
 // rau -> cru, 1/cycle
-localparam int CCV_CH_RAU_CRU_GRID_EVT = 58;
+localparam int CCV_CH_RAU_CRU_GRID_EVT = 59;
 // rau -> spm, 1/cycle
-localparam int CCV_CH_RAU_SPM_ZERO = 59;
+localparam int CCV_CH_RAU_SPM_ZERO = 60;
 // spm -> rau, 1/cycle
-localparam int CCV_CH_SPM_RAU_ZERO_DONE = 60;
+localparam int CCV_CH_SPM_RAU_ZERO_DONE = 61;
 // miu -> rau, 1/cycle
-localparam int CCV_CH_MIU_RAU_DRAIN = 61;
+localparam int CCV_CH_MIU_RAU_DRAIN = 62;
 // cru -> fet, 1/cycle
-localparam int CCV_CH_CRU_FET_INVAL = 62;
+localparam int CCV_CH_CRU_FET_INVAL = 63;
 // fet -> cru, 1/cycle
-localparam int CCV_CH_FET_CRU_INVAL_DONE = 63;
+localparam int CCV_CH_FET_CRU_INVAL_DONE = 64;
 // cru -> miu, 1/cycle
-localparam int CCV_CH_CRU_MIU_INVAL = 64;
+localparam int CCV_CH_CRU_MIU_INVAL = 65;
 // miu -> cru, 1/cycle
-localparam int CCV_CH_MIU_CRU_INVAL_DONE = 65;
+localparam int CCV_CH_MIU_CRU_INVAL_DONE = 66;
 // EXTERNAL -> exb, 1/cycle
-localparam int CCV_CH_EXT_EXB_IN = 66;
+localparam int CCV_CH_EXT_EXB_IN = 67;
 // dcu -> miu, 4/cycle
-localparam int CCV_CH_DCU_MIU_FILL_NTC = 67;
+localparam int CCV_CH_DCU_MIU_FILL_NTC = 68;
 // dcu -> miu, 1/cycle
-localparam int CCV_CH_DCU_MIU_CRED = 68;
+localparam int CCV_CH_DCU_MIU_CRED = 69;
 // miu -> ooe, 4/cycle
-localparam int CCV_CH_MIU_OOE_CMPL_HINT = 69;
+localparam int CCV_CH_MIU_OOE_CMPL_HINT = 70;
 
 // Payload structs, for channels whose every field has a
 // decided width. A channel missing one generates no struct --
@@ -428,6 +430,13 @@ typedef struct packed {
 typedef struct packed {
   logic [ccv_params_pkg::CCV_TIER1_WARPS*ccv_prov_pkg::CCV_P_BR_CKPTS-1:0] free_mask;
 } ccv_ooe_fet_ckpt_free_t;
+
+typedef struct packed {
+  logic [ccv_params_pkg::CCV_W_TIER1_ID-1:0]     tier1_id;
+  logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
+  logic [ccv_prov_pkg::CCV_P_W_CKPT_ID-1:0]      checkpoint_id;
+  logic [ccv_params_pkg::CCV_W_PC_WINDOW-1:0]    target;
+} ccv_fet_ooe_ptgt_t;
 
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_SPM-1:0]  req_id;
@@ -840,11 +849,11 @@ localparam int CCV_PORTS_CRU = 13;  // 8 in, 5 out
 localparam int CCV_PORTS_DCU = 11;  // 4 in, 7 out
 localparam int CCV_PORTS_DEC = 2;  // 1 in, 1 out
 localparam int CCV_PORTS_EXB = 4;  // 2 in, 2 out
-localparam int CCV_PORTS_FET = 15;  // 10 in, 5 out
+localparam int CCV_PORTS_FET = 16;  // 10 in, 6 out
 localparam int CCV_PORTS_LANE = 2;  // 1 in, 1 out
 localparam int CCV_PORTS_MIU = 19;  // 10 in, 9 out
 localparam int CCV_PORTS_MLC = 8;  // 4 in, 4 out
-localparam int CCV_PORTS_OOE = 18;  // 7 in, 11 out
+localparam int CCV_PORTS_OOE = 19;  // 8 in, 11 out
 localparam int CCV_PORTS_PCA = 7;  // 3 in, 4 out
 localparam int CCV_PORTS_RAU = 19;  // 9 in, 10 out
 localparam int CCV_PORTS_RCU = 10;  // 6 in, 4 out

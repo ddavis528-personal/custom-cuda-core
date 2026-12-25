@@ -1,7 +1,7 @@
-# Snapshot snapshot-2026-12-24-40eaa31
+# Snapshot snapshot-2026-12-25-06245ba
 
 **A generated, read-only snapshot. Do not edit or merge it.** The source
-is `ccr-b38c7f66-le34d0` at `40eaa31b40fdd76959e6c317c9fed0d3c6160b37`, and this branch is rebuilt from source by
+is `ccr-b38c7f66-le34d0` at `06245bab4a0b3f9d31f675043df837420787e914`, and this branch is rebuilt from source by
 `tools/make-release.sh`; nothing here flows back.
 
 **Start with [`docs/walkthrough.md`](docs/walkthrough.md):** one kernel
@@ -24,8 +24,8 @@ What is here beyond the source tree at that commit:
 
 | | |
 |---|---|
-| Source | `ccr-b38c7f66-le34d0` @ `40eaa31b40fdd76959e6c317c9fed0d3c6160b37` |
-| Built | 2026-12-24 (UTC) |
+| Source | `ccr-b38c7f66-le34d0` @ `06245bab4a0b3f9d31f675043df837420787e914` |
+| Built | 2026-12-25 (UTC) |
 | Gate | `tools/verify.sh`: PASS |
 | Compiler snapshot | custom-cuda-complier `release` @ `b79c766945e148480ea9161329443cfb2f22e108` (source `57f6e67d5aadfcdf4aca5a57b5f8fc2a91d9deb8`) |
 | Verilator | Verilator 5.052 2026-09-05 rev v5.052 |
@@ -36,563 +36,563 @@ What is here beyond the source tree at that commit:
 
 | Kernel | Result |
 |---|---|
-| `addrhigh` | `name=addrhigh finished=1 cycles=1258 from_fetch=186 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/70 violations=0` |
-| `addrlimit` | `name=addrlimit finished=1 cycles=1269 from_fetch=197 retired=5 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/70 violations=0` |
-| `addrneg` | `name=addrneg finished=1 cycles=1256 from_fetch=184 retired=1 issue_groups=2 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=30/70 violations=0` |
-| `atom` | `name=atom finished=1 cycles=10039 from_fetch=8967 retired=29 issue_groups=29 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `atomf` | `name=atomf finished=1 cycles=5850 from_fetch=4778 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `atomhold` | `name=atomhold finished=1 cycles=3353 from_fetch=2281 retired=22 issue_groups=22 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `atomkill` | `name=atomkill finished=1 cycles=12553 from_fetch=11481 retired=1652 issue_groups=1652 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=52/70 violations=0` |
-| `bankgrp` | `name=bankgrp finished=1 cycles=1309 from_fetch=237 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `banklose8` | `name=banklose8 finished=1 cycles=1399 from_fetch=327 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `barinitf` | `name=barinitf finished=1 cycles=1260 from_fetch=188 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/70 violations=0` |
-| `borrow` | `name=borrow finished=1 cycles=1276 from_fetch=204 retired=7 issue_groups=7 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/70 violations=0` |
-| `brs` | `name=brs finished=1 cycles=1272 from_fetch=200 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `byp` | `name=byp finished=1 cycles=1303 from_fetch=231 retired=14 issue_groups=14 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `callret` | `name=callret finished=1 cycles=1455 from_fetch=383 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/70 violations=0` |
-| `cas` | `name=cas finished=1 cycles=8217 from_fetch=7145 retired=56 issue_groups=56 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `chains` | `name=chains finished=1 cycles=1269 from_fetch=197 retired=29 issue_groups=29 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/70 violations=0` |
-| `coll` | `name=coll finished=1 cycles=1251 from_fetch=179 retired=24 issue_groups=24 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/70 violations=0` |
-| `contend` | `name=contend finished=1 cycles=6723 from_fetch=5651 retired=7104 issue_groups=7104 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `div` | `name=div finished=1 cycles=2151 from_fetch=1079 retired=144 issue_groups=144 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `divchw` | `name=divchw finished=1 cycles=1290 from_fetch=218 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=28/70 violations=0` |
-| `divtail` | `name=divtail finished=1 cycles=1815 from_fetch=743 retired=96 issue_groups=96 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `divtail2` | `name=divtail2 finished=1 cycles=2691 from_fetch=1619 retired=366 issue_groups=366 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `fence` | `name=fence finished=1 cycles=1259 from_fetch=187 retired=7 issue_groups=7 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `gather` | `name=gather finished=1 cycles=1462 from_fetch=390 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `hit` | `name=hit finished=1 cycles=1414 from_fetch=342 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `lanectx` | `name=lanectx finished=1 cycles=1246 from_fetch=174 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/70 violations=0` |
-| `lanectx2` | `name=lanectx2 finished=1 cycles=1373 from_fetch=301 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/70 violations=0` |
-| `late` | `name=late finished=1 cycles=1364 from_fetch=292 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `ldpar` | `name=ldpar finished=1 cycles=1349 from_fetch=277 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `lnorm1` | `name=lnorm1 finished=1 cycles=3902 from_fetch=2830 retired=526 issue_groups=526 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=44/70 violations=0` |
-| `localsp` | `name=localsp finished=1 cycles=1524 from_fetch=452 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `loop` | `name=loop finished=1 cycles=4015 from_fetch=2943 retired=407 issue_groups=407 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `merge` | `name=merge finished=1 cycles=1244 from_fetch=172 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/70 violations=0` |
-| `missrun` | `name=missrun finished=1 cycles=1306 from_fetch=234 retired=28 issue_groups=28 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `mload` | `name=mload finished=1 cycles=1296 from_fetch=224 retired=11 issue_groups=11 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `mlp` | `name=mlp finished=1 cycles=1311 from_fetch=239 retired=21 issue_groups=21 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `mwmiss` | `name=mwmiss finished=1 cycles=1691 from_fetch=619 retired=88 issue_groups=88 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `narrowadd` | `name=narrowadd finished=1 cycles=1424 from_fetch=352 retired=21 issue_groups=21 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `pgcross` | `name=pgcross finished=1 cycles=1357 from_fetch=285 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `pguard` | `name=pguard finished=1 cycles=1263 from_fetch=191 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/70 violations=0` |
-| `plog` | `name=plog finished=1 cycles=1244 from_fetch=172 retired=11 issue_groups=11 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/70 violations=0` |
-| `pmovdiv` | `name=pmovdiv finished=1 cycles=1277 from_fetch=205 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=28/70 violations=0` |
-| `predkill` | `name=predkill finished=1 cycles=2423 from_fetch=1351 retired=23 issue_groups=24 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `predlane` | `name=predlane finished=1 cycles=2105 from_fetch=1033 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `predmerge` | `name=predmerge finished=1 cycles=2118 from_fetch=1046 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `predspill` | `name=predspill finished=1 cycles=2150 from_fetch=1078 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `predswap` | `name=predswap finished=1 cycles=2383 from_fetch=1311 retired=46 issue_groups=46 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `privwin` | `name=privwin finished=1 cycles=1373 from_fetch=301 retired=52 issue_groups=52 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `provswap` | `name=provswap finished=1 cycles=3264 from_fetch=2192 retired=978 issue_groups=978 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=53/70 violations=0` |
-| `retmiss` | `name=retmiss finished=1 cycles=1387 from_fetch=315 retired=19 issue_groups=19 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `roconst` | `name=roconst finished=1 cycles=1251 from_fetch=179 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/70 violations=0` |
-| `rogated` | `name=rogated finished=1 cycles=1271 from_fetch=199 retired=7 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/70 violations=0` |
-| `rokill` | `name=rokill finished=1 cycles=1665 from_fetch=593 retired=41 issue_groups=4536 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=32/70 violations=0` |
-| `rokilllane` | `name=rokilllane finished=1 cycles=2774 from_fetch=1702 retired=924 issue_groups=10674 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=32/70 violations=0` |
-| `rolaunch` | `name=rolaunch finished=1 cycles=1249 from_fetch=177 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/70 violations=0` |
-| `rolimit` | `name=rolimit finished=1 cycles=1251 from_fetch=179 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/70 violations=0` |
-| `roload` | `name=roload finished=1 cycles=1289 from_fetch=217 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `rope` | `name=rope finished=1 cycles=2031 from_fetch=959 retired=354 issue_groups=354 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `ropediv` | `name=ropediv finished=1 cycles=2210 from_fetch=1138 retired=203 issue_groups=203 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `sel` | `name=sel finished=1 cycles=1253 from_fetch=181 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/70 violations=0` |
-| `sized` | `name=sized finished=1 cycles=2121 from_fetch=1049 retired=25 issue_groups=25 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `slotform` | `name=slotform finished=1 cycles=1603 from_fetch=531 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `spinwait` | `name=spinwait finished=1 cycles=3229 from_fetch=2157 retired=211 issue_groups=211 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `spmbank` | `name=spmbank finished=1 cycles=1359 from_fetch=287 retired=13 issue_groups=13 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/70 violations=0` |
-| `spmlast` | `name=spmlast finished=1 cycles=1383 from_fetch=311 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/70 violations=0` |
-| `spmrmw` | `name=spmrmw finished=1 cycles=1334 from_fetch=262 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/70 violations=0` |
-| `srd` | `name=srd finished=1 cycles=1246 from_fetch=174 retired=6 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/70 violations=0` |
-| `stall` | `name=stall finished=1 cycles=1745 from_fetch=673 retired=116 issue_groups=116 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `stream` | `name=stream finished=1 cycles=4380 from_fetch=3308 retired=1776 issue_groups=1776 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=53/70 violations=0` |
-| `swap` | `name=swap finished=1 cycles=2001 from_fetch=929 retired=174 issue_groups=174 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=52/70 violations=0` |
-| `transp4` | `name=transp4 finished=1 cycles=2403 from_fetch=1331 retired=976 issue_groups=976 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=44/70 violations=0` |
-| `unal` | `name=unal finished=1 cycles=1341 from_fetch=269 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
-| `vadd` | `name=vadd finished=1 cycles=1361 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `vadd4` | `name=vadd4 finished=1 cycles=1751 from_fetch=679 retired=68 issue_groups=68 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `vadd6` | `name=vadd6 finished=1 cycles=2007 from_fetch=935 retired=102 issue_groups=102 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `vaddslow` | `name=vaddslow finished=1 cycles=1736 from_fetch=664 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0` |
-| `wait` | `name=wait finished=1 cycles=1305 from_fetch=233 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/70 violations=0` |
-| `waypred` | `name=waypred finished=1 cycles=1416 from_fetch=344 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/70 violations=0` |
-| `winbank` | `name=winbank finished=1 cycles=1309 from_fetch=237 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/70 violations=0` |
+| `addrhigh` | `name=addrhigh finished=1 cycles=1260 from_fetch=186 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/71 violations=0` |
+| `addrlimit` | `name=addrlimit finished=1 cycles=1271 from_fetch=197 retired=5 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/71 violations=0` |
+| `addrneg` | `name=addrneg finished=1 cycles=1258 from_fetch=184 retired=1 issue_groups=2 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=30/71 violations=0` |
+| `atom` | `name=atom finished=1 cycles=10041 from_fetch=8967 retired=29 issue_groups=29 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `atomf` | `name=atomf finished=1 cycles=5852 from_fetch=4778 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `atomhold` | `name=atomhold finished=1 cycles=3355 from_fetch=2281 retired=22 issue_groups=22 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `atomkill` | `name=atomkill finished=1 cycles=12555 from_fetch=11481 retired=1652 issue_groups=1652 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=52/71 violations=0` |
+| `bankgrp` | `name=bankgrp finished=1 cycles=1311 from_fetch=237 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `banklose8` | `name=banklose8 finished=1 cycles=1401 from_fetch=327 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `barinitf` | `name=barinitf finished=1 cycles=1262 from_fetch=188 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/71 violations=0` |
+| `borrow` | `name=borrow finished=1 cycles=1278 from_fetch=204 retired=7 issue_groups=7 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/71 violations=0` |
+| `brs` | `name=brs finished=1 cycles=1274 from_fetch=200 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `byp` | `name=byp finished=1 cycles=1305 from_fetch=231 retired=14 issue_groups=14 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `callret` | `name=callret finished=1 cycles=1457 from_fetch=383 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/71 violations=0` |
+| `cas` | `name=cas finished=1 cycles=8219 from_fetch=7145 retired=56 issue_groups=56 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `chains` | `name=chains finished=1 cycles=1271 from_fetch=197 retired=29 issue_groups=29 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/71 violations=0` |
+| `coll` | `name=coll finished=1 cycles=1253 from_fetch=179 retired=24 issue_groups=24 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/71 violations=0` |
+| `contend` | `name=contend finished=1 cycles=7329 from_fetch=6255 retired=7104 issue_groups=7104 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `div` | `name=div finished=1 cycles=2153 from_fetch=1079 retired=144 issue_groups=144 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `divchw` | `name=divchw finished=1 cycles=1292 from_fetch=218 retired=5 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=28/71 violations=0` |
+| `divtail` | `name=divtail finished=1 cycles=1817 from_fetch=743 retired=96 issue_groups=96 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `divtail2` | `name=divtail2 finished=1 cycles=2693 from_fetch=1619 retired=366 issue_groups=366 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `fence` | `name=fence finished=1 cycles=1261 from_fetch=187 retired=7 issue_groups=7 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `gather` | `name=gather finished=1 cycles=1464 from_fetch=390 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `hit` | `name=hit finished=1 cycles=1416 from_fetch=342 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `lanectx` | `name=lanectx finished=1 cycles=1248 from_fetch=174 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/71 violations=0` |
+| `lanectx2` | `name=lanectx2 finished=1 cycles=1375 from_fetch=301 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/71 violations=0` |
+| `late` | `name=late finished=1 cycles=1366 from_fetch=292 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `ldpar` | `name=ldpar finished=1 cycles=1351 from_fetch=277 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `lnorm1` | `name=lnorm1 finished=1 cycles=3906 from_fetch=2832 retired=526 issue_groups=526 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=44/71 violations=0` |
+| `localsp` | `name=localsp finished=1 cycles=1526 from_fetch=452 retired=40 issue_groups=40 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `loop` | `name=loop finished=1 cycles=4017 from_fetch=2943 retired=407 issue_groups=407 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `merge` | `name=merge finished=1 cycles=1246 from_fetch=172 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/71 violations=0` |
+| `missrun` | `name=missrun finished=1 cycles=1308 from_fetch=234 retired=28 issue_groups=28 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `mload` | `name=mload finished=1 cycles=1298 from_fetch=224 retired=11 issue_groups=11 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `mlp` | `name=mlp finished=1 cycles=1313 from_fetch=239 retired=21 issue_groups=21 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `mwmiss` | `name=mwmiss finished=1 cycles=1693 from_fetch=619 retired=88 issue_groups=88 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `narrowadd` | `name=narrowadd finished=1 cycles=1426 from_fetch=352 retired=21 issue_groups=21 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `pgcross` | `name=pgcross finished=1 cycles=1359 from_fetch=285 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `pguard` | `name=pguard finished=1 cycles=1265 from_fetch=191 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/71 violations=0` |
+| `plog` | `name=plog finished=1 cycles=1246 from_fetch=172 retired=11 issue_groups=11 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=27/71 violations=0` |
+| `pmovdiv` | `name=pmovdiv finished=1 cycles=1279 from_fetch=205 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=28/71 violations=0` |
+| `predkill` | `name=predkill finished=1 cycles=2425 from_fetch=1351 retired=23 issue_groups=24 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `predlane` | `name=predlane finished=1 cycles=2107 from_fetch=1033 retired=10 issue_groups=10 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `predmerge` | `name=predmerge finished=1 cycles=2120 from_fetch=1046 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `predspill` | `name=predspill finished=1 cycles=2152 from_fetch=1078 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `predswap` | `name=predswap finished=1 cycles=2385 from_fetch=1311 retired=46 issue_groups=46 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `privwin` | `name=privwin finished=1 cycles=1375 from_fetch=301 retired=52 issue_groups=52 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `provswap` | `name=provswap finished=1 cycles=3266 from_fetch=2192 retired=978 issue_groups=978 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=53/71 violations=0` |
+| `retmiss` | `name=retmiss finished=1 cycles=1389 from_fetch=315 retired=19 issue_groups=19 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `roconst` | `name=roconst finished=1 cycles=1253 from_fetch=179 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/71 violations=0` |
+| `rogated` | `name=rogated finished=1 cycles=1273 from_fetch=199 retired=7 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/71 violations=0` |
+| `rokill` | `name=rokill finished=1 cycles=1667 from_fetch=593 retired=41 issue_groups=4536 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=32/71 violations=0` |
+| `rokilllane` | `name=rokilllane finished=1 cycles=2776 from_fetch=1702 retired=924 issue_groups=10674 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=32/71 violations=0` |
+| `rolaunch` | `name=rolaunch finished=1 cycles=1251 from_fetch=177 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=29/71 violations=0` |
+| `rolimit` | `name=rolimit finished=1 cycles=1253 from_fetch=179 retired=4 issue_groups=5 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=31/71 violations=0` |
+| `roload` | `name=roload finished=1 cycles=1291 from_fetch=217 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `rope` | `name=rope finished=1 cycles=2040 from_fetch=966 retired=354 issue_groups=354 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `ropediv` | `name=ropediv finished=1 cycles=2212 from_fetch=1138 retired=203 issue_groups=203 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `sel` | `name=sel finished=1 cycles=1255 from_fetch=181 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/71 violations=0` |
+| `sized` | `name=sized finished=1 cycles=2123 from_fetch=1049 retired=25 issue_groups=25 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `slotform` | `name=slotform finished=1 cycles=1606 from_fetch=532 retired=12 issue_groups=12 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `spinwait` | `name=spinwait finished=1 cycles=3231 from_fetch=2157 retired=211 issue_groups=211 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `spmbank` | `name=spmbank finished=1 cycles=1361 from_fetch=287 retired=13 issue_groups=13 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/71 violations=0` |
+| `spmlast` | `name=spmlast finished=1 cycles=1385 from_fetch=311 retired=16 issue_groups=16 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/71 violations=0` |
+| `spmrmw` | `name=spmrmw finished=1 cycles=1336 from_fetch=262 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=41/71 violations=0` |
+| `srd` | `name=srd finished=1 cycles=1248 from_fetch=174 retired=6 issue_groups=6 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=36/71 violations=0` |
+| `stall` | `name=stall finished=1 cycles=1747 from_fetch=673 retired=116 issue_groups=116 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `stream` | `name=stream finished=1 cycles=4464 from_fetch=3390 retired=1776 issue_groups=1776 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=53/71 violations=0` |
+| `swap` | `name=swap finished=1 cycles=2003 from_fetch=929 retired=174 issue_groups=174 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=52/71 violations=0` |
+| `transp4` | `name=transp4 finished=1 cycles=2408 from_fetch=1334 retired=976 issue_groups=976 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=44/71 violations=0` |
+| `unal` | `name=unal finished=1 cycles=1343 from_fetch=269 retired=9 issue_groups=9 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
+| `vadd` | `name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `vadd4` | `name=vadd4 finished=1 cycles=1750 from_fetch=676 retired=68 issue_groups=68 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `vadd6` | `name=vadd6 finished=1 cycles=2006 from_fetch=932 retired=102 issue_groups=102 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `vaddslow` | `name=vaddslow finished=1 cycles=1738 from_fetch=664 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0` |
+| `wait` | `name=wait finished=1 cycles=1309 from_fetch=235 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=37/71 violations=0` |
+| `waypred` | `name=waypred finished=1 cycles=1418 from_fetch=344 retired=18 issue_groups=18 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=38/71 violations=0` |
+| `winbank` | `name=winbank finished=1 cycles=1311 from_fetch=237 retired=8 issue_groups=8 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=39/71 violations=0` |
 
 ## Manifest of release/
 
 ```
-6c5232550d29e5322614147e55dcd8e60a8dcb5ce978b8eaabb9070df6caf91e  release/kernels/addrhigh.by_instr.json.gz
-aa4b6740c9bc40b9478766b57cb960b2d915c74a72ccab3b27f67881a1a4897a  release/kernels/addrhigh.by_unit.json.gz
-e4e44449747c0bca2ecaf6312c43a40d69e87071e727f680caf8005c4596540a  release/kernels/addrhigh.ccvtrace
-9c24511c722dba78cc745b22f77583b3c1c87ea6adb50f2022034a6640caaebc  release/kernels/addrhigh.log
+55a361301ce5353a17b97ae66541b14f13bcffc8912838301a23acc507130cf6  release/kernels/addrhigh.by_instr.json.gz
+95237c968f0b905f6a6394d20ddd6c44f1591e19d8b0fa0b64026c609a617fb6  release/kernels/addrhigh.by_unit.json.gz
+38a1c6bfb2ba065396b66ed95f77044f120dcc9e43c86c1771a766aa494dbc27  release/kernels/addrhigh.ccvtrace
+a814cb947b5d5d1db28fa6206f9a39f45750a92e3da0aede918885cb282573f0  release/kernels/addrhigh.log
 569f2e22883fad5f0956c57ec734e6afbdd4b8a854e50277425172d6c0cbd766  release/kernels/addrhigh.oracle.jsonl
-f3cfb045b26c8c7e867e81e20644bbe7036c92311fac9169c7d32b75634c65b3  release/kernels/addrhigh.sv-hosted.log
-d00c789f04d0125f471d22f653725d057d3368653291c4eb5cee43b9465b3099  release/kernels/addrlimit.by_instr.json
-cc874a5407a6d126674b173fded2184249e13f7216706c284e4cd44c6e6eb00e  release/kernels/addrlimit.by_unit.json
-a55c5bb8864d10ecad85eaf4bd6e0bf960a4c7197df13a97f357d3cd841ea524  release/kernels/addrlimit.ccvtrace
-bac9d8d138d2d4047621666e3acdedfabe069ef5e7b9912c81559e99dc147afa  release/kernels/addrlimit.log
+c076aed0d2c78ae506f4c34351b55064c89010b8e627251a2ea29da677ca2de5  release/kernels/addrhigh.sv-hosted.log
+076e38a30bba9174b2b92bfd2846b86fe6531e759022fc2012eccb85ee323465  release/kernels/addrlimit.by_instr.json
+dd95f2e8dca182cd5cbe87a64022f793427d2959746e1af4926a8c8d55fc26db  release/kernels/addrlimit.by_unit.json
+175df361dd6d03b456006c5226a508a26743778c61a3c6ee22b831a69104ae5d  release/kernels/addrlimit.ccvtrace
+a595194f2c889b32c08ddff355d15b70e179465b5cdc547cdb0eb8a594335b18  release/kernels/addrlimit.log
 bc660b0b40359a2c5a2478cb0eb4950b73fd22db50ea76b80052bc195a1920f4  release/kernels/addrlimit.oracle.jsonl
-e22ede227f81acb125f25d00bea1c85f28aa7c9d613382fde1a0346518aec3c4  release/kernels/addrlimit.sv-hosted.log
-d1324a8a0f212292d6234d4a6b8951995d3242b98d5b920d7039b629d37bac0a  release/kernels/addrneg.by_instr.json
-8fe05b2dd05cbd69d7440995f3712579855d01cbd7ec944c82feeea568841811  release/kernels/addrneg.by_unit.json
-97eaf90b50462c445c2db086ff57d2f6e715b0d129a86b3d308b400f8fb924a9  release/kernels/addrneg.ccvtrace
-21b11a824849b74fc89484bb5768a1a567fd96409fb5fe344c37be0d49d0eb2d  release/kernels/addrneg.log
+4d650bf200d5554477fdd969467e5f7cda16b496629e0ab44e7e274d71658cc2  release/kernels/addrlimit.sv-hosted.log
+7c2baa64c31a88353a459ecd2056b2fdc2774cbcc5908f0487751477182038ef  release/kernels/addrneg.by_instr.json
+0b131a67a6fd676f75266948d0cc3dcd8614652d461c2f4d7efd797c59fa3232  release/kernels/addrneg.by_unit.json
+3ebb9539bf12d6722ac502fbc4738aeae8fe7f2eca29ab84ff719fa98b4e13be  release/kernels/addrneg.ccvtrace
+513f61682a37e484a296f2071974f6438e0cd84fba1818d0c50a03201f1245ee  release/kernels/addrneg.log
 16f5b0707ae44492a1efd67bb9dd38a7e79a7bbd354fa9207b9e7d150ff2f107  release/kernels/addrneg.oracle.jsonl
-1b0d495b088bab3b3090193250bafe60fc7f84b306c08b44caa675f297cb8b0f  release/kernels/addrneg.sv-hosted.log
-b4747ba6fb7c7e21e5044cf332770eb884f95bcac130af4d075b32f9bb77c340  release/kernels/atom.by_instr.json.gz
-03177e191f7cc0ec1807f3ce2976eec17d2297b5c1ac010f5ae6f8fba69c5da7  release/kernels/atom.by_unit.json.gz
-063cb4a5fb5aaeae0be73e953c2bf8a069c7dfa0939ba8a9e01c8404180ab06a  release/kernels/atom.ccvtrace.gz
-e53bfc0ae9f22ebfdba936cd814a0be461ee347e5afe7f99f4bf2eb95bf2cb45  release/kernels/atom.log
+81cb7f1714b7e4c662c19bbf12c14ae7ba4d66e992dc9417e2e0016877e6ef25  release/kernels/addrneg.sv-hosted.log
+fd5622dd2afa7452d4d5ad5b62075c376b77551ca03d9541be24b61c3dc27852  release/kernels/atom.by_instr.json.gz
+1af6467fee8f7e971822ac0cec150c0b81a25ec3a474890b07b8baf9e43d55d2  release/kernels/atom.by_unit.json.gz
+e2a272f8245255a35a027a78a7db854d0392a5910a9c92ab7c3b93b0f31990f9  release/kernels/atom.ccvtrace.gz
+f5c797e49982a83cef9c6b67c3eb6a35c1bc3415860f4942f3795cac542600f1  release/kernels/atom.log
 504f5b6e9d25114dc35f2c70b21bb7b3f3c508c691de12dc0e87d12a74285361  release/kernels/atom.oracle.jsonl
-6c8ee747b0d6e6b9afdfc4fe422a96276dad84296fd7c33454950f5edeb71935  release/kernels/atom.sv-hosted.log
-8742b191819af0faca840ef6cc5b6d8d447ddfd5244a6a25baa46e27c6c76728  release/kernels/atomf.by_instr.json.gz
-9bcd9439b4317cce0e2ce30465465bfc4946dc419f8d00aa1ca45f614f1726ae  release/kernels/atomf.by_unit.json.gz
-71143fcc84ce7fb4f9ba869f5e4b8155c688e65f31f30d1433a18768abb97962  release/kernels/atomf.ccvtrace.gz
-3ad70f052912215ffb37d401d3d0364118167f98a84278dfb85afcc8441753ff  release/kernels/atomf.log
+205b20d3b462f7613aea6c9e92b756363a8e2100353848497bd15bcc735e31ff  release/kernels/atom.sv-hosted.log
+12aa1196f70c1385c93814d57b9e4051df79f3154c3d9586404ecefcfc6d01ea  release/kernels/atomf.by_instr.json.gz
+1285077b46ead547d605d3553408a01d6003e6872ed8a6f0b8446472de0aebbc  release/kernels/atomf.by_unit.json.gz
+ccd1a573b221f1b17065bf10abb50d19830bca674f35f48982337609e21375c0  release/kernels/atomf.ccvtrace.gz
+ba651f76e71b7d9c9835f15cc68c23a112a5b69c6c876dbd7529c73f0150a4de  release/kernels/atomf.log
 cfd1179edf4061a33ab2f75d7a6dec61decfe629000198189a7bfc2647b34238  release/kernels/atomf.oracle.jsonl
-f24f441721eecde37309df0a38e924208621de1c34491f85f235bd4b76dee602  release/kernels/atomf.sv-hosted.log
-8bc5c20e26f2d9984534129de9b8bb7d2aeb14621b0d5d93dc7778aa7d746d04  release/kernels/atomhold.by_instr.json.gz
-0a39a57724e526f874f07fda1a1688ca61f800f396e36e2a0175278a4de8f01d  release/kernels/atomhold.by_unit.json.gz
-5b8891a46139984a64e72777a6dedc72c5acf12d09aa985c32726099a0578674  release/kernels/atomhold.ccvtrace.gz
-d3b3abb07ae31f5f1cc035d625cbaa3df0ef8db4ee6bf64be28e51abd05b3157  release/kernels/atomhold.log
+3c0ee40b6864a9da217a10bc657b6cf8cde643605f80dc7027720c9f6fe40181  release/kernels/atomf.sv-hosted.log
+a6566797527fc08e64e5f1c9e69a2f01af70a56a1915b476d3bcb2f3988212ae  release/kernels/atomhold.by_instr.json.gz
+f7cea79aff2dc83ad4c5bafd76eef955dda9cd9cefe52cb4371de6bc75e0991e  release/kernels/atomhold.by_unit.json.gz
+09bebcf473d89676f0af8db49e6fbb8610e67a8cf0460798b53de37c1668da45  release/kernels/atomhold.ccvtrace.gz
+8fc7f49f24c92866440293f336a6f9fa515566ec7c1ae2e4b901ec22df7d69e1  release/kernels/atomhold.log
 e6e55bb546b3d5c962af209523efaef5bba08f2ec62d4796630670677de643f2  release/kernels/atomhold.oracle.jsonl
-d5413ab3ff6150b06ad273aa4d908cad533b7cdaa34bec84327faff71627334b  release/kernels/atomhold.sv-hosted.log
-e92bef6c9dc954a64ffebc8dc276cf657992e65c071ded0f4d8affa4d3d4d3c2  release/kernels/atomkill.by_instr.json.gz
-4b9011d61657bfee101349b20fe8530a63c988fb3e13f812b59e36d618243088  release/kernels/atomkill.by_unit.json.gz
-ead8d066aa33e25a91c81c782a895c5622da913310871a453511682e8b27a197  release/kernels/atomkill.ccvtrace.gz
-baf6ee23b1e51bd92559828e1223df662dc3dcbb93c37c52133792765309ae69  release/kernels/atomkill.log
+d447772dba4efd2482361df067f3575e94e41b645cd3a1991346d1c2b459b43b  release/kernels/atomhold.sv-hosted.log
+94e59dd1a16a8418b6eb9f017e1d02c78a51c6c4149d35c510ecc50f60d64edb  release/kernels/atomkill.by_instr.json.gz
+e89b39849ec83dd6c31c3994a01e5f0f508978a57db679859067dc30ccdec835  release/kernels/atomkill.by_unit.json.gz
+4472ec58f523a7bdb9d18d24e1dc2e05b8f9bc52847bd90a6cd2e42cf48df896  release/kernels/atomkill.ccvtrace.gz
+b9a480b91fb88825c4540f63dda99da36602d272308fc689e704564448e85cd6  release/kernels/atomkill.log
 4e23d78a339c9cc325647c40cc6f76c349bab146e49a87a199de433129dcc2f5  release/kernels/atomkill.oracle.jsonl
-3ff624c87e1d2154dba64a394281717e439f7d7874ee611bcd8b34c696198631  release/kernels/atomkill.sv-hosted.log
-519822b52be3921cb94b7385fc465f14786a6b87ba53a977fbc2bf4575e73394  release/kernels/bankgrp.by_instr.json.gz
-8e7033ba62616901036a75e86aad3ece0bdc195318caf229bce12c813950f2d0  release/kernels/bankgrp.by_unit.json.gz
-f75d68984b49f6d11934c29392e0354e5163d171d5a345f46120f20899a1ddcf  release/kernels/bankgrp.ccvtrace
-06ac235b8a66825c70e96004bfff395f0118437b8ec8a5d31d40c594a5ddcf91  release/kernels/bankgrp.log
+d5665a088a4d39e40c1eff09a095d3095cd93455b860bd575735f94bd1cbac0d  release/kernels/atomkill.sv-hosted.log
+87359b8801281cd67e138534b51a4f4c59b530449db4c98a972155f8c57ae17a  release/kernels/bankgrp.by_instr.json.gz
+5b059533d2ee386ad63d53727baf5302c8bebc973c926e79437fa0687734d1a3  release/kernels/bankgrp.by_unit.json.gz
+8fd0cd3321508deffdd662c4d10be783a25f5ad8706c107e4a96cf65a2e62f35  release/kernels/bankgrp.ccvtrace
+8ba3d30a61b9dad13e23f061a4cfd78bbf97de207eb88f340c4344d99fa4ab95  release/kernels/bankgrp.log
 8fb64f3fe0cc9d90baecbddc190be1e5b12cca6b3468157e98f2939eae74bb2b  release/kernels/bankgrp.oracle.jsonl
-8b1e655b1b0e229758a0d6e77949188d116cf3710a49b370cb076da7024308a8  release/kernels/bankgrp.sv-hosted.log
-120f11e44d02e5f84003922f3d0854d7a5466b395bbd9f0fa35526cc4923f788  release/kernels/banklose8.by_instr.json.gz
-725083bb952d1db94551e7b2fbd3f20aebe36a03e05bf9cc57a9792b2064a6f7  release/kernels/banklose8.by_unit.json.gz
-111d86a9c3cdcd5a042b953814b7e58d9b6df05e2951cfa1e5a5d8a734e6364b  release/kernels/banklose8.ccvtrace
-5665ba8d469de48da04c361a095029d23884257f3c7d410d815463bdf6603d02  release/kernels/banklose8.log
+16916fd1bb3b81e8abcd1057abcc21fbc24c5f7b3edfe663529530aa9f728ebe  release/kernels/bankgrp.sv-hosted.log
+0af5706c5141767ce90c7f0b313ac7c7615d53714a0682198665a0079f5df7a4  release/kernels/banklose8.by_instr.json.gz
+baf6372d2e171441e4ade0b02ca140def57909995adf8a2b6fd32c4f561fc338  release/kernels/banklose8.by_unit.json.gz
+80c2cc2175a2b8e3fdf6cb5c6817c397ed8a7e35a0f1d1b454b0be6f259720fa  release/kernels/banklose8.ccvtrace
+69f94c601c431690a9b1cb16af2c1104785793408cfd3c2e581ccc534a43dd16  release/kernels/banklose8.log
 48097abc80fc9b5d8559ef3c4465c0bc58a7a5382e23734704942b2f10fa50c2  release/kernels/banklose8.oracle.jsonl
-009a3b1778719b57f6fe16a44ecc3791e5dbe5e4aa5b1f065ef6e2907988169a  release/kernels/banklose8.sv-hosted.log
-3955a30fc3db601971f43eb8e556fb2cba31132ca4ab3ab17a0b7f239937fa26  release/kernels/barinitf.by_instr.json.gz
-efae74f4a915181519be833e74dc4d6a166e6ce6ffd5ef5b1992c671cf4df78a  release/kernels/barinitf.by_unit.json.gz
-79cd53529b5b661f56c08e0073a8882703378e1fe0f32b843772df8c8cde75d1  release/kernels/barinitf.ccvtrace
-611195f8e38591c3d6ae9b93293925b187a5d4c3080c6f4e761fdc0821dec99d  release/kernels/barinitf.log
+5358fac9ba622e09e04b461cf02afc2385b7f827978ccfd9fc2f8168386ba8e1  release/kernels/banklose8.sv-hosted.log
+178f7002f8d1cc5e93b6b8f033488e5fe7e96661830e7d9d3ee0bcfcf636b12a  release/kernels/barinitf.by_instr.json.gz
+a0a6fcd51f83b497336f3a5506e6e7afe5996b118d48950e0144aff95278cece  release/kernels/barinitf.by_unit.json.gz
+8520513480394952dd85b7e8ae883ff16172a19739f0ba44bc99d56ae65207d9  release/kernels/barinitf.ccvtrace
+769622677ced5638f8c051fe59f563d30e40d5cf7ee03cdcee00ce501d2e3198  release/kernels/barinitf.log
 5f5cdba696e0fe945ec31f47822000caa5506effcc2f1ed51730590feff67443  release/kernels/barinitf.oracle.jsonl
-16111bce9e07d84a0f3dc418ac45abe81a68d94907e5186d2bce914008f4ca33  release/kernels/barinitf.sv-hosted.log
-e96f36cf70e3c4f96d3b179c2b65fdb6d8d7ce629cc419318992b9905ea6841a  release/kernels/borrow.by_instr.json.gz
-d566f6efc051fc3fa81f01d3121023cb1f2435c5f8d40df4dcd3a6d4503d4ac3  release/kernels/borrow.by_unit.json.gz
-2d0551815c566acd86be21f8bae5393ead38f86f1e52bb96091346381d693271  release/kernels/borrow.ccvtrace
-acdf7a2d8b13a647aded264cf9e265e6df6da67d8b2553a47bb509d080d80071  release/kernels/borrow.log
+326ef9cd8fc0e6348778843c565f2e6060f03acaee90c1349bdd7d33f3e2f787  release/kernels/barinitf.sv-hosted.log
+163e1160ea670e3929500e8e331b7a741b53bc03d128b3fc488385ff814c095e  release/kernels/borrow.by_instr.json.gz
+f36ef5d0649ad8adb0fae4ba485175ff1ed5adbaa4f3e5a4e1abd94848428196  release/kernels/borrow.by_unit.json.gz
+bd268a97d5d7f01355c982d505bb22e0f095251da89c966e9ad70b2bfb4a3b16  release/kernels/borrow.ccvtrace
+8dea8c402d6a0fb88a66d3cbe6f3728d68dec2425a972c0253361c6d45806669  release/kernels/borrow.log
 4c565e1ce0b3baee36e158694b32c8defb5cd662b2f9af75cb5d8c26cb1168ed  release/kernels/borrow.oracle.jsonl
-6e2556fb2a99ba688f9699f72af6d8592d9dbeed84cf220d411125fa297b93f0  release/kernels/borrow.sv-hosted.log
-9e3d7bbaa676528fb0f5cf1bb5affb270706a07e9725b54a0d1257475e2dcc7b  release/kernels/brs.by_instr.json.gz
-92a9d1a2e123220a6bf0d34a6524e45755e922df8addb2f02c76434f0343b8e1  release/kernels/brs.by_unit.json.gz
-4e415852b988890ebd02f08f1917e6f5b5f5d3d1493c2f18831a4763f5c2afc1  release/kernels/brs.ccvtrace
-7c7351c3e2f650ed5931ca4e575e8e8e3d9c1c2b93344f5f831977bafca27b47  release/kernels/brs.log
+5e7c134324b1f21607c849f02ef310102a131f775d0ffd0c3e9e0d5211c7019e  release/kernels/borrow.sv-hosted.log
+53e17e670a2f7ea0f7c956c4f64fcbc3b5158086e0e42ccba521740a9423ffa0  release/kernels/brs.by_instr.json.gz
+1be0711573deb65e296fd87eccefc43a35ba39a49f080e0390f1ee57082a43f6  release/kernels/brs.by_unit.json.gz
+1f3fc0d0cd2df2df6c493d533c3501a53d9b750652869820f99ebe0f0fe4810b  release/kernels/brs.ccvtrace
+aab5bb2312bcd0eb258280e4b6a9287996164e5ee1f3a9c402f39aeb9a7bd2e9  release/kernels/brs.log
 9d425d5a76ecfeb8b172df677e2611e8a1a02c02a8e658488f7c5ea0d29a7ada  release/kernels/brs.oracle.jsonl
-21fc2a4edda5ba2105d429748d49239948e2c917ca7ba434a86a17059a4da8f0  release/kernels/brs.sv-hosted.log
-606bc3d94987e28fa7175a964fe97fb0bc07fae5300818d718fd03ff56411692  release/kernels/byp.by_instr.json.gz
-0dde0791afd2bb3360a8b1afabcb0006698c4b64a8d2594c4d30b995e0af3d60  release/kernels/byp.by_unit.json.gz
-ba9844736bbd281e33ba6a55f05e99322afecb08b2eb2ca213660a285d8f4f45  release/kernels/byp.ccvtrace
-5d37174f9de9e7a1c1bf4b9beeac926014dfcc8f8f8adad530fc221a6a2ae7f8  release/kernels/byp.log
+6d1de13f8230432cf470568b20ccdcdbee34ebe193b9d6feeae22ae4497a3e8d  release/kernels/brs.sv-hosted.log
+fdfc461d7dbfa6aea034db9334d58a618382b2150957bb94e4a553f865b4fae6  release/kernels/byp.by_instr.json.gz
+7592c01e746330ad375d30e5e3d0295e581bed89ba90353cf0a7a8648619a1cd  release/kernels/byp.by_unit.json.gz
+e50e4f259b00449d73aab30efe728ea4199d1a23a6ad1e11442257f2b5c962d5  release/kernels/byp.ccvtrace
+a27750ddf21f764a7f10aa8ea5290e668f537c891b56b1195999f38e31f2ea8d  release/kernels/byp.log
 ab6cba767a11b6651c6e47041d142da3a4ad85d20f3e9377fc4cf03684cb4ddc  release/kernels/byp.oracle.jsonl
-a6fc3fe9835c589946c4336219fea9293828dbed98f30892c058917bfeb552ef  release/kernels/byp.sv-hosted.log
-7980fa248bad68f9632439ad89aec42b505e260bec2ddc370622cb6d1307fbfa  release/kernels/callret.by_instr.json.gz
-a42cda25dd26f5e64510e0104c4fa1d21cc64654c58faf31851b294e7ac851c5  release/kernels/callret.by_unit.json.gz
-a66c4077588009b967ccd4b4206166aeece37a49c8022319c3273840a5b1f1af  release/kernels/callret.ccvtrace
-3484167aba13b19b67a4892147740b707f08bb658ae7d5b9c92c20e1ec377466  release/kernels/callret.log
+16e741dae149a2503b5d349b39e204d510e9d895c10c441237ad5cc62980c6c2  release/kernels/byp.sv-hosted.log
+9ccc2274b68ebcd53505f9b83b0eb41ab562eb4e28c75141a10086288588cfae  release/kernels/callret.by_instr.json.gz
+4f9d8733986ddca53036bcc96ab16cabbb16af79502e396f0c4805b0ffe8d898  release/kernels/callret.by_unit.json.gz
+6c9e86fb7e463d1efa790faa0baec838ebe3f0662d3675c4f6c22ba32bbbb5cf  release/kernels/callret.ccvtrace
+c43c0b7e54aa4f27a8c4d206e750539b1faad808af4d47ca212193e52e8d7e28  release/kernels/callret.log
 4b46bcf44a1a0817c2f8c719f8655950fbdc2230ac468f9e4798d213e0d12324  release/kernels/callret.oracle.jsonl
-1801f61d2a874673a6a4c9856dee79c7c72d24b328565320e9795c483e167198  release/kernels/callret.sv-hosted.log
-6dbdb3c8034e0b63353444223bc167a1726305fcd680d3b085e386d8228c28a5  release/kernels/cas.by_instr.json.gz
-1baaf9b33282f5495a56b190ee08e75d2343f74293e6cfa2f2c4dba9aff9c468  release/kernels/cas.by_unit.json.gz
-d97127f49673084ef0b6f15863dcc20fdbbe5601f63ae4334d603ad739830ac0  release/kernels/cas.ccvtrace.gz
-a8212591323ca8cdad9376be22bf066f9958fb159d9d01c1752139dcaf842154  release/kernels/cas.log
+2149e58b9a74f12c63bffb9bb384f34cf90925ef43e3302f09293725c489f3c0  release/kernels/callret.sv-hosted.log
+840cd03ed87243cee7eba6785ee2bc2fdb795e6b1e6f5793126b94e19f97f3a5  release/kernels/cas.by_instr.json.gz
+bfb9829f790b5af05a6549b0359e4b65e1dba2b796283069f9f06befc0352973  release/kernels/cas.by_unit.json.gz
+23dfd5c4b155dcbc4470b2a9a4d73ab26cb8c5be8731c55be51ced300e0ab872  release/kernels/cas.ccvtrace.gz
+9a8ebc34402716b223474c7c694e9d2a3299b20d69ce04ce3e5b090d7500579b  release/kernels/cas.log
 4ef826ab82fdbcb257af58875b44cb922407d28220104c5c1dc60f3e0d6014a0  release/kernels/cas.oracle.jsonl
-ec2c37d14c32edf4da31e81820a04f6d89e98c1f0eb4b23db4903079ca174162  release/kernels/cas.sv-hosted.log
-26e870661e6759edeb9cc7bc7c60d2f0dc021851618bb2cbffb3b6f37b210fa5  release/kernels/chains.by_instr.json.gz
-bbba632584af7d677f06378ba3c3eb9acf36a05d2280dff05e7ea888ed05b390  release/kernels/chains.by_unit.json.gz
-fe8dfd00e35e26cd70989d83e6a0ec4b8851b8c48c9589e8c9665e129ef4a8ac  release/kernels/chains.ccvtrace
-1dd83198faed7a03ec6e3aae8255e16602068d0f9a30882eeea57740fe02d28d  release/kernels/chains.log
+839c0d744074dd7e20484bbe0bc7c07ca765baa2be7a5f269c115d636d1fe9e9  release/kernels/cas.sv-hosted.log
+29c526565482a7dbf335db12346b5a14f61beb1a315ace25e33a0af7c7d391dd  release/kernels/chains.by_instr.json.gz
+e6d8d1adcc81b01af4d1c924814d364617d4bdac3ee97224299e225e3c31d6e9  release/kernels/chains.by_unit.json.gz
+145fef4efb59acb0f0fc77420734d7140431743bfe6b395cee125a153eb4f449  release/kernels/chains.ccvtrace
+68ad5d0dadf98b4ba740ae8892f2a098f7f85dffee50e7390b53e88e6cc2495d  release/kernels/chains.log
 26a4cc5c5524c7219d8706c2582c80357dea60be9d6ffdec99dac7d0365e2264  release/kernels/chains.oracle.jsonl
-3436368b9f488638c8b71046bd25564c97653485914f3ce7cc656aafe5a88e62  release/kernels/chains.sv-hosted.log
-7be73dacc756f6dc4539e8049479001da1e82c414f3a08284ca4079cf470acc9  release/kernels/coll.by_instr.json.gz
-77ca46d9aedfdf7344c9812b9223582b36efdbb77b2437af01f78e82c1061a9c  release/kernels/coll.by_unit.json.gz
-62717d77d124a062352f3e2b0dd56fb763592c3851401937c63ac587a937fede  release/kernels/coll.ccvtrace
-0108c04ee5fe85e3264efebc29cf49f4b1c57444a499e1d3a1c24d18396166af  release/kernels/coll.log
+8a2481f9d9de9b70adbd8e97f98b5e546b9b5f1e8f1c1e3b4ca4eebe958de58f  release/kernels/chains.sv-hosted.log
+d5ddb92dd78381a0de210cdc7783cc3d757bf74ddba09dfe06b83f68826f405a  release/kernels/coll.by_instr.json.gz
+adb13b7f06e9f32e9c560d76d22b10e8077079aa38ecdc1828d8ccb4671201d6  release/kernels/coll.by_unit.json.gz
+0c936adc75efa62e074f3e0939d0f9dcbdc60286b72e8bcee6ce10048a640ca4  release/kernels/coll.ccvtrace
+bf2b7553a28032defb005ac969c84d79bc6858034a88ffa029ea0dbfe4d3fb1e  release/kernels/coll.log
 23e344f0dc1b5b2b9e85c1f1e3b34c626a621b1c9d5218ce7ab8f60b61b3dbca  release/kernels/coll.oracle.jsonl
-c3c0c24f0c04534b5713ff846de800e7ef4f42924233177541a77002248184e9  release/kernels/coll.sv-hosted.log
-006defc856248b8470888eacf8a7581525979181e7450f5671de55ba9bdb8662  release/kernels/contend.by_instr.json.gz
-9ffdcab2504ca2e63be2b5e002376892c57103892f4d352b3bcbb006726c47e3  release/kernels/contend.by_unit.json.gz
-d35c012fac8326d66de31d32532e1b2e24e3a5888b6b3758a5b131f0ed5fbb18  release/kernels/contend.ccvtrace.gz
-2604778d19da83faf6682f48ef3951661a4e74cde2c7934c1b69a6b8abcd57a5  release/kernels/contend.log
+a33765da29fa64f95ee18a61b5f1e68762a65ce0f4289ade16257d183604236c  release/kernels/coll.sv-hosted.log
+3d4ede23bf93843efc31883f2167e6f861aff7d6113fe281be8403f95ea413b5  release/kernels/contend.by_instr.json.gz
+19b4c5099fd5f868ffcf124dea4f7836a9d8bfa104591b053429dd8e90b2be83  release/kernels/contend.by_unit.json.gz
+d1158215d7b7e9213c59bc013a630370d41154c1d49da3b64c63699b8c7b6030  release/kernels/contend.ccvtrace.gz
+dce90affe7172f9758207e9e30be3f624270561185ec27c1ae0b5f6e114318b4  release/kernels/contend.log
 1c408e87e2385d070dea3f70482b6864ac1208d89b1d402556e8d2a6c1ca6319  release/kernels/contend.oracle.jsonl
-2c7d46ad71aacfcb973ec8abb7f140b7f268cf8e3541bbc90a964da60a5f52d0  release/kernels/contend.sv-hosted.log
-1c16ccbe5f6175332c5562eedb45125db31be0234cd00190d3ae26731a72ab99  release/kernels/div.by_instr.json.gz
-577b45bc470af0bf17187d720c53332a8f5d9a006c4b4257ac48e3e435d5ed3e  release/kernels/div.by_unit.json.gz
-60ff2cbee864e09d19bf8e0db308caa47d1c7b99d7723d947977f93b5ccde953  release/kernels/div.ccvtrace.gz
-f96ae53c509fa15927e57c0161b69dfbf1a1c8b42f37901580ec11c85252f0db  release/kernels/div.log
+dbffbc7d37cf793532249644a8ab93bfc5a17d67819f6ac3fc3b81242aee3dc0  release/kernels/contend.sv-hosted.log
+c4de0d5cd497a4697630bbfee49315afc0734d30e0d8860a8404adde1bc5bce7  release/kernels/div.by_instr.json.gz
+df8c9e2748e64248db57dc769cfa827d17d705714b41210d8e1c3ac277433f92  release/kernels/div.by_unit.json.gz
+ca11077c10fafbdf192e6eaab7e4fb0edb1e600c4767ec331486af47f618b2d9  release/kernels/div.ccvtrace.gz
+5c4efe433f2f00e5fa446454f80cc7fa28596b73517b95c257a7dcf5524cdfba  release/kernels/div.log
 cccf56cf4d6ce370ecdd4c3bde78b452e84061c767c64d45b7a63f495bc9be7b  release/kernels/div.oracle.jsonl
-a83ebb9383f260d35080a9571759be8846102b5813aee76c2d8b3d70b0ea5dbf  release/kernels/div.sv-hosted.log
-4da28fc70e06381d981ee2d53e9a1d655b2c7c8c5f60033495c34ba77e21d7a6  release/kernels/divchw.by_instr.json.gz
-ba8e3c5d997836833d253865c3b3ce433de44dc2b94f9b123b288ae2711f27c0  release/kernels/divchw.by_unit.json.gz
-5c540d72bcca71db705e5dced5084dc7c211de0c98be4cb67f30c7ad021bfa97  release/kernels/divchw.ccvtrace
-048e16ce1361e1b16654d8810683594ee0e9da8631a8022e67c3077dd45254f1  release/kernels/divchw.log
+e9d451542552a5dd764fa744e64777e2fa12463ebc7a37ce8225dc415025a7d5  release/kernels/div.sv-hosted.log
+434781f8aefc35d09ef3b3fd7261d0529b21a802ed7b62c1f3df3577de410f6f  release/kernels/divchw.by_instr.json.gz
+401db07cfc4da1510c61f38bdd2c6361ae470c95707cd0df98e17e8a2654ee65  release/kernels/divchw.by_unit.json.gz
+2dbb5c924e83bdc847c9c60cb0d927163c5b37a2527de6246516e891196a9d01  release/kernels/divchw.ccvtrace
+f9c3b9922d731b3c6035ed3cfbab34582bbe2aff95be35326277afaf49f01179  release/kernels/divchw.log
 d83c050064d38536342d08ba639aa7126ca6c006ad04671a8a2f124f353f5fd2  release/kernels/divchw.oracle.jsonl
-f07412429a15cfb945cd67a67a7f66dae284082d1bc0bd9de97c661da3f709be  release/kernels/divchw.sv-hosted.log
-8ef12c9984b84adedbf551c62b5241fe15ae5b2aa3c56e85aefeb129ace8a41e  release/kernels/divtail.by_instr.json.gz
-0390058fd2ed31a98114bc03717d1b433dc7706fb9fb2d8068520002e8b8b978  release/kernels/divtail.by_unit.json.gz
-8a7af4c7499a4facdb598f4a71e6bcee9cd2a2ab5e1b7bd41e5441f055660026  release/kernels/divtail.ccvtrace.gz
-6c6e345f2e34d115e6d66ba9d35d02318d9be8036024587730648dcd9510015b  release/kernels/divtail.log
+42a6dce0a59fe2f8e46c168c0cdbafa46f9456f6dc906bfc2fd0100178f4c4c0  release/kernels/divchw.sv-hosted.log
+34fd1916b29e895e4eac74b24f6f8ed7e832d932eef12408344349cdaaa69283  release/kernels/divtail.by_instr.json.gz
+f1e37f9ef4a02dc22273b80d0257038b84048679f984af73fcf8e9d68a084506  release/kernels/divtail.by_unit.json.gz
+aeb02c62fa86d295c7aa4d0d4d5633ea3e67b4228ac448fcbed340bc534949ed  release/kernels/divtail.ccvtrace.gz
+810ac4232d11f62d223815e133e21abba18bd984e392ddf9e251082c22744f23  release/kernels/divtail.log
 961bef320919bf98bf91a758691479124d7fd4e31c39a0a210356dccc4d3f2df  release/kernels/divtail.oracle.jsonl
-6d83410caec65ec4d5fa415fd82744b2f19114d0d811d4203ad9db15f2bec114  release/kernels/divtail.sv-hosted.log
-9b60382598f2324dbad580daf9b797532061460deff8e952cedef8455c65c7e0  release/kernels/divtail2.by_instr.json.gz
-5a32127d5adc731cc0786908b7b7c770dfd502dd72c498c6db185cabf50b5922  release/kernels/divtail2.by_unit.json.gz
-89448066db1fde64e51043d3005bbf5964f3801611253b2ae2f6679ac1f5ce34  release/kernels/divtail2.ccvtrace.gz
-543cadb20f2fa49e09f7d60f83a6cd9d834a4e9c909a80b8ea07ecdc0e290f31  release/kernels/divtail2.log
+0bd3a0eec3427179b73381e28efb760c7312ca66b48821aeea7332bd905dad46  release/kernels/divtail.sv-hosted.log
+0bfee6cb559972857a8e31cfb082999bd4f58585cd68b84cc74ddd79f84d2567  release/kernels/divtail2.by_instr.json.gz
+5fee574e89f1906318f6fc1f86f87763b3b4bc96ceb33b344cea7d9d441db2c9  release/kernels/divtail2.by_unit.json.gz
+185b4e004e2e2083c6316f3be8634e3d757338a6b98fc0ee6423b1a0cd44ef75  release/kernels/divtail2.ccvtrace.gz
+481181ba6fe447f00a4d963c77f87ccda3dba4c603b8afa8acb1baa7264e71ee  release/kernels/divtail2.log
 fb5d732fcb6cae18ac0d6db597a8a2ce050fb1278bf27e63c194d3dac957af28  release/kernels/divtail2.oracle.jsonl
-82aa7d72b6ca261eea48db6b3a5764aa030e160ae87f22dfb422c3396f7d3950  release/kernels/divtail2.sv-hosted.log
-809be192a1505ec9385f40c653b875d4148e3cb152233510348f21b258efca5a  release/kernels/fence.by_instr.json
-34ba87bfa61ceb23775e5f62c38b29a5f0fcf192ece5cfb9c24f674a7dc5812d  release/kernels/fence.by_unit.json.gz
-2f155c60903e8abb498387dbd6a67c8396e93a85ee15d241c2f34beb991e04f0  release/kernels/fence.ccvtrace
-512d1542741f7cedd43e69283eca25655c62f16117a9c4a0e0c13a045768262b  release/kernels/fence.log
+5b8caf658c2c76e35f92b99de0b71338ce3b3a5052ba9fb137218c209dca28d9  release/kernels/divtail2.sv-hosted.log
+9b1988e425d869ed19484be7eb1281b7ed9b0b6b6e01ef97895c08a503e9bacc  release/kernels/fence.by_instr.json
+3f40e6348adb0473dd604a3844c188bca9b86ce53cacb57023ab7c95add7765e  release/kernels/fence.by_unit.json.gz
+f2e689801c41d59e0231cd1acdc562330047411622d6f2bdf20ad3d95d0b9811  release/kernels/fence.ccvtrace
+ab4420403260402534eb30f1e6c84594bb5225d3afbc1261e48a455bf0bc5a0a  release/kernels/fence.log
 d1d40317f6cf5bfb430cda1f9c0ef676609e59cabe2a11623c42ffbeca93142b  release/kernels/fence.oracle.jsonl
-0ebcb351b553e967c251bc18ff06f9694ee87743eaf87629c16848b7957b1b35  release/kernels/fence.sv-hosted.log
-460f97c869349f558aade2aa5c706d3629face6ac02c9f67bb36a49e2c026bbc  release/kernels/gather.by_instr.json.gz
-3a4a0c57f817759230feba22c1957fbc99753980b78bce036fa917506370fd33  release/kernels/gather.by_unit.json.gz
-412deda9ff2b817f06f56a27134a3e19527482ef656434ca5e7fb08bf41f3245  release/kernels/gather.ccvtrace
-7092742b84cc87f4e1185a937c9532c2b4bb31319eb523a75eda70081d731554  release/kernels/gather.log
+fbbf0fd5b5a0e319ef49835f30a0cbfd1a6fcafecd140764a4508d4654f7230b  release/kernels/fence.sv-hosted.log
+45877bd12cbc1aa7d326efd2ebefaa72beccdbdd351a5f85b705c0d8ce7f071c  release/kernels/gather.by_instr.json.gz
+d60708fb2722845c2fbba2a5bec812fcc1b283729d11249f5e6f1a1157113155  release/kernels/gather.by_unit.json.gz
+06884fe5085652cf76922feebdc98db0047c90c9419e701afeccec476ba8f2b9  release/kernels/gather.ccvtrace
+d890345f7bb20e0fcf4a82b9548326b9a59494892213df2170f1903d09553d24  release/kernels/gather.log
 0413e781d8d6ff578c64eb1f800b7931e66f676d5cdabb97b94a4033e6037662  release/kernels/gather.oracle.jsonl
-88e32304067ac493353b1adec7c91a51aee7e35b245d96fde2fad8b015a5bd1c  release/kernels/gather.sv-hosted.log
-0f628366f38023dd5a75273d89e9567682a9db755eb692145741a35b176e1523  release/kernels/hit.by_instr.json.gz
-d29f2121e78e710c4dca59e50a6e90fe2849d6af7cbf5bdeb8f161d401d0496e  release/kernels/hit.by_unit.json.gz
-eb941663486b2acd84edc9461bca872a9b978dec31eaa058cfb97abcae96c249  release/kernels/hit.ccvtrace
-8d1a31cb65109f8794fa0605d3bcfe77ff855409a0f45fe9045cdd1b101cd47f  release/kernels/hit.log
+0c35b731a45c331e193d35b6ef238aa33abab9232e069390a3bdd25d554ead6f  release/kernels/gather.sv-hosted.log
+6680d6b1a445481113bb90f986eefb97c21e57ce35aac04f8389c806f8c0e189  release/kernels/hit.by_instr.json.gz
+c8e0970f0b27f1dd46453cfa6614929955232deec0e1b6e1269c4af81c0bfacf  release/kernels/hit.by_unit.json.gz
+d6b70e522d8a0065778663e8d9986786191a839e5415f729918133268e3e3d24  release/kernels/hit.ccvtrace
+048a60993dc32ee5af736525cf8276293142cdd04383eec628317cccd4a08943  release/kernels/hit.log
 7ba9603e0088d9164de6528f16ef6a7fa9ce5821c8c12b52cbb3734e39b9fd52  release/kernels/hit.oracle.jsonl
-abdff55c9b1fab32b08733b3ce6dbe815c08254366102ce4ea3cfc11b069e596  release/kernels/hit.sv-hosted.log
-661f2a6174793b3c628998b9485e244faaf2ccdcb30bbbe0979a468da5d5937b  release/kernels/lanectx.by_instr.json.gz
-a43d28b7a09278ec1fc46cd56a47ce8d83fce788698c97ec17a8df7d363f3a74  release/kernels/lanectx.by_unit.json.gz
-53274f5287f621cd634dd89260646bc40ccceacdb532753d15dd9401d4802c9b  release/kernels/lanectx.ccvtrace
-6895b4ce2ab466aeb746f85409f2c8c34e1b7a90c8d02ad745f50e867e512251  release/kernels/lanectx.log
+462dea96a717ff45daf3276972c559a9c3a979cc139e27ae769899d2790fd0eb  release/kernels/hit.sv-hosted.log
+24454fb0ed581f9ebb3c9b36fe2d4903ed4b4f34551671e91d42505b7b33521c  release/kernels/lanectx.by_instr.json.gz
+b82d4aa86e35435df433f2566122e25a4edc7b180233ed8247ebc541c0727b65  release/kernels/lanectx.by_unit.json.gz
+8baf9ce6d622e1bb4bda6ab907992c2e3cec1bbdda98b9ef2c0400201d7ce745  release/kernels/lanectx.ccvtrace
+9c0f54370291ba2d4d8834ae04d8d5098a135a357d56c59c1eef4617651ec9af  release/kernels/lanectx.log
 888551babf540db8e3025b82e65ca655013f93eba3c8a65689d069d52a7e6039  release/kernels/lanectx.oracle.jsonl
-57ae22d07982782770830cf85c21ef78a08efb87a7ffc7f7182a29d40621ff67  release/kernels/lanectx.sv-hosted.log
-b75a3219404823d61a7f0cf401ff8ffa9b1f27c0be6f210a983e67072769d8be  release/kernels/lanectx2.by_instr.json.gz
-f58d85ff5de06cdc3331acbec2d0aa4bcb1715171acd3548867fedf1ee21fc26  release/kernels/lanectx2.by_unit.json.gz
-dd7eca616e48536d89c302b4800169f1d2d07fa16a01b29c0ab8c1a1109bcd9b  release/kernels/lanectx2.ccvtrace
-4cee0e7c7ae1fb995ba0f5a5bdc423270a601e77f21bbf281ab111cce566c133  release/kernels/lanectx2.log
+c4ac119e3b8f4a274442498354dbda5f73ff50aecc8e4d4e5b699b110ccbe842  release/kernels/lanectx.sv-hosted.log
+dcb18f4ae7ab08ce8c603857952126a65bb317058358b6fb283eafd23535fe7e  release/kernels/lanectx2.by_instr.json.gz
+a320d60f514a82d3b9c4457e618e8aab74141eb557674fde78dbe9f32be27a76  release/kernels/lanectx2.by_unit.json.gz
+49738b584a93a5d9fbb6b6facdff98254c05c68e00f4d324494fea6cc3e96d5a  release/kernels/lanectx2.ccvtrace
+aec51fcea136c686551dd918c2ef500fe8993acd8bf3983308cbf6aaf806e41b  release/kernels/lanectx2.log
 45c13056dff5c73ed0c9ece56cc36f929bf335322193c7d5eb38710b1d1dfb02  release/kernels/lanectx2.oracle.jsonl
-6d3cb24a1e18c79dbcc53cffe5b6ef128fdeb59499961dacb025c49d79ba8b98  release/kernels/lanectx2.sv-hosted.log
-8dc0f97d7f3401c7ee043ffacb9171c47c55c73d300c8414deb58cd887f2e50d  release/kernels/late.by_instr.json.gz
-757be8b323c1439de4158fd95b8eeb084a9c915d21235836db467d8ae5254ead  release/kernels/late.by_unit.json.gz
-56cb9364c5b28a76b09d58af3444b84cc8e90046cf1add2664f168821d4cdfef  release/kernels/late.ccvtrace
-8852a1911fd63cdae6e8c170931c7190011e4d3085c8366046b22901fe4393d1  release/kernels/late.log
+a8f95ffc6a8f07bd2fe39ee8f47ccda245e020021706e4989d243df86515ba6a  release/kernels/lanectx2.sv-hosted.log
+9c130aa02f6c46f50a8545a830abe4f8ea42d22bd47a96c73b66dfaf575741cc  release/kernels/late.by_instr.json.gz
+b945ef97bcfc86511464e2c079d84f1c41d6cf59422d3352cad72e1f26e3fb80  release/kernels/late.by_unit.json.gz
+3894af9c755b73370ab6d3b4c84ff7d0fb0286b9d33f6fd8b43ff77969e7a0fc  release/kernels/late.ccvtrace
+f6e206cd69587ea899ca03a1314d24553481b10f24e7d051c34d450e68d9b5a5  release/kernels/late.log
 86084f6bd747a2cf32acbc0ebd96ebd3e4ef2d8d9e21be49e3ae49290d7927f3  release/kernels/late.oracle.jsonl
-25d915499c43661dff407fb748068e99ac01a1dba925fbf2d81428272bb52326  release/kernels/late.sv-hosted.log
-2060a3a46b4c4849b212fdb492341304e1fabeaec32e373aea77a374b0c15f47  release/kernels/ldpar.by_instr.json.gz
-cf55626227eb91f6a44b8cce764c283142fc21d02509149244dc5769d4bf5d9f  release/kernels/ldpar.by_unit.json.gz
-f6e17dc87e0260ed23804930b68f126cd11ed63d2176e92c89e41055505c79e0  release/kernels/ldpar.ccvtrace
-29c01d93984ef431b3a575aa5d26ba43405d2ac66daf1d4bc60746df2b15ced9  release/kernels/ldpar.log
+94d50b0cc018c376385e286113f166815d21e0b2884876c97f2bdf9d66e5a126  release/kernels/late.sv-hosted.log
+ce0873df4d720e7ea47be8102d8bae42acd59b4ea3dec9686260f5a4921f1fa5  release/kernels/ldpar.by_instr.json.gz
+218b78b445b8421ed1ba2d1604ee4b86c35117d7574588ca36d5d19792aa9069  release/kernels/ldpar.by_unit.json.gz
+4fea9fd6c49c883cb1a3c6e26df435e96da40e8981cf03bac24fb957ebb392c8  release/kernels/ldpar.ccvtrace
+b9415390564e662a7f5c4de1ed4368e174ccaaa92ca49bffbb5cfcd2fbef7968  release/kernels/ldpar.log
 8ac08538e9c807637babd61b31e340f7461878ada31f0c0b83cd66331cfaf486  release/kernels/ldpar.oracle.jsonl
-e7b59bf58efe36d2d387367f670cfeb2ea0918979d273239ac78da6b1a654317  release/kernels/ldpar.sv-hosted.log
-073237b1a68f8f6ec05f0179aab7202efad95e699173f7d916f172185d5f166a  release/kernels/lnorm1.by_instr.json.gz
-ee7caaa2f22df5d78edff917d81ff21e754ce2745fc3b9655d4b8c3c602a75cf  release/kernels/lnorm1.by_unit.json.gz
-c24ebb56795f5762a576d6cd27bed664503d296bc8535e63ad9558fd97fdbccb  release/kernels/lnorm1.ccvtrace.gz
-b7cd1082a9722d6bb81b01973b3e7f6dc0aa435e82aea4856c93347a74868317  release/kernels/lnorm1.log
+c02563cccad1996a94a87bcd8061606c7af8dbeba4af5afc1353302c1691c906  release/kernels/ldpar.sv-hosted.log
+137d4e152788f6a068858a09ead015fb6e589288b403d938696d2294d474d587  release/kernels/lnorm1.by_instr.json.gz
+5b1d1a767fa37e66b7ac8dd590f34f66169f8aa7f98061efafd7d786b3937f30  release/kernels/lnorm1.by_unit.json.gz
+b7a8a3b338103d2ab99b55b21fb7c6901491836b480d9dbf8149fb341de422d5  release/kernels/lnorm1.ccvtrace.gz
+f82dfeea440e8e75f6cd18301e24d57137629854c672891c72b36984d3414890  release/kernels/lnorm1.log
 0560d358567beba7a91dc402d63be993d8e47b1fa6edda42bf6f0000f784c568  release/kernels/lnorm1.oracle.jsonl
-778f3cb591adc781bc80cf6cd3bbfbf9bc274628381d587f78bdccee17c4f5bc  release/kernels/lnorm1.sv-hosted.log
-c8de37707d294a05692c78909af8f6fbb736da8d5679a2c6a6a7e1a69397d5b8  release/kernels/localsp.by_instr.json.gz
-677c86d1394e6ef1a0453c47a0dfe66ff798038100cb0f9ec0b6fb415d5eed70  release/kernels/localsp.by_unit.json.gz
-6ab2e37f6bdb65efb0a43dcaafb9a9837435cc180ef0da619edaf83593a05d27  release/kernels/localsp.ccvtrace
-e7149f17faf2859e8654314eb4f9575b195044173487ae591d08efc41d484d0d  release/kernels/localsp.log
+7e80ffe529d13f5101e81b6ed2957e630ecb34417fddda970e71c07328e2da38  release/kernels/lnorm1.sv-hosted.log
+1674419b81cd3e24f437db66076202c3bf05c579eb15a32896c10961d01e7165  release/kernels/localsp.by_instr.json.gz
+185842254a63d75de3e0a7504bfe3fadc22ad709eb138cca54f69a66d767eb40  release/kernels/localsp.by_unit.json.gz
+2debee2d37d964c21dbc77482732a0f4e094a5dafcffbfd2ff022ce2f84f921f  release/kernels/localsp.ccvtrace
+14040d6a70d9d0992c97e45207612fe0cfb3196e40087f5d3a5aa48b67bc3255  release/kernels/localsp.log
 838201be0a5ffc6f0c09659108ae76cfa47abacb8808dd0e79d194089eb7fcae  release/kernels/localsp.oracle.jsonl
-19a2fd39dde457ef8a4b65fc98dee30f76a52ca2423cbf5a027c054159987f14  release/kernels/localsp.sv-hosted.log
-cefc8eec0ebf199ac6e74c4371405a32b54b0ca716661e51d7f8c7fcf7cb554e  release/kernels/loop.by_instr.json.gz
-4f63c8780afd89b2e339dfd2196c2fe3eddc1a6ed35e6547ac020c7f1c2c5ff5  release/kernels/loop.by_unit.json.gz
-5133642558a99e70bf9e1913916f0921242ffd2baf381b6248819aee55a43aa3  release/kernels/loop.ccvtrace.gz
-9ecb923b7a7b26a552fd88a56aaf79b01928b346a3300ec24201586ff63b75a5  release/kernels/loop.log
+09cf8c07432bc2644954af0b212f1deab2db871eefa13511f2b926d4cfe39431  release/kernels/localsp.sv-hosted.log
+51b4a009c3609114f03da93605443999598feb9e99a0d7a75d6545fba1b8325f  release/kernels/loop.by_instr.json.gz
+62e057328acc8116484d7b0b9acb27316b1a4ffe4693df5bb58cd61f7666c7dc  release/kernels/loop.by_unit.json.gz
+4cadc618b4d5f676573c640085b0562693c48a0783ed43fa5e28fbeafcfea78f  release/kernels/loop.ccvtrace.gz
+ad2d03754c30bb2ce157f298022a0f26f4ffddd3c3ceb9f76b8798262d4ba112  release/kernels/loop.log
 f86c35c22ffc21c65b04e75943852ba71c33d450d97356282eb0ef950f91eafc  release/kernels/loop.oracle.jsonl
-28c381e7dbfc6ab41513742891256d0984e798102a4d0c09d9bdee63e166b6ce  release/kernels/loop.sv-hosted.log
-847f05f1ead49857a218a0015a10d4580df25d12c5cd7461e4f9c0178c0a898e  release/kernels/merge.by_instr.json.gz
-3773d30050fd037a8ef418f0a48d3a80fcaf77de276f6deafdd5e9333d161d94  release/kernels/merge.by_unit.json.gz
-1fd3525e2faa4b02bd8a4880c18ff10425f41db22d11cf8a7664ea3c6d4f7943  release/kernels/merge.ccvtrace
-b00a169422a8354f71a0c5b2d28c6aa77c7cae16084aa321f821a53dc00fa831  release/kernels/merge.log
+8a0430313a7b015a81033439137ba05458e7676f23473e780dfa1c2506f25e75  release/kernels/loop.sv-hosted.log
+8cffc4b677a340bdcc829a4c9a0eea35889fb1a24c27952062211a9e04e3ac8c  release/kernels/merge.by_instr.json.gz
+7ae2072b58e9444672a5ababe111e7321890914a8aa7d79bd13431538d88ca29  release/kernels/merge.by_unit.json.gz
+624318b617bdc37b1665a63fffc6a10c03c891093b67a4ad506054f5710828a3  release/kernels/merge.ccvtrace
+695cff446b8b79adbf7c9d36f60c3e8203ded5ca06978a9d7942bf4216e2c50c  release/kernels/merge.log
 66f129f485a925ea5e6a6623b04e6af664baaa3f1a55f1eaacd083f7f97fafda  release/kernels/merge.oracle.jsonl
-9178234df05e719db5dede27b38da82ff621680f4a42840692394129496be947  release/kernels/merge.sv-hosted.log
-1b4688febc20711bbebaaee3fc03622f1fa316b60f4e9585f5f06127b38a9dc1  release/kernels/missrun.by_instr.json.gz
-0d7985f0b4d778f34db5f0d1f3786fc4105374240785317ad3394b6eff4a70b3  release/kernels/missrun.by_unit.json.gz
-c233558f3ad0d51a4c183bca192819a1bc9cb2ddb00e39f6c649fd639d3665b0  release/kernels/missrun.ccvtrace
-0cb98d58a9dd5146b1f5a651e2356731b54af592302b27a5fa555d378b2a9e30  release/kernels/missrun.log
+13e428415c344e2394a06f64c256edcb3c49a7b66414694f6e6c6475f1c97e41  release/kernels/merge.sv-hosted.log
+6cd0344b1cc28ff24599f92ee320fdc01e9e7e83a9403c40b5382cd732282ad9  release/kernels/missrun.by_instr.json.gz
+cd4e8a4ad11614409920f7730602c79fc059e90e31decc2345922acd969c9512  release/kernels/missrun.by_unit.json.gz
+d4719937cb0cf7fdb3dc3b100f9ed8465578f8cf50935ed29a534a6e817efb09  release/kernels/missrun.ccvtrace
+37ca49d6b93b45bcbae6bbd2eced74b9f55dc2faf38c8330925d1d46b51a239f  release/kernels/missrun.log
 531bdaf281e5590774bd2775427f25e4cc0419cf8e3d5b6999843ffe9ef87258  release/kernels/missrun.oracle.jsonl
-f100c32d1eb9d18caac9a51c519d0feb37d0b31695b355fddde4a5ccd25ee0ce  release/kernels/missrun.sv-hosted.log
-9fac268f9ef5cc70f7f511fbd8a21b5e92c24ceecccf80fa620ac685d3502c3e  release/kernels/mload.by_instr.json.gz
-ced72ac4448723f51f75624f6461d4853ae00901beb098b31b870eaafedd4d20  release/kernels/mload.by_unit.json.gz
-05a7b3f71743034cfecf0e40725c62f79e5e4487408e1820a40de5f76b0ae7f7  release/kernels/mload.ccvtrace
-037bd904deca2339c02916224ed12ec6073ea20c1f16b04a8956b285553236ca  release/kernels/mload.log
+e3dd70b9c4e865e5277cec5726ee58194da4eec64e7ba67bd78b4509cb26bb5f  release/kernels/missrun.sv-hosted.log
+44b4c98c6c7bcc31071cef1ce0504c4df7e92d84642664e50134debdf2af184d  release/kernels/mload.by_instr.json.gz
+1b4da2fb2f43a7edee3f9b1ce0d77010abc48dc5815830086fbe6d85eda89726  release/kernels/mload.by_unit.json.gz
+22d152d84c3ee7fb50487449bcdd57002269621d697ef093011e6fff336c4629  release/kernels/mload.ccvtrace
+95e650733babb10b42038e4dc1142f9eceaccf0974c56b7569b6efe890d63c88  release/kernels/mload.log
 753c81546125a3b84a418ce1ada245041566726ee3b41d35de4a0917df802071  release/kernels/mload.oracle.jsonl
-34de74cbf9a25f880ba2cb9c8564d4c0019426a0c4ae32c45233e93ea5ee7dea  release/kernels/mload.sv-hosted.log
-a6102245efc17cd0115b741321b9d2aaa30a4f32fdf84cd32b06271dcfcb0e68  release/kernels/mlp.by_instr.json.gz
-d9420eeb513bc6fc3749c39d751eb68d602d31eb692c12ce51f82ec4f90ab838  release/kernels/mlp.by_unit.json.gz
-0733ea657edf21ec5bfe5da39ebbbf749c12a66c358ba16d3f00578a35dda674  release/kernels/mlp.ccvtrace
-baa1d645254ba63dce07714d55f38a8fe619ab8544fbec214912cb799147581b  release/kernels/mlp.log
+11c9015173b6037fcc0e129967369c0bb79dcc108b1fc006bf5af85ca5cb5c92  release/kernels/mload.sv-hosted.log
+c88d3eec73eec31506c760b19c378480f3d573e6ed9a0859f719515eff1efaf0  release/kernels/mlp.by_instr.json.gz
+1b805ef2919735ab3771a42952fbc14a0ada005985e5b0b034cd806a1ddf6a1b  release/kernels/mlp.by_unit.json.gz
+722269d402fb968c25e9e9d0217cff7e94777de029ad1197f938a44397eac42d  release/kernels/mlp.ccvtrace
+42322857c389702d1001d4e0ec79451c5a10ecfdcf2e46f0a15b243e2105c71a  release/kernels/mlp.log
 138d282f88d56c8ad648a91af0a983254b55d9fa22942c00d47b327f516a6e44  release/kernels/mlp.oracle.jsonl
-e9dd977b9ce3a58390074f0f1e24833e84492f536d6db975b7749a7a35847b7e  release/kernels/mlp.sv-hosted.log
-861b55c54d12b70974687c35008612ab9c5ddcb414f6be06179c69e074c3d7b0  release/kernels/mwmiss.by_instr.json.gz
-3ed7d4318ef955026fcfb71495e2783d3a9a486443b056885538c696594c043e  release/kernels/mwmiss.by_unit.json.gz
-eea480dc8475e6dcf568bccc670877a61a934d05de7d48133e440551f32a7e5b  release/kernels/mwmiss.ccvtrace.gz
-14f22eb69b480797c9667432f9db0d3f8320a2913a9e6d74b11ec6fd1c1a1aef  release/kernels/mwmiss.log
+2097fd224b4cb1a2dcdd5ffb4ccb74fe468e3d4462e43ed88a5410d62100cd63  release/kernels/mlp.sv-hosted.log
+94d877fd8a2be4fca36aa5056687ad63b900fe87d9aeff958dc4dad2ed56fd3a  release/kernels/mwmiss.by_instr.json.gz
+021313e523b4883faae5babd6d7d997dc2b403bb960f91d96ba7a9767dfb99be  release/kernels/mwmiss.by_unit.json.gz
+5e88544ee7097bff311bc5f319df29abe4f0a0114a50a6782238b68585306f02  release/kernels/mwmiss.ccvtrace.gz
+ffec892a43a58d231bd83720c6a04e45c626abb4303202bd6f2dd98e3ea5e2b3  release/kernels/mwmiss.log
 8abe8e8997456a2a6711ee72da54d854b24e20abbdab28e4b7271c0d28418de8  release/kernels/mwmiss.oracle.jsonl
-749e5a287aea387482e0b7aa6ed991fe4c86da7512e5f6edd99e8c6070f522a2  release/kernels/mwmiss.sv-hosted.log
-318300203f48797e34512acf1adcd6fb996322ac3d11a9d188964e9dc9b9c2c8  release/kernels/narrowadd.by_instr.json.gz
-4805469ba16cf9ecb4e505336304589424cbdc1190a20d94cdd7d5c2ad5ae250  release/kernels/narrowadd.by_unit.json.gz
-7648e06a2facdf0b358a26c70bfbba8bbf3461e9a43899ef1dfb647caacbd1e9  release/kernels/narrowadd.ccvtrace
-1fee8f39c0af6cc12dad3809a669b67c63e747c9084ee0d1cff88e7f0f7a0db8  release/kernels/narrowadd.log
+d931b926da18ffb2061ba55540936bb4f14fce7f4c2944ae97acbefe4214326b  release/kernels/mwmiss.sv-hosted.log
+56f40418759946d5943d61d6628b964f83965cd3097c71db2d06bc78c44c360c  release/kernels/narrowadd.by_instr.json.gz
+4a49cf9dbe133d2c6adf4efb0a0a6a94a94cd020d7684cbaae9c33dcd033f98d  release/kernels/narrowadd.by_unit.json.gz
+ea4ed98b251c25a7d4e58c6328d5df19be299724ea0f1dfddba33182af171e03  release/kernels/narrowadd.ccvtrace
+204fabdb897e17c9c63b0099a92baec607777fca2d85b7dd1ff3078a7f116111  release/kernels/narrowadd.log
 eab45f36b76a7cbfe2fa325023665b9e56d93b74cb1d04ac1bb1fc2b6a651ccd  release/kernels/narrowadd.oracle.jsonl
-7c2786b42bf2428fc71260e24d386bbd73a652c643327baee670debf75362fe8  release/kernels/narrowadd.sv-hosted.log
-b3944d2c77ae028db2bfd8ca178426fd12c4b06a9151cf56f5ce9d1795d2a373  release/kernels/pgcross.by_instr.json.gz
-7bc07ee73cacbbbfd4a9f49ede58ca045f47ae714c55a3c09e3efe01378c603e  release/kernels/pgcross.by_unit.json.gz
-6938cbb637eacde9239cdc8d6dce83f5384a715ee82d0d79565120127bb7a8c6  release/kernels/pgcross.ccvtrace
-d0b9d1b8780e000f870a6ffadcd14539fc8d8e68e706489031f8c3d5c62dd28d  release/kernels/pgcross.log
+8bdf4418b1d42905a32bda0e8c7c339500e036b4786a38d817cd51a014d36cef  release/kernels/narrowadd.sv-hosted.log
+eec317cdd19ef120be2d8e6074cd60030ef2996b018bd6ed3e29d11e36f0ad6f  release/kernels/pgcross.by_instr.json.gz
+21f2722dcdda4f5eb40797103598f65ec668b021247de408a2f637a60f2ad989  release/kernels/pgcross.by_unit.json.gz
+b09b7570c6368f77b9191e3875f795d5abba36ce1ffe074000c5493f468b0af6  release/kernels/pgcross.ccvtrace
+c7d4b000f3e5fec9f6cd8ec53f11dca42edb098d2eed0bf15e837b2e2a689e87  release/kernels/pgcross.log
 58aba9ba5ec6a72271191c0249014802cdc7e4470d27491f499a077f17ecc039  release/kernels/pgcross.oracle.jsonl
-7c2e65d8c47f075779dcb52477064b53f0ba969a2fedf6c9718380b73f90c6e3  release/kernels/pgcross.sv-hosted.log
-4ed7b16f74dcb6bbca1498a11c2215e5dc8a25e4e3375d85336ceafdc5eced54  release/kernels/pguard.by_instr.json.gz
-85c7d5e5c93ed063e23f66357142dbe3790a981803acce1537be4fa291de11be  release/kernels/pguard.by_unit.json.gz
-26c7688b0ef5892b12c0aa2a0e480b4ea6d715141db030440d14a431c12e334c  release/kernels/pguard.ccvtrace
-6bcd8db837fc19d6b76f62de4994ce671edba30864098830ce94cc1bfad9d080  release/kernels/pguard.log
+2ac0f39922d79beb21511892d2647d7638883f3dba0e3cd1d73638fd54d2733e  release/kernels/pgcross.sv-hosted.log
+10ca4b7d000e5f7f43f0889875b69440a24666783b0e4d88137ad8d66cca03ff  release/kernels/pguard.by_instr.json.gz
+7602163e2a6520be77d41c84359cde328d07f1705d0149d3b9178cfcb8d206d8  release/kernels/pguard.by_unit.json.gz
+8415a4279a2658e872c43d45650d7895f1134c0cdaf77aa10e5d93f637f8ab4b  release/kernels/pguard.ccvtrace
+98f3f53470bdbc4cca17eba5d48adc978ed1a7118f6e62048d119ea70d3e1e5d  release/kernels/pguard.log
 c65e71f082defade3ed0083a69280af1d14d0311a68bf55d8258dd31cad05810  release/kernels/pguard.oracle.jsonl
-d3f5cff27bd5d109eced234afcacdd5e34a4d72c95fd240b984dfdb2571a92e8  release/kernels/pguard.sv-hosted.log
-f003e0250a3d9cc9ff52593ff649da8f3beeda71167a3abd49c06e654483f4d6  release/kernels/plog.by_instr.json.gz
-460d6722aea853a2a91cd527ccb0ed1a29d6f39c20d689ecb8a7be7b4ee9e3da  release/kernels/plog.by_unit.json.gz
-5fb2be3458ed5330c43f25967b508e94236ff55aa95c0ad0e13e7ba75400050e  release/kernels/plog.ccvtrace
-6229932fdaa8404c0edc1e3e3f55b420d79787340d27035496cff151bcb42180  release/kernels/plog.log
+40a7fdb65cc1d18d64836a7279ac79f5654803c68672ee55e6721f8cd2455555  release/kernels/pguard.sv-hosted.log
+8811a2133e1c746578c8e227d99111474955374401075e7832caf07aa63d821a  release/kernels/plog.by_instr.json.gz
+af62eb369d3d3e82a3f6621016f291a27e4a9798cb0f9ebea8ac032507e3b7bb  release/kernels/plog.by_unit.json.gz
+e64569cff9acfe70ddf6155f2098128bc9dc23d103b08b339d1a181941a743e8  release/kernels/plog.ccvtrace
+eba127ba36a2a067ef0ba2486884eaa2320bad5160c7b510a21d77d84e6868aa  release/kernels/plog.log
 16b55e1a7ecb24de50dfc324efc9bab38e2a10c4455436cd12558180cb100207  release/kernels/plog.oracle.jsonl
-66f71b2414f3621ee9049d5bf02e7776b2cd46cea9c963e741f50d0f8d01f661  release/kernels/plog.sv-hosted.log
-f02fc2f0c52bf2a93de96d0b6c01379f29acfccea24376403abf2aa7be04178a  release/kernels/pmovdiv.by_instr.json.gz
-922f690442f609c534e72dc2fe4ffda3bd55622018007734bdf77818dd26c193  release/kernels/pmovdiv.by_unit.json.gz
-a42b4202496a33a68c0588c967032ef9a02f6dd70f8b807b280a0af811b17189  release/kernels/pmovdiv.ccvtrace
-be78ea233c9a6624ed696e895059f711852b3e600128566e337deed6c5fb1d7a  release/kernels/pmovdiv.log
+75068b293561d00c65126147569d0b7dc5bb840bc1cd9355c180c851ab8cfcbf  release/kernels/plog.sv-hosted.log
+2da12482c372b93a7c4e6a289d6e8576b63300310e92afb1e592f69703cd884a  release/kernels/pmovdiv.by_instr.json.gz
+0c3ef319da237d1ab5a0473f14781e2471362f8ffdff4a1489825bb17f6da76e  release/kernels/pmovdiv.by_unit.json.gz
+cfccb2d0a4369295d239f1b23d88b379d2494c76c898154f77688a5c344b7664  release/kernels/pmovdiv.ccvtrace
+92eb2b341fff6178f23eba67f6319aeffc0acdfe86003fab0f9cd793ace41698  release/kernels/pmovdiv.log
 ce496b9822eb17e0e0df743ba3185a7793f177e9a6f82f69e9704d50baba450b  release/kernels/pmovdiv.oracle.jsonl
-4c4af1ff5833deca51488bc4c403a73d33df4509c8582ad33f3acc976727afdf  release/kernels/pmovdiv.sv-hosted.log
-b39f5fac67b224267aa8ee429b7cd41fac5589745b1b0cbc606f3869079e4992  release/kernels/predkill.by_instr.json.gz
-5ba367c345030bde91e81318c576a4b3fe9535e57fd0e9c31ed397f3723c5f9f  release/kernels/predkill.by_unit.json.gz
-722e77c670b4b5de7d0d2167da1983a6ce8e17a96a2091b14e60abe683b9b7b6  release/kernels/predkill.ccvtrace
-63162e2aa42a2625d3d7b94905927e5af86c71eb92f4869b65c549d0bc157c2e  release/kernels/predkill.log
+b2cf295911e31548a691e8328b1652880d99ad5a18c77cab0ab5e1c8dfe9e317  release/kernels/pmovdiv.sv-hosted.log
+0d364d86d20e3726753f4cea761e5315dae003a8c92eac76b2a967d1c027c02a  release/kernels/predkill.by_instr.json.gz
+58a1cdf6993bc6a9491c9f16b8790ddffb07debe0b63e69e11162ff0c74a07c2  release/kernels/predkill.by_unit.json.gz
+cd80718c678df859ad26dbbbeeee4f73f92f1bb0741644f2e39019602f5ff7b6  release/kernels/predkill.ccvtrace
+1f0cb07f9fd1ae1100b890fa43ebc3d5897e64d54603d627267982dd2c1b8460  release/kernels/predkill.log
 7ae2a885ffdb4067c67e535cb29586e3ab01b6695107775c12a76494e703751e  release/kernels/predkill.oracle.jsonl
-e45a870cf2e281dcab884f9f084f17ca072c998146c960f9fb73c9386c598d45  release/kernels/predkill.sv-hosted.log
-cf32adaf548fd5c6420213ab22a11eb218c34384365a029dce0f4bc8f440a3f5  release/kernels/predlane.by_instr.json.gz
-9196ce45c16ab248278b26ef28ea5f785cd0247b80dac4838b5584c355bdf93e  release/kernels/predlane.by_unit.json.gz
-249b8301692470b75d52c635b2f8a0a7bc4d3bb9bffeb18b2b6c6ceec99ed794  release/kernels/predlane.ccvtrace
-fd41f19d22670599b5b25ae7ef2c1763e7fefac421face93391631488a2577b3  release/kernels/predlane.log
+e56e38320d34f3169ee45dc5e5653561527d112e674e8ee3617e19f19569a5c7  release/kernels/predkill.sv-hosted.log
+e7d43e4808e9800ed4cec45fb3dc09e8bad86813dddb6d1f08637a49d9a83bef  release/kernels/predlane.by_instr.json.gz
+0c67b14f4d537df4de3f2fe520eb84cfcb4dd7c9dbe1e39cc7d74738ee8b0645  release/kernels/predlane.by_unit.json.gz
+60199bf631a2dae91ef5c5ef02cfbc8e0b875af8a335a03f230972d6e93e90a0  release/kernels/predlane.ccvtrace
+2a599ee87c3799c45737139058a794e191cfacf4d60f5d33f6768fbd6acb2f39  release/kernels/predlane.log
 8b1aa202a6adeb206ac8a8de238ebd8af029e720ebacd0daf08ac16eb1e52e82  release/kernels/predlane.oracle.jsonl
-566e1d2492c14633078c5f3b251eed4d0de6a53aff9dda9a717a89e341e84014  release/kernels/predlane.sv-hosted.log
-85dc4d5a8b0d65248ef5ebd5ff4039ddc8fe0513b64697cb63fe7d11806e0d78  release/kernels/predmerge.by_instr.json.gz
-2a3373acf2ae1358404ad544a2e6f345913e5bead693651f520ec5c0f9e4bd01  release/kernels/predmerge.by_unit.json.gz
-cc4b635690ea50c70d9844c8655e2b4a2eec1d2689431b0938eca778ee7862db  release/kernels/predmerge.ccvtrace
-b0fe563375dd0bd3a2306ce99714085ed41f9fcf38b4779b4005060a19f35bf4  release/kernels/predmerge.log
+f7ad1f3174737346ac9aa619fbd086b2ec53dca25bde41033ad85cfdb777eae5  release/kernels/predlane.sv-hosted.log
+dc68dfc3e671b391594187c76599b2662a13ea7df2cea7bb7f9544d2820e0dfb  release/kernels/predmerge.by_instr.json.gz
+5eea8d17efaa86cea25dcb88eaaff77bf39773867d30a07b191c4f8867aa407d  release/kernels/predmerge.by_unit.json.gz
+9b5c6decad13a1060835de2b23b148715edb8ee3eb7cad10dace12c597475836  release/kernels/predmerge.ccvtrace
+454308cc8a3c1f74ab7ff003577de515402a4a81db6e3a680b0c79c241abd87c  release/kernels/predmerge.log
 a550c77ac6a5e2548a4651924c69dd02621f30e90258501780c6e9e5a506b6c2  release/kernels/predmerge.oracle.jsonl
-594041b81ea074e28f31c0d45407ee34c39a341e73392fea7076be3b7e7faf72  release/kernels/predmerge.sv-hosted.log
-5181203fee26ee3cc5d541283d5c66cc84a449d61ca88a8d067edd926ccc6bed  release/kernels/predspill.by_instr.json.gz
-f5ec01c839a530d2004ce79e2ddf0b7c86420d8e43243bdc3375be343257e413  release/kernels/predspill.by_unit.json.gz
-ca32bc1db9cbaa53031c5f247903728aec2937a18952a3ba533c9f9d7adb1f1e  release/kernels/predspill.ccvtrace
-2f8f73ecbf17260a66925826eb82d2b7c210c03c1abf4af3f548fb9db4883b1f  release/kernels/predspill.log
+7c48cff3cd55e6ffaa337a9ab28011a9efb19cdb4ab5e3b34a0fde41918b8d84  release/kernels/predmerge.sv-hosted.log
+a2a2d71d99ae40e5f42eeab27ceb2a1719afa65e74680832c1cd07f87e157ad4  release/kernels/predspill.by_instr.json.gz
+80895098b8980c431fecb00ae8f5ae77065bdc0b0086adf06c7e24c9baa7a692  release/kernels/predspill.by_unit.json.gz
+ca596a91e5b80e8d403ee6f90a52baf9727043f864afcebfd548f4944698e02b  release/kernels/predspill.ccvtrace
+e2a2fefd86205212d65b6efc06b06b327cda982e466c2e3e2b6efcf873e815c7  release/kernels/predspill.log
 282ab9de66865a1b513e4e53f6c48f838b25191a8107ea454bc202c574e35bcc  release/kernels/predspill.oracle.jsonl
-c2b262d3020e3ab499d931610287998f6c437853408a54015a615322c8d4d30d  release/kernels/predspill.sv-hosted.log
-5a2260369c95f0b4f83e7e074798732f132b1415834fdc149398891d4adc7950  release/kernels/predswap.by_instr.json.gz
-1b1ae42898e3dbfd40745fedb8b548e32e2d37fa08ad7f283960fbdec0d7cca3  release/kernels/predswap.by_unit.json.gz
-22dabddea1eca448c1966174ed029f0d97aae72de785ed2935c53722ad38f085  release/kernels/predswap.ccvtrace.gz
-5abc18001f35258c54342c7986dabcaadac340821341bcd5d5ab6cd67c5a51a7  release/kernels/predswap.log
+1310b48b2a8f982d22510d9007d545acf7cd55f81008ce44462a7c6f9e50e695  release/kernels/predspill.sv-hosted.log
+c3c408560e2db93322e956adefd32ea2245e006c30e76e9d931c3cadc4a1c16f  release/kernels/predswap.by_instr.json.gz
+c99743edd1702edb17833ece9a59609e4944dfedb6373d308bac7e6a23781540  release/kernels/predswap.by_unit.json.gz
+126ca7221c58e39f1eb092a258e6417eecf5f3267f28d337374c283534ac1eb9  release/kernels/predswap.ccvtrace.gz
+bdb334d19be3c034b9351b33155c999d59368888951b0ddfb7ca27a2e3787039  release/kernels/predswap.log
 268973fbcf8c00c3a13c271d5d08306d16899b2d4152a1cbce50f53fbb669e42  release/kernels/predswap.oracle.jsonl
-5443c682d081d3532b254e529ccf0904579fc9a2e0ff4fb3767276e95505e9c1  release/kernels/predswap.sv-hosted.log
-47bc757cdc70b6d0aaee5bf6bca8eaf8a42b0e247504d11ce30b8a854acbfadd  release/kernels/privwin.by_instr.json.gz
-bdcbd304fb0471aa387e123ed65613443e5fbac9dcbdb086d6e806025d97be65  release/kernels/privwin.by_unit.json.gz
-385aedc075a555965fc54a9ab730a9c706272555f7da559ebfc28f1db501f113  release/kernels/privwin.ccvtrace.gz
-ce153ad97179bb6603d368439a2d29a757ed33b98bdadf02d6913d784780304a  release/kernels/privwin.log
+d810bdb50741fb8e8d3fc21f6ca78d9dec13f49ed407576cde409c50b438c0d0  release/kernels/predswap.sv-hosted.log
+f5713d6c11421e424034471bb369465366c4304d78f5073b3a8cde23a3696a5d  release/kernels/privwin.by_instr.json.gz
+46d774c0aca37371adbdf95ffc3f08212f0d9c1f698ea7c013140a1a03501669  release/kernels/privwin.by_unit.json.gz
+1b6ab0166984acec31b3d2e7f8970e96415e2c6d34ebc13ef13c1180b915b07f  release/kernels/privwin.ccvtrace.gz
+60e5700ce8c9383b263914a4eddc747bee111cfe431ed7c4b76e81181d0a1bca  release/kernels/privwin.log
 59cf1cd0f426d6d51359fe30956f329d533d217b412bb4c51ea024b7411c85a5  release/kernels/privwin.oracle.jsonl
-81e7c2e7203025a719a06906cf2394ec7463c9641c486e6dd9d4b51fdac49c71  release/kernels/privwin.sv-hosted.log
-cf2ca335193c9e0bdd93c9e0b16e970d2e1eee77a832a858c1ef80af556d57e4  release/kernels/provswap.by_instr.json.gz
-61c4b00c151537120bb83134c94e0d6da2a534d36a2c4a9688d5ba907f0c4155  release/kernels/provswap.by_unit.json.gz
-88c6502215b708f6bbd4002c4e590d0950fe6a06055162f601058a6699dfe500  release/kernels/provswap.ccvtrace.gz
-0284b4ed14a38aa90282072fc3950022359d1b94e730f74622a201e2259c167d  release/kernels/provswap.log
+51af74e8c6e2c4d6d3e9bf7fd49dfc832e49de2f25fc8803b1947bb6df1710b7  release/kernels/privwin.sv-hosted.log
+e9a3bacd32860360c6918b113cbe8a4112ce908ec535477ca472b7fb9a49c862  release/kernels/provswap.by_instr.json.gz
+a2be50f36edc1080b07cfd55d26823dac834da8e3ec9402dd48d01e7fa8febb5  release/kernels/provswap.by_unit.json.gz
+d21d3f6072d734672a6ce15d0cc63f8bf638ac0ef46240d4d31132e894ec0e32  release/kernels/provswap.ccvtrace.gz
+c8039f61af57e4f7ac3cb3fedbd71f1d6cae02cd3893afa072bb20cce70dbb3b  release/kernels/provswap.log
 2af252524de533d7e9cbdc2dc97d3dcd36007de62448703ce3e55fbbe9323da8  release/kernels/provswap.oracle.jsonl
-6164905c4e88e6681d63016c104f12cd2afe6f7b7c827b240c2042d3b2140e0a  release/kernels/provswap.sv-hosted.log
-0fcd311885d1e9c3ecb3cf814fb6e385b176d1d3dcaa541483d4db7148d2714e  release/kernels/retmiss.by_instr.json.gz
-4a0120390d72f56bd4ed0c73e39201e1270a633149a645cd3624813a85bb9476  release/kernels/retmiss.by_unit.json.gz
-17ee7e0ae8d6588259b394e963a480d67444a9357c0bbadd3686ee2cbec9428e  release/kernels/retmiss.ccvtrace
-442d3a6f91c9ff9efb70e731d638a16a5adeffa8505760248e8567869b2087c2  release/kernels/retmiss.log
+fc9b2785d183f18f09c8b2819f42e18461dd68c77f5e2df281b84bbaab7e88b8  release/kernels/provswap.sv-hosted.log
+6a376a1955fc36daca5b3c013214e48611e5c65132329b964ad5d4e55c336ead  release/kernels/retmiss.by_instr.json.gz
+2a0a080bb10f93421e0068c45d036ddd1b685ae12912f0fedf80a1c71eb67606  release/kernels/retmiss.by_unit.json.gz
+9a857f2948b005a7c1f194d1fb254a5caa30ffc2e7fdbab1035a84d61ea81fe4  release/kernels/retmiss.ccvtrace
+80a550dc20ab5ec2f3a8aaa7d656d6ff0e3af87d7535dd26c4fd9482cbd5be3d  release/kernels/retmiss.log
 e5ef8538e838c6cff7febfc679dd091cf5e002f82d34f1009b1948ce22bc3649  release/kernels/retmiss.oracle.jsonl
-58def7e4ef2b5b21734c878bc49d6c32e0cc8b289138e6968af1a8902c007b20  release/kernels/retmiss.sv-hosted.log
-d58149ccea6d6261659bce72c6285af14e13037fecffa4c856dc982f625eab9b  release/kernels/roconst.by_instr.json
-59cb58f793809e8f9d697d319d0c00380b7d1c8362822b701a6c529639e726d9  release/kernels/roconst.by_unit.json
-6cb725b09b05317a6fcc761ca5fa9ce195b8ca18ffb23872573525316e0d5a5d  release/kernels/roconst.ccvtrace
-f3779185a59f4402af42ca486f953dbfda9c974acad1b080f39e8e4d56a1aa78  release/kernels/roconst.log
+18a5400c28525e80dbd08c6660a8e4193ca12d17e15585e4db0b7e78653ee815  release/kernels/retmiss.sv-hosted.log
+58dd3ec1972fa6cb4aa4dfef30e190b17f4b33a752a1fccd4552e0b045f59c7e  release/kernels/roconst.by_instr.json
+0114b0e236598ff2f62f9a7b144caf1dd216425d165790aa9c389e4770940832  release/kernels/roconst.by_unit.json
+a111c98ba58ad5efd99beb5dda0c71aa74d94c5880621cd6b2fccd337f17b3ca  release/kernels/roconst.ccvtrace
+160dbff7e8be8c98570f94a65115fb48166d9cbf0a35f2709f8627e99926aa2b  release/kernels/roconst.log
 8087c0671de620162881aecd38cd6114b78e7be6bd71201e3ec02c9a2e2e750e  release/kernels/roconst.oracle.jsonl
-ac8cfc5fb6ca5aead895e7220c9ecf31d041c7784be6f3fb223a9b71c1a20e44  release/kernels/roconst.sv-hosted.log
-08a468c4151640f1bbe4a8b18146905615f0e9bc158d99b5e2e9ff1e76574048  release/kernels/rogated.by_instr.json
-81630a34a261b640e22f5b439e2cbd019288df9b1048cb8ac39d79e930c215c0  release/kernels/rogated.by_unit.json.gz
-1e5d0caceabbed4b991ae87209f0ff427a92c6bed83cd3309b33a4643556bab9  release/kernels/rogated.ccvtrace
-34f8872b80765836551a9cd51a8f5909c0db986a153e09165556d240a0fcea5c  release/kernels/rogated.log
+3cf3c836b7f5e10c1ffbe16a7ba4aa9c2f8c77792167331feb32893e6ba1c5a3  release/kernels/roconst.sv-hosted.log
+eb33497aa21c298e795b7968777afc0f234c9b95bd42e587c4fedc44ec212e74  release/kernels/rogated.by_instr.json
+2697d757c03395b8ee81cf2ba19f3a858ce9ff18887da443d2c57cd1ad7fc8d3  release/kernels/rogated.by_unit.json.gz
+6b6b7dabc78ed1084dda6e3b56e572a47530317ca605ee87f9bf1f88dfaeb5c7  release/kernels/rogated.ccvtrace
+a6b7a5db16460c7aa92e01e8869e6d57e00388901f9759132e569b064fa5db1e  release/kernels/rogated.log
 365aec1aa6a3381a37b326531b56ee246af619ff97fb9647aec696ae5952f520  release/kernels/rogated.oracle.jsonl
-46d84a3a697feb9ed6b936aef5cd7208539604de6eb96866b02479388dff62cc  release/kernels/rogated.sv-hosted.log
-cbfeb33196dfb267b5b92bef040fa815d9582b0dc5377dc4bbf3ab2e690b51e3  release/kernels/rokill.by_instr.json.gz
-19d08793c39a0fbd8afa745f57a460a4edd877bd97aa41ad626a6d50466b901d  release/kernels/rokill.by_unit.json.gz
-ae3c2acc0c2e2000a1e44d0748b8342f4e6181941d8b0c20ec49644c2fcf453d  release/kernels/rokill.ccvtrace
-b2fbeed71960b6f7536d9b3d98fecbcae7d131a7ba7958cc3a39febbc699133f  release/kernels/rokill.log
+f8635433b5659c33a38d12c5ec00854f723b585ac359443d25791a988babef20  release/kernels/rogated.sv-hosted.log
+2def0bd1c47b103bcb19f3412fd0b603af1609df873de4886fa9d6610330bbcf  release/kernels/rokill.by_instr.json.gz
+5b2188c81cc1441b6355da5706dacd420178b2a8c80fc982e31336168b10dc89  release/kernels/rokill.by_unit.json.gz
+733a6a08bef33be4b10fbc19f65a7182db9020a58513cca7592e83a32ba2123b  release/kernels/rokill.ccvtrace
+fe506ea5f28fd7d16f215d3a26d4dabd89bda1edeea989626c5d8dbcbee809d0  release/kernels/rokill.log
 cd9755afb60af5956aef8b8bbbd89bcad40980c4c34dfc0e585a078b0e4c5a1e  release/kernels/rokill.oracle.jsonl
-4cb32f993b7cc3d11d66a1907f2a78ca6042c9184a9258af2fb9f5e3f1ebc475  release/kernels/rokill.sv-hosted.log
-694d40cb8d769695f02e952b096349d965513b03666f8903fef0efaf884c8c5a  release/kernels/rokilllane.by_instr.json.gz
-5bcb3fd331779b0ce3663c89608a05a0a749fdb441df2b1dc466b21a72de5f21  release/kernels/rokilllane.by_unit.json.gz
-e805ea404e684ecf3277a12fe5219c641f55174410a47a0fdf74b5516028188f  release/kernels/rokilllane.ccvtrace.gz
-9f95a8c9925c683ad574ad28e9948f6fb528bda7b661a9e790ace3ec9ce384a1  release/kernels/rokilllane.log
+f6ccd03d61b39e9e64d50811f6e52cae33f91fb188878eebc4fcfd50dc239a70  release/kernels/rokill.sv-hosted.log
+ecf1dc80eb8b28972cf260bb358acf66b247a234e505f991197c91a5f088cffe  release/kernels/rokilllane.by_instr.json.gz
+872ff4e9f4c4d874b321fe6c3df5998809cd9b3fb26434b204b694293b0b1319  release/kernels/rokilllane.by_unit.json.gz
+36d0370187d5bb4eed9861a108d0b7932a3c021ec61baeb6cc1778cd6ffc41fe  release/kernels/rokilllane.ccvtrace.gz
+146e657c1879ddd03189bb5610618eb8c043a7b0656b2e89bef009841ba296f6  release/kernels/rokilllane.log
 0f5b123f2cb79edc6cb6d524df96b7e0255959042f6db9de061feb7255acbd9c  release/kernels/rokilllane.oracle.jsonl
-000d85b3156671993a6ca72879c78c49361a58942941fd20680246fef208689a  release/kernels/rokilllane.sv-hosted.log
-349fc7b37b52b80d74861ceec1943a46458777ed7c0f9163c21c48dd3d90c2ed  release/kernels/rolaunch.by_instr.json
-a95ccbd0b484f09122c2f2e30909d5e08416a36f326dfe6196fcb7b1ecc0cfba  release/kernels/rolaunch.by_unit.json
-dcc8eb3df2cac329beb6ba6593794ba38185f5b72089a8c7e3c734424267166c  release/kernels/rolaunch.ccvtrace
-3a1c5fa9c1f7c0b2370ee12b62a0458c9204ab0cc76bc47d0f2f1d6cb0ab626d  release/kernels/rolaunch.log
+808dcbc46e7bbbaf8be43d0aae484a56eae284bed14b65004ad2d3f7f5e7f632  release/kernels/rokilllane.sv-hosted.log
+ee749c116f90cb7c23fe8feef435472038e97b9d98783222dadb57f7af78b774  release/kernels/rolaunch.by_instr.json
+5c1f79790be57191aa1f7fdb1112704791136c0a4847299b4b914a10d771481c  release/kernels/rolaunch.by_unit.json
+0274481d14c6f1783b5b994f020a684b3f566450e7eb2cbf9579bd0b5edf233a  release/kernels/rolaunch.ccvtrace
+c46d1e01104ba2991e0a29f42db9a823fa8e92143faac8607c83c67bddc96556  release/kernels/rolaunch.log
 e7dad585c3e70615de04330fd03f4f282c29a005dc1732a35655fb261d51139e  release/kernels/rolaunch.oracle.jsonl
-edfc52cdea4c05a72bce84792da5684d21851c3dfed4a708a661f20301cfe80a  release/kernels/rolaunch.sv-hosted.log
-d58149ccea6d6261659bce72c6285af14e13037fecffa4c856dc982f625eab9b  release/kernels/rolimit.by_instr.json
-cf7ca91a312c6c194230e327c21c080be19ec2796661cfff259bd5fbaf8a6e2a  release/kernels/rolimit.by_unit.json
-c580a0f3f41a6281faa14c85b552f19bbc559f9ce2dbfee3cfe276db20b93b12  release/kernels/rolimit.ccvtrace
-fba219f20b2aebc26aec84fa5bb444bc82f058a34f1bafeb4923d528f70ec288  release/kernels/rolimit.log
+cca02084590be4d9265cdf524c81e02cd3b857f3cf830b6d510e6073e4afda28  release/kernels/rolaunch.sv-hosted.log
+58dd3ec1972fa6cb4aa4dfef30e190b17f4b33a752a1fccd4552e0b045f59c7e  release/kernels/rolimit.by_instr.json
+224a43b611b640f5c46953db417cb9c5c978d7cb8193bea03638d89322b1c9e8  release/kernels/rolimit.by_unit.json
+e52ad5f90c20cdab56b645ccdc3c0228ed847f2798b6d52798473af036884e7e  release/kernels/rolimit.ccvtrace
+275f8e07cdbd14fbb5db06fe9f084f1eee0b4a1fb2d8745c31113e40800664e0  release/kernels/rolimit.log
 1c5bc0cb8e8b2e69505fb5a551a16d5d10c56f232b88da7a27e336ad7d962de2  release/kernels/rolimit.oracle.jsonl
-1a4535523b605e772ef261fe156fcb734649a31d3a642133bae924c786eb21c2  release/kernels/rolimit.sv-hosted.log
-a5487e82f77f2fc440f58d0b72f73146dc77c8f4883e0b25ea627434ee137beb  release/kernels/roload.by_instr.json.gz
-906f94656446adb3435c39b84e640abb29aa676314c912a9babc5af7236ef1e7  release/kernels/roload.by_unit.json.gz
-0ac6cc9d21651cc46d3f83f7f99396f8f2d774a24b9e9c16e6dec4356b9fc19e  release/kernels/roload.ccvtrace
-ef7f9ed21d1d82bbb2156cbdb007d261d5a7fe50a65b6cad1a3de4308f727c4c  release/kernels/roload.log
+aafe8f41ef1993dffe14b222576b15169601956a78f556ee4fa33697862c98cd  release/kernels/rolimit.sv-hosted.log
+a8764b5fdfc3553c5bfea3bdc7f4b5f2ffc400218ad758b02989d14478dabc60  release/kernels/roload.by_instr.json.gz
+32e234ede81f34515e5591cd6f76a0394b5907b9a489e872a626b053f4b8208b  release/kernels/roload.by_unit.json.gz
+a47c149cdc693320eeb2c4dbd3399313fd589867fd3d88bb55e29ecab0bbc459  release/kernels/roload.ccvtrace
+04fd6d1aadc57e0256e97b78598f9bc7ed929be218d97cf37c38e4768694247e  release/kernels/roload.log
 f7c1309cc9764769fb5803f6fd0f2f5e1eb418f2d23fbe5e17cf5f9106869fdf  release/kernels/roload.oracle.jsonl
-b8dcda437d74432debef6929037b971b84e3002caa99de9e3ad9c038294a0c6a  release/kernels/roload.sv-hosted.log
-efd43464a415c6941f55f21eed21a21215f53e6dabf095973aafbaa0c4177daf  release/kernels/rope.by_instr.json.gz
-af2201a602203986fec0dbc4a1add27693912f579c234d11a396f59eff70d356  release/kernels/rope.by_unit.json.gz
-47f05ea927496482e3823f8daa8c76377e927bf3a36d774892e3ef730f56a19f  release/kernels/rope.ccvtrace.gz
-8b7046233ad663382e1300bfee3b4e8ae1719917f60d9cbcb0d82a1bb0381d72  release/kernels/rope.log
+84c6f73eb9445413f7fcb1ccf8e6d9989749ddbf71b017435439382fae2738d0  release/kernels/roload.sv-hosted.log
+9cfbdbea14c7a9a8ba6bd869efeddbe6736d9aee7cc0e3d37fcaeceb24e28017  release/kernels/rope.by_instr.json.gz
+d4c85459f2f304fc079d919c988577692299bb0dd76be7bdcbaf83b2c26de11f  release/kernels/rope.by_unit.json.gz
+7046c73abdf3d4d439754e0e6b86de24d11380359d8e0fbad966fa757228c24f  release/kernels/rope.ccvtrace.gz
+7cc6a935d795d0117f7358afe1f320849a5741d37bccefff1100180c446763aa  release/kernels/rope.log
 fd37117c0d7db52680f58175fb2d4ed757fed09b6313dce0df75e481381a74e4  release/kernels/rope.oracle.jsonl
-49a129add28da0edba78f23dd0ce9bef60906355c5690b5be124ef1659ebd656  release/kernels/rope.sv-hosted.log
-fb372ef7b5dd553bf7c0d3c09648af01bb03fef4c26f95b03c6530375d9dec6a  release/kernels/ropediv.by_instr.json.gz
-518e47fd96b59bdd4bb0983e05cd2548de51decbfb0b9a807818eb54d6ea0081  release/kernels/ropediv.by_unit.json.gz
-720a3b2ab161d722b02b8afa39cbeca17059105c37f153fa791d2a3b100df227  release/kernels/ropediv.ccvtrace.gz
-f7496341ab58ced1d16419a7930150d66fda97ad53df7ac65a6ecf7426f6b721  release/kernels/ropediv.log
+ca05e5819dfe44d3c75bd1d7d402130fe9af8e30f2b6f5cb0bf4e088d1fb67f0  release/kernels/rope.sv-hosted.log
+2ce92e09754c48d102127d4d40b7c051cf42801f482f65b5d012a5cb46eef56d  release/kernels/ropediv.by_instr.json.gz
+3d81b7117965efb546fba5a5f632ae7ef8b9ee035a21130250c1dd6d27bda5b0  release/kernels/ropediv.by_unit.json.gz
+97536643b32d9d442eb813553dd352072f337b08cefebc96929ba0a723029df9  release/kernels/ropediv.ccvtrace.gz
+c828823556ba56c469a947eb9049a18912463da63dbcf7021334ea659d926c6c  release/kernels/ropediv.log
 9e08555a01962947245e28a40ea066a625505370dad7945a4433a5ed893b9f03  release/kernels/ropediv.oracle.jsonl
-41a3c967597f984cb46a09ef5f677a0466113cec8b427618f34af30c7c1ceb80  release/kernels/ropediv.sv-hosted.log
-5cc14bfa284cbdd88530aa599ddfc099d9980ad218fd6a6efb31b804431f4a0f  release/kernels/sel.by_instr.json.gz
-401431959418004deff436ba307d363ebc096982c2e3c7ab6e0ca837fb0cff65  release/kernels/sel.by_unit.json.gz
-8377c46a6e7afe01e78b68174f8cbe393c4edce993cd4fb3cd512c5a708096e5  release/kernels/sel.ccvtrace
-b05195def8fa97e4e891033b990666df8cad642aa6a4a27180f421cedef10e4c  release/kernels/sel.log
+33792756c96a71b64ae8555ebfa2706be94e4554f3e32a3795d069cccafed962  release/kernels/ropediv.sv-hosted.log
+f242dad3da0cbd99b5a8efd4f50259a57c699911af92702a091294a2c9a60eb3  release/kernels/sel.by_instr.json.gz
+53e7bfe85a74d1bac98266b4863dbc39ecd765d80e6038748e7f23efebe66786  release/kernels/sel.by_unit.json.gz
+e82d9dcd87d68515fe2d335b41ba531ab8f1ab62243c9ed2b5cdfb7681a6da3f  release/kernels/sel.ccvtrace
+52a69c35a92e8bdf1c57f7478406033cec6012709341c778c4ebf6b7afa9f690  release/kernels/sel.log
 8d76bd14cc86b3e6fc5ff338e0a63e58014c961bd71bb08407792d5151d0e41a  release/kernels/sel.oracle.jsonl
-f6e10d3b4f9df336c308faf70198f21d715eb91255f6fc64109668cb500d9516  release/kernels/sel.sv-hosted.log
-fd6253f60b9615b568d5aa036ada6000070bdc732377529b6019cbe9faee3f2a  release/kernels/sized.by_instr.json.gz
-c4e47c05af304d1421090db03b9da1bb771080a9538ccafb6b2e0a661bb21eb0  release/kernels/sized.by_unit.json.gz
-8b42e8e774de1c2eee6ffecff51db75b9fc9a63fa8c0eb1501c861e5134d1f56  release/kernels/sized.ccvtrace
-339eb40dbdaf5b17a6ce4f6902675374f2fc12bc877c8916dd856c24187d8827  release/kernels/sized.log
+0a4de50ce72e5984b54e1af6a387939ce56f8b0565d2125a29354010667b7b41  release/kernels/sel.sv-hosted.log
+9ff90187e0ab6b8f3bfa6cbbd716f20d513d35445f8fd5fc5bdad1153140a17a  release/kernels/sized.by_instr.json.gz
+17ffc64df66dac108bd0521e74628f3dd3c57fc0e569317957a0b5b8a6342fca  release/kernels/sized.by_unit.json.gz
+b9fc75a5a018493630d2beae815d7bee207cca2f834b0aa19396f60a38e1012b  release/kernels/sized.ccvtrace
+3deba06d814c5a9bcc6afaae59213d89b462c13561d98564dd453482f2a00b82  release/kernels/sized.log
 36d903ba1618bd1faa437c9812a6ee6c0c966a63196c796267d74bf2695ebc3d  release/kernels/sized.oracle.jsonl
-8244c23eb13a4e66aed5a5371499c97f4fefd23b6b0e1067559e0159de3e40ad  release/kernels/sized.sv-hosted.log
-83b21ef6990da9c158bc9068787ba9cdbac2e8146b9d53b9b730afd7e51e06da  release/kernels/slotform.by_instr.json.gz
-16ffdacc94e8a6237a6355d3436ef26d4cb6b6f80957a630d7430c3b4255296b  release/kernels/slotform.by_unit.json.gz
-f3de3482657639cd3a9f094edd6e4b2fa7de7a02ee998c1220b28525f9ac2fda  release/kernels/slotform.ccvtrace
-f423b67edf54ed0805835102de0d93be08dc02c7e3dc1bcbb7caa50f2a79591c  release/kernels/slotform.log
+9be0c1d5f4a0316b6d9d984d22da66bb3cb71af8c5822d5c39de322e68333652  release/kernels/sized.sv-hosted.log
+0514d435a744ac7b3ed805de2cc97e50cde678b55a0fd957efe746831747e44d  release/kernels/slotform.by_instr.json.gz
+016113ee70907967a861dae2dd10d1bc0bd7ea6bb432783ae80b0b69ab144d83  release/kernels/slotform.by_unit.json.gz
+5f9f1bed3a424798699a8a10f4f65b78d49b86bf0aad88c347117524b04e44ea  release/kernels/slotform.ccvtrace
+1ad8ba253246a3ed4880016a0183535f90be80364ed51c03d5d141d604adbb4e  release/kernels/slotform.log
 8b61db7419b18cea8a646fb628218447e72e84a18a9891ffb73b441736138ab9  release/kernels/slotform.oracle.jsonl
-151aeffa1be7f61f1746d91bc96cc3a02db2384bc7b134439a8e40636121d1ed  release/kernels/slotform.sv-hosted.log
-125c521b6be43eac1fd75aa419ea0249525562caad65668280d131b70f9beba3  release/kernels/spinwait.by_instr.json.gz
-9af39d2ce112a30e55ef5a9ef672d42ed0a957e605285f346a6b2559ed956605  release/kernels/spinwait.by_unit.json.gz
-527286bc0085b8100e3d6cef63cc9631fc0e03c39c9eebd311531c3aadda8476  release/kernels/spinwait.ccvtrace.gz
-a891f04f9f77079a6dead6e74bcb845bb8082cf6acb0bc8c31c693c89ee6ba02  release/kernels/spinwait.log
+4a2aa3b6b4954eeeac9380fdc7709c573d8e1222b497ba2f587e7a3525724f70  release/kernels/slotform.sv-hosted.log
+29118e7db254b01ba8212f064d7d23056da6369653d415f527f0986c89a482ca  release/kernels/spinwait.by_instr.json.gz
+293af2dd019a9c7954aa7897818f6348501753d635c65fbafbf063a4684f8138  release/kernels/spinwait.by_unit.json.gz
+bb39986017415d6823ea2c3951db2e92cae79ecbcd703006e69b77379ed3dd8f  release/kernels/spinwait.ccvtrace.gz
+fa6adcaaa496cb6b651283033a8a7cf21ed875587e4564dc9c74ff15926d9be1  release/kernels/spinwait.log
 a4e8c1343631f7c450b509f3c79a6434e7d25fef5196b72f0d8289c9915b70cd  release/kernels/spinwait.oracle.jsonl
-26dfad522cf9820636d2e7db3f65076e6d3e01d425716fdf976ed13bc15d6370  release/kernels/spinwait.sv-hosted.log
-f84ad7f8c755b9d86b764f1664cf99252c2206c546025e045b5da58ce5ac72d0  release/kernels/spmbank.by_instr.json.gz
-e43ecdf003525d424c5912c5b5e66477206a432bb95256e6929ee340e757be24  release/kernels/spmbank.by_unit.json.gz
-eda26d2ed16219fcff8a7729f8f1172e482c6acb3b2a1a2a3803924ae3d4fa10  release/kernels/spmbank.ccvtrace
-9eda357af7bc06e9fbaa0e8b3d031b7596dd450f965ccca6bf6b90a59b5a011b  release/kernels/spmbank.log
+505fe057211074650ecd6afffd37b9fa8f17e2c7caa63b1f3bc1f043281c83e1  release/kernels/spinwait.sv-hosted.log
+048966bcf5ea291033b3ebced31767824818b85f2b109da1c8d97eef41dd7c35  release/kernels/spmbank.by_instr.json.gz
+71c8157b605cb01f960d0343003d1ad3cea13b6e82ef03fe432aca096d246549  release/kernels/spmbank.by_unit.json.gz
+ff9115a4f9b6dbed1bc7b48ee03423bac4e9e552c99e9279a94f329908229780  release/kernels/spmbank.ccvtrace
+d2256526ba858f83e8d675588831f63814c290c883591e5b49a6d644392854b5  release/kernels/spmbank.log
 3af490cc37d7a92dbe719b57de216b648536eb301ff9d13de9a39f50d150d725  release/kernels/spmbank.oracle.jsonl
-c3bdd4d186059e15a0080946ff7f5269f929f0a527d30464ea86c2d5be26ac8d  release/kernels/spmbank.sv-hosted.log
-25777fe4c5aed64b1fa6f69ffeee3ac2e688f6509441429804b36e00b44ef1ff  release/kernels/spmlast.by_instr.json.gz
-1da992779d21f5f425aea7b34b8d547640a9370bf9eb138155b7b641a4d5af0a  release/kernels/spmlast.by_unit.json.gz
-97c40e4e940d8f8841b2e59acd38e6f04ee271912e517a4cec8a402aee430751  release/kernels/spmlast.ccvtrace
-71ebb7b509be316c5c70d7d7a2c79014190f12f4f0053209bd1917114b141c64  release/kernels/spmlast.log
+74385c239e068e738ade4c0c5f3fdcbe25a96fa7a9c148a472a3c13af7cf7430  release/kernels/spmbank.sv-hosted.log
+7d95896288def8a4ce4bb60621107f5d9fd1cf1a7754c4bb12c40ebfc272dc9c  release/kernels/spmlast.by_instr.json.gz
+a3d2687762d70af5731473105c83cff7c92f0598e931925c32f318345a78530f  release/kernels/spmlast.by_unit.json.gz
+4e0bee6e28894d46ead9c2270d836371bff1e2c3565f9414c6c96d9f0f244fdc  release/kernels/spmlast.ccvtrace
+09fc204090b822ddb9fc2aa01128e668cbf4f46a539c5d5906a8b009f4ddab2f  release/kernels/spmlast.log
 058bd26df96d7abac4295d031ab57caba454dd288a7dc17e70f3a95259914bff  release/kernels/spmlast.oracle.jsonl
-5b6b78e018df7cf9e38732268b3e73fee934abf4e004c707d8ed282f43ded13b  release/kernels/spmlast.sv-hosted.log
-89ddf2e6d6146901b5283d697a8e72bc6703f062b63a7d51f2881a9eb37893f7  release/kernels/spmrmw.by_instr.json.gz
-99add7341118a13c22c32861ddc6eb5ffaa1fb547b024f76a540acd01ff7e1f6  release/kernels/spmrmw.by_unit.json.gz
-bff6ac79e4ba1166b4bf0731bf1bb16deefa7cec90bd4ade6b2029ae17e72a92  release/kernels/spmrmw.ccvtrace
-3b79e3652219114c7ca600d8c1c8ce2991b0f93391b8dbd5310fb883a2269362  release/kernels/spmrmw.log
+19c912ba3d75fcdfaf7e4f8713bf0b000a4f2d2422b91f170a9200d3b564084b  release/kernels/spmlast.sv-hosted.log
+48cb5bff4b6328929e23be7c28c8ec1e92341fe635bb1a440f65ad728dea5865  release/kernels/spmrmw.by_instr.json.gz
+5382fdf6b851af817b575a3d6acf0c38e4a3c32c9a891888aaf4fe86761480e5  release/kernels/spmrmw.by_unit.json.gz
+ad0e7c2af097c62eb2d439494b30d3f381f1cba0adf81eda300927061287e38f  release/kernels/spmrmw.ccvtrace
+c7761e69f2777bdef7c19897210107fc0706b1fcac7b36b6c5048f0e62f99db3  release/kernels/spmrmw.log
 aff85a42824591c59daf18f23e6e14c1e3108a483838ad2ae374123aa58ab05c  release/kernels/spmrmw.oracle.jsonl
-40acd730011f18d5181a1989a88913236927af50f1d265362781fc33605bc5bc  release/kernels/spmrmw.sv-hosted.log
-be8804fa9a09e85d61b922f73d750664e0cb06b9075589d8f69893b1ff788873  release/kernels/srd.by_instr.json.gz
-23f9a087761353e8fa5212df552d0f7d66a324b005275eaf61a0e1213beab2b0  release/kernels/srd.by_unit.json.gz
-39cbbd4652f8456664bc48352def35cffc7b5df3964ce6a245068291c128fb33  release/kernels/srd.ccvtrace
-37a33549f099a820c70698f8fe2161634772154a98b577599b79f0fd3486d53b  release/kernels/srd.log
+d3d2781ea3141b99a27fbb8f813588b177c0e35516a9a45b5246f3e7c81a036a  release/kernels/spmrmw.sv-hosted.log
+6690e3a1d0d6d41b1f57db81cecbe380f80caaecf92849de04eea7ba26c1a68a  release/kernels/srd.by_instr.json.gz
+55632ce18c2a07f411b4351f4f6dd8f5e2988699a94e5f6836e245bb52dafd0b  release/kernels/srd.by_unit.json.gz
+7378ebcc3bbb93cad375abad75442a1c514b1b2ccdad98e44b20ee46297f300f  release/kernels/srd.ccvtrace
+dd7c1c9d2e66efaa4c1f115c3905080db4e2afe768afd39c4f58e9d2db56e773  release/kernels/srd.log
 b08eb5e3673cac7eebb8b72af5ed3783c8e70a9e96592e76bf3722551bc79473  release/kernels/srd.oracle.jsonl
-9a76de31338e194ec6d2715c41df72f8379ff89853eed6ad86c7e4b88cfb4f19  release/kernels/srd.sv-hosted.log
-1b430561955b8486fb0d4024408604497b63aa4500e05cccb9cb00e3b15241db  release/kernels/stall.by_instr.json.gz
-d49d864289857c7a6660408339b67a6df5ed36e9860bd5fbf4ae7ea4fc8bbcf0  release/kernels/stall.by_unit.json.gz
-29d5ab83a851d3d0f54cbc6af0378c84a99522d1b12d8dde889ce6643352a5f0  release/kernels/stall.ccvtrace.gz
-2997d4954ab5fd7b16f8415fa5c222483ee39392c62f2ff5ad3b69a3b2df48d4  release/kernels/stall.log
+b63b8eea642c558bbeff5ac84f82403a15d76d5668580d57dd628e3026e8d492  release/kernels/srd.sv-hosted.log
+a034000c31086d63809e568a7213efa88673da842babdd5a16c5285b5f57128c  release/kernels/stall.by_instr.json.gz
+b4708286463731af2c1b3d029bcec5daede878c93be59336f3c6256a1365ab40  release/kernels/stall.by_unit.json.gz
+dcc445e59ef18e3cc04774994ba9daa53d623a2b88a9371e740462d1b670380c  release/kernels/stall.ccvtrace.gz
+5ada061f1dc925682cbe28302e01b8101bb0ad6f56830d061957b30794ff86bf  release/kernels/stall.log
 500db2c482b07a0706583422cd68878301d0146c1f872ccc1f11bfdcf5c993ef  release/kernels/stall.oracle.jsonl
-f822fbf1e277ae37fbdcef4913ed0d868279b9c77c0edaa238e727ae22b03cdc  release/kernels/stall.sv-hosted.log
-7e7cfe81a45da2cda4f2bcda4c148935118ff6b6300aa1185d0d7c47650944eb  release/kernels/stream.by_instr.json.gz
-6410e71cc76dc152ed006dd42e7b58accf0bd55f34f072f5a2ae28b2a57131a5  release/kernels/stream.by_unit.json.gz
-18a69b47ac43d70941a78e5e4e0aadba004d6d0cf184247a75eb269f6c139f4f  release/kernels/stream.ccvtrace.gz
-8905fcdbf72e4399b310bf45a20c95bbfad1274f7f35d45043e1fd5dcd346c8a  release/kernels/stream.log
+174db5ee83d623e4c9421a1fa81ca6449e5ecf584678013526da90efdfca6f5a  release/kernels/stall.sv-hosted.log
+72b279fdaa0d75d4a63b6c5e335b721f1df7e708a4fbfc96e813aa842b969931  release/kernels/stream.by_instr.json.gz
+a034b9388bcdb7aed53d8a8f6cbeb442448fc58bfe1cfa2bf62ecd7f9d353c90  release/kernels/stream.by_unit.json.gz
+20887c19dfc3a9cec56c8c47490f698d26c4db9c050c9937b23b5cf20f6966c4  release/kernels/stream.ccvtrace.gz
+c96cbb262b541c85fa578fff42676aa9df709ae8bf72b0ba03cf51b869163ac9  release/kernels/stream.log
 31af2c4e900cc0df12c369f823ae480de720af6db472cfb287b2a361813e73b0  release/kernels/stream.oracle.jsonl
-6169726cd7ae5e2ef814fd617415f41a575d3d28632c78a6e42c3ee5a435b197  release/kernels/stream.sv-hosted.log
-cd11248685d725be0847f09a8aa0689d9886ac491050d8f8a84ae62ca525d47f  release/kernels/swap.by_instr.json.gz
-57cf94cdf155509dadfacba97b670c65dbce06d71a91f80369eeee7c8e6e2ab5  release/kernels/swap.by_unit.json.gz
-96b48a3040362f269f0ccfb35e2e18723b0fce57916adcff097fa3fe7efc73a9  release/kernels/swap.ccvtrace.gz
-4bd85e95472e51044cc8eb2f79a3c71197feca06705dc2b0614248c4788209a3  release/kernels/swap.log
+88f3c4d4ebb6366eb849c06ed029f1e69e167af2c11f219cf8a6504f5208b409  release/kernels/stream.sv-hosted.log
+6a4b78a0dfe27a30d63a9fac9daba178c6089a0d325b5f8049c660a8a2361f30  release/kernels/swap.by_instr.json.gz
+1631da8b000089350aa728931637845a0df15e4da4065665c06623fadc58c952  release/kernels/swap.by_unit.json.gz
+401facb2fdab18034305c9f250788b52cec20411a5f1261297c369b1424fa34d  release/kernels/swap.ccvtrace.gz
+7153a1f2f8eef6f79351955b22dddbdb873fb7807887f2645f7be154e31fe5e1  release/kernels/swap.log
 3658a26316c1ff7bc1744304a42f736e930fcde2865c8913e6cc67a22ce96667  release/kernels/swap.oracle.jsonl
-8c7495556157454cbe64da89ae27255dc1f14bf3072d626ab7cef4a779458dec  release/kernels/swap.sv-hosted.log
-d20bc6c8f8c669b81aae501b2f8516f3fe2ecb6b39f6253a10466c35ae6191fa  release/kernels/transp4.by_instr.json.gz
-f7bd821f0f05a8b21e52f5cbe5425dfa144496099fc40f67679a8d7b3c59f20b  release/kernels/transp4.by_unit.json.gz
-635a11aa067e01082f5411559f57814fdebc2c0a97726c8c6963c6ebbb63711b  release/kernels/transp4.ccvtrace.gz
-15e081fc5ecb6c4b6a5f07b4310f677d36be5d06931fe46aee2b969885d3fe9b  release/kernels/transp4.log
+182fa2207b7a01d28db01a929ed6a143191c62cfc9c030d43ca8fbdf967192f6  release/kernels/swap.sv-hosted.log
+f00d0978fc41749c97d837ea71b8236b3b2b8db6e3562e51d9d1ea8e85e1383f  release/kernels/transp4.by_instr.json.gz
+7c2f54c0952de6f973aaf48b71f0b3a3c5cc75ec6dcc318daa1223237fc21cd3  release/kernels/transp4.by_unit.json.gz
+92fd0aedbe138efc912c6a3dfd41e965c691843fff80d16a810c040b13ed0a11  release/kernels/transp4.ccvtrace.gz
+7b11e623e5d5db0a9ff06e67cded58abde28f7b9b90709587971196287ac2034  release/kernels/transp4.log
 58caf35f540e60980ffbaf3aff4d563a22d5ac1996bb9e1e1c3ed31b2182e4e2  release/kernels/transp4.oracle.jsonl
-c930422140c29ce643621911b3314faadac94e4c0b8981ad9fa6045642b0f045  release/kernels/transp4.sv-hosted.log
-47ccf68359c01aa3edcfe43d0b493a2d5046cd2ab56ed79237c58d16fe2b1733  release/kernels/unal.by_instr.json.gz
-8d772d5ae09a3a2311d021624bff187b374d6fece99daa2524df1fbc4484e1d8  release/kernels/unal.by_unit.json.gz
-c7a3b9f286e380e207582e2483248ff68925023fc800785e7c96258d71c4a247  release/kernels/unal.ccvtrace
-720f713eb68ef2d574fbbf622ca3604e28963271be5489c82691f1c47d100dc2  release/kernels/unal.log
+0bee69cc445b2b71d679248d83037b5baee5ee78e89ba6ee31a56d2843651913  release/kernels/transp4.sv-hosted.log
+b476f9987337be74822713a6208c0d03cfc9c244b137c717844500ccdfd2b259  release/kernels/unal.by_instr.json.gz
+b165bdc9c3b691c2454e65de2168e04be7b7a0944fac431043bb4523710a9936  release/kernels/unal.by_unit.json.gz
+5f8b689be9453d27c261fb01c2309fd6f6fc0daa6f16588ca2689714bb7b91ad  release/kernels/unal.ccvtrace
+95a167596fe49180d9f795487f6c4416fd79fdc9b8a4c484b25620e4fc35ee82  release/kernels/unal.log
 c3d484bb160657a563df983d9a2532eac27f556636617960aa1e72183ac2b299  release/kernels/unal.oracle.jsonl
-6173f471503bb6c2f8742d34ff8cbc204eda18ab10f50721f07ae30f6a0c0eb9  release/kernels/unal.sv-hosted.log
-fd9900dd8c5472b50cc9b89ba1ce560330a0357b1c37f4e732adffe0df036872  release/kernels/vadd.by_instr.json.gz
-d9f954839ebc6a1d55d0a28f05c2bf4704753dfb360836a0bcd6de09885854bd  release/kernels/vadd.by_unit.json.gz
-71482afab14e228f0554156012b7b478b7c6478030c093f83b2a9d60c510dba6  release/kernels/vadd.ccvtrace
-7a41e3e332027907360c57d45c69614ea0afa2047230e5cc63bd63d1ac1770ca  release/kernels/vadd.log
+665bc60bae05bd9d4c5a1c26dd04f760847b7eafad4941b7290ac14a33527e67  release/kernels/unal.sv-hosted.log
+a405cece920d7221412528680a943d2772ef0b6f598462c8e3a23e4ce41ff419  release/kernels/vadd.by_instr.json.gz
+f8b3651b1b5cb4d54131319050d70a8ebfc76a5850a97b4101d8ccd527ae02c6  release/kernels/vadd.by_unit.json.gz
+01e2b2aa491a1488bda03efb4da2b261165b96e92e856e14341f8655f7368b1a  release/kernels/vadd.ccvtrace
+f4af7a18fa9097bdd47ccc6a71e10aa63416f010a9dc0caa58f9cd22dfe4ec23  release/kernels/vadd.log
 b67b9b431fe032c9ed092afec7d67e4d86efb96acde6774d34c417b6afbf5cb0  release/kernels/vadd.oracle.jsonl
-7426d74fddf8d0cd1b85b4502096efe8f9e62765d6dd70f58a41fbcea0cba99e  release/kernels/vadd.sv-hosted.log
-766f1498a220ca26c7aea6fccb610ad66272675b327d65141a99839d367ee6cc  release/kernels/vadd4.by_instr.json.gz
-005181104fccc0dd228e97abfcbbf980a8e3ed10c4959c676803ea7e03ab8fb7  release/kernels/vadd4.by_unit.json.gz
-86e7e0748bd7209f6574b66d63bea625919b4e1e817213d5be47477db57842b3  release/kernels/vadd4.ccvtrace.gz
-8dec94e0eb25c889c4718948f0ba9ddfc4cd8825cae520497d71efb758ed0d48  release/kernels/vadd4.log
+d25a31fb7d1dd11bac54716497e9c4cd9690c824cef6d2257ad5b09e3bf5595b  release/kernels/vadd.sv-hosted.log
+7342be3080842cb20cc59875109051e7be21b8d81e29a2fda35364a07673b89b  release/kernels/vadd4.by_instr.json.gz
+15ce75e09bb230f210cee362b63922fbf1a0b963f309294cd90efdb70fc76cd5  release/kernels/vadd4.by_unit.json.gz
+fb0b4c93675b0383fdbf34fc4e9c798969ff97cb6f10631b5ddf1ab615c146b4  release/kernels/vadd4.ccvtrace.gz
+fec2cb9677055902790d08a978b9cebe233db51a2d0f52a8d341509d8171f031  release/kernels/vadd4.log
 73cdf830d3be4018e9d8c7312116a23ceca29bc2927a45d2ce7a7a84f924c021  release/kernels/vadd4.oracle.jsonl
-bcf4da8c1f38f67325196d97e4bcc90fcc60907040799ed8ebad2bd1aed5e8ee  release/kernels/vadd4.sv-hosted.log
-f6e473cc614b4146374acf482cf215dd66d73359ca21273bf5acc503050c24a2  release/kernels/vadd6.by_instr.json.gz
-ed662a322cc18d10fed92a0dff7bb90d759d96506990093fe27b11d2a45a3a86  release/kernels/vadd6.by_unit.json.gz
-80db2310a3f11e84edc585ce96f0e76aa7e8feffbe91394667e6a41b8989bf67  release/kernels/vadd6.ccvtrace.gz
-4121ac7a1aef3d994f53172dba19767b2501b03914df9d4a9f5489892943530f  release/kernels/vadd6.log
+c78134a4caff37f4f932fdb97b45bd8f27c13cf83e96012cd465c3ee0f99914e  release/kernels/vadd4.sv-hosted.log
+e16cb71e4cc6dc76b3ee23442b57df2c820063792a4b2c7f682691cf7f94722b  release/kernels/vadd6.by_instr.json.gz
+a8ed41aa41ba5d1fc16205f21349519c75ac22fb41533b02a1d28cf5498f3b8d  release/kernels/vadd6.by_unit.json.gz
+e05ef551f542e6ba2daebc197da13bb228bf453522418b00fe23202fbc1aabea  release/kernels/vadd6.ccvtrace.gz
+af24dfb56ce9f90b8ec5ddb9f64ca9fba747f3af49d8f5e9ead59704e96ba5e5  release/kernels/vadd6.log
 64e7c524d291900dc9d184ffbd28250dea9d7bea0b08879d2da5afd08d8a4a8c  release/kernels/vadd6.oracle.jsonl
-7948fe7b5d20b097fd9be11cbd2e70394a4ca6e6c1ecdbc77a8f7447c5065331  release/kernels/vadd6.sv-hosted.log
-3e3640e095e186ecba0a686f56e52085c4c56771d2e245839821404a7a3e8a5d  release/kernels/vaddslow.by_instr.json.gz
-f0ed48645512920f407e7f9b7533d06e74e3cffd130ee577d9dd65aaaf2c27c1  release/kernels/vaddslow.by_unit.json.gz
-2df9b0dcaf952073801d865a08ee81a9cd309f328416a0b569ed88a8f5bb5761  release/kernels/vaddslow.ccvtrace
-6e5f962ed5070ed1ad805b828968ee3f09bbf33394deae50cab77d7fba6b25f9  release/kernels/vaddslow.log
+462bbc6c26aeb43ff25514f6d10dcc6d608102b8f823e82934b20d3be96075a0  release/kernels/vadd6.sv-hosted.log
+e17c09b0fe6581d3cfd0b22f967ddbe8e883d52f8d23da2d92a41e0969e9063a  release/kernels/vaddslow.by_instr.json.gz
+60d751d98101847f928b51da654cfaae6b562c81df2abe834fed212160b41247  release/kernels/vaddslow.by_unit.json.gz
+67e5033cc746bf42803edd84374e64c6c1cab7154545a03eda78860929a1d2ff  release/kernels/vaddslow.ccvtrace
+3b3967b33043bf0457f7d78ec559063554f17389ea0022cc742a3bee13ddf93b  release/kernels/vaddslow.log
 b2f1c0dd58ee467148527b435eeb60f7f4608395d76a594b56c0c4170fb39b47  release/kernels/vaddslow.oracle.jsonl
-e2ab7f8e1923da5b93a3c1e72fd09f69f948351bd7f1f5473c41962b12c7fd61  release/kernels/vaddslow.sv-hosted.log
-38e558b1d70430cd972abc01120e3d6396e6442548f637c9c23af3a2f947e5db  release/kernels/wait.by_instr.json.gz
-9cc31aa7521bd2e78690ebcfb24cd10377b21673f4ad23cb001e4f8094e602ad  release/kernels/wait.by_unit.json.gz
-d1a91e37d844a768f422ab5ae368cb33def20e61fa665cddd9993e67a579b96e  release/kernels/wait.ccvtrace
-20d8ceb64b1093ba4510ce4859fd6792440fff2d5e868a2500659d66be723928  release/kernels/wait.log
+2933839d6d5173f0fa05352f90dae9bb35cf21a4898a573a0c743973f78ca415  release/kernels/vaddslow.sv-hosted.log
+79d4403494e5ea9a2293130549ceafa37dd5bd4b6d186c1444b19e454e4643a4  release/kernels/wait.by_instr.json.gz
+94b19d5edac7d195cda0524e71df3de7aef85e17ca9682c3556193339d6169e0  release/kernels/wait.by_unit.json.gz
+eb7991e653770a343b20c935210a93dd82de73e25d4f287ee2aa077f7c41f6d3  release/kernels/wait.ccvtrace
+63622256eff7035af93eb64719dd8773b7b2cf7bd2eef109678fc37b487fbacb  release/kernels/wait.log
 3fb4eb45b20459da49a7b61badd9736ad5c948a186faa6a4413e33b9b3c781d5  release/kernels/wait.oracle.jsonl
-365cdf3bf4e71fb6fd40e3da142c0e76ea981a8bfbe83b0dfa217a4e7293d98e  release/kernels/wait.sv-hosted.log
-86cde5adbce28f6feccee7dba49c9302a4040511dc19a3e0390e896c81d4fe06  release/kernels/waypred.by_instr.json.gz
-62bc563c416b8e596f1d7a699bd5069d85d26c35518266eb2256a73671d103dc  release/kernels/waypred.by_unit.json.gz
-3ca6a5aadc03a8919041381dff5618af0a07e9d9fb01edd7b934fe4ed737eafc  release/kernels/waypred.ccvtrace
-9da10f08cbffeef61cfd4b8c56ec7202b072862d5d06c66f1fa95b648fffe37b  release/kernels/waypred.log
+a286d56e0f6516a9e0ca4672d4f2bef598369edac511a0a3c294f3623e965981  release/kernels/wait.sv-hosted.log
+c3ba7c624654478b851aa7fc7f9b9047dd7dc146c43b9591c793c41773097c46  release/kernels/waypred.by_instr.json.gz
+0a273f53e3aa498e4dfd0f6ade61c2179a110c22bc2d6645781c05aaaa71e6bf  release/kernels/waypred.by_unit.json.gz
+2763ce4744ea61882ee4c4174d3636244b438b91f86a22eb6bff24bcc6a204d2  release/kernels/waypred.ccvtrace
+dfb40224f43cb89d5e5b0ae25ebca06657aa5788f5675ec13868d5a52cccb62a  release/kernels/waypred.log
 2c2fb946884aedd274133514dcab26ce3ab063eedb002f328c68ff94e48d225f  release/kernels/waypred.oracle.jsonl
-893ce6e81302d36f0c35856db170679b8cb8e1b319103f0aa22148971888c84b  release/kernels/waypred.sv-hosted.log
-92edb3bd0a334c09b41ac7ad504ad0ec864125472c2aedb465b3aff9a5e12dbc  release/kernels/winbank.by_instr.json.gz
-6159bb9d2eb483faac7b97d7d3c4d9708dd1ebc20e2f547b610ab5d089727642  release/kernels/winbank.by_unit.json.gz
-57b8d01c53d34ee31debd5ddf76dd612d8cdaedbc6dbb260cd38825425e47f78  release/kernels/winbank.ccvtrace
-6a48a84e7dec929364928ff3ba686a8bbbe13f1887292a2959d61e9e6dbce305  release/kernels/winbank.log
+6ef17f1f36b08e5171831f46386b823577a71e80daf525e56ab34a93d434d73a  release/kernels/waypred.sv-hosted.log
+671fbce92af64a24cba670908fa8ea786c1e06a2dab244d5903f4d849e831671  release/kernels/winbank.by_instr.json.gz
+c6828b30effc2401e42451cf5a3640c4fbc5e1bfecf1e44d5514fe64cdabeede  release/kernels/winbank.by_unit.json.gz
+1ad7cc091019241edce04f449480ba6baccc999d0d902e1bfc3c4b364e3c262c  release/kernels/winbank.ccvtrace
+107ff1edec4bd0101a80edc1bde39868b418848ebfb9d80460821d1d7ab99f33  release/kernels/winbank.log
 1600732a337fda0f06a256df8e47a32dfc9319899010c6ad185483fb09ee309e  release/kernels/winbank.oracle.jsonl
-0977662e56a718122af4e7b74b5b536ed63e0c45f9cee44322a7cc21440a2fda  release/kernels/winbank.sv-hosted.log
-4e109444eec9dfacd0538be87abe0ecdd5551a3725910382f0bc57abba3d21c6  release/verify.log
-8e9fe337d148c87988221bc367f18c87982f18a3aec8018ce33a2694cbcea9e4  release/wiring.txt
+0f32663f3f1664f3e5697d619494fa0e0c2587a1196c71b61fbaab046dfc9e1d  release/kernels/winbank.sv-hosted.log
+dd137d988da41e918ff96fe718d76541b70b515ef4045f0a1f67ed3051ff3648  release/verify.log
+c051f5f99a9dd8679eb9badc09bcba9145267080590bc813d094636fa1c69adb  release/wiring.txt
 ```

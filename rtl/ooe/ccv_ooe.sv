@@ -1675,6 +1675,15 @@ module ccv_ooe (
   assign dec_ooe_uop_s2_stall = '0;
   assign dec_ooe_uop_s3_credit = '0;
   assign dec_ooe_uop_s3_stall = '0;
+  // ccv_fet_ooe_ptgt (AR 604 (4)): received but unused until OOE's RTL reads it (TI-990).
+  assign fet_ooe_ptgt_s0_credit = '0;
+  assign fet_ooe_ptgt_s0_stall = '0;
+  assign fet_ooe_ptgt_s1_credit = '0;
+  assign fet_ooe_ptgt_s1_stall = '0;
+  assign fet_ooe_ptgt_s2_credit = '0;
+  assign fet_ooe_ptgt_s2_stall = '0;
+  assign fet_ooe_ptgt_s3_credit = '0;
+  assign fet_ooe_ptgt_s3_stall = '0;
   assign dec_ooe_uop_s4_credit = '0;
   assign dec_ooe_uop_s4_stall = '0;
   assign dec_ooe_uop_s5_credit = '0;
