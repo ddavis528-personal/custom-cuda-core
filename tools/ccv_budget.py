@@ -34,8 +34,15 @@ that still adds to it both land somewhere: problems() fails while it holds
 an entry, and `ccv_budget.py --split` moves its entries, and any
 <module>.ngd.json outside a budget directory, to where they belong.
 
+A merge of a branch that still edits rtl/<name>.json conflicts there, the
+other side holding only the index: `ccv_budget.py --resolve` takes the
+full side's change since the merge base (git's stages 1 to 3), applies its
+removals and changed entries to the block files and its additions through
+--split, writes the index back, and stages what it wrote.
+
   python3 tools/ccv_budget.py --check      every problem, exit 1 on any
   python3 tools/ccv_budget.py --split      move entries and budgets home
+  python3 tools/ccv_budget.py --resolve    settle a conflicted index file
   python3 tools/ccv_budget.py --selftest   the controls
 """
 import argparse
@@ -312,6 +319,99 @@ def split(root=ROOT, say=print):
     return left
 
 
+def _key(e):
+    return json.dumps(e, sort_keys=True)
+
+
+def resolve(name, base, full, stub, root=ROOT, say=print):
+    """Apply `full`'s change since `base` (both whole rtl/<name> documents
+    of the old layout) to the block files under `root`, and leave the index
+    as `stub`. Returns what --split could not place."""
+    keys = FILES[name]
+    adds = {}
+    for key, kind in keys.items():
+        b = base.get(key, _default(kind))
+        f = full.get(key, _default(kind))
+        if kind == "list":
+            gone = collections.Counter(map(_key, b)) - collections.Counter(map(_key, f))
+            new = collections.Counter(map(_key, f)) - collections.Counter(map(_key, b))
+            adds[key] = []
+            for e in f:
+                if new[_key(e)] > 0:
+                    new[_key(e)] -= 1
+                    adds[key].append(e)
+        else:
+            # A changed key needs no removal: --split's update overwrites
+            # it, in the one block its module names.
+            gone = {k: 1 for k in b if k not in f}
+            adds[key] = {k: v for k, v in f.items() if k not in b or b[k] != v}
+        for path in paths(name, root):
+            d = json.load(open(path))
+            if key not in d:
+                continue
+            if kind == "list":
+                kept = []
+                for e in d[key]:
+                    if gone.get(_key(e), 0) > 0:
+                        gone[_key(e)] -= 1
+                    else:
+                        kept.append(e)
+                n = len(d[key]) - len(kept)
+                d[key] = kept
+            else:
+                n = sum(1 for k in list(d[key]) if gone.get(k) and d[key].pop(k, None) is not None)
+            if n:
+                with open(path, "w") as fh:
+                    json.dump(d, fh, indent=2)
+                    fh.write("\n")
+                say("  %s: %d entr%s removed or replaced" % (
+                    os.path.relpath(path, root), n, "y" if n == 1 else "ies"))
+    idx = dict(stub)
+    idx.update({k: v for k, v in adds.items() if v})
+    with open(index_path(name, root), "w") as fh:
+        json.dump(idx, fh, indent=2)
+        fh.write("\n")
+    left = split(root, say)
+    rest = {k: v for k, v in json.load(open(index_path(name, root))).items() if k != "_comment"}
+    with open(index_path(name, root), "w") as fh:
+        json.dump(dict(stub, **rest), fh, indent=2)
+        fh.write("\n")
+    return left
+
+
+def _git(root, *a):
+    import subprocess
+    r = subprocess.run(["git"] + list(a), cwd=root, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def resolve_merge(root=ROOT, say=print):
+    """--resolve: each conflicted index file, from git's stages."""
+    left = []
+    done = []
+    for name in FILES:
+        rel = "rtl/" + name
+        st = {n: _git(root, "show", ":%d:%s" % (n, rel)) for n in (1, 2, 3)}
+        if st[2] is None and st[3] is None:
+            continue
+        docs = {n: json.loads(v) if v else {} for n, v in st.items()}
+        stubs = [n for n in (2, 3) if set(docs[n]) <= {"_comment"} and
+                 "rtl/<blk>/budget/" in docs[n].get("_comment", "")]
+        fulls = [n for n in (2, 3) if n not in stubs]
+        if len(stubs) != 1 or len(fulls) != 1:
+            left.append("%s: not one index and one full list (stages 2, 3); resolve by hand" % rel)
+            continue
+        say("  %s: the %s side's change since the merge base, into rtl/<blk>/%s/"
+            % (rel, "ours" if fulls[0] == 2 else "theirs", BUDGET))
+        left += resolve(name, docs[1], docs[fulls[0]], docs[stubs[0]], root, say)
+        done.append(rel)
+    if done:
+        _git(root, "add", "--", *done)
+        _git(root, "add", "-A", "--", *glob.glob(os.path.join(root, "rtl", "*", BUDGET)))
+        _git(root, "add", "-A", "--", "rtl")
+    return done, left
+
+
 def selftest():
     bad = []
 
@@ -387,12 +487,42 @@ def selftest():
     expect(json.load(open(os.path.join(t, "rtl/cg-waivers.json"))) == {"_comment": "index"},
            "split empties the index")
     shutil.rmtree(t)
+    # --resolve: a branch's edit to the old global list lands in the block
+    # files, its removal and its change included; the index stays empty.
+    blocks = {
+        "rtl/aaa/budget/cg-waivers.json": {"waivers": [
+            {"module": "aaa_a", "rule": "CG-1"}, {"module": "aaa_a", "rule": "CG-2"}]},
+        "rtl/bbb/budget/cg-waivers.json": {"waivers": [{"module": "bbb_b", "rule": "CG-1"}]},
+        "rtl/bbb/budget/ngd-ratchet.json": {"flow": {"bbb_b": [1], "bbb_x": [2]}},
+    }
+    t = tree(dict(base, **blocks))
+    old_list = {"_comment": "old", "waivers": [
+        {"module": "aaa_a", "rule": "CG-1"}, {"module": "aaa_a", "rule": "CG-2"},
+        {"module": "bbb_b", "rule": "CG-1"}]}
+    new_list = {"_comment": "old", "waivers": [
+        {"module": "aaa_a", "rule": "CG-1"}, {"module": "bbb_b", "rule": "CG-1", "max": 3},
+        {"module": "aaa_a", "rule": "CG-4"}]}
+    stub = {"_comment": "index"}
+    left = resolve("cg-waivers.json", old_list, new_list, stub, t, say=lambda *_: None)
+    got = sorted(_key(e) for e in load("cg-waivers.json", "waivers", root=t))
+    expect(left == [] and got == sorted(_key(e) for e in new_list["waivers"]),
+           "resolve: the blocks hold the branch's list: %s %s" % (left, got))
+    expect(json.load(open(os.path.join(t, "rtl/cg-waivers.json"))) == stub,
+           "resolve leaves the index empty")
+    open(os.path.join(t, "rtl/ngd-ratchet.json"), "w").write(json.dumps(stub))
+    resolve("ngd-ratchet.json", {"flow": {"bbb_b": [1], "bbb_x": [2]}},
+            {"flow": {"bbb_b": [0.5]}}, stub, t, say=lambda *_: None)
+    expect(load("ngd-ratchet.json", "flow", root=t) == {"bbb_b": [0.5]},
+           "resolve: a dict entry changed and one removed: %s"
+           % load("ngd-ratchet.json", "flow", root=t))
+    expect(problems(t) == [], "resolve leaves problems: %s" % problems(t))
+    shutil.rmtree(t)
     for b in bad:
         sys.stderr.write("ccv_budget selftest: %s\n" % b)
     if not bad:
         print("  budget layout: an entry or budget outside its own block's rtl/<blk>/budget/, "
               "an index entry, a stray file, a key in two files each refused; --split "
-              "puts them home")
+              "puts them home; --resolve applies a branch's edit to the old list")
     return 1 if bad else 0
 
 
@@ -400,10 +530,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--split", action="store_true")
+    ap.add_argument("--resolve", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
+    if a.resolve:
+        done, left = resolve_merge()
+        for l in left:
+            print("  not placed: " + l)
+        if not done:
+            print("  no conflicted rtl/<name>.json index")
+        if left:
+            return 1
     if a.split:
         left = split()
         for l in left:
