@@ -304,6 +304,13 @@ void tick() {
     r->ooe_trio__DOT__u_sched__DOT__g_rqc__BRA__1__KET____DOT__rqk_cq03h = 0;
     dut->eval();
   }
+  // mgl-drop (OA 780 (m)): ooe_mempl's memop lead without the MIU class's
+  // first entry, so a grant of that entry alone goes unled; ooe_sched's
+  // mgl_covers assertion must name it.
+  if (control == 19) {
+    r->ooe_trio__DOT__u_sched__DOT__mgl_q_cq03h = (r->ooe_trio__DOT__u_sched__DOT__rq_cq03h >> (TR_NR + 1)) != 0;
+    dut->eval();
+  }
   cg.dump();
 }
 
@@ -505,7 +512,7 @@ void hook(const Core &c) {
   // OA 762: P0's reserve condition, a cycle ahead; rsv-ungated (the bench's
   // control) holds it up, the plain reserve the model no longer keeps.
   dut->rsv_cq02h = ((tp1.w.sel_rsv & 1u) || rsv_ungated) && !rsv_low;
-  dut->mig_cq02h = tp1.w.sel_mig;   // RA-17's migration, a cycle ahead (a lead)
+  dut->mig_cq02h = control == 20 ? sw.sel_mig : tp1.w.sel_mig;   // RA-17's migration, a cycle ahead (a lead); mig-late (OA 780 (l)) a cycle late
   migs += sw.sel_mig;
   forced += sw.sel_mig && ((sw.sel_busy >> 4) & 1u);
   dut->block_cq03h = sw.sel_block;
@@ -590,6 +597,23 @@ void hook(const Core &c) {
   }
   uint64_t gr_before = 0;   // the grant register the issue register reads at this edge
   for (unsigned e = 0; e != N; ++e) gr_before |= uint64_t(getBit(dut->grant_cq04h, e)) << e;
+  // OA 781 (m): ooe_mempl reads ooe_rs's homes through the grant register
+  // in the cycle after the grant's edge (its u_l, as this bench's issue
+  // read): each granted memop entry's hq must be that entry's own home.
+  // TRIO_HQ_TRACE prints each read; control hq-other compares against the
+  // next entry's home and must be caught.
+  {
+    static const bool hq_trace = std::getenv("TRIO_HQ_TRACE") != nullptr;
+    for (unsigned e = NR; e != N; ++e)
+      if (gr_before >> e & 1) {
+        const unsigned h = getField(dut->rootp->ooe_trio__DOT__rs_hq, e * 9, 9);
+        const unsigned w = control == 21 ? home_of[e + 1 < N ? e + 1 : NR] : home_of[e];
+        if (hq_trace)
+          std::fprintf(stderr, "hq core %llu cycle %llu: grant e%u, mempl reads hq %03x, its home %03x\n",
+                       (unsigned long long)current, core_cycle, e, h, home_of[e]);
+        if (h != w) fail("mempl's hq read is not the granted entry's home (OA 781 (m))", e, 0, h, w);
+      }
+  }
   tick();
   // -- After the edge. ooe_rs's issue register: slot k holds the entry of
   // the last grant register whose slot is k, its valid with the lead slice
@@ -752,7 +776,8 @@ int main(int argc, char **argv) {
             : n == "no-ret-hold" ? 5 : n == "no-rep-lead" ? 6 : n == "no-idle-r" ? 7 : n == "no-force" ? 8
             : n == "pay-port" ? 9 : n == "no-home" ? 10 : n == "pay-with-valid" ? 11
             : n == "no-c9h" ? 12 : n == "regrant" ? 13 : n == "no-hold" ? 14 : n == "copy-drift" ? 15
-            : n == "no-reserve" ? 16 : n == "rsv-ungated" ? 17 : n == "rsv-low" ? 18 : 0;
+            : n == "no-reserve" ? 16 : n == "rsv-ungated" ? 17 : n == "rsv-low" ? 18 : n == "mgl-drop" ? 19 : n == "mig-late" ? 20
+            : n == "hq-other" ? 21 : 0;
     // OA 764: an unknown name is a MISSED control, never a caught one.
     if (!control) { std::fprintf(stderr, "trio_tb: unknown control %s (not run)\n", c); return 0; }
     rsv_ungated = control == 17;

@@ -98,6 +98,7 @@ module ooe_slot #(
   output logic [S-1:0]     drn_ref_cq02h,  // ... refused
   output logic [S-1:0]     drn_kept_cq02h, // ... pc_kept: nothing retired since the allocation (AR 408)
   output logic             kack_cq02h,     // kill_ack (the level)
+  output logic             mig_l_cq02h,    // a migration may be in flight next cycle (ooe_sched's lead, RA-17; OA 780 (l))
   output logic [KE-1:0]    kack_ep_cq02h   // kill_ack_epoch
 );
   localparam logic [2:0] EMPTY = 3'd0, RESTORING = 3'd1, RESIDENT = 3'd2, DEMOTING = 3'd3,
@@ -131,6 +132,18 @@ module ooe_slot #(
     end
   end
   assign rsl_l_cq01h = ev_q_cq01h;
+
+  // mig_l (OA 780 (l), (B)): ooe_sched's migration lead, a superset of the
+  // model's migInFlight() a cycle ahead (RESTORING, DRAINING or PARKED:
+  // kAllocated, kDemoting with its map sent, kDrained). Exact from the
+  // next state would need this cycle's inputs (held_rob, lnd) straight to
+  // the output, so the lead is a register of the next state, which covers
+  // every slot staying in flight, OR'd with the two ways in at the next
+  // edge: a restore-allocate (under ev_l, so ev_q) and a demoting slot's
+  // map (a slot DEMOTING now). Over-reporting costs only performance.
+  (* keep *) logic mig_q_cq02h;
+  logic mig_nx_cq01h;
+  assign mig_l_cq02h = mig_q_cq02h || ev_q_cq01h;
 
   // The gate: a lead, a slot in progress, a held demote, or a pulse to drop.
   logic [S-1:0] busy_cq02h;
@@ -191,6 +204,13 @@ module ooe_slot #(
   logic [S*WT-1:0] t_nx_cq01h;
   logic [S-1:0] dmh_nx_cq01h, ntc_nx_cq01h, map_nx_cq01h, rel_nx_cq01h, drn_nx_cq01h, ref_nx_cq01h, rsl_nx_cq01h;
   logic [S-1:0] ld_cq01h, klg_cq01h, kdn_cq01h;
+  // mig_l's next state (above).
+  always_comb begin
+    mig_nx_cq01h = 1'b0;
+    for (int s = 0; s < S; s++)
+      mig_nx_cq01h = mig_nx_cq01h || st_nx_cq01h[s * 3 +: 3] == RESTORING || st_nx_cq01h[s * 3 +: 3] == DEMOTING ||
+                     st_nx_cq01h[s * 3 +: 3] == DRAINING || st_nx_cq01h[s * 3 +: 3] == PARKED;
+  end
   always_comb
     for (int s = 0; s < S; s++) begin
       logic [2:0] st;
@@ -301,6 +321,7 @@ module ooe_slot #(
       rsl_cq02h <= '0;
       drn_cq02h <= '0;
       kack_cq02h <= 1'b0;
+      mig_q_cq02h <= 1'b0;
     end else if (sl_en_cq01h) begin
       stq_cq02h <= st_nx_cq01h;
       sto_cq02h <= st_nx_cq01h;
@@ -311,8 +332,20 @@ module ooe_slot #(
       rsl_cq02h <= rsl_nx_cq01h;
       drn_cq02h <= drn_nx_cq01h;
       kack_cq02h <= kack_nx_cq01h;
+      mig_q_cq02h <= mig_nx_cq01h;
     end
   end
+  // mig_l leads: this cycle's in flight, as the model reads it at the next
+  // select (ooe_sched's frame is a cycle behind the slot's, as every
+  // reader of its registers), comes under last cycle's lead.
+  logic mig_now_cq01h;
+  always_comb begin
+    mig_now_cq01h = 1'b0;
+    for (int s = 0; s < S; s++)
+      mig_now_cq01h = mig_now_cq01h || st_nx_cq01h[s * 3 +: 3] == RESTORING ||
+                      st_nx_cq01h[s * 3 +: 3] == DRAINING || st_nx_cq01h[s * 3 +: 3] == PARKED;
+  end
+  `CCV_ASSERT(mig_covers, mig_l_cq02h || !mig_now_cq01h)
   always_ff @(posedge ooe_core_clk)
     if (sl_en_cq01h) begin
       wq_cq02h <= w_nx_cq01h;

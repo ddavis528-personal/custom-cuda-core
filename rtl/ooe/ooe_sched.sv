@@ -135,7 +135,8 @@ module ooe_sched #(
   input  logic              mig_cq02h,     // a migration is in flight next cycle (RA-17; a lead)
   output logic [N-1:0]      grant_cq04h,
   output logic [N-1:0]      grant_w_cq04h, // the same, for ooe_wake's timers
-  output logic              gnt_l_cq04h    // the grant register is clocked at the next edge (ooe_rs's issue register)
+  output logic              gnt_l_cq04h,   // the grant register is clocked at the next edge (ooe_rs's issue register)
+  output logic              mgl_cq03h      // a memop may be granted at the next edge (ooe_mempl's lead; OA 780 (m))
 `ifdef CCV_CHECK_SCHED
   // trio_tb's control regrant (OA 509): select's mask of last cycle's
   // grants removed, so an entry granted then may be granted again; and
@@ -428,9 +429,16 @@ module ooe_sched #(
   (* keep *) logic          force_l_cq04h;
   (* keep *) logic [RW-1:0] rrun_l_cq04h;
   assign gnt_l_cq04h = rq_l_cq03h != '0 || gnt_out_cq04h != '0 || force_l_cq04h || rrun_l_cq04h != '0;
+  // mgl (OA 780 (m)): a request pending in the MIU class, [NR, N), one
+  // register of its own on the request register's enable, so exactly
+  // rq_cq03h[N-1:NR] != 0: no memop is granted without it, and ooe_mempl's
+  // payload gate idles on every other grant.
+  (* keep *) logic mgl_q_cq03h;
+  assign mgl_cq03h = mgl_q_cq03h;
   `CCV_ASSERT(no_regrant, (grant_cq03h & gnt_cq04h) == '0)
   `CCV_ASSERT(ret_holds, (gnt_cq04h[NR-1:0] & rtq_cq04h) == '0 || (grant_cq03h[NR-1:0] & brk_cq03h) == '0)
   `CCV_ASSERT(gnt_l_covers, gnt_l_cq04h || !((rq_cq03h & ready_cq03h) != '0 || gnt_cq04h != '0 || force_cq04h || rrun_cq04h != '0))
+  `CCV_ASSERT(mgl_covers, mgl_cq03h || grant_cq03h[N-1:NR] == '0)
 
   // -- Registers --------------------------------------------------------------
   always_ff @(posedge ooe_core_clk) begin
@@ -457,11 +465,13 @@ module ooe_sched #(
       ready_cq03h   <= '0;
       rq_cq03h      <= '0;
       rq_l_cq03h    <= '0;
+      mgl_q_cq03h   <= 1'b0;
     end else begin
       if (ready_en_cq02h) ready_cq03h <= ready_cq02h & valid_cq02h;
       if (rq_en_cq02h) begin
         rq_cq03h   <= rq_cq02h;
         rq_l_cq03h <= rq_cq02h;
+        mgl_q_cq03h <= rq_cq02h[N-1:NR] != '0;
       end
     end
   end

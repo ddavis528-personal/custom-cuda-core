@@ -357,7 +357,7 @@ else
   say "slot == model, live" "FAIL"; echo "$out" | tail -8; fail=1
 fi
 for c in no-ath no-xr no-held lnd-early no-kill-lead no-ev-lead no-free rsa-no-clear-restore held-walk-drop \
-         ret-late xr-late; do
+         ret-late xr-late mig-late; do
   if SLOT_CONTROL=$c "$dir/slot_tb" 3 >/dev/null 2>&1; then
     say "  control $c (slot)" "MISSED"; fail=1
   else
@@ -1043,7 +1043,7 @@ fi
 # with the ret hold cancelling after the pick, OA's rev 320: not caught in
 # the first 6). no-rep-lead runs at least 12: since the timed and monitored
 # waits (TI-808) moved the random streams, its first catch is seed 8.
-for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve rsv-ungated rsv-low; do
+for c in no-msd no-miss-lead late-leads no-alloc-lead no-ret-hold no-rep-lead no-idle-r pay-port no-home pay-with-valid no-c9h no-reserve rsv-ungated rsv-low mig-late hq-other; do
   ns=$seeds; [ "$c" = no-rep-lead ] && [ "$ns" -lt 12 ] && ns=12
   if TRIO_CONTROL=$c "$dir/trio_tb" "$ns" >/dev/null 2>&1; then
     say "  control $c (trio)" "MISSED"; fail=1
@@ -1083,6 +1083,14 @@ if grep -q 'CCV select_copies failed' <<<"$cd_out"; then
 else
   say "  control copy-drift (trio, select_copies assertion)" "MISSED"; fail=1
 fi
+# mgl-drop: ooe_mempl's memop lead without one MIU-class entry (OA 780
+# (m)); ooe_sched's mgl_covers assertion must fire, by name.
+md_out=$(TRIO_CONTROL=mgl-drop "$dir/trio_tb" 6 2>&1)
+if grep -q 'CCV mgl_covers failed' <<<"$md_out"; then
+  say "  control mgl-drop (trio, mgl_covers assertion)" "caught"
+else
+  say "  control mgl-drop (trio, mgl_covers assertion)" "MISSED"; fail=1
+fi
 # ccv_ooe's cross-module loops (OA 524): each declaration's ahead is its
 # signed lag plus the reader's offset in ccv_ooe, read from ccv_ooe.sv. The
 # control edits an offset, which must fail.
@@ -1115,6 +1123,22 @@ if grep -q "cok0_nx_cq02h's declared loop .* does not hold: ca0_cq04h does not c
   say "  control drop-cb (ooe_sched cok0_nx loop, CCV-L23)" "caught"
 else
   say "  control drop-cb (ooe_sched cok0_nx loop, CCV-L23)" "MISSED"; fail=1
+fi
+rm -rf -- "${l23d:?}"
+# OA 781 (m): ooe_mempl's frame follows the grant: its stage 02 is the
+# grant register's (sched grant_cq04h, the parent's 09), which it reads with
+# ooe_rs's hq the same cycle (trio_tb's hq check, control hq-other), and
+# ooe_sched's lead mgl (the parent's 08) is its stage 01, so its valid and
+# payload are the parent's 10 and 11. No loop is declared (OA 781). The
+# control lints a copy of ccv_ooe with mgl arriving a stage after the grant
+# register (sched_mgl at 10): the lint must call it a back edge at u_mempl.
+l23d=$(mktemp -d)
+sed 's/\bsched_mgl_cq08h\b/sched_mgl_cq10h/g' rtl/ooe/ccv_ooe.sv >"$l23d/ccv_ooe.sv"
+l23o=$(python3 tools/lint-rtl.py --signer-path=rtl/ooe/ccv_ooe.sv "$l23d/ccv_ooe.sv" 2>&1)
+if grep -q "u_mempl (ooe_mempl): output mv_cq03h .* depends on input mgl_cq01h .* a back edge" <<<"$l23o"; then
+  say "  control mgl-late (ccv_ooe u_mempl frame, CCV-L23)" "caught"
+else
+  say "  control mgl-late (ccv_ooe u_mempl frame, CCV-L23)" "MISSED"; fail=1
 fi
 rm -rf -- "${l23d:?}"
 # Several writers of one input (OA-630): the check's own fixture passes and

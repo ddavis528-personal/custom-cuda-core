@@ -83,11 +83,9 @@ module ccv_ooe (
   input  logic       tp_sched_rsv_cq02h,   // OA 762: P0 keeps the discard reserve next cycle (a lead)
   input  logic [29:0] tp_sched_ret_cq03h,
   input  logic [29:0] tp_sched_brk_cq03h,
-  input  logic [0:0] tp_sched_mig_cq02h,
   input  logic [61:0] tp_rcupl_gnt_cq01h,
   input  logic [11283:0] tp_rcupl_lq_cq02h,
   input  logic [11283:0] tp_rcupl_pq_cq02h,
-  input  logic [0:0] tp_mempl_mgl_cq01h,
   input  logic [0:0] tp_mempl_dsc_l_cq01h,
   input  logic [61:0] tp_mempl_gnt_cq01h,
   input  logic [11283:0] tp_mempl_lq_cq02h,
@@ -242,6 +240,7 @@ module ccv_ooe (
   logic [3:0] slot_drn_ref_cq02h;
   logic [3:0] slot_drn_kept_cq02h;
   logic [0:0] slot_kack_cq02h;
+  logic [0:0] slot_mig_l_cq02h;
   logic [1:0] slot_kack_ep_cq02h;
   logic [15:0] rename_take_cq04h;
   logic [11:0] rename_al_n_cq04h;
@@ -374,10 +373,11 @@ module ccv_ooe (
   logic [61:0] sched_grant_cq09h;
   logic [61:0] sched_grant_w_cq09h;
   logic [0:0] sched_gnt_l_cq09h;
+  logic [0:0] sched_mgl_cq08h;
   logic [8:0] rcupl_iss_v_cq11h;
   logic [2618:0] rcupl_iss_pay_cq12h;
-  logic [3:0] mempl_mv_cq08h;
-  logic [507:0] mempl_mo_pay_cq09h;
+  logic [3:0] mempl_mv_cq10h;
+  logic [507:0] mempl_mo_pay_cq11h;
   logic [3:0] cmcap_cv_cq01h;
   logic [111:0] cmcap_pay_cq02h;
   logic [3:0] cmcap_fv_cq01h;
@@ -753,7 +753,8 @@ module ccv_ooe (
     .drn_ref_cq02h(slot_drn_ref_cq02h),
     .drn_kept_cq02h(slot_drn_kept_cq02h),
     .kack_cq02h(slot_kack_cq02h),
-    .kack_ep_cq02h(slot_kack_ep_cq02h)
+    .kack_ep_cq02h(slot_kack_ep_cq02h),
+    .mig_l_cq02h(slot_mig_l_cq02h)
   );
 
   ooe_rename u_rename (
@@ -1104,10 +1105,11 @@ module ccv_ooe (
     .rsv_cq02h(tp_sched_rsv_cq02h),
     .ret_cq03h(tp_sched_ret_cq03h),
     .brk_cq03h(tp_sched_brk_cq03h),
-    .mig_cq02h(tp_sched_mig_cq02h),
+    .mig_cq02h(slot_mig_l_cq02h),
     .grant_cq04h(sched_grant_cq09h),
     .grant_w_cq04h(sched_grant_w_cq09h),
-    .gnt_l_cq04h(sched_gnt_l_cq09h)
+    .gnt_l_cq04h(sched_gnt_l_cq09h),
+    .mgl_cq03h(sched_mgl_cq08h)
   );
 
   // ooe_rs's payload, a unit per class (OA 669 (1)): RCU entries [0, 30),
@@ -1161,7 +1163,7 @@ module ccv_ooe (
   ooe_mempl #(.NS(4)) u_mempl (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
-    .mgl_cq01h(tp_mempl_mgl_cq01h),
+    .mgl_cq01h(sched_mgl_cq08h),
     .dsc_l_cq01h(tp_mempl_dsc_l_cq01h),
     .gnt_cq01h(tp_mempl_gnt_cq01h),
     .hq_cq02h(rs_hq_cq07h),
@@ -1172,8 +1174,8 @@ module ccv_ooe (
     .pm_cq03h(tp_mempl_pm_cq03h),
     .pi_cq03h(tp_mempl_pi_cq03h),
     .pd_cq03h(tp_mempl_pd_cq03h),
-    .mv_cq03h(mempl_mv_cq08h),
-    .mo_pay_cq04h(mempl_mo_pay_cq09h)
+    .mv_cq03h(mempl_mv_cq10h),
+    .mo_pay_cq04h(mempl_mo_pay_cq11h)
   );
 
   ooe_cmcap #(.NC(4), .PW(8), .R(4), .C(2)) u_cmcap (

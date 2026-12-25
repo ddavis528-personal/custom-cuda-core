@@ -23,6 +23,7 @@
 // no-ev-lead (the event lead never reaches it), no-free (a free never
 // reaches it), rsa-no-clear-restore (a restore-allocate never clears
 // the slot's retired-since-allocation flop, so its pc_kept is lost), and
+// mig-late (ooe_sched's migration lead read a cycle late, OA 780 (l)),
 // ret-late (two cycles behind) and xr-late (one; the model's xr is already
 // a cycle behind its ret) past ooe_rob_w's one edge, OA 639: ooe_slot's
 // ret_held_one_edge and xr_rises_with_ret refuse them. OA
@@ -93,6 +94,7 @@ template <typename T> uint64_t getField(const T &w, unsigned lsb, unsigned n) {
 }
 
 CgRun cg;
+bool mig_prev = false, mig_prev2 = false;   // mig_l_cq02h at the last two edges (OA 780 (l))
 
 void tick() {
   dut->ooe_core_clk = 0;
@@ -234,6 +236,21 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
   }
   if (dut->kack_cq02h != exp_ack) fail("kill_ack level differs", 0, dut->kack_cq02h, exp_ack);
   else if (exp_ack && dut->kack_ep_cq02h != exp_ack_ep) fail("kill_ack_epoch differs", 0, dut->kack_ep_cq02h, exp_ack_ep);
+  // OA 780 (l): ooe_sched's migration lead, read a cycle ahead of the
+  // state it covers. Any slot restoring, draining (a demote whose map has
+  // gone) or parked now, the model's migInFlight(), needs mig_l set at the
+  // last edge; mig-late reads the one before it.
+  {
+    bool mig_now = false;
+    for (unsigned s = 0; s != S; ++s) {
+      const unsigned st = unsigned(getField(dut->st_cq02h, s * 3, 3));
+      mig_now = mig_now || st == 1 || st == 4 || st == 5;
+    }
+    const bool led = control == "mig-late" ? mig_prev2 : mig_prev;
+    if (mig_now && !led) fail("migration in flight without its lead (mig_l)", 0, 0, 1);
+    mig_prev2 = mig_prev;
+    mig_prev = dut->mig_l_cq02h;
+  }
   // The slots.
   for (unsigned s = 0; s != S; ++s) {
     const unsigned st = unsigned(getField(dut->st_cq02h, s * 3, 3));
@@ -249,6 +266,7 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
 
 void resetDut() {
   dut->ev_l_cq00h = 0;
+  mig_prev = mig_prev2 = false;
   dut->kill_l_cq00h = 0;
   dut->al_v_cq01h = 0;
   dut->dm_v_cq01h = 0;

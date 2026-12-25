@@ -260,7 +260,7 @@ module ooe_trio #(
     .res_cq03h(res_cq03h), .chas_cq03h(chas_cq03h), .cidx_cq03h(cidx_cq03h),
     .older_r_cq03h(older_r_cq03h), .older_m_cq03h(older_m_cq03h), .busy_cq03h(busy_cq03h),
     .block_cq03h(block_cq03h), .ret_cq03h(s_ret), .brk_cq03h(brk_cq03h), .mig_cq02h(s_mig), .cret_cq02h(cret_cq02h), .rsv_cq02h(rsv_cq02h),
-    .grant_cq04h(grant_cq04h), .grant_w_cq04h(grant_w), .gnt_l_cq04h(gnt_l), .ctl_regrant(ctl_regrant), .ctl_nohold(ctl_nohold));
+    .grant_cq04h(grant_cq04h), .grant_w_cq04h(grant_w), .gnt_l_cq04h(gnt_l), .mgl_cq03h(), .ctl_regrant(ctl_regrant), .ctl_nohold(ctl_nohold));
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

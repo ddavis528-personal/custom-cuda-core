@@ -72,11 +72,9 @@ tp_sched_cret_cq02h
 tp_sched_rsv_cq02h
 tp_sched_ret_cq03h
 tp_sched_brk_cq03h
-tp_sched_mig_cq02h
 tp_rcupl_gnt_cq01h
 tp_rcupl_lq_cq02h
 tp_rcupl_pq_cq02h
-tp_mempl_mgl_cq01h
 tp_mempl_dsc_l_cq01h
 tp_mempl_gnt_cq01h
 tp_mempl_lq_cq02h
