@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 235) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 239) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 639, OA 778, TI 980, IS 240, CP 200, WA 230, SA 8, FA 235, FI 82, EI 83, OI 613, IN 134. Others as
+AR 639, OA 778, TI 980, IS 240, CP 200, WA 230, SA 8, FA 237, FI 83, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- FI-33 (FI rev 83) answered FA rev 237, FET rev 239: F18 (9) and (4)'s ret bullet marked as the rule after OI-501 (every ret stops its group until then, per (14)). FI-31 closed (3e91d4b30). FI's FA-43/44 runs: cm32 done, cm128 and release-vs-base running.
 - AR 623 (AR rev 639) answered FA rev 235: (2) recon.py (FA/recon.py <oracle.jsonl> <warm>: CFG from the oracle, ipdoms, each divergent split on time/late at its ipdom, AR's invariant per region). Base pathtrace-prod: with fairness off (CCV_FAIR_N=100000000 gen-oracle into bench/o5) all 7,799 invariant-ok splits on time -> no HW hint, no PF item. Breakers: layout (55% of splits; loop-body arms jumping to header 0x5d96 = the 4 traversal branches, fix single latch at top PC; blocks past join 0x7fda->0x4e54, 0x704c->0x711a) and FAIR_N 48 (3,229 late at ok regions) -- but fairness off costs +53% issue groups today (1.94 vs 3.34 lanes). Keep N 48 until CP's layout lands, then sweep-fair.sh and ask TI to raise it. Before: 3.34 (base) / 3.10 (f8e394b) lanes, 33%/34% on time. After: rerun on CP's flag. (6) FA-44: FI runs coremark32/128 f8e394b kernels/ vs kernels-base/ (after FA-43); TI asked whether S1 can run from an unpinned release's exports.
 - CP-124 (CP rev 200): PF-73 (1) released f8e394b with release/kernels-base/ twins; CP finds divergent kernels swing tens of % with layout. FA rev 234: predsim on f8e394b (oracles in scratchpad bench/o4 via k4/ cfgs; warm: opt fe 0x4abe, opt prod 0x4c1e, base as before): prod 65.49/65.28 (opt) vs 63.27/63.19 (base, = 885d950), warm res +10.9%, split share 18.85 vs 21.87; fe unmoved. Told AR: layout moves 2.2 pts > rung gap 0.08-0.38, strengthens 12 KB; divergent floors re-base per pin. CP's twin export (traversal restructure) is CP's next task.
 - TI-993 (TI rev 980) re:FA-42: cause found. 19 ISA opcodes missing from params/ops.json (shifts, XORI, SETP_*_NP, CVT_F32_*, FABS/RCP/C_FMAX/C_FMIN) -> DEC kFaultIllegal; plus the skeleton padding a folded source wrong (FFMA_F0 R14,R5,R10,R5) -> false wrong-path CHECKs and wrong DEC uop sources (check EI's DEC model doesn't share it). Not the frame. Fixed: frontend 2,649,667 cyc, pathtrace (warm 0x4af6, NOT 0x4ac6) 10,016,357, prod 11,549,744, all clean at 885d950; mw clean on a prefix. Lands on TI's next push with pin 885d950 and test/bench entries; then FI runs the four for AR 622's revisit and RH reruns OI-503. Nothing asked of FA.

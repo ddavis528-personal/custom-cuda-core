@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=235 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 235 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=FET rev=239 exported=2026-12-25 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *FET*, at revision 239 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # FET — fetch
 
@@ -906,7 +906,7 @@ The direction predictor is 24.7 KB (FA register rev 204). Each table row serves 
 
 - **Branch** (guarded direct) listed in its window: direction from TAGE, the local table and the chooser. If taken, the next PC is the BTB target.
 - **Jump and call** listed: taken. A call pushes its PC + bytes(ilen) onto the slot’s RAS. Overflow drops the oldest entry, and each mispredict that costs counts in ras\_over.
-- **Ret** listed: B pops the RAS, and the next PC is the popped entry. The ret no longer stops its group (F5). On an empty RAS, B predicts the target that the BTB’s control slot holds, which is the ret’s last target. That case counts in ret\_btb, and a wrong target is a mispredict (rev 170; AR 616 (3)). No ret stops its group under F18, so a RAS lost on demotion costs mispredicts, not stalls.
+- **Ret** listed: B pops the RAS, and the next PC is the popped entry. Once OI-501 lands, the ret no longer stops its group (F5); until then (14)’s interim rule stops it. On an empty RAS, B predicts the target that the BTB’s control slot holds, which is the ret’s last target. That case counts in ret\_btb, and a wrong target is a mispredict (rev 170; AR 616 (3)). After OI-501 no ret stops its group under F18, so a RAS lost on demotion costs mispredicts, not stalls.
 - **Register jump** listed: the ISA has none today (ops.json: C\_RET is the only register-target control; FI-26 (4)), so F18 has no indirect table (rev 191). If the ISA adds one, F18 is revisited. For a ret, the BTB’s target field holds the last resolved target, written on its redirect. On an empty RAS, B predicts that held target. When D allocates a ret, it writes the ret’s fall-through as a placeholder, which that ret’s own first resolution overwrites. A listed ret therefore always has a target, and needs no valid bit (FI-26 (5), AR 618).
 - **A control the block did not list** is a BTB miss, and D finds it.
   - A jump or call: D redirects B and A to its target (the target add of F5). FTQ and queue are flushed, and the lost cycles count in btb\_miss.
@@ -942,7 +942,7 @@ All BTB misses, a control’s first encounter included, are capacity stalls, mea
 
 **9) What F18 supersedes, once its model meets the floors.**
 
-- F5’s ret rule: a ret stops its group only on an empty RAS.
+- F5’s ret rule: until OOE’s ptgt compare lands (OI-501), every ret stops its group, as (14)’s interim rule says. After that no ret stops its group, and on an empty RAS B predicts the BTB’s held target (ret\_btb) (FI-33, rev 237).
 - F17 (3) and (4): BTFN at D becomes the BTB-miss fallback for a branch.
 - F1’s A rule: A follows the FTQ, not chunk + 16.
 - F1’s issue gate gains term (5): a control’s block has landed.
