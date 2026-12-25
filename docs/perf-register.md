@@ -3259,5 +3259,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   worst-case wait is 32 x N picks (FA rev 241). On 548a464, 40.8% of
   pathtrace-prod's warm resolutions are lane splits (48.6% predict-correct
   over all, 82.1% over lane-agreeing). FA proposes quoting divergent
-  benches' floors over lane-agreeing resolutions. That departs from DA rev
-  162, so it is with Daniel; FA reports both forms meanwhile.
+  benches' floors over lane-agreeing resolutions. Daniel ruled in FA's
+  session (FA-46): "the floor should apply whether the lanes agree or
+  diverge. If we need to handle divergent predictions to reach our goals,
+  I want to see that clearly." So DA rev 162 stands, and the
+  lane-agreeing rate is reported beside the floor, never in its place.
+- **pathtrace-prod misses its floor on 548a464** (FA-46; FET rev 241,
+  F18 (1)). The layout makes reconvergence work, so more resolutions
+  split: 40.81%, against 21.87% on 885d950. A predictor that gives the
+  group one direction can reach at most 59.19, under the 62.8 floor. F18
+  reaches 48.58 (82.07 lane-agreeing). No PF-72 rung beats the base
+  predictor on that build (at 23 KB, base 48.51): last mask 44.98, lowest-n
+  47.54, per group 39.60, per lane 39.31. A perfect split predictor would
+  reach 89.4. The choice, Daniel's: (a) re-base the floor on 548a464 once
+  FI's cycles show the layout's net gain (FA recommends), or (b) make
+  divergent prediction a v1 rung.

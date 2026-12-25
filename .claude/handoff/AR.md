@@ -535,10 +535,14 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   agreed if FI's sweep N 48-4096 in cycles over S1 + benches confirms; best
   N by the S1 bar; never off; forward-progress kernel. FA rev 241: spinwait
   ends at every N; worst case 32xN picks; both floor forms reported.
-- ASKED DANIEL 12-25: divergent floors over lane-agreeing resolutions (FA's
-  proposal; prod 82.1% vs 48.6% over all, 40.8% splits) with split share
-  under PF-72 and the per-lane study opened now (AR's recommendation), or
-  keep DA 162 (split = mispredict)? On answer: DA row, AR 625 to FA, PF-71/72.
+- Floor basis: Daniel answered in FA's session (FA-46, FA rev 243): floors
+  count splits, DA 162 stands (no DA row; quoted in PF-71). AR's question
+  withdrawn. FA-46: prod on 548a464 ceiling 59.19 < floor 62.8 (40.81%
+  splits); no PF-72 rung beats base (best lowest-n 47.54 vs 48.51); perfect
+  split predictor 89.4. ASKED DANIEL: (a) re-base prod's floor on 548a464
+  (rule: 48.58-0.3 = 48.3) once FI's cycles show the layout's gain, keeping
+  PF-72 as a study (AR + FA recommend), or (b) divergent prediction as a v1
+  rung? On answer: DA row, AR 625 to FA (FI, CP FYI), PF-71/72.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
