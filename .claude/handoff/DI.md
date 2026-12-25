@@ -45,7 +45,7 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 NOW (newest): TI-989: merged TI's 2765f5b60 (CCV_RST_LAT 2 with every block's reset stages, carrying DI's
    bef8fcb81 reset stage and 4a12170d7 CG unit; DI-310 done) as 4c1df440b. kill-cmpl conflict took TI's/MI's
    1160 (trips both controls pf on or off). Under RST_LAT 2 the dcu=model,miu=model lnorm1-straggler window moved
-   to 399-404: pinned 401. Full DCU-model check-kernel green ($S/ck-dcu8.txt). Gate-push, then a DI row.
+   to 399-404: pinned 401. Full DCU-model check-kernel green. 831f5248e SCOPED PASS 40/40, pushed; DI-315 (rev 364), TI and SW notified.
 Before that: DI-314 (rev 363) done: bf0a3b868 pushed (SCOPED PASS 31/40) with MI's 221dc9311 and SWEEP-20
    source 40eaa31b4 merged; re-pins stream l1_hit 408, pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2; kill-cmpl
    stays 1930 (pf off). MA 702 (DA) lifted the MA 700 hold; SW notified that SWEEP-21 can take the branch.
