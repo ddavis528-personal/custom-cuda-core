@@ -102,8 +102,7 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 1b. FA-41 / F18 (FET tab rev 225; text in the live doc, F18 (2)-(14)):
    behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
    CCV_FET_BP_RUNG=24k|12k, bins fet_bp_loop_knob, fet_bp_rung_12k).
-   Pushed c7b0b05e8 (slices A, B at FET rev 201). In the working tree on
-   top, to gate next: rev 222 (BTB keeps its two lowest controls; the
+   Pushed c7b0b05e8 (slices A, B at FET rev 201) and 67b092e57: rev 222 (BTB keeps its two lowest controls; the
    checkpoint carries the lookup's Look and training trains the stored
    provider if its tag matches; filter at enqueue, a duplicate dropped
    whole; upd_steal; ret_btb_ok/ret_ras_ok; the 12k rung, tag
@@ -121,11 +120,13 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    exposed). 55 tests, 80 controls. FI-29 answered (FET rev 225); its (6)
    (histories under back-to-back hits: each lookup sees its predecessors')
    was added after FA's read: unanswered, the model is exact there.
-   Next: gate; kernels (scratchpad runkp.sh, l0k/ l0k12/); benches (six
+   Kernels at both rungs: 70 clean, the rest FI-15's nine. FI-29 answered
+   (response row, FI rev 80). FI-30 (FA): coremark32priv N=2 warm with L0
+   94.95% vs floor 96.9 (2.584M cycles, BTFN 3.94M): btb_unlisted 19,258,
+   3,091 of 3,400 warm mispredicts forward (BTFN fallback); asks whether
+   predsim7 lists more than two controls a window. Next: FA's answer; benches (six
    floors; mkcfg.py via SWEEP), penalty split, S1 IPC vs BTFN at both
-   rungs, ckpt_full_warm, BP_LOOP 2 vs 3. coremark32priv N=2 warm, f18
-   before rev 222: 93.7% (floor 96.9), 2.62M cycles vs BTFN 3.94M; btb
-   thrash (bump 22974 of 23375 allocs) the suspect.
+   rungs, ckpt_full_warm, BP_LOOP 2 vs 3.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
