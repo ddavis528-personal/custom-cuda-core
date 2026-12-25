@@ -58,6 +58,12 @@ module rec_top #(
   output logic [NE-1:0]      rm_cm02h,
   output logic [NE*AW-1:0]   vn_cm02h,
   output logic [NE*TW-1:0]   tn_cm02h,
+  output logic [NE-1:0]      p1_cm02h,
+  output logic [NE*AW-1:0]   va1_cm02h,
+  output logic [NE*TW-1:0]   rt1_cm02h,
+  output logic [NE-1:0]      pn1_cm02h,
+  output logic [NE*AW-1:0]   vn1_cm02h,
+  output logic [NE*TW-1:0]   tn1_cm02h,
   input  logic               pk_cm01h,
   input  logic [EW-1:0]      pe_cm01h,
   input  logic [NF-1:0]      fv_cm00h,
@@ -82,6 +88,8 @@ module rec_top #(
   logic [NE-1:0]    mv;
   logic [NE*TW-1:0] mt;
   logic [NE*NL-1:0] ml;
+  logic [NE*TW-1:0] mt1;
+  logic [NE*NL-1:0] ml1;
   logic [NE-1:0]    fe;
 
   logic [NR*CH-1:0] cph;
@@ -107,7 +115,7 @@ module rec_top #(
       .miu_core_clk, .rst_n,
       .rq_cm00h, .ps_cm00h(psg[g*NS*QI +: NS*QI]), .pv_cm00h(pvg[g*NS +: NS]),
       .av_cm01h, .ae_cm01h, .am_cm01h, .lo_cm01h,
-      .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml),
+      .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml), .mt1_cm02h(mt1), .ml1_cm02h(ml1),
       .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h,
       .qm_cm03h(qm_cm03h[g*NQ*NL +: NQ*NL]),
       .fl_cm03h(flg[g*NE*NL +: NE*NL]),
@@ -140,6 +148,9 @@ module rec_top #(
       .rm_cm02h(rm_cm02h[e]), .vn_cm02h(vn_cm02h[e*AW +: AW]), .tn_cm02h(tn_cm02h[e*TW +: TW]),
       .pk_cm01h, .pe_cm01h,
       .mv_cm02h(mv[e]), .mt_cm02h(mt[e*TW +: TW]), .ml_cm02h(ml[e*NL +: NL]),
+      .mt1_cm02h(mt1[e*TW +: TW]), .ml1_cm02h(ml1[e*NL +: NL]),
+      .p1_cm02h(p1_cm02h[e]), .va1_cm02h(va1_cm02h[e*AW +: AW]), .rt1_cm02h(rt1_cm02h[e*TW +: TW]),
+      .pn1_cm02h(pn1_cm02h[e]), .vn1_cm02h(vn1_cm02h[e*AW +: AW]), .tn1_cm02h(tn1_cm02h[e*TW +: TW]),
       .fe_cm01h(fe[e]), .fl_cm02h(flo),
       .fr_cm01h, .dn_cm02h(ed_cm02h[e]), .fq_cm01h(fq_cm01h[e])
     );

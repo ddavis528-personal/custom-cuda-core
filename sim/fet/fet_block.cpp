@@ -86,6 +86,8 @@ private:
   std::map<std::string, uint64_t> bins_;   ///< the model's bins, for CCV_FET_BINS
   /// CCV_FET_PERFECT: the code image by VA (filled by cfg(), before core_).
   std::map<uint64_t, uint8_t> img_;
+  /// Set by cfg(), which core_'s initializer runs: declared before it.
+  uint64_t warm_pc_ = 0;
   F::Core core_;
   /// A warp's oracle cursor (check side): the record FET's next fetch for
   /// it must match, in the oracle the host bound to its context at launch.
@@ -100,6 +102,26 @@ private:
   struct Cursor { unsigned orc = ~0u; bool wrong = false; int redir_epoch = -1; };
   uint64_t wrong_seq_ = 0;   ///< wrong-path instructions fetched, for their ids
   std::map<unsigned, Cursor> cur_;
+  /// F17 (8)'s warm region (counters only): the boundary PC, from
+  /// CCV_FET_WARM_PC until the oracle carries kernel.cfg's WARM_PC (TI-985;
+  /// FI rev 72); 0, no boundary and every resolution warm. bound_ caches
+  /// each oracle's first record's seq at the PC (none: never reached, all
+  /// cold); ck_warm_ is each tier-1 checkpoint's branch, marked when it is
+  /// sent; warp_warm_ a warp that has sent a right-path uop in its region.
+  /// A uop's record seq is ccv-sim's, the lowest lane's under TI-881's
+  /// per-lane identity, so the test holds with either host.
+  static constexpr uint64_t kNoBound = ~uint64_t(0);
+  std::map<unsigned, uint64_t> bound_;
+  std::vector<uint8_t> ck_warm_;
+  std::map<unsigned, bool> warp_warm_;
+  uint64_t boundOf(unsigned orc) {
+    auto it = bound_.find(orc);
+    if (it != bound_.end()) return it->second;
+    uint64_t b = kNoBound;
+    for (const Record &r : k_.orcs[orc].recs)
+      if (r.pc == warm_pc_) { b = r.seq; break; }
+    return bound_[orc] = b;
+  }
   /// A demotion's check side, by warp: its oldest beat's uop and the lanes
   /// its beats named (trace-only, for the identity and the kernel's checks).
   std::map<unsigned, uint64_t> boundary_;
@@ -185,6 +207,13 @@ private:
     g.lanes = kLanes;
     g.line = kLine;
     g.ckpts = ccv::prov::kBrCkpts;
+    // A knob to price fewer checkpoints than the interface carries (FA,
+    // FET rev 234: 24 and 32 in all, under a CCV_P_BR_CKPTS of 8).
+    if (getenv("CCV_FET_CKPTS")) {
+      g.ck_use = unsigned(std::strtoul(getenv("CCV_FET_CKPTS"), nullptr, 0));
+      if (g.ck_use == 0 || g.ck_use > g.ckpts) k.fail("fet model: CCV_FET_CKPTS=%u: 1 to %u", g.ck_use, g.ckpts);
+      k.hit("fet_ckpts_knob");
+    }
     g.decq_max = int(ccv::prov::kDecqWarpMax);
     g.held_ahead = ccv::prov::kHeldAhead;
     g.kill_ack_bound = ccv::prov::kFetKillAckBound;   // FA-23 (1); FI-24 (2)
@@ -254,11 +283,44 @@ private:
     g.pred_btfn = ccv::prov::kFetPredBtfn != 0;
     const std::string pred = envs("CCV_FET_PRED", "");
     if (!pred.empty()) {
-      if (pred != "nt" && pred != "btfn") k.fail("fet model: CCV_FET_PRED=%s: nt (F5) or btfn (F17 (4))", pred.c_str());
+      if (pred != "nt" && pred != "btfn" && pred != "f18")
+        k.fail("fet model: CCV_FET_PRED=%s: nt (F5), btfn (F17 (4)) or f18 (F18, FA-41)", pred.c_str());
+      g.f18 = pred == "f18";
       if ((pred == "btfn") != g.pred_btfn) k.hit("fet_pred_knob");
       g.pred_btfn = pred == "btfn";
     }
     if (g.pred_btfn) k.hit("fet_pred_btfn");
+    if (g.f18) {
+      // F18 (FA-41): its sizes are fet_core.h's until TI's params land (FI-27
+      // (1)); CCV_FET_BP_LOOP 3, or 2 to price a faster loop (F18 (2)).
+      k.hit("fet_pred_f18");
+      g.bp_loop = unsigned(std::strtoul(envs("CCV_FET_BP_LOOP", "3").c_str(), nullptr, 0));
+      if (g.bp_loop != 3 && g.bp_loop != 2) k.fail("fet model: CCV_FET_BP_LOOP=%u: 3 or 2", g.bp_loop);
+      if (g.bp_loop != 3) k.hit("fet_bp_loop_knob");
+      // F18 (3)'s two sizes, for Daniel's choice (AR 618): 24k, or 12k.
+      const std::string rung = envs("CCV_FET_BP_RUNG", "24k");
+      if (rung != "24k" && rung != "12k") k.fail("fet model: CCV_FET_BP_RUNG=%s: 24k or 12k", rung.c_str());
+      g.bp_small = rung == "12k";
+      if (g.bp_small) k.hit("fet_bp_rung_12k");
+      // FI-29 (6), rev 233: L0's history record, 4 branches, or 2 to price
+      // it (a knob, out of reported runs; rev 235 keeps 4).
+      g.l0_rec = unsigned(std::strtoul(envs("CCV_FET_L0_REC", "4").c_str(), nullptr, 0));
+      if (g.l0_rec != 4 && g.l0_rec != 2) k.fail("fet model: CCV_FET_L0_REC=%u: 4 or 2", g.l0_rec);
+      if (g.l0_rec != 4) k.hit("fet_l0_rec_knob");
+    }
+    // F17 (8)'s warm region for the counters (a check: the oracle answers).
+    warm_pc_ = std::strtoull(envs("CCV_FET_WARM_PC", "0").c_str(), nullptr, 0);
+    if (warm_pc_) {
+      k.hit("fet_warm_pc");
+      g.ck_warm = [this](unsigned s, unsigned c) {
+        const size_t k = size_t(s) * ccv::prov::kBrCkpts + c;
+        return k < ck_warm_.size() ? ck_warm_[k] != 0 : true;
+      };
+      g.warp_warm = [this](unsigned warp) {
+        auto it = warp_warm_.find(warp);
+        return it != warp_warm_.end() && it->second;
+      };
+    }
     return g;
   }
 
@@ -312,6 +374,26 @@ private:
     core_.endCheck(finished);
     if (finished && (!itlbs_.empty() || !fills_.empty()))
       k_.fail("fet model: at the end of the run %zu ITLB walks and %zu fills are still out", itlbs_.size(), fills_.size());
+  }
+
+  /// F17 (8): a uop is warm when its record (tid's) is at or past its
+  /// warp's boundary record; a wrong-path uop is as warm as its warp's
+  /// place. A branch, jump or ret keeps that on its checkpoint.
+  uint64_t markWarm(const F::InstrOut &i, uint64_t tid) {
+    if (!warm_pc_) return tid;
+    bool &ww = warp_warm_[i.warp];
+    if (uidClass(tid) == IdClass::kInstr) {
+      const Cursor &w = cur_[i.warp];
+      const Record *r = k_.bySeq(uidSeq(tid));
+      const uint64_t b = w.orc < k_.orcs.size() ? boundOf(w.orc) : kNoBound;
+      if (r && b != kNoBound && r->seq >= b) ww = true;
+    }
+    if (i.kind == F::Kind::Branch || i.kind == F::Kind::Jump || i.kind == F::Kind::Ret) {
+      const size_t k = size_t(i.tier1) * ccv::prov::kBrCkpts + i.ckpt;
+      if (k >= ck_warm_.size()) ck_warm_.resize(k + 1, 1);
+      ck_warm_[k] = ww;
+    }
+    return tid;
   }
 
   /// The record FET's instruction must be, and its uid. Fails, naming the
@@ -377,6 +459,7 @@ private:
       l.code_bounds = get(m, c.rau_fet, "code_bounds");
       l.live = uint32_t(get(m, c.rau_fet, "live_mask"));
       // Check side: the cursor starts at the oracle the host bound.
+      warp_warm_[l.warp] = false;   // F17 (8): a launch starts before its boundary
       Cursor &w = cur_[l.warp];
       w.orc = k_.orcIdx(l.warp);
       w.wrong = false;
@@ -503,7 +586,7 @@ private:
       put(f, c.fet_dec, "fetch_fault", i.fault);
       put(f, c.fet_dec, "final_exit", i.final_exit);
       put(f, c.fet_dec, "all_waiting", i.all_waiting);
-      send(c.fet_dec, i.chan, f, identify(i));
+      send(c.fet_dec, i.chan, f, markWarm(i, identify(i)));
       if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
     }
     if (out.itlb) {

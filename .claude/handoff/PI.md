@@ -25,7 +25,7 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
 - RTL in CCV-L31 style: no wire/reg; `logic` then `assign`.
   tools/split-decl-init.py only from the tree's own tools/.
 - Register: write only the PI tab; ring only for an ask; read via
-  register-reader. Next new open PI-38.
+  register-reader. Next new open PI-39.
 
 ## Runs in flight
 - None. SW-19: 00f6d4c08 (eng_kill_all BMC_T=1800), pushed 023ecba55;
@@ -34,7 +34,20 @@ Tiered per IN-35 (.claude/handoff/README.md); detail under PI/.
   answered rev 105, TI rung to merge it into the CCV_RST_LAT push.
   SI-38 (the same eng_kill_all timeout, on a branch at SWEEP 874a769e3):
   answered rev 106, SI rung to merge 00f6d4c08. SWEEP 874a769e3 merged,
-  pushed e7f172df7. PI tab at rev 106. Gates take about 3.5 h.
+  pushed e7f172df7. SWEEP-20 (40eaa31b4) merged, pushed c983bf8a1.
+  TI-989 read: FYI only; TI's CCV_RST_LAT=2 (2765f5b60) comes in the next
+  SWEEP (then check PCA's block cg budget, 241 of 242.6). Gates take ~3.5 h.
+- Phase 1a (pca-impl.md section 6, PCA's model with WI's RAU model):
+  check-kernel with CCV_RAU_IMPL=model CCV_PCA_IMPL=model fails 41 lines;
+  the control (RAU model, PCA stub) fails the same 41 (+ pca-interleave,
+  which needs PCA's model). PCA adds none; the RAU model is pre-M0 and many
+  lines assume the stub. TI's two PCA lines (K9 bank stall, ECC flip) use
+  CCV_RAU_DEMOTE=at:760, which the RAU model ignores in transp4 (at:1500
+  demotes 4; both PCA checks pass there). PI-38 closed (PI rev 108): WI-138
+  says a RAU model bug (at:<c> counted from reset, not the first launch),
+  fixed in WI's 7f4f5f253 (held behind RI's atomkill cases); with it TI's two
+  lines pass unchanged. Nothing for TI. Phase 1a closes when WI's model
+  passes M0 and the default flips: then rerun check-kernel with both models.
 - Earlier: 98d9da5a9 (SCOPED PASS), AR-598's reset stage
   (4d5b9b403): ccv_pca flops rst_n into two (* keep *) copies, one per
   child clock (core_rst_r01h_n for u_cg/u_hdr/u_err, pca_rst_r01h_n for
