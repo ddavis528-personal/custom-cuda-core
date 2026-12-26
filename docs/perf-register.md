@@ -3280,6 +3280,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   its base twin, from full checkpoints (warm ckpt_full stalls +12%), not
   prediction; FI runs 24 checkpoints on the pinned release for Daniel's
   checkpoint decision.
+- **Jumps fill the checkpoints** (CP-128; FA rev 248): the layout adds
+  warm jumps (coremark-derived 6,012 to 10,219, two latch jumps of the
+  inlined per-character loop), and every jump holds a FET checkpoint.
+  Two fixes, both wanted: (b) first, CP rotates loops whose latch the
+  layout turns into an unconditional jump (exit test copied into the
+  latch; compiler only, its own flag and release); (a) a direct jump
+  takes no checkpoint (its target is known at decode), which OOE must
+  accept as a jump with branch = 0 (OA 702), raised as a PF row with OA
+  only if it pays. FI runs coremark32 with FET's model switch at 16 and 24
+  checkpoints on 33c866c and its base twin. The 24-checkpoint question
+  waits for those runs: if dropping jump checkpoints recovers most of the
+  5.2%, the extra 8,700 flops may not be needed.
 - **Nested loops separated** (CP-127; release 33c866c): the layout now
   separates nested loops before merging latches. pathtrace-prod regains
   its CP-126 loss, and pathtrace keeps its -15%. CP moves on to the

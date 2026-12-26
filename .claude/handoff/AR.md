@@ -582,6 +582,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   +1.03% on 548a464 vs base from ckpt_full (+12% stalls); FI asked for 24
   ckpts on 33c866c + base twin (feeds Daniel's ckpt question). No FI cycles
   yet for divergent benches on the layout; FAIR_N sweep >63 waits TI-1000.
+- FA rev 248 (re CP-128; no row, AR agrees): 24-ckpt question to Daniel ON
+  HOLD until FI's no-jump-checkpoint runs (cm32, switch on, 16/24 ckpts,
+  33c866c + base). CP rotates loops first ((b), compiler only); (a)
+  no-jump checkpoint needs OOE to take branch=0 jumps (OA 702), PF row by FA
+  with OA if it pays. Still with Daniel: 12 KB rung; prod floor (a)/(b).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
