@@ -3140,6 +3140,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   pathtrace-prod and pathtrace-prod-mw, since -mw also misses its floor at
   12 KB (62.98 against 63.1). Provisional prod floor 48.3 (predsim 48.61 at
   12 KB on 33c866c); FA states the final figures from FI's cycles.
+  On 78adcee (FA rev 254; FA asks TI to pin it, so FI measures the floors
+  once), warm, splits counted, at 12 KB: pathtrace-prod 49.13 and -mw
+  49.38. The provisional floors are 48.8 and 49.1. The predicated twins
+  reach 55.58 and 56.21: mispredicts fall 46-47% (-38% warm resolutions),
+  but the split share stays 36-37%, so predication does not reach 97%
+  either. FI's cycles decide whether it pays (AR 628).
 
 ### PF-72 Prediction across the warp: a predicted taken mask
 

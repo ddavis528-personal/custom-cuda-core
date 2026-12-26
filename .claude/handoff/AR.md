@@ -656,6 +656,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - CP-131 (CP rev 207; notice only): PF-73 (2) released 78adcee (gemv
   -15.6..16.6% issue groups, pathtrace -0.75..2.14%); next (4). TI's pin
   may move past 33c866c: floors re-base on the pinned release.
+- FA rev 254 (read): FA asks TI to pin 78adcee; provisional floors prod
+  48.8, prod-mw 49.1 (12 KB, splits counted). -pred twins 55.58/56.21,
+  mispredicts -46%, split 36-37%. FI's cycles on 78adcee pending.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
