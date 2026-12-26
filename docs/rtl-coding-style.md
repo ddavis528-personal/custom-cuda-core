@@ -1697,7 +1697,21 @@ register (today `lane_rcu_res` at RCU, RA's rev 95 under DA 114), is held
 instead to the receiving block's input budget for each slot's valid and
 payload, from the wrapper's port at 0 through every level into a flop: 12
 NGD by default, or what the block's `<block>.ngd.json` gives the port. Its
-link takes no repeater stage, and its sender stays at 0 NGD.
+link takes no repeater stage. Its sender is no longer held at 0 NGD (AR 630,
+re RA 286, amending AR's rev 326): the sending block's valid and payload on
+a second-kind link may carry a budget from its flops to the port, an entry
+at its sending end with `"port": "out"` and `"budget": <NGD>` (TI-1006),
+with sender plus receiver budget at most 24, the two default sides of an
+ordinary crossing (`tools/ccv_links.py` `port_budget_entries` refuses an
+`"out"` entry on any other end, or a pair over 24). Today that is
+`lane_rcu_res` at LANE, 4 NGD out (RA's walk 3.0: the merge, with
+`merge_data` and destination routing, after the result flop, per Daniel's
+ruling in RA 286) against RCU's 12 in, 16 in all; each port and bypass copy
+of the result flop is `(* keep *)`, so the 4 holds per copy. check-ngd holds
+that end from the block's flops through every level to the wrapper's port,
+as it holds a receiving end, and refuses an input running straight through
+to it. Every other no-flop sending end stays at 0 NGD but for its credit
+input, whatever its budget file says.
 A no-flop sending end may have its credit input alone budgeted the same way,
 an entry with `"port": "credit"` (AR 442 (1); first `rcu_pca_mig` at RCU, at
 10 NGD): its valid, payload and lead stay at 0 NGD, and an entry there naming
