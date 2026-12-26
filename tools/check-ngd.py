@@ -3019,6 +3019,27 @@ def rtl_credit_budget(name, root=ROOT):
     return {c for b, c in lk.no_flop_credit_budget(sorted(ends), ends, None, root) if b == name}
 
 
+def rtl_send_budget(name, root=ROOT):
+    """Block type `name`'s no-flop sending ends of a second-kind link that
+    carry a budget (AR 630, amending AR's rev 326; params/links.json
+    no_flop_port_budget, "port": "out", "budget": <NGD>; TI-1006): {channel
+    without ccv_: budget}, read by tools/ccv_links.py no_flop_send_budget,
+    which refuses an entry anywhere else or a pair over 24. Each slot's
+    valid and payload there is held from the block's flops to the wrapper's
+    port to that budget; every other sending end stays straight from a
+    flop. Empty while ccv_links.py has no such reader."""
+    spec = importlib.util.spec_from_file_location(
+        "ccv_links", os.path.join(root, "tools", "ccv_links.py"))
+    lk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lk)
+    read = getattr(lk, "no_flop_send_budget", None)
+    if read is None:
+        return {}
+    ends, _ = lk.schema_ends(root)
+    return {c: float(v) for (b, c), v in read(sorted(ends), ends, None, root).items()
+            if b == name}
+
+
 def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     """Both sides of a zero-cycle end held per lead field (DA tab rev 116,
     re:RI-26 and re:AR-334: "RCU in-side 13 on the four lead fields; OOE's
@@ -3140,7 +3161,7 @@ def hidden_stages(name, t, ends, straight):
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
                 ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None,
-                inputs=None):
+                send_budgeted=None, inputs=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -3187,7 +3208,16 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           AR 487, RI-86 (d)) is held the same way, from the wrapper's port
           at 0 to the block's input budget for it, its valid, payload and
           lead staying straight from flops: `credit_budgeted`, the block's
-          such channels, rtl_credit_budget(name) when not given.
+          such channels, rtl_credit_budget(name) when not given. The
+          sending end of a second-kind link (AR 630, amending AR's rev 326:
+          its sender is no longer held at 0) is held the same way the other
+          way round: where params/links.json gives the end a budget
+          ("port": "out"; TI-1006), each slot's valid and payload is held,
+          from the block's flops through the hierarchy to the wrapper's
+          port, to that budget, and nothing reaches it from an input.
+          `send_budgeted` is the block's such ends, {channel: budget},
+          rtl_send_budget(name) when not given. Every other output is held
+          straight from a flop, whatever its budget file says.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
           tap's path into each of its endpoints (`taps`, wake_taps(name)
           when not given: a child's port, the block clock's wake, or a
@@ -3351,8 +3381,55 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
             why.append("%s is reached %s a port of %s's (unit %s)" % (
                 where, "from" if out else "to", src_name(mn), u.name))
         return why
+    def reach_out(mn, cell, port, path, thru):
+        """(e), the sending end (AR 630): the longest timed path from a
+        flop to output `port` of instance (mn, cell), through wires,
+        glue and children, a level's own as p_ro and a child's net's
+        fanout term in its parent's io, a leaf's by its unit. A path from
+        an input is named in `thru`. NEG where none."""
+        where = "%s%s" % (path + "." if path else "", port)
+        if mn in timings:
+            t = timings[mn]
+            d = t.p_ro.get(port, NEG)
+            for (p, q), dl in sorted(t.io.items()):
+                if q != port or is_clock(p):
+                    continue
+                if p not in t.cut:
+                    thru.append("%s is reached from input %s" % (where, p))
+                    continue
+                c, typ, pn, _ = t.cut[p]
+                if typ in st.lib or is_clock(pn):
+                    continue
+                d = max(d, dl + reach_out(typ, (mn, c), pn,
+                                          "%s.%s" % (path, c) if path else c, thru))
+            return d
+        u = found.get((mn, cell))
+        if u is None:
+            return NEG
+        if any(q == port for (_, q) in u.t.io):
+            thru.append("%s is reached from a port of %s's (unit %s)"
+                        % (where, src_name(mn), u.name))
+        return u.t.p_ro.get(port, NEG)
+
+    sbud = rtl_send_budget(name) if send_budgeted is None else send_budgeted
+    spat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_(?:valid|payload)$"
+                      % "|".join(re.escape(c) for c in sorted(sbud))) if sbud else None
     t = timings[st.top]
     for o in [o for o in t.outs if o not in t.cut]:
+        m = spat.match(o) if spat and start != st.top else None
+        if m:
+            req, thru = sbud[m.group(1)], []
+            d = reach_out(st.top, None, o, "", thru)
+            if thru:
+                fails.append("block %s: output %s, a second-kind link's sending end held to its "
+                             "port budget (AR 630), runs straight through from an input: %s"
+                             % (name, o, "; ".join(thru)))
+            if d > req + EPS:
+                fails.append("block %s: output %s, a second-kind link's sending end held to its "
+                             "port budget (params/links.json no_flop_port_budget, \"port\": "
+                             "\"out\"; AR 630), is %.1f NGD after a flop, over its %g"
+                             % (name, o, d, req))
+            continue
         # Straight from a flop is the netlist's shape: timed without the
         # fanout term, which a flop with more than 4 loads would add.
         why = straight(st.top, None, o, True, "")
@@ -4733,6 +4810,46 @@ def selftest():
         else:
             expect(any("input r_credit" in x and want in x for x in f),
                    "a credit input's logic (%s) passed, or failed otherwise: %s" % (tag, f))
+    #    A second-kind link's sending end (AR 630, amending AR's rev 326):
+    #    listed and given a "required" in its block's budget file, each
+    #    slot's port is held from the block's flops to the wrapper's port to
+    #    it: a 2-bit multiply after the flop passes within it, an 8-bit one
+    #    does not. Listed with no budget, it stays straight from a flop; a
+    #    budget on an ordinary no-flop sending end (unlisted) excuses
+    #    nothing; and an input running straight through to a budgeted port
+    #    is refused whatever its depth.
+    #    A second-kind link's sending end (AR 630, amending AR's rev 326;
+    #    TI-1006): given a budget in params/links.json, each slot's port is
+    #    held from the block's flops to the wrapper's port to it: a 2-bit
+    #    multiply after the flop passes within it, an 8-bit one does not, nor
+    #    does the 2-bit one at a budget of 0. Unlisted, it stays straight
+    #    from a flop, and a "required" in the block's budget file excuses
+    #    nothing; an input running straight through to a budgeted port is
+    #    refused whatever its depth.
+    sreq = math.ceil(src2.t.p_ro["y"] * 10 - EPS) / 10
+    sreqf = Budgets(extra={("ngd_fx_sblk", "s_payload"): dict(why, required=float(PORT))})
+    for tag, w, thr, sbud, b, want in (
+            ("s2", 2, 0, {"s": sreq}, none, None),
+            ("s2_zero", 2, 0, {"s": 0.0}, none, "NGD after a flop, over its 0"),
+            ("s2_off", 2, 0, {}, sreqf, "not straight from a flop"),
+            ("s8", 8, 0, {"s": sreq}, none, "NGD after a flop"),
+            ("s2_thru", 2, 1, {"s": float(PORT)}, none, "runs straight through from an input")):
+        _, f = block_check("fx_" + tag, "ngd_fx_swrp", files, [], b, [src2, src8],
+                           block="ngd_fx_sblk", params={"W": w, "T": thr}, ends=[],
+                           budgeted=set(), credit_budgeted=set(), send_budgeted=sbud)
+        if want is None:
+            expect(not f and sreq > EPS,
+                   "a second-kind sending end within its budget (%s, %.1f NGD) was refused, "
+                   "or tests nothing: %s" % (tag, sreq, f))
+        else:
+            expect(any("output s_payload" in x and want in x for x in f),
+                   "a second-kind sending end's logic (%s) passed, or failed otherwise: %s"
+                   % (tag, f))
+    #    The repo's own: RCU receives lane_rcu_res and sends none of it;
+    #    once links.json budgets LANE's end (TI-1006), it is LANE's at 4.
+    rs, ls = rtl_send_budget("rcu"), rtl_send_budget("lane")
+    expect("lane_rcu_res" not in rs and ls in ({}, {"lane_rcu_res": 4.0}),
+           "rtl_send_budget names the wrong ends: lane %s, rcu %s" % (ls, rs))
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
