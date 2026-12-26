@@ -280,6 +280,26 @@ d = json.load(open("params/links.json"))
 d["no_flop_port_budget"] = [e for e in d["no_flop_port_budget"] if e.get("port") != "out"]
 json.dump(d, open(sys.argv[1], "w"))
 assert not lk.no_flop_send_budget(sorted(ends), ends, sys.argv[1]), "control: still budgeted"
+# IN-189: the receiver's input budget is FLOP_TO_FLOP less a port's arrival,
+# read from rtl/<blk>/budget/ (else rtl/<blk>/, the old place), else 12.
+import os, tempfile
+with tempfile.TemporaryDirectory() as t:
+    def ngd(where, ports):
+        os.makedirs(os.path.dirname(where), exist_ok=True)
+        json.dump({"module": "ccv_rcu", "ports": ports}, open(where, "w"))
+    assert lk.receive_budget("rcu", "lane_rcu_res", t) == 12.0
+    old = os.path.join(t, "rtl", "rcu", "ccv_rcu.ngd.json")
+    ngd(old, {"lane_rcu_res_payload": {"arrival": 15.0}})
+    assert lk.receive_budget("rcu", "lane_rcu_res", t) == 10.0
+    new = os.path.join(t, "rtl", "rcu", "budget", "ccv_rcu.ngd.json")
+    ngd(new, {"lane_rcu_res_valid": {"arrival": 12.0},
+              "lane_rcu_res_payload.x": {"arrival": 9.0},
+              "other_payload": {"arrival": 1.0}})
+    rb = lk.receive_budget("rcu", "lane_rcu_res", t)
+    assert rb == 16.0, ("budget/ first, 25 less the least arrival", rb)
+    # The control: read as arrival (the fault IN-189 (2) found), 4 + 12 would
+    # pass the 24 sum; read right, 4 + 16 is still within it, and 9 + 16 not.
+    assert 4 + rb <= lk.SECOND_KIND_SUM < 9 + rb
 PY
 ); then
   say "links.json: a sending end's credit budget and a second-kind sender's out budget taken" "PASS"

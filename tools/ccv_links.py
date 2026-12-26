@@ -440,24 +440,34 @@ def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
 
 
 # AR 630: a second-kind link's sender plus receiver budget, and the input
-# budget a port takes when its block's ngd.json names none.
+# budget a port takes when its block's ngd.json names none. A port's
+# "arrival" in an ngd.json is the depth its input already has when it lands,
+# so its own input budget is FLOP_TO_FLOP less that (IN-189 (2)).
 SECOND_KIND_SUM = 24
 PORT_SIDE = 12.0
+FLOP_TO_FLOP = 25.0
 
 
 def receive_budget(block, ch, root=ROOT):
     """Block type `block`'s input budget for ccv_<ch>'s ports: the largest
-    "arrival" its rtl/<block>/ccv_<block>.ngd.json gives a port of the
-    channel (named <ch>_...), else PORT_SIDE, the default side."""
-    f = os.path.join(root, "rtl", block, "ccv_%s.ngd.json" % block)
+    FLOP_TO_FLOP - "arrival" its ngd.json gives a port of the channel (named
+    <ch>_...), else PORT_SIDE, the default side. The ngd.json is
+    rtl/<block>/budget/ccv_<block>.ngd.json since the budget split
+    (fea4ba0e7; IN-189 (1)), else rtl/<block>/ccv_<block>.ngd.json, where it
+    was before."""
+    name = "ccv_%s.ngd.json" % block
     best = None
-    if os.path.exists(f):
+    for f in (os.path.join(root, "rtl", block, "budget", name),
+              os.path.join(root, "rtl", block, name)):
+        if not os.path.exists(f):
+            continue
         with open(f) as fh:
             ports = json.load(fh).get("ports", {})
-        for name, v in ports.items():
-            if name.startswith(ch + "_") and isinstance(v, dict) and "arrival" in v:
-                a = float(v["arrival"])
-                best = a if best is None else max(best, a)
+        for port, v in ports.items():
+            if port.startswith(ch + "_") and isinstance(v, dict) and "arrival" in v:
+                b = FLOP_TO_FLOP - float(v["arrival"])
+                best = b if best is None else max(best, b)
+        break
     return PORT_SIDE if best is None else best
 
 
