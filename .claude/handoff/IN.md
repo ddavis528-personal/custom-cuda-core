@@ -52,6 +52,9 @@ state and TI's handover list: search it, don't read it whole).
   with the two receive_budget faults (budget/ path; arrival vs 25 -
   arrival). AR not rung (nothing asked). The check is inert until TI's
   73e1dba01 (links.json "port": "out") reaches the branch.
+  73e1dba01 is in rzr9cy now (SWEEP source 0b801f18a). TI-1028 (TI rev 1015):
+  TI fixed both IN-189 faults in f75435230 (on TI's d2b046700, pin 78adcee);
+  it reaches rzr9cy with the next SWEEP. Nothing asked of IN.
 - Origin tip 2724b5c45 (SCOPED PASS): heavy-units ccv_miu (2bbba2317,
   SW-26, DI-318) and the ENOSPC scan fix (db57ac5a2). Rows IN-192..197 as
   before; IN-198 Re SW-26/DI-318 (rev 178, last row .181885; no ring).
