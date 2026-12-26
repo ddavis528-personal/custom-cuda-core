@@ -114,9 +114,9 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    controls, warm ckpt_full 162,929 -> 182,442); f8e394b 2,438,728 (-0.65%).
    cm128 548a464 vs base oracles in bench/o4 (k/cm128-548, -548base): run
    each alone at 24k, then write the FA-44 row and notify FA.
-   FA re:CP-126 (FA rev 245): the tracer benches (frontend, pathtrace,
-   pathtrace-prod) run on compiler release b2e75a3, not 548a464; sources in
-   bench/src/b2e75a3/. They wait on TI's FA-42 push (TI-993 opcodes, with
+   FA re:CP-127 (FA rev 246, over re:CP-126's b2e75a3): the tracer benches
+   (frontend, pathtrace, pathtrace-prod) run on compiler release 33c866c;
+   sources in bench/src/33c866c/ (prod and every base twin equal 548a464's). They wait on TI's FA-42 push (TI-993 opcodes, with
    680a3beda for FI-32): merge it when TI names it, copy each base twin's
    LOAD inputs beside its kernel.s, report the split share beside each rate
    (FA-46).
@@ -154,5 +154,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 87, FA 245, AR 640, DA 171, FET spec tab 239, Conventions 24, TI 987, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 87, FA 246, AR 640, DA 171, FET spec tab 239, Conventions 24, TI 987, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
