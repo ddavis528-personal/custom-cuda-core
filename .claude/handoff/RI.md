@@ -49,7 +49,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - AR 598 merge pushed as 7b3cc3d44 (gate passed).
 - RI-140 (rev 192): OI may patch kBypLo (int bypass at 3, RA-282/OI-506) on a never-merged gate-scratch branch;
   byp-age3 control must fail there; a real change comes as a row (CCV_LAT_LANE_BYP is TI's).
-- Next row RI-141; RI tab rev 192.
+- RI-141 (rev 193), WAITING: dp2 as its own RCU tracker class (RA-285, AR 629, OA 790): floor 5, PRF read at 8,
+  operand_byp a slot = age - class forward point. Starts when TI's dp2 ops.json rows and RA's RCU-tab entry land;
+  model + RTL together, with a control that fails if dp2 forwards before age 5.
+- Work branch pushed at d181299a9 (SCOPED PASS 4/40, SWEEP 06245bab4).
+- Next row RI-142; RI tab rev 193.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
