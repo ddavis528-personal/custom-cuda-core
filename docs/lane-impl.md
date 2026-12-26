@@ -141,9 +141,10 @@ code, until they exist.
   - **E1:** at LAT 7 (RA 260), Booth select and three 4:2 levels of the
     shared 32×32 array's tree (16 → 8 → 4 → 2 under the spec's 16-bit
     column rule: no column ever holds more than 16 bits; everything else
-    rides the addend port of E2's 3:2), about 23 NGD, after the front end
-    (bypass, swizzle, extension, Booth recode) has moved into A+2.
-    dp2's Pb shift there is about 26 and is the second risk.
+    rides the addend port of E2's 3:2), about 24.6 NGD on the spec's E1
+    walk, after the front end (bypass, swizzle, extension, Booth recode)
+    has moved into A+2. The partition kill's enables are decoded in A+2
+    and captured (about 94 flops a lane).
     The integer multiply's 64-bit add is on the back-end's compound
     adder in E3 (Daniel's final-adder rule), not in E2.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
@@ -165,9 +166,13 @@ code, until they exist.
   `CCV_SFU_IMPL=stub` keeping TI's stub selectable. It returns
   `sfu_result` right-aligned (RA 258) and passes an inactive lane's operand,
   old_dst's element, back unchanged (RA 257).
-- **dp2's E2** is 24 NGD on RA's estimate (RA 250): both products leave at
-  the 16×16 tap, Pb shifts in a radix-4 shifter, and the merge is split.
-  Measure it first; there is no fallback by default (AR 555).
+- **dp2 takes a dp2-only stage, E2a, at latency 8** (the spec's "dp2,
+  walked"; Daniel, in session; RA 284, pending AR's and OA's answers). E1
+  holds two of each product's shift levels (about 23.7); E2a the last
+  level and the 5-to-2 reduction into dp2-only flops; E2 a mux after its
+  3:2, so every op's E2 is about 24.4. A dp2 at t blocks a non-dp2 LANE
+  op at t+1 on that lane; dp2 to dp2 runs at full rate. Measure E2 with
+  the mux beside E1. The model's dp2 timing follows RA 284's outcome.
 
 ## 5. The model, and how the RTL is verified against it
 
