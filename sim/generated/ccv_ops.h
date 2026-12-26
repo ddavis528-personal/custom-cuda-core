@@ -316,6 +316,32 @@ inline constexpr OpInfo kOps[] = {
   // retire as kind 2 with phase_mask = ps's lanes, and SYU holds each guarded
   // lane until id's phase parity equals its bit. imm is the barrier id.
   {"BAR_WAIT_PHASE",  kBarWait,    0, false, true, false, true, true, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, false, 0, false, false, false, kSlotsOne, kFetBarWait},  // 155
+  // F18's benches (FA-42): the ISA ops the release kernels frontend and
+  // pathtrace* issue; attributes as the named template row's.
+  {"SHL",             kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 156
+  {"SHR",             kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 157
+  {"SRA",             kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 158
+  {"C_SHL",           kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 159
+  {"C_SHR",           kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 160
+  {"C_SRAI",          kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 1},  // 161
+  {"SRAI_P",          kAlu,        1, true, true, false, true, false, -1, -1, -1, -1, -1, 0, 1},  // 162
+  {"XORI",            kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, 0, 1},  // 163
+  {"SETP_LE_NP",      kAlu,        2, false, false, true, false, false, -1, -1, -1, -1, -1, -1, -1},  // 164
+  {"SETP_LE_F_NP",    kAlu,        2, false, false, true, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 165
+  {"SETP_LT_F_NP",    kAlu,        2, false, false, true, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 166
+  {"SETP_EQ_F_NPI",   kAlu,        1, false, false, true, false, false, -1, -1, -1, -1, -1, 0, 1, -1, false, false, kBypFp},  // 167
+  {"SETP_LT_F_NPI",   kAlu,        1, false, false, true, false, false, -1, -1, -1, -1, -1, 0, 1, -1, false, false, kBypFp},  // 168
+  {"CVT_F32_S32",     kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 169
+  {"CVT_F32_U32",     kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 170
+  {"FABS_F0",         kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 171
+  {"RCP_F32",         kAlu,        1, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypSfu},  // 172
+  {"C_FMAX",          kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 173
+  {"C_FMIN",          kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 174
+  // Three-address twins of C_FMUL and C_FMAX (CP-124, f8e394b's -ccv-three-
+  // addr: its optimized pathtrace and pathtrace-prod issue them; TI-994);
+  // attributes as C_FMUL's.
+  {"FMUL",            kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 175
+  {"FMAX",            kAlu,        2, true, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, kBypFp},  // 176
 };
 
 // kOpEnc[]: each opcode's encoding (TI-855), derived by tools/gen-ops.py
@@ -492,6 +518,27 @@ inline constexpr OpEnc kOpEnc[] = {
   {153, "SRD", "FormatKsrd", 2, 0x00000000f0ffull, 0x000000007072ull, 2, {{"rd", 0x000000000f00ull}, {"sel", 0x00000000f000ull}}, 2, {{"rd", "rd", kOpndGpr, true, false, false}, {"sel", "sel", kOpndSrdSel, false, false, false}}},
   {154, "BAR_INIT", "FormatEbarinit", 4, 0x0000f80007ffull, 0x0000000000e8ull, 2, {{"barid", 0x00000001f800ull}, {"count", 0x000007fe0000ull}}, 2, {{"barid", "barid", kOpndImm, false, false, false}, {"count", "count", kOpndImm, false, false, false}}},
   {155, "BAR_WAIT_PHASE", "FormatEbarwait", 4, 0x0000c7f807ffull, 0x000000000128ull, 3, {{"barid", 0x00000001f800ull}, {"ps", 0x000000060000ull}, {"pq", 0x000038000000ull}}, 3, {{"pq", "pq", kOpndPqual, false, false, false}, {"barid", "barid", kOpndImm, false, false, false}, {"ps", "ps", kOpndPidx, false, false, false}}},
+  {156, "SHL", "FormatA", 4, 0x0000f80007ffull, 0x0000000002c0ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {157, "SHR", "FormatA", 4, 0x0000f80007ffull, 0x000000000300ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {158, "SRA", "FormatA", 4, 0x0000f80007ffull, 0x000000000340ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {159, "C_SHL", "FormatKrr", 2, 0x0000000000ffull, 0x00000000001eull, 2, {{"rd", 0x000000000f00ull}, {"rs", 0x00000000f000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rd_in", "rd", kOpndGpr, false, false, true}, {"rs", "rs", kOpndGpr, false, false, false}}},
+  {160, "C_SHR", "FormatKrr", 2, 0x0000000000ffull, 0x000000000022ull, 2, {{"rd", 0x000000000f00ull}, {"rs", 0x00000000f000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rd_in", "rd", kOpndGpr, false, false, true}, {"rs", "rs", kOpndGpr, false, false, false}}},
+  {161, "C_SRAI", "FormatKri", 2, 0x0000000000ffull, 0x00000000009eull, 2, {{"rd", 0x000000000f00ull}, {"imm", 0x00000000f000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rd_in", "rd", kOpndGpr, false, false, true}, {"imm", "imm", kOpndImm, false, false, false}}},
+  {162, "SRAI_P", "FormatBp", 4, 0x0000000007ffull, 0x000000000350ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"imm", 0x0000c7f80000ull}, {"pq", 0x000038000000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"pq", "pq", kOpndPqual, false, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"imm", "imm", kOpndImm, false, false, false}}},
+  {163, "XORI", "FormatB", 4, 0x0000000007ffull, 0x00000000024cull, 3, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"imm", 0x0000fff80000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"imm", "imm", kOpndImm, false, true, false}}},
+  {164, "SETP_LE_NP", "FormatCu", 4, 0x00003f8007ffull, 0x00000000007cull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"pd", 0x0000c0000000ull}}, 4, {{"pd", "pd", kOpndPred, true, false, false}, {"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}}},
+  {165, "SETP_LE_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000000002fcull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"pd", 0x0000c0000000ull}}, 4, {{"pd", "pd", kOpndPred, true, false, false}, {"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}}},
+  {166, "SETP_LT_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000000002bcull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"pd", 0x0000c0000000ull}}, 4, {{"pd", "pd", kOpndPred, true, false, false}, {"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}}},
+  {167, "SETP_EQ_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x00000800033cull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"imm", 0x000007f80000ull}, {"pd", 0x0000c0000000ull}}, 4, {{"pd", "pd", kOpndPred, true, false, false}, {"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"imm", "imm", kOpndImm, false, true, false}}},
+  {168, "SETP_LT_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x0000080002bcull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"imm", 0x000007f80000ull}, {"pd", 0x0000c0000000ull}}, 4, {{"pd", "pd", kOpndPred, true, false, false}, {"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"imm", "imm", kOpndImm, false, true, false}}},
+  {169, "CVT_F32_S32", "FormatA", 4, 0x0000f80007ffull, 0x000010000200ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {170, "CVT_F32_U32", "FormatA", 4, 0x0000f80007ffull, 0x000010000300ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {171, "FABS_F0", "FormatA", 4, 0x0000f80007ffull, 0x0000080001c0ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {172, "RCP_F32", "FormatA", 4, 0x0000f80007ffull, 0x000040000000ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {173, "C_FMAX", "FormatKrr", 2, 0x0000000000ffull, 0x00000000005eull, 2, {{"rd", 0x000000000f00ull}, {"rs", 0x00000000f000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rd_in", "rd", kOpndGpr, false, false, true}, {"rs", "rs", kOpndGpr, false, false, false}}},
+  {174, "C_FMIN", "FormatKrr", 2, 0x0000000000ffull, 0x00000000005aull, 2, {{"rd", 0x000000000f00ull}, {"rs", 0x00000000f000ull}}, 3, {{"rd", "rd", kOpndGpr, true, false, false}, {"rd_in", "rd", kOpndGpr, false, false, true}, {"rs", "rs", kOpndGpr, false, false, false}}},
+  {175, "FMUL", "FormatA", 4, 0x0000f80007ffull, 0x000008000080ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
+  {176, "FMAX", "FormatA", 4, 0x0000f80007ffull, 0x000008000140ull, 4, {{"rd", 0x000000007800ull}, {"rs0", 0x000000078000ull}, {"rs1", 0x000000780000ull}, {"rs2", 0x000007800000ull}}, 4, {{"rd", "rd", kOpndGpr, true, false, false}, {"rs0", "rs0", kOpndGpr, false, false, false}, {"rs1", "rs1", kOpndGpr, false, false, false}, {"rs2", "rs2", kOpndGpr, false, false, false}}},
 };
 /// The entry whose fixed bits a fetched word (its first byte lowest)
 /// matches, or nullptr; bits past the instruction's length are ignored.
@@ -558,7 +605,7 @@ inline const OpRange *opRangeBad(const OpEnc &e, uint64_t w) {
 }
 
 // kOpUnclaimed[]: the pinned compiler's instruction records no row stands
-// for (FA re:TI-858, D12 (10)), 283 of them; the 29 that encode alike a row's
+// for (FA re:TI-858, D12 (10)), 261 of them; the 30 that encode alike a row's
 // (assembler aliases) are the row's words and are left out. DEC reads a
 // word that matches one as no row (F-ILLEGAL); an oracle's never does.
 struct OpUnclaimed { const char *rec, *format; unsigned bytes; uint64_t mask, value; };
@@ -677,8 +724,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"CVT_D3_S2_R0_P", "FormatAp", 4, 0x0000c00007ffull, 0x0000c0000604ull},
   {"CVT_D3_S3_R0", "FormatA", 4, 0x0000f80007ffull, 0x000018000700ull},
   {"CVT_D3_S3_R0_P", "FormatAp", 4, 0x0000c00007ffull, 0x0000c0000704ull},
-  {"CVT_F32_S32", "FormatA", 4, 0x0000f80007ffull, 0x000010000200ull},
-  {"CVT_F32_U32", "FormatA", 4, 0x0000f80007ffull, 0x000010000300ull},
   {"CVT_F32_U32_P", "FormatAp", 4, 0x0000c00007ffull, 0x000080000304ull},
   {"CVT_S32_F32", "FormatA", 4, 0x0000f80007ffull, 0x000018000040ull},
   {"CVT_S32_F32_P", "FormatAp", 4, 0x0000c00007ffull, 0x0000c0000044ull},
@@ -688,8 +733,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"C_BALLOT", "FormatKballot", 2, 0x0000000008ffull, 0x0000000000eeull},
   {"C_CALL", "FormatKbra", 2, 0x0000000000ffull, 0x0000000000caull},
   {"C_FADD_F1", "FormatKrr", 2, 0x0000000000ffull, 0x00000000004eull},
-  {"C_FMAX", "FormatKrr", 2, 0x0000000000ffull, 0x00000000005eull},
-  {"C_FMIN", "FormatKrr", 2, 0x0000000000ffull, 0x00000000005aull},
   {"C_FMUL_F1", "FormatKrr", 2, 0x0000000000ffull, 0x000000000056ull},
   {"C_LD_SHARED", "FormatKmem", 2, 0x0000000000ffull, 0x00000000006aull},
   {"C_MAX_S", "FormatKrr", 2, 0x0000000000ffull, 0x000000000032ull},
@@ -699,10 +742,7 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"C_MIN_SI", "FormatKri", 2, 0x0000000000ffull, 0x0000000000a2ull},
   {"C_MIN_U", "FormatKrr", 2, 0x0000000000ffull, 0x00000000002eull},
   {"C_MOVI", "FormatKri", 2, 0x0000000000ffull, 0x0000000000aaull},
-  {"C_SHL", "FormatKrr", 2, 0x0000000000ffull, 0x00000000001eull},
-  {"C_SHR", "FormatKrr", 2, 0x0000000000ffull, 0x000000000022ull},
   {"C_SRA", "FormatKrr", 2, 0x0000000000ffull, 0x000000000026ull},
-  {"C_SRAI", "FormatKri", 2, 0x0000000000ffull, 0x00000000009eull},
   {"C_ST_SHARED", "FormatKmem", 2, 0x0000000000ffull, 0x00000000006eull},
   {"C_SUBI", "FormatKri", 2, 0x0000000000ffull, 0x000000000086ull},
   {"C_VOTE_ALL", "FormatKvote", 2, 0x00000000e0ffull, 0x0000000000eaull},
@@ -715,7 +755,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"DP4_E5M2", "FormatA", 4, 0x0000f80007ffull, 0x0000080005c0ull},
   {"DP4_SS", "FormatA", 4, 0x0000f80007ffull, 0x000008000400ull},
   {"EX2_F32", "FormatA", 4, 0x0000f80007ffull, 0x0000400000c0ull},
-  {"FABS_F0", "FormatA", 4, 0x0000f80007ffull, 0x0000080001c0ull},
   {"FABS_F1", "FormatA", 4, 0x0000f80007ffull, 0x0000080003c0ull},
   {"FADD", "FormatA", 4, 0x0000f80007ffull, 0x000008000000ull},
   {"FADD_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000200ull},
@@ -724,15 +763,12 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"FADD_W8", "FormatA", 4, 0x0000f80007ffull, 0x000008000000ull},
   {"FFMA_ACC_F1", "FormatJ", 2, 0x00000000000full, 0x000000000005ull},
   {"FFMA_F1", "FormatA", 4, 0x0000f80007ffull, 0x0000080002c0ull},
-  {"FMAX", "FormatA", 4, 0x0000f80007ffull, 0x000008000140ull},
   {"FMAX_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000340ull},
   {"FMIN", "FormatA", 4, 0x0000f80007ffull, 0x000008000100ull},
   {"FMIN_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000300ull},
-  {"FMUL", "FormatA", 4, 0x0000f80007ffull, 0x000008000080ull},
   {"FMUL_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000280ull},
   {"FMUL_F1_W8", "FormatA", 4, 0x0000f80007ffull, 0x000008000280ull},
   {"FMUL_P", "FormatAp", 4, 0x0000c00007ffull, 0x000040000084ull},
-  {"FMUL_W8", "FormatA", 4, 0x0000f80007ffull, 0x000008000080ull},
   {"FNEG_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000380ull},
   {"FSUB_F1", "FormatA", 4, 0x0000f80007ffull, 0x000008000240ull},
   {"FSUB_F1_W8", "FormatA", 4, 0x0000f80007ffull, 0x000008000240ull},
@@ -757,14 +793,12 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"PACKI", "FormatB", 4, 0x0000000007ffull, 0x00000000050cull},
   {"PACKI_Z", "FormatB", 4, 0x0000000007ffull, 0x00000000054cull},
   {"POPC", "FormatA", 4, 0x0000f80007ffull, 0x000000000580ull},
-  {"RCP_F32", "FormatA", 4, 0x0000f80007ffull, 0x000040000000ull},
   {"SETP_EQ", "FormatC", 4, 0x0000078007ffull, 0x000000000098ull},
   {"SETP_EQ_F", "FormatC", 4, 0x0000078007ffull, 0x000000000318ull},
   {"SETP_EQ_F1", "FormatC", 4, 0x0000078007ffull, 0x000000800318ull},
   {"SETP_EQ_F1_NP", "FormatCu", 4, 0x00003f8007ffull, 0x00000080033cull},
   {"SETP_EQ_F_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000031cull},
   {"SETP_EQ_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x00000000033cull},
-  {"SETP_EQ_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x00000800033cull},
   {"SETP_EQ_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000009cull},
   {"SETP_GE", "FormatC", 4, 0x0000078007ffull, 0x000000000158ull},
   {"SETP_GE_F", "FormatC", 4, 0x0000078007ffull, 0x0000000003d8ull},
@@ -799,10 +833,8 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"SETP_LE_F1", "FormatC", 4, 0x0000078007ffull, 0x0000008002d8ull},
   {"SETP_LE_F1_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000008002fcull},
   {"SETP_LE_F_I", "FormatCp", 4, 0x0000000007ffull, 0x0000000002dcull},
-  {"SETP_LE_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000000002fcull},
   {"SETP_LE_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x0000080002fcull},
   {"SETP_LE_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000005cull},
-  {"SETP_LE_NP", "FormatCu", 4, 0x00003f8007ffull, 0x00000000007cull},
   {"SETP_LE_NPI", "FormatCu", 4, 0x0000380007ffull, 0x00000800007cull},
   {"SETP_LE_U", "FormatC", 4, 0x0000078007ffull, 0x0000000001d8ull},
   {"SETP_LE_U_I", "FormatCp", 4, 0x0000000007ffull, 0x0000000001dcull},
@@ -811,8 +843,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"SETP_LT_F1", "FormatC", 4, 0x0000078007ffull, 0x000000800298ull},
   {"SETP_LT_F1_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000008002bcull},
   {"SETP_LT_F_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000029cull},
-  {"SETP_LT_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x0000000002bcull},
-  {"SETP_LT_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x0000080002bcull},
   {"SETP_LT_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000001cull},
   {"SETP_LT_U", "FormatC", 4, 0x0000078007ffull, 0x000000000198ull},
   {"SETP_LT_U_I", "FormatCp", 4, 0x0000000007ffull, 0x00000000019cull},
@@ -824,14 +854,10 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"SETP_NE_F_NP", "FormatCu", 4, 0x00003f8007ffull, 0x00000000037cull},
   {"SETP_NE_F_NPI", "FormatCu", 4, 0x0000380007ffull, 0x00000800037cull},
   {"SETP_NE_I", "FormatCp", 4, 0x0000000007ffull, 0x0000000000dcull},
-  {"SHL", "FormatA", 4, 0x0000f80007ffull, 0x0000000002c0ull},
   {"SHL_P", "FormatAp", 4, 0x0000c00007ffull, 0x0000000002c4ull},
-  {"SHR", "FormatA", 4, 0x0000f80007ffull, 0x000000000300ull},
   {"SHR_P", "FormatAp", 4, 0x0000c00007ffull, 0x000000000304ull},
   {"SIN_F32", "FormatA", 4, 0x0000f80007ffull, 0x000040000140ull},
   {"SQRT_F32", "FormatA", 4, 0x0000f80007ffull, 0x000040000080ull},
-  {"SRA", "FormatA", 4, 0x0000f80007ffull, 0x000000000340ull},
-  {"SRAI_P", "FormatBp", 4, 0x0000000007ffull, 0x000000000350ull},
   {"SRA_P", "FormatAp", 4, 0x0000c00007ffull, 0x000000000344ull},
   {"ST_PRED_S", "FormatD", 4, 0x0000000007ffull, 0x0000000002e0ull},
   {"SUBI", "FormatB", 4, 0x0000000007ffull, 0x00000000004cull},
@@ -843,7 +869,6 @@ inline constexpr OpUnclaimed kOpUnclaimed[] = {
   {"SZ_SHARED_ST_16", "FormatDidx", 4, 0x0000000007ffull, 0x0000000007e0ull},
   {"SZ_SHARED_ST_8", "FormatDidx", 4, 0x0000000007ffull, 0x0000000007a0ull},
   {"UNPACKI", "FormatB", 4, 0x0000000007ffull, 0x00000000058cull},
-  {"XORI", "FormatB", 4, 0x0000000007ffull, 0x00000000024cull},
   {"XORI_P", "FormatBp", 4, 0x0000000007ffull, 0x000000000250ull},
   {"XOR_P", "FormatAp", 4, 0x0000c00007ffull, 0x000000000244ull},
 };

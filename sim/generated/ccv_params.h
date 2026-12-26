@@ -480,6 +480,126 @@ static constexpr uint32_t kLatPtgtSlack = 1;
 /// decided at the block-level grill-me (OA 590 (OA-634); WA re:TI-703 (WA rev 136))
 static constexpr uint32_t kOoeIdleRK = 4;
 
+/// 1 selects F18's predictor: FET's model reads it in place of its CCV_FET_PRED=f18 knob. The stub never reads it. 0 until FI's model meets F18 (1)'s floors; CCV_FET_PRED_BTFN stays as the predictor for a branch the BTB misses (F18 (4)).  Requires: CCV_FET_PRED_F18 * (1 - CCV_FET_PRED_F18) == 0.
+/// decided at the block-level grill-me (FA-40 (FET F18 (1)))
+static constexpr uint32_t kFetPredF18 = 0;
+
+/// F18's prediction loop, in cycles (B).
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBpLoop = 3;
+
+/// F18's prediction pipes (B).
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBpPipes = 2;
+
+/// F18's predictor banks (B).
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBpBanks = 2;
+
+/// Fetch-target queue depth, in fetch blocks, per slot (B).  Requires: 2 ** clog2(CCV_FET_FTQ_BLOCKS) == CCV_FET_FTQ_BLOCKS.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetFtqBlocks = 4;
+
+/// A fetch block, in bytes (B): a power of 2 and whole chunks.  Requires: (2 ** clog2(CCV_FET_BLOCK_BYTES) == CCV_FET_BLOCK_BYTES) * ((CCV_FET_BLOCK_BYTES // CCV_FET_CHUNK_BYTES) * CCV_FET_CHUNK_BYTES == CCV_FET_BLOCK_BYTES) == 1.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBlockBytes = 32;
+
+/// The L0 predictor's entries per slot (B).  Requires: 2 ** clog2(CCV_FET_L0_ENTRIES) == CCV_FET_L0_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetL0Entries = 16;
+
+/// BTB entries, each a fetch block's window (sets are CCV_FET_BTB_WINDOWS / CCV_FET_BTB_WAYS).  Requires: (2 ** clog2(CCV_FET_BTB_WINDOWS) == CCV_FET_BTB_WINDOWS) * ((CCV_FET_BTB_WINDOWS // CCV_FET_BTB_WAYS) * CCV_FET_BTB_WAYS == CCV_FET_BTB_WINDOWS) == 1.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBtbWindows = 1024;
+
+/// BTB ways.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBtbWays = 4;
+
+/// BTB tag width, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBtbTagBits = 10;
+
+/// Control-transfer slots per BTB entry. A target is CCV_W_CODE_IMAGE - 1 bits, as CCV_FET_CKPT_PRED_BITS' pc term.
+/// decided at the block-level grill-me (FA-40 (FET F18 (3)))
+static constexpr uint32_t kFetBtbCtrlSlots = 2;
+
+/// Each BTB control slot's length field: 2, 4, 6 or 8 bytes, for a call's return address and a block's end.
+/// decided at the block-level grill-me (FA re:FI-28 (8) (FET F18 (3)))
+static constexpr uint32_t kFetBtbLenBits = 2;
+
+/// Each BTB entry's half bit, beside its tag: a window lists its four lowest controls in up to two ways of its set, half 0 the two lowest and half 1 the next two, both read in the one set access.  Requires: CCV_FET_BTB_HALF_BITS * (1 - CCV_FET_BTB_HALF_BITS) == 0.
+/// decided at the block-level grill-me (FA re:FI-30 (FET F18 (14)))
+static constexpr uint32_t kFetBtbHalfBits = 1;
+
+/// TAGE's base (bimodal) table entries.  Requires: 2 ** clog2(CCV_FET_TAGE_BASE_ENTRIES) == CCV_FET_TAGE_BASE_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageBaseEntries = 4096;
+
+/// TAGE's tagged tables; table i (from 0) uses CCV_FET_TAGE_HIST_MIN * 2^i bits of global history.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageTables = 5;
+
+/// Entries per TAGE tagged table.  Requires: 2 ** clog2(CCV_FET_TAGE_ENTRIES) == CCV_FET_TAGE_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageEntries = 2048;
+
+/// TAGE tag width, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageTagBits = 10;
+
+/// TAGE prediction counter width, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageCtrBits = 3;
+
+/// TAGE usefulness counter width, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageUBits = 2;
+
+/// The shortest TAGE history, in bits (table 0's).
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetTageHistMin = 4;
+
+/// Global history, in bits: the longest TAGE table's history fits in it.  Requires: CCV_FET_TAGE_HIST_MIN * 2 ** (CCV_FET_TAGE_TABLES - 1) <= CCV_FET_GHIST_BITS.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetGhistBits = 64;
+
+/// Path history, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetPathHistBits = 16;
+
+/// Local history table entries per slot.  Requires: 2 ** clog2(CCV_FET_LHT_ENTRIES) == CCV_FET_LHT_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetLhtEntries = 256;
+
+/// A local history, in bits.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetLhistBits = 16;
+
+/// Local pattern table entries.  Requires: 2 ** clog2(CCV_FET_LPHT_ENTRIES) == CCV_FET_LPHT_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetLphtEntries = 8192;
+
+/// Chooser entries (global versus local).  Requires: 2 ** clog2(CCV_FET_CHOOSER_ENTRIES) == CCV_FET_CHOOSER_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetChooserEntries = 4096;
+
+/// Return-address stack entries per slot.  Requires: 2 ** clog2(CCV_FET_RAS_ENTRIES) == CCV_FET_RAS_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)))
+static constexpr uint32_t kFetRasEntries = 8;
+
+/// Predictor update queue entries per bank (training rides on ckpt_free and the redirect).  Requires: 2 ** clog2(CCV_FET_UPDQ_ENTRIES) == CCV_FET_UPDQ_ENTRIES.
+/// decided at the block-level grill-me (FA-40 (FET F18 (12)))
+static constexpr uint32_t kFetUpdqEntries = 8;
+
+/// The update duplicate filter's entries.  Requires: 2 ** clog2(CCV_FET_UPD_DEDUP) == CCV_FET_UPD_DEDUP.
+/// decided at the block-level grill-me (FA-40 (FET F18 (12)))
+static constexpr uint32_t kFetUpdDedup = 16;
+
+/// Bits each F4 checkpoint gains for F18: global and path history, the RAS's top-of-stack pointer, valid count and top entry (a pc, CCV_W_CODE_IMAGE - 1 bits, the code image's halfwords), a local history and its table index, the lookup's provider table and its four predictions (provider, alternate, TAGE, local; FA re:FI-28 (9), (10)).  Derived: = CCV_FET_GHIST_BITS + CCV_FET_PATH_HIST_BITS + clog2(CCV_FET_RAS_ENTRIES) + clog2(CCV_FET_RAS_ENTRIES + 1) + (CCV_W_CODE_IMAGE - 1) + CCV_FET_LHIST_BITS + clog2(CCV_FET_LHT_ENTRIES) + clog2(CCV_FET_TAGE_TABLES + 1) + (2 ** CCV_FET_BTB_HALF_BITS) * CCV_FET_BTB_CTRL_SLOTS.
+/// decided at the block-level grill-me (FA-40 (FET F18 (6)), FA re:FI-28 (9), (10))
+static constexpr uint32_t kFetCkptPredBits = 141;
+
 /// ccv_cru_rau_cfg's crossing less ccv_cru_rau_grid's, with their repeater stages: required equal, so no kill overtakes a grid CRU sent before it, and no grid overtakes a cfg (WA-27 (4)).  Derived: = link_n('cru_rau_cfg') + bnd_rx('cru_rau_cfg') - link_n('cru_rau_grid') - bnd_rx('cru_rau_grid').  Requires: CCV_LAT_CFG_GRID_SKEW == 0.
 /// decided at the block-level grill-me (WA-27 (4), WA-20 (4))
 static constexpr uint32_t kLatCfgGridSkew = 0;
@@ -709,7 +829,7 @@ static constexpr uint32_t kLatMlcHitMax = 28;
 /// PROVISIONAL -- decided by: AR's rev 121; TI's timed sweep (IS-17)
 static constexpr uint32_t kFairN = 48;
 
-/// FET's pick counter for the fairness rule, which migrates with the warp's PCs so a swap does not reset it.  Derived: = clog2(CCV_FAIR_N).
+/// FET's pick counter for the fairness rule, which migrates with the warp's PCs so a swap does not reset it. It holds 0 to CCV_FAIR_N, both ends: a demotion sets it to N (FI-34 (1)), so a power-of-two N needs the extra bit.  Derived: = clog2(CCV_FAIR_N + 1).
 /// PROVISIONAL -- decided by: with CCV_FAIR_N
 static constexpr uint32_t kWFairCnt = 6;
 
@@ -853,11 +973,19 @@ static constexpr uint32_t kLatLane = 7;
 /// PROVISIONAL -- decided by: LANE per-block session
 static constexpr uint32_t kLatLaneByp = 4;
 
-/// How far back a lane's bypass reaches, in bits: a forwarded result is named by its age, the cycles between the producer's and the dependant's arrival at the lane, less CCV_LAT_LANE_BYP. The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE.  Derived: = max(1, clog2(CCV_LAT_LANE - CCV_LAT_LANE_BYP)).
+/// Contracted latency of a lane dp2 (dp2.bf16, dp2.f16): CCV_LAT_LANE plus the dp2-only stage E2a, so it follows the lane's links as CCV_LAT_LANE does. OOE's wake gives dp2 its own lat_class with this as its full latency, and RCU's tracker reads the PRF for a dp2 producer at it (OA 790 (3)).  Derived: = CCV_LAT_LANE + 1.
+/// PROVISIONAL -- decided by: LANE per-block session
+static constexpr uint32_t kLatLaneDp2 = 8;
+
+/// A lane dp2's fastest bypass point, issue to dependent issue: CCV_LAT_LANE_BYP plus the dp2-only stage E2a. Its bypass group is FP, so the pair penalties add to it as for an FP producer (OA 790 (3)), and RCU's bypass window opens at it for a dp2 producer.  Derived: = CCV_LAT_LANE_BYP + 1.  Requires: CCV_LAT_LANE_DP2_BYP < CCV_LAT_LANE_DP2.
+/// PROVISIONAL -- decided by: LANE per-block session
+static constexpr uint32_t kLatLaneDp2Byp = 5;
+
+/// How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less the forward point of the producer's class (RA-285). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, so the width is taken over both classes' windows (AR 629, RA-285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE.  Derived: = max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP))).
 /// PROVISIONAL -- decided by: generated
 static constexpr uint32_t kWLaneBypAge = 2;
 
-/// One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its age less CCV_LAT_LANE_BYP. With [0] clear the section's byte of that port is the value RCU read.  Derived: = 1 + clog2(CCV_SECTIONS) + CCV_P_W_LANE_BYP_AGE.
+/// One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less its class's forward point, CCV_LAT_LANE_BYP or, for a dp2 producer, CCV_LAT_LANE_DP2_BYP (RA-285). With [0] clear the section's byte of that port is the value RCU read.  Derived: = 1 + clog2(CCV_SECTIONS) + CCV_P_W_LANE_BYP_AGE.
 /// PROVISIONAL -- decided by: generated
 static constexpr uint32_t kWLaneBypSel = 5;
 

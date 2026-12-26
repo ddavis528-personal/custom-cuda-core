@@ -1,0 +1,11 @@
+{
+  "_comment": "rtl/ngd-ratchet.json's entries for rtl/common/ (Daniel, 2026-12-25): the rules are in rtl/ngd-ratchet.json's _comment and tools/ccv_budget.py",
+  "flow": {
+    "ccv_common_cr_dst": {
+      "NGD-3 rel_n": 25.15
+    },
+    "ccv_common_err": {
+      "NGD-1": 25.75
+    }
+  }
+}

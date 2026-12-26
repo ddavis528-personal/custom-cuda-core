@@ -32,6 +32,43 @@
   rtl/lint/ to s1d (tools/gate-scope.py, the content-aware scopes). Next
   candidates: tools/shim/ (RTL + ccv_slang's readers), ccv_slang.py by its
   importers' API closure, check-cg.py per function for ngd.
+- Block-scoped waivers and a budget directory (Daniel, 2026-12-25, in chat:
+  a clock-gate waiver change reran every block; split the global files
+  into block-scoped ones, each able to affect only its block and rerunning
+  only that block, and the same for the other waiver files; move the
+  budget files out of the RTL). Daniel's picks: `rtl/<blk>/budget/` per
+  block; budgets only (*.ngd.json move; *.feedback.json and *.tp.txt stay
+  beside the RTL). Plan (task 92): (1) the global files map to their
+  readers' sections (WAIVER_READERS), (2) check-cg/check-ngd run a block's
+  units alone, gate-scope passing the blocks, (3) split the files per
+  block into rtl/<blk>/budget/ with a same-block guard, move the budgets.
+  Built (task 92): `tools/ccv_budget.py` (FILES, load merges every block's
+  file, --check in iface refuses an index entry, a stray .ngd.json, an
+  entry for another block's module, --split puts them home); check-cg's and
+  check-ngd's load() read rtl/<name> through it; gate-scope maps
+  rtl/<blk>/budget/ to `cg@<blk> ngd@<blk>` plus every block whose RTL names
+  its modules (a shared dir, or a non-block user, gives cg+ngd); verify.sh
+  turns the tokens into CCV_CG_BLOCKS/CCV_NGD_BLOCKS; check-cg's
+  block_selection (own modules, partition structure, word closure, unit
+  blackboxes) with block_selection_selftest (3 mutants killed). The index
+  files keep only `_comment` and map to iface alone.
+  Then the user, the same day: "I actually didn't want the waivers to be
+  mixed in with the budgets. Should we have another separate sub-directory
+  for waivers? This could include all overrides for CG, NGD, and lint
+  (including stage feedback)"; picked `rtl/<blk>/waivers/` for all
+  (*.tp.txt stays beside the RTL: TI's ccv_links reads it as ports). Built:
+  budget/ holds *.ngd.json only; waivers/ the seven CG/NGD files, the four
+  lint ratchets (stage, declare, conn by "parent", v95; FILES kinds
+  "list:<field>") and *.feedback.json (module defined by a .sv in the
+  waivers dir's parent; rtl/lint/waivers/ and sim/rau/rtl-wip/waivers/ too).
+  lint-rtl: feedback_decls reads <dir>/waivers/, check_orphan_feedback
+  refuses one outside waivers/ (check-1d control), ratchets load through
+  ccv_budget (ratchet_load/ratchet_home). gate-scope: WAIVER_SECTIONS per
+  file (cg-*: cg; ngd-*, macro: ngd; size: both; lint ratchets: none),
+  qualified by the block's users; the dir itself (feedback) gets
+  FEEDBACK_SECTIONS (ooe: ooe_rtl) with a FEEDBACK_READERS guard; 6 gate-
+  scope mutants and the lint feedback-path mutant killed. The first gate
+  (job ...212325-7656) was stopped before it pushed, so agents migrate once.
 
 Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
 container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:

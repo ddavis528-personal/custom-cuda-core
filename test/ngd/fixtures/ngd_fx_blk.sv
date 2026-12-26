@@ -461,6 +461,27 @@ module ngd_fx_cwrp #(parameter int W = 2) (
   ngd_fx_cblk #(.W(W)) u_blk (.clk(clk), .r_credit(r_credit), .q(q));
 endmodule
 
+// A second-kind link's sending end (AR 630): s_payload is ngd_fx_src's
+// multiply after its flop, W wide. T = 1 also XORs the input d into it at
+// the block's own level: an input running straight through to the port.
+module ngd_fx_sblk #(parameter int W = 2, parameter int T = 0) (
+  input  logic           clk,
+  input  logic [2*W-1:0] d,
+  output logic [2*W-1:0] s_payload
+);
+  logic [2*W-1:0] y;
+  ngd_fx_src #(.W(W)) u_src (.clk(clk), .d(d), .y(y));
+  assign s_payload = T ? (y ^ d) : y;
+endmodule
+
+module ngd_fx_swrp #(parameter int W = 2, parameter int T = 0) (
+  input  logic           clk,
+  input  logic [2*W-1:0] d,
+  output logic [2*W-1:0] s_payload
+);
+  ngd_fx_sblk #(.W(W), .T(T)) u_blk (.clk(clk), .d(d), .s_payload(s_payload));
+endmodule
+
 // Per-field lead budgets at a zero-cycle end (DA tab rev 116): r_payload is
 // {lead_f, the rest}, lead_f's 2*W bits into one multiply (u_ld), the rest's
 // 2*V into another (u_rs). F = 1 also takes lead_f into four flops of the

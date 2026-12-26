@@ -17,7 +17,7 @@ package ccv_ops_pkg;
   // Widths as values, not ccv_prelim_pkg:: references, which Yosys does not
   // resolve inside a package; this file is regenerated when they change.
   localparam int W_OPCODE = 9;  // ccv_prelim_pkg::CCV_L_W_OPCODE
-  localparam int N_OPS = 155;
+  localparam int N_OPS = 176;
 
   // Opcodes: a row's position in params/ops.json + 1; 0 is reserved and
   // ccv_prelim_pkg::CCV_OP_PRF_COPY, the all-ones code, is the copy-only op.
@@ -176,6 +176,27 @@ package ccv_ops_pkg;
   localparam logic [W_OPCODE-1:0] OP_SRD_SEL7 = 9'd153;
   localparam logic [W_OPCODE-1:0] OP_BAR_INIT = 9'd154;
   localparam logic [W_OPCODE-1:0] OP_BAR_WAIT_PHASE = 9'd155;
+  localparam logic [W_OPCODE-1:0] OP_SHL = 9'd156;
+  localparam logic [W_OPCODE-1:0] OP_SHR = 9'd157;
+  localparam logic [W_OPCODE-1:0] OP_SRA = 9'd158;
+  localparam logic [W_OPCODE-1:0] OP_C_SHL = 9'd159;
+  localparam logic [W_OPCODE-1:0] OP_C_SHR = 9'd160;
+  localparam logic [W_OPCODE-1:0] OP_C_SRAI = 9'd161;
+  localparam logic [W_OPCODE-1:0] OP_SRAI_P = 9'd162;
+  localparam logic [W_OPCODE-1:0] OP_XORI = 9'd163;
+  localparam logic [W_OPCODE-1:0] OP_SETP_LE_NP = 9'd164;
+  localparam logic [W_OPCODE-1:0] OP_SETP_LE_F_NP = 9'd165;
+  localparam logic [W_OPCODE-1:0] OP_SETP_LT_F_NP = 9'd166;
+  localparam logic [W_OPCODE-1:0] OP_SETP_EQ_F_NPI = 9'd167;
+  localparam logic [W_OPCODE-1:0] OP_SETP_LT_F_NPI = 9'd168;
+  localparam logic [W_OPCODE-1:0] OP_CVT_F32_S32 = 9'd169;
+  localparam logic [W_OPCODE-1:0] OP_CVT_F32_U32 = 9'd170;
+  localparam logic [W_OPCODE-1:0] OP_FABS_F0 = 9'd171;
+  localparam logic [W_OPCODE-1:0] OP_RCP_F32 = 9'd172;
+  localparam logic [W_OPCODE-1:0] OP_C_FMAX = 9'd173;
+  localparam logic [W_OPCODE-1:0] OP_C_FMIN = 9'd174;
+  localparam logic [W_OPCODE-1:0] OP_FMUL = 9'd175;
+  localparam logic [W_OPCODE-1:0] OP_FMAX = 9'd176;
 
   // uop class (UopClass in sim/skel/stub.h).
   localparam int W_CLS = 4;
@@ -408,6 +429,27 @@ package ccv_ops_pkg;
       OP_SRD_SEL7: a = {4'd0, 3'd0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
       OP_BAR_INIT: a = {4'd14, 3'd0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h201008, 3'd0};
       OP_BAR_WAIT_PHASE: a = {4'd9, 3'd0, 1'b0, 1'b1, 1'b0, 1'b1, 1'b1, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd4, 22'h01010, 3'd0};
+      OP_SHL: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_SHR: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_SRA: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_C_SHL: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_C_SHR: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_C_SRAI: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_SRAI_P: a = {4'd0, 3'd1, 1'b1, 1'b1, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_XORI: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00401, 3'd0};
+      OP_SETP_LE_NP: a = {4'd0, 3'd2, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h00201, 3'd0};
+      OP_SETP_LE_F_NP: a = {4'd0, 3'd2, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04201, 3'd0};
+      OP_SETP_LT_F_NP: a = {4'd0, 3'd2, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04201, 3'd0};
+      OP_SETP_EQ_F_NPI: a = {4'd0, 3'd1, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04201, 3'd0};
+      OP_SETP_LT_F_NPI: a = {4'd0, 3'd1, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04201, 3'd0};
+      OP_CVT_F32_S32: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_CVT_F32_U32: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_FABS_F0: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_RCP_F32: a = {4'd0, 3'd1, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h0c404, 3'd0};
+      OP_C_FMAX: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_C_FMIN: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_FMUL: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
+      OP_FMAX: a = {4'd0, 3'd2, 1'b1, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 2'd0, 1'b0, 2'd0, 3'd0, 22'h04401, 3'd0};
       default: a = '0;
     endcase
     ccv_op_attr = a;
@@ -1485,6 +1527,142 @@ package ccv_ops_pkg;
   localparam logic [W_INSN-1:0] ENC_BAR_WAIT_PHASE_F_BARID = 48'h00000001f800;
   localparam logic [W_INSN-1:0] ENC_BAR_WAIT_PHASE_F_PS = 48'h000000060000;
   localparam logic [W_INSN-1:0] ENC_BAR_WAIT_PHASE_F_PQ = 48'h000038000000;
+  // SHL: SHL, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SHL_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_SHL_VALUE = 48'h0000000002c0;
+  localparam logic [W_INSN-1:0] ENC_SHL_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SHL_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SHL_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SHL_F_RS2 = 48'h000007800000;
+  // SHR: SHR, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SHR_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_SHR_VALUE = 48'h000000000300;
+  localparam logic [W_INSN-1:0] ENC_SHR_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SHR_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SHR_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SHR_F_RS2 = 48'h000007800000;
+  // SRA: SRA, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SRA_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_SRA_VALUE = 48'h000000000340;
+  localparam logic [W_INSN-1:0] ENC_SRA_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SRA_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SRA_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SRA_F_RS2 = 48'h000007800000;
+  // C_SHL: C_SHL, FormatKrr, 2 bytes
+  localparam logic [W_INSN-1:0] ENC_C_SHL_MASK = 48'h0000000000ff;
+  localparam logic [W_INSN-1:0] ENC_C_SHL_VALUE = 48'h00000000001e;
+  localparam logic [W_INSN-1:0] ENC_C_SHL_F_RD = 48'h000000000f00;
+  localparam logic [W_INSN-1:0] ENC_C_SHL_F_RS = 48'h00000000f000;
+  // C_SHR: C_SHR, FormatKrr, 2 bytes
+  localparam logic [W_INSN-1:0] ENC_C_SHR_MASK = 48'h0000000000ff;
+  localparam logic [W_INSN-1:0] ENC_C_SHR_VALUE = 48'h000000000022;
+  localparam logic [W_INSN-1:0] ENC_C_SHR_F_RD = 48'h000000000f00;
+  localparam logic [W_INSN-1:0] ENC_C_SHR_F_RS = 48'h00000000f000;
+  // C_SRAI: C_SRAI, FormatKri, 2 bytes
+  localparam logic [W_INSN-1:0] ENC_C_SRAI_MASK = 48'h0000000000ff;
+  localparam logic [W_INSN-1:0] ENC_C_SRAI_VALUE = 48'h00000000009e;
+  localparam logic [W_INSN-1:0] ENC_C_SRAI_F_RD = 48'h000000000f00;
+  localparam logic [W_INSN-1:0] ENC_C_SRAI_F_IMM = 48'h00000000f000;
+  // SRAI_P: SRAI_P, FormatBp, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_MASK = 48'h0000000007ff;
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_VALUE = 48'h000000000350;
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_F_IMM = 48'h0000c7f80000;
+  localparam logic [W_INSN-1:0] ENC_SRAI_P_F_PQ = 48'h000038000000;
+  // XORI: XORI, FormatB, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_XORI_MASK = 48'h0000000007ff;
+  localparam logic [W_INSN-1:0] ENC_XORI_VALUE = 48'h00000000024c;
+  localparam logic [W_INSN-1:0] ENC_XORI_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_XORI_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_XORI_F_IMM = 48'h0000fff80000;
+  // SETP_LE_NP: SETP_LE_NP, FormatCu, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_MASK = 48'h00003f8007ff;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_VALUE = 48'h00000000007c;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_NP_F_PD = 48'h0000c0000000;
+  // SETP_LE_F_NP: SETP_LE_F_NP, FormatCu, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_MASK = 48'h00003f8007ff;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_VALUE = 48'h0000000002fc;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LE_F_NP_F_PD = 48'h0000c0000000;
+  // SETP_LT_F_NP: SETP_LT_F_NP, FormatCu, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_MASK = 48'h00003f8007ff;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_VALUE = 48'h0000000002bc;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NP_F_PD = 48'h0000c0000000;
+  // SETP_EQ_F_NPI: SETP_EQ_F_NPI, FormatCu, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_MASK = 48'h0000380007ff;
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_VALUE = 48'h00000800033c;
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_F_IMM = 48'h000007f80000;
+  localparam logic [W_INSN-1:0] ENC_SETP_EQ_F_NPI_F_PD = 48'h0000c0000000;
+  // SETP_LT_F_NPI: SETP_LT_F_NPI, FormatCu, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_MASK = 48'h0000380007ff;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_VALUE = 48'h0000080002bc;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_F_IMM = 48'h000007f80000;
+  localparam logic [W_INSN-1:0] ENC_SETP_LT_F_NPI_F_PD = 48'h0000c0000000;
+  // CVT_F32_S32: CVT_F32_S32, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_VALUE = 48'h000010000200;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_S32_F_RS2 = 48'h000007800000;
+  // CVT_F32_U32: CVT_F32_U32, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_VALUE = 48'h000010000300;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_CVT_F32_U32_F_RS2 = 48'h000007800000;
+  // FABS_F0: FABS_F0, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_VALUE = 48'h0000080001c0;
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_FABS_F0_F_RS2 = 48'h000007800000;
+  // RCP_F32: RCP_F32, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_VALUE = 48'h000040000000;
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_RCP_F32_F_RS2 = 48'h000007800000;
+  // C_FMAX: C_FMAX, FormatKrr, 2 bytes
+  localparam logic [W_INSN-1:0] ENC_C_FMAX_MASK = 48'h0000000000ff;
+  localparam logic [W_INSN-1:0] ENC_C_FMAX_VALUE = 48'h00000000005e;
+  localparam logic [W_INSN-1:0] ENC_C_FMAX_F_RD = 48'h000000000f00;
+  localparam logic [W_INSN-1:0] ENC_C_FMAX_F_RS = 48'h00000000f000;
+  // C_FMIN: C_FMIN, FormatKrr, 2 bytes
+  localparam logic [W_INSN-1:0] ENC_C_FMIN_MASK = 48'h0000000000ff;
+  localparam logic [W_INSN-1:0] ENC_C_FMIN_VALUE = 48'h00000000005a;
+  localparam logic [W_INSN-1:0] ENC_C_FMIN_F_RD = 48'h000000000f00;
+  localparam logic [W_INSN-1:0] ENC_C_FMIN_F_RS = 48'h00000000f000;
+  // FMUL: FMUL, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_FMUL_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_FMUL_VALUE = 48'h000008000080;
+  localparam logic [W_INSN-1:0] ENC_FMUL_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_FMUL_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_FMUL_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_FMUL_F_RS2 = 48'h000007800000;
+  // FMAX: FMAX, FormatA, 4 bytes
+  localparam logic [W_INSN-1:0] ENC_FMAX_MASK = 48'h0000f80007ff;
+  localparam logic [W_INSN-1:0] ENC_FMAX_VALUE = 48'h000008000140;
+  localparam logic [W_INSN-1:0] ENC_FMAX_F_RD = 48'h000000007800;
+  localparam logic [W_INSN-1:0] ENC_FMAX_F_RS0 = 48'h000000078000;
+  localparam logic [W_INSN-1:0] ENC_FMAX_F_RS1 = 48'h000000780000;
+  localparam logic [W_INSN-1:0] ENC_FMAX_F_RS2 = 48'h000007800000;
 
   typedef struct packed {
     logic [2:0] bytes;
@@ -1653,6 +1831,27 @@ package ccv_ops_pkg;
       OP_SRD_SEL7: e = {3'd2, FMT_KSRD, ENC_SRD_SEL7_MASK, ENC_SRD_SEL7_VALUE};
       OP_BAR_INIT: e = {3'd4, FMT_EBARINIT, ENC_BAR_INIT_MASK, ENC_BAR_INIT_VALUE};
       OP_BAR_WAIT_PHASE: e = {3'd4, FMT_EBARWAIT, ENC_BAR_WAIT_PHASE_MASK, ENC_BAR_WAIT_PHASE_VALUE};
+      OP_SHL: e = {3'd4, FMT_A, ENC_SHL_MASK, ENC_SHL_VALUE};
+      OP_SHR: e = {3'd4, FMT_A, ENC_SHR_MASK, ENC_SHR_VALUE};
+      OP_SRA: e = {3'd4, FMT_A, ENC_SRA_MASK, ENC_SRA_VALUE};
+      OP_C_SHL: e = {3'd2, FMT_KRR, ENC_C_SHL_MASK, ENC_C_SHL_VALUE};
+      OP_C_SHR: e = {3'd2, FMT_KRR, ENC_C_SHR_MASK, ENC_C_SHR_VALUE};
+      OP_C_SRAI: e = {3'd2, FMT_KRI, ENC_C_SRAI_MASK, ENC_C_SRAI_VALUE};
+      OP_SRAI_P: e = {3'd4, FMT_BP, ENC_SRAI_P_MASK, ENC_SRAI_P_VALUE};
+      OP_XORI: e = {3'd4, FMT_B, ENC_XORI_MASK, ENC_XORI_VALUE};
+      OP_SETP_LE_NP: e = {3'd4, FMT_CU, ENC_SETP_LE_NP_MASK, ENC_SETP_LE_NP_VALUE};
+      OP_SETP_LE_F_NP: e = {3'd4, FMT_CU, ENC_SETP_LE_F_NP_MASK, ENC_SETP_LE_F_NP_VALUE};
+      OP_SETP_LT_F_NP: e = {3'd4, FMT_CU, ENC_SETP_LT_F_NP_MASK, ENC_SETP_LT_F_NP_VALUE};
+      OP_SETP_EQ_F_NPI: e = {3'd4, FMT_CU, ENC_SETP_EQ_F_NPI_MASK, ENC_SETP_EQ_F_NPI_VALUE};
+      OP_SETP_LT_F_NPI: e = {3'd4, FMT_CU, ENC_SETP_LT_F_NPI_MASK, ENC_SETP_LT_F_NPI_VALUE};
+      OP_CVT_F32_S32: e = {3'd4, FMT_A, ENC_CVT_F32_S32_MASK, ENC_CVT_F32_S32_VALUE};
+      OP_CVT_F32_U32: e = {3'd4, FMT_A, ENC_CVT_F32_U32_MASK, ENC_CVT_F32_U32_VALUE};
+      OP_FABS_F0: e = {3'd4, FMT_A, ENC_FABS_F0_MASK, ENC_FABS_F0_VALUE};
+      OP_RCP_F32: e = {3'd4, FMT_A, ENC_RCP_F32_MASK, ENC_RCP_F32_VALUE};
+      OP_C_FMAX: e = {3'd2, FMT_KRR, ENC_C_FMAX_MASK, ENC_C_FMAX_VALUE};
+      OP_C_FMIN: e = {3'd2, FMT_KRR, ENC_C_FMIN_MASK, ENC_C_FMIN_VALUE};
+      OP_FMUL: e = {3'd4, FMT_A, ENC_FMUL_MASK, ENC_FMUL_VALUE};
+      OP_FMAX: e = {3'd4, FMT_A, ENC_FMAX_MASK, ENC_FMAX_VALUE};
       default: e = '0;
     endcase
     ccv_op_enc = e;
@@ -1817,10 +2016,31 @@ package ccv_ops_pkg;
     if ((w & ENC_SRD_SEL7_MASK) == ENC_SRD_SEL7_VALUE) o = OP_SRD_SEL7;
     if ((w & ENC_BAR_INIT_MASK) == ENC_BAR_INIT_VALUE) o = OP_BAR_INIT;
     if ((w & ENC_BAR_WAIT_PHASE_MASK) == ENC_BAR_WAIT_PHASE_VALUE) o = OP_BAR_WAIT_PHASE;
+    if ((w & ENC_SHL_MASK) == ENC_SHL_VALUE) o = OP_SHL;
+    if ((w & ENC_SHR_MASK) == ENC_SHR_VALUE) o = OP_SHR;
+    if ((w & ENC_SRA_MASK) == ENC_SRA_VALUE) o = OP_SRA;
+    if ((w & ENC_C_SHL_MASK) == ENC_C_SHL_VALUE) o = OP_C_SHL;
+    if ((w & ENC_C_SHR_MASK) == ENC_C_SHR_VALUE) o = OP_C_SHR;
+    if ((w & ENC_C_SRAI_MASK) == ENC_C_SRAI_VALUE) o = OP_C_SRAI;
+    if ((w & ENC_SRAI_P_MASK) == ENC_SRAI_P_VALUE) o = OP_SRAI_P;
+    if ((w & ENC_XORI_MASK) == ENC_XORI_VALUE) o = OP_XORI;
+    if ((w & ENC_SETP_LE_NP_MASK) == ENC_SETP_LE_NP_VALUE) o = OP_SETP_LE_NP;
+    if ((w & ENC_SETP_LE_F_NP_MASK) == ENC_SETP_LE_F_NP_VALUE) o = OP_SETP_LE_F_NP;
+    if ((w & ENC_SETP_LT_F_NP_MASK) == ENC_SETP_LT_F_NP_VALUE) o = OP_SETP_LT_F_NP;
+    if ((w & ENC_SETP_EQ_F_NPI_MASK) == ENC_SETP_EQ_F_NPI_VALUE) o = OP_SETP_EQ_F_NPI;
+    if ((w & ENC_SETP_LT_F_NPI_MASK) == ENC_SETP_LT_F_NPI_VALUE) o = OP_SETP_LT_F_NPI;
+    if ((w & ENC_CVT_F32_S32_MASK) == ENC_CVT_F32_S32_VALUE) o = OP_CVT_F32_S32;
+    if ((w & ENC_CVT_F32_U32_MASK) == ENC_CVT_F32_U32_VALUE) o = OP_CVT_F32_U32;
+    if ((w & ENC_FABS_F0_MASK) == ENC_FABS_F0_VALUE) o = OP_FABS_F0;
+    if ((w & ENC_RCP_F32_MASK) == ENC_RCP_F32_VALUE) o = OP_RCP_F32;
+    if ((w & ENC_C_FMAX_MASK) == ENC_C_FMAX_VALUE) o = OP_C_FMAX;
+    if ((w & ENC_C_FMIN_MASK) == ENC_C_FMIN_VALUE) o = OP_C_FMIN;
+    if ((w & ENC_FMUL_MASK) == ENC_FMUL_VALUE) o = OP_FMUL;
+    if ((w & ENC_FMAX_MASK) == ENC_FMAX_VALUE) o = OP_FMAX;
     ccv_op_of = o;
   endfunction
 
-  // 1 when a word matches one of the pinned compiler's 283 instruction
+  // 1 when a word matches one of the pinned compiler's 261 instruction
   // records no row stands for (D12 (10)); aliases of a row are left out.
   function automatic logic ccv_op_unclaimed(input logic [W_INSN-1:0] w);
     logic u;
@@ -1939,8 +2159,6 @@ package ccv_ops_pkg;
     if ((w & 48'h0000c00007ff) == 48'h0000c0000604) u = 1'b1;  // CVT_D3_S2_R0_P
     if ((w & 48'h0000f80007ff) == 48'h000018000700) u = 1'b1;  // CVT_D3_S3_R0
     if ((w & 48'h0000c00007ff) == 48'h0000c0000704) u = 1'b1;  // CVT_D3_S3_R0_P
-    if ((w & 48'h0000f80007ff) == 48'h000010000200) u = 1'b1;  // CVT_F32_S32
-    if ((w & 48'h0000f80007ff) == 48'h000010000300) u = 1'b1;  // CVT_F32_U32
     if ((w & 48'h0000c00007ff) == 48'h000080000304) u = 1'b1;  // CVT_F32_U32_P
     if ((w & 48'h0000f80007ff) == 48'h000018000040) u = 1'b1;  // CVT_S32_F32
     if ((w & 48'h0000c00007ff) == 48'h0000c0000044) u = 1'b1;  // CVT_S32_F32_P
@@ -1950,8 +2168,6 @@ package ccv_ops_pkg;
     if ((w & 48'h0000000008ff) == 48'h0000000000ee) u = 1'b1;  // C_BALLOT
     if ((w & 48'h0000000000ff) == 48'h0000000000ca) u = 1'b1;  // C_CALL
     if ((w & 48'h0000000000ff) == 48'h00000000004e) u = 1'b1;  // C_FADD_F1
-    if ((w & 48'h0000000000ff) == 48'h00000000005e) u = 1'b1;  // C_FMAX
-    if ((w & 48'h0000000000ff) == 48'h00000000005a) u = 1'b1;  // C_FMIN
     if ((w & 48'h0000000000ff) == 48'h000000000056) u = 1'b1;  // C_FMUL_F1
     if ((w & 48'h0000000000ff) == 48'h00000000006a) u = 1'b1;  // C_LD_SHARED
     if ((w & 48'h0000000000ff) == 48'h000000000032) u = 1'b1;  // C_MAX_S
@@ -1961,10 +2177,7 @@ package ccv_ops_pkg;
     if ((w & 48'h0000000000ff) == 48'h0000000000a2) u = 1'b1;  // C_MIN_SI
     if ((w & 48'h0000000000ff) == 48'h00000000002e) u = 1'b1;  // C_MIN_U
     if ((w & 48'h0000000000ff) == 48'h0000000000aa) u = 1'b1;  // C_MOVI
-    if ((w & 48'h0000000000ff) == 48'h00000000001e) u = 1'b1;  // C_SHL
-    if ((w & 48'h0000000000ff) == 48'h000000000022) u = 1'b1;  // C_SHR
     if ((w & 48'h0000000000ff) == 48'h000000000026) u = 1'b1;  // C_SRA
-    if ((w & 48'h0000000000ff) == 48'h00000000009e) u = 1'b1;  // C_SRAI
     if ((w & 48'h0000000000ff) == 48'h00000000006e) u = 1'b1;  // C_ST_SHARED
     if ((w & 48'h0000000000ff) == 48'h000000000086) u = 1'b1;  // C_SUBI
     if ((w & 48'h00000000e0ff) == 48'h0000000000ea) u = 1'b1;  // C_VOTE_ALL
@@ -1977,7 +2190,6 @@ package ccv_ops_pkg;
     if ((w & 48'h0000f80007ff) == 48'h0000080005c0) u = 1'b1;  // DP4_E5M2
     if ((w & 48'h0000f80007ff) == 48'h000008000400) u = 1'b1;  // DP4_SS
     if ((w & 48'h0000f80007ff) == 48'h0000400000c0) u = 1'b1;  // EX2_F32
-    if ((w & 48'h0000f80007ff) == 48'h0000080001c0) u = 1'b1;  // FABS_F0
     if ((w & 48'h0000f80007ff) == 48'h0000080003c0) u = 1'b1;  // FABS_F1
     if ((w & 48'h0000f80007ff) == 48'h000008000000) u = 1'b1;  // FADD
     if ((w & 48'h0000f80007ff) == 48'h000008000200) u = 1'b1;  // FADD_F1
@@ -1986,15 +2198,12 @@ package ccv_ops_pkg;
     if ((w & 48'h0000f80007ff) == 48'h000008000000) u = 1'b1;  // FADD_W8
     if ((w & 48'h00000000000f) == 48'h000000000005) u = 1'b1;  // FFMA_ACC_F1
     if ((w & 48'h0000f80007ff) == 48'h0000080002c0) u = 1'b1;  // FFMA_F1
-    if ((w & 48'h0000f80007ff) == 48'h000008000140) u = 1'b1;  // FMAX
     if ((w & 48'h0000f80007ff) == 48'h000008000340) u = 1'b1;  // FMAX_F1
     if ((w & 48'h0000f80007ff) == 48'h000008000100) u = 1'b1;  // FMIN
     if ((w & 48'h0000f80007ff) == 48'h000008000300) u = 1'b1;  // FMIN_F1
-    if ((w & 48'h0000f80007ff) == 48'h000008000080) u = 1'b1;  // FMUL
     if ((w & 48'h0000f80007ff) == 48'h000008000280) u = 1'b1;  // FMUL_F1
     if ((w & 48'h0000f80007ff) == 48'h000008000280) u = 1'b1;  // FMUL_F1_W8
     if ((w & 48'h0000c00007ff) == 48'h000040000084) u = 1'b1;  // FMUL_P
-    if ((w & 48'h0000f80007ff) == 48'h000008000080) u = 1'b1;  // FMUL_W8
     if ((w & 48'h0000f80007ff) == 48'h000008000380) u = 1'b1;  // FNEG_F1
     if ((w & 48'h0000f80007ff) == 48'h000008000240) u = 1'b1;  // FSUB_F1
     if ((w & 48'h0000f80007ff) == 48'h000008000240) u = 1'b1;  // FSUB_F1_W8
@@ -2019,14 +2228,12 @@ package ccv_ops_pkg;
     if ((w & 48'h0000000007ff) == 48'h00000000050c) u = 1'b1;  // PACKI
     if ((w & 48'h0000000007ff) == 48'h00000000054c) u = 1'b1;  // PACKI_Z
     if ((w & 48'h0000f80007ff) == 48'h000000000580) u = 1'b1;  // POPC
-    if ((w & 48'h0000f80007ff) == 48'h000040000000) u = 1'b1;  // RCP_F32
     if ((w & 48'h0000078007ff) == 48'h000000000098) u = 1'b1;  // SETP_EQ
     if ((w & 48'h0000078007ff) == 48'h000000000318) u = 1'b1;  // SETP_EQ_F
     if ((w & 48'h0000078007ff) == 48'h000000800318) u = 1'b1;  // SETP_EQ_F1
     if ((w & 48'h00003f8007ff) == 48'h00000080033c) u = 1'b1;  // SETP_EQ_F1_NP
     if ((w & 48'h0000000007ff) == 48'h00000000031c) u = 1'b1;  // SETP_EQ_F_I
     if ((w & 48'h00003f8007ff) == 48'h00000000033c) u = 1'b1;  // SETP_EQ_F_NP
-    if ((w & 48'h0000380007ff) == 48'h00000800033c) u = 1'b1;  // SETP_EQ_F_NPI
     if ((w & 48'h0000000007ff) == 48'h00000000009c) u = 1'b1;  // SETP_EQ_I
     if ((w & 48'h0000078007ff) == 48'h000000000158) u = 1'b1;  // SETP_GE
     if ((w & 48'h0000078007ff) == 48'h0000000003d8) u = 1'b1;  // SETP_GE_F
@@ -2061,10 +2268,8 @@ package ccv_ops_pkg;
     if ((w & 48'h0000078007ff) == 48'h0000008002d8) u = 1'b1;  // SETP_LE_F1
     if ((w & 48'h00003f8007ff) == 48'h0000008002fc) u = 1'b1;  // SETP_LE_F1_NP
     if ((w & 48'h0000000007ff) == 48'h0000000002dc) u = 1'b1;  // SETP_LE_F_I
-    if ((w & 48'h00003f8007ff) == 48'h0000000002fc) u = 1'b1;  // SETP_LE_F_NP
     if ((w & 48'h0000380007ff) == 48'h0000080002fc) u = 1'b1;  // SETP_LE_F_NPI
     if ((w & 48'h0000000007ff) == 48'h00000000005c) u = 1'b1;  // SETP_LE_I
-    if ((w & 48'h00003f8007ff) == 48'h00000000007c) u = 1'b1;  // SETP_LE_NP
     if ((w & 48'h0000380007ff) == 48'h00000800007c) u = 1'b1;  // SETP_LE_NPI
     if ((w & 48'h0000078007ff) == 48'h0000000001d8) u = 1'b1;  // SETP_LE_U
     if ((w & 48'h0000000007ff) == 48'h0000000001dc) u = 1'b1;  // SETP_LE_U_I
@@ -2073,8 +2278,6 @@ package ccv_ops_pkg;
     if ((w & 48'h0000078007ff) == 48'h000000800298) u = 1'b1;  // SETP_LT_F1
     if ((w & 48'h00003f8007ff) == 48'h0000008002bc) u = 1'b1;  // SETP_LT_F1_NP
     if ((w & 48'h0000000007ff) == 48'h00000000029c) u = 1'b1;  // SETP_LT_F_I
-    if ((w & 48'h00003f8007ff) == 48'h0000000002bc) u = 1'b1;  // SETP_LT_F_NP
-    if ((w & 48'h0000380007ff) == 48'h0000080002bc) u = 1'b1;  // SETP_LT_F_NPI
     if ((w & 48'h0000000007ff) == 48'h00000000001c) u = 1'b1;  // SETP_LT_I
     if ((w & 48'h0000078007ff) == 48'h000000000198) u = 1'b1;  // SETP_LT_U
     if ((w & 48'h0000000007ff) == 48'h00000000019c) u = 1'b1;  // SETP_LT_U_I
@@ -2086,14 +2289,10 @@ package ccv_ops_pkg;
     if ((w & 48'h00003f8007ff) == 48'h00000000037c) u = 1'b1;  // SETP_NE_F_NP
     if ((w & 48'h0000380007ff) == 48'h00000800037c) u = 1'b1;  // SETP_NE_F_NPI
     if ((w & 48'h0000000007ff) == 48'h0000000000dc) u = 1'b1;  // SETP_NE_I
-    if ((w & 48'h0000f80007ff) == 48'h0000000002c0) u = 1'b1;  // SHL
     if ((w & 48'h0000c00007ff) == 48'h0000000002c4) u = 1'b1;  // SHL_P
-    if ((w & 48'h0000f80007ff) == 48'h000000000300) u = 1'b1;  // SHR
     if ((w & 48'h0000c00007ff) == 48'h000000000304) u = 1'b1;  // SHR_P
     if ((w & 48'h0000f80007ff) == 48'h000040000140) u = 1'b1;  // SIN_F32
     if ((w & 48'h0000f80007ff) == 48'h000040000080) u = 1'b1;  // SQRT_F32
-    if ((w & 48'h0000f80007ff) == 48'h000000000340) u = 1'b1;  // SRA
-    if ((w & 48'h0000000007ff) == 48'h000000000350) u = 1'b1;  // SRAI_P
     if ((w & 48'h0000c00007ff) == 48'h000000000344) u = 1'b1;  // SRA_P
     if ((w & 48'h0000000007ff) == 48'h0000000002e0) u = 1'b1;  // ST_PRED_S
     if ((w & 48'h0000000007ff) == 48'h00000000004c) u = 1'b1;  // SUBI
@@ -2105,7 +2304,6 @@ package ccv_ops_pkg;
     if ((w & 48'h0000000007ff) == 48'h0000000007e0) u = 1'b1;  // SZ_SHARED_ST_16
     if ((w & 48'h0000000007ff) == 48'h0000000007a0) u = 1'b1;  // SZ_SHARED_ST_8
     if ((w & 48'h0000000007ff) == 48'h00000000058c) u = 1'b1;  // UNPACKI
-    if ((w & 48'h0000000007ff) == 48'h00000000024c) u = 1'b1;  // XORI
     if ((w & 48'h0000000007ff) == 48'h000000000250) u = 1'b1;  // XORI_P
     if ((w & 48'h0000c00007ff) == 48'h000000000244) u = 1'b1;  // XOR_P
     ccv_op_unclaimed = u;
@@ -2137,7 +2335,7 @@ package ccv_ops_pkg;
   // (onehot is checked, as hit_multi, which must stay 0). The unclaimed-record
   // guard (D12 (10)) is the model's alone: such a word has no hit here. Held
   // to C++'s encOfWord, encField and opRangeBad by gen-ops --crosscheck.
-  localparam int N_ENC = 155;
+  localparam int N_ENC = 176;
   localparam int W_ATTR = 48;  // $bits(ccv_op_attr_t), a number for Yosys
   localparam int W_F_BARID = 6;
   localparam int W_F_COUNT = 10;
@@ -2255,42 +2453,42 @@ package ccv_ops_pkg;
     ccv_op_dec_t d;
     logic [N_ENC-1:0] h;
     logic [N_ENC-1:0] rok;
-    logic [154:0][W_OPCODE-1:0] t_opcode;
-    logic [154:0][W_FMT-1:0] t_format;
-    logic [154:0][3-1:0] t_bytes;
-    logic [154:0][W_ATTR-1:0] t_attr;
-    logic [154:0][W_INFO-1:0] t_info;
-    logic [19:0] t_pdst_v;
-    logic [19:0][W_PDST-1:0] t_pdst;
-    logic [40:0][W_QUAL-1:0] t_qual0;
+    logic [175:0][W_OPCODE-1:0] t_opcode;
+    logic [175:0][W_FMT-1:0] t_format;
+    logic [175:0][3-1:0] t_bytes;
+    logic [175:0][W_ATTR-1:0] t_attr;
+    logic [175:0][W_INFO-1:0] t_info;
+    logic [24:0] t_pdst_v;
+    logic [24:0][W_PDST-1:0] t_pdst;
+    logic [41:0][W_QUAL-1:0] t_qual0;
     logic [7:0][W_QUAL-1:0] t_qual1;
-    logic [40:0][2-1:0] t_qual_n;
-    logic [19:0][W_F_PD-1:0] t_f_pd;
+    logic [41:0][2-1:0] t_qual_n;
+    logic [24:0][W_F_PD-1:0] t_f_pd;
     logic [3:0][W_F_PS0-1:0] t_f_ps0;
     logic [3:0][W_F_PS1-1:0] t_f_ps1;
-    logic [117:0] t_gdst_v;
-    logic [117:0][W_GDST-1:0] t_gdst;
-    logic [93:0][W_DIMM-1:0] t_imm0;
-    logic [93:0][2-1:0] t_imm_n;
-    logic [108:0][W_F_RD-1:0] t_f_rd;
-    logic [21:0][W_F_IMM-1:0] t_f_imm;
+    logic [138:0] t_gdst_v;
+    logic [138:0][W_GDST-1:0] t_gdst;
+    logic [98:0][W_DIMM-1:0] t_imm0;
+    logic [98:0][2-1:0] t_imm_n;
+    logic [129:0][W_F_RD-1:0] t_f_rd;
+    logic [26:0][W_F_IMM-1:0] t_f_imm;
     logic [7:0][W_F_SEL-1:0] t_f_sel;
-    logic [120:0][W_GIN-1:0] t_gin0;
-    logic [120:0][3-1:0] t_gin_n;
+    logic [141:0][W_GIN-1:0] t_gin0;
+    logic [141:0][3-1:0] t_gin_n;
     logic [22:0][W_F_RDATA-1:0] t_f_rdata;
     logic [41:0][W_F_RBASE-1:0] t_f_rbase;
     logic [14:0][W_F_OFF-1:0] t_f_off;
-    logic [81:0][W_GIN-1:0] t_gin1;
-    logic [51:0][W_GIN-1:0] t_gin2;
-    logic [55:0][W_F_RS0-1:0] t_f_rs0;
-    logic [57:0][W_F_RS1-1:0] t_f_rs1;
-    logic [25:0][W_F_RS2-1:0] t_f_rs2;
-    logic [32:0][W_F_PQ-1:0] t_f_pq;
+    logic [97:0][W_GIN-1:0] t_gin1;
+    logic [60:0][W_GIN-1:0] t_gin2;
+    logic [71:0][W_F_RS0-1:0] t_f_rs0;
+    logic [69:0][W_F_RS1-1:0] t_f_rs1;
+    logic [34:0][W_F_RS2-1:0] t_f_rs2;
+    logic [33:0][W_F_PQ-1:0] t_f_pq;
     logic [35:0][W_DIMM-1:0] t_imm1;
     logic [34:0][W_F_RINDEX-1:0] t_f_rindex;
     logic [33:0][W_F_SCALE-1:0] t_f_scale;
     logic [33:0][W_F_DISP-1:0] t_f_disp;
-    logic [13:0][W_F_RS-1:0] t_f_rs;
+    logic [17:0][W_F_RS-1:0] t_f_rs;
     logic [5:0][W_F_PAYLOAD-1:0] t_f_payload;
     logic [0:0][W_F_LANEMASK-1:0] t_f_lanemask;
     logic [3:0][W_F_LANE-1:0] t_f_lane;
@@ -2458,6 +2656,27 @@ package ccv_ops_pkg;
     h[152] = (w & ENC_SRD_SEL7_MASK) == ENC_SRD_SEL7_VALUE;  // SRD
     h[153] = (w & ENC_BAR_INIT_MASK) == ENC_BAR_INIT_VALUE;  // BAR_INIT
     h[154] = (w & ENC_BAR_WAIT_PHASE_MASK) == ENC_BAR_WAIT_PHASE_VALUE;  // BAR_WAIT_PHASE
+    h[155] = (w & ENC_SHL_MASK) == ENC_SHL_VALUE;  // SHL
+    h[156] = (w & ENC_SHR_MASK) == ENC_SHR_VALUE;  // SHR
+    h[157] = (w & ENC_SRA_MASK) == ENC_SRA_VALUE;  // SRA
+    h[158] = (w & ENC_C_SHL_MASK) == ENC_C_SHL_VALUE;  // C_SHL
+    h[159] = (w & ENC_C_SHR_MASK) == ENC_C_SHR_VALUE;  // C_SHR
+    h[160] = (w & ENC_C_SRAI_MASK) == ENC_C_SRAI_VALUE;  // C_SRAI
+    h[161] = (w & ENC_SRAI_P_MASK) == ENC_SRAI_P_VALUE;  // SRAI_P
+    h[162] = (w & ENC_XORI_MASK) == ENC_XORI_VALUE;  // XORI
+    h[163] = (w & ENC_SETP_LE_NP_MASK) == ENC_SETP_LE_NP_VALUE;  // SETP_LE_NP
+    h[164] = (w & ENC_SETP_LE_F_NP_MASK) == ENC_SETP_LE_F_NP_VALUE;  // SETP_LE_F_NP
+    h[165] = (w & ENC_SETP_LT_F_NP_MASK) == ENC_SETP_LT_F_NP_VALUE;  // SETP_LT_F_NP
+    h[166] = (w & ENC_SETP_EQ_F_NPI_MASK) == ENC_SETP_EQ_F_NPI_VALUE;  // SETP_EQ_F_NPI
+    h[167] = (w & ENC_SETP_LT_F_NPI_MASK) == ENC_SETP_LT_F_NPI_VALUE;  // SETP_LT_F_NPI
+    h[168] = (w & ENC_CVT_F32_S32_MASK) == ENC_CVT_F32_S32_VALUE;  // CVT_F32_S32
+    h[169] = (w & ENC_CVT_F32_U32_MASK) == ENC_CVT_F32_U32_VALUE;  // CVT_F32_U32
+    h[170] = (w & ENC_FABS_F0_MASK) == ENC_FABS_F0_VALUE;  // FABS_F0
+    h[171] = (w & ENC_RCP_F32_MASK) == ENC_RCP_F32_VALUE;  // RCP_F32
+    h[172] = (w & ENC_C_FMAX_MASK) == ENC_C_FMAX_VALUE;  // C_FMAX
+    h[173] = (w & ENC_C_FMIN_MASK) == ENC_C_FMIN_VALUE;  // C_FMIN
+    h[174] = (w & ENC_FMUL_MASK) == ENC_FMUL_VALUE;  // FMUL
+    h[175] = (w & ENC_FMAX_MASK) == ENC_FMAX_VALUE;  // FMAX
     rok[0] = 1'b1;
     rok[1] = 1'b1;
     rok[2] = 1'b1;
@@ -2613,6 +2832,27 @@ package ccv_ops_pkg;
     rok[152] = 1'b1;
     rok[153] = 1'b1;
     rok[154] = 1'b1;
+    rok[155] = 1'b1;
+    rok[156] = 1'b1;
+    rok[157] = 1'b1;
+    rok[158] = 1'b1;
+    rok[159] = 1'b1;
+    rok[160] = 1'b1;
+    rok[161] = 1'b1;
+    rok[162] = 1'b1;
+    rok[163] = 1'b1;
+    rok[164] = 1'b1;
+    rok[165] = 1'b1;
+    rok[166] = 1'b1;
+    rok[167] = 1'b1;
+    rok[168] = 1'b1;
+    rok[169] = 1'b1;
+    rok[170] = 1'b1;
+    rok[171] = 1'b1;
+    rok[172] = 1'b1;
+    rok[173] = 1'b1;
+    rok[174] = 1'b1;
+    rok[175] = 1'b1;
     d.hit = |h;
     d.hit_multi = (h & (h - 1'b1)) != '0;
     d.range_ok = &(rok | ~h);
@@ -5078,42 +5318,372 @@ package ccv_ops_pkg;
     t_f_barid[1] = ({W_F_BARID{h[154]}} & {w[16], w[15], w[14], w[13], w[12], w[11]});
     t_f_ps[3] = ({W_F_PS{h[154]}} & {1'b0, w[18], w[17]});
     t_f_pq[32] = ({W_F_PQ{h[154]}} & {w[29], w[28], w[27]});
-    d.opcode = (((((((t_opcode[0] | t_opcode[1]) | (t_opcode[2] | t_opcode[3])) | ((t_opcode[4] | t_opcode[5]) | (t_opcode[6] | (t_opcode[7] | t_opcode[8])))) | (((t_opcode[9] | t_opcode[10]) | (t_opcode[11] | (t_opcode[12] | t_opcode[13]))) | ((t_opcode[14] | t_opcode[15]) | (t_opcode[16] | (t_opcode[17] | t_opcode[18]))))) | ((((t_opcode[19] | t_opcode[20]) | (t_opcode[21] | t_opcode[22])) | ((t_opcode[23] | t_opcode[24]) | (t_opcode[25] | (t_opcode[26] | t_opcode[27])))) | (((t_opcode[28] | t_opcode[29]) | (t_opcode[30] | (t_opcode[31] | t_opcode[32]))) | ((t_opcode[33] | t_opcode[34]) | (t_opcode[35] | (t_opcode[36] | t_opcode[37])))))) | (((((t_opcode[38] | t_opcode[39]) | (t_opcode[40] | t_opcode[41])) | ((t_opcode[42] | t_opcode[43]) | (t_opcode[44] | (t_opcode[45] | t_opcode[46])))) | (((t_opcode[47] | t_opcode[48]) | (t_opcode[49] | (t_opcode[50] | t_opcode[51]))) | ((t_opcode[52] | t_opcode[53]) | (t_opcode[54] | (t_opcode[55] | t_opcode[56]))))) | ((((t_opcode[57] | t_opcode[58]) | (t_opcode[59] | (t_opcode[60] | t_opcode[61]))) | ((t_opcode[62] | t_opcode[63]) | (t_opcode[64] | (t_opcode[65] | t_opcode[66])))) | (((t_opcode[67] | t_opcode[68]) | (t_opcode[69] | (t_opcode[70] | t_opcode[71]))) | ((t_opcode[72] | t_opcode[73]) | (t_opcode[74] | (t_opcode[75] | t_opcode[76]))))))) | ((((((t_opcode[77] | t_opcode[78]) | (t_opcode[79] | t_opcode[80])) | ((t_opcode[81] | t_opcode[82]) | (t_opcode[83] | (t_opcode[84] | t_opcode[85])))) | (((t_opcode[86] | t_opcode[87]) | (t_opcode[88] | (t_opcode[89] | t_opcode[90]))) | ((t_opcode[91] | t_opcode[92]) | (t_opcode[93] | (t_opcode[94] | t_opcode[95]))))) | ((((t_opcode[96] | t_opcode[97]) | (t_opcode[98] | (t_opcode[99] | t_opcode[100]))) | ((t_opcode[101] | t_opcode[102]) | (t_opcode[103] | (t_opcode[104] | t_opcode[105])))) | (((t_opcode[106] | t_opcode[107]) | (t_opcode[108] | (t_opcode[109] | t_opcode[110]))) | ((t_opcode[111] | t_opcode[112]) | (t_opcode[113] | (t_opcode[114] | t_opcode[115])))))) | (((((t_opcode[116] | t_opcode[117]) | (t_opcode[118] | t_opcode[119])) | ((t_opcode[120] | t_opcode[121]) | (t_opcode[122] | (t_opcode[123] | t_opcode[124])))) | (((t_opcode[125] | t_opcode[126]) | (t_opcode[127] | (t_opcode[128] | t_opcode[129]))) | ((t_opcode[130] | t_opcode[131]) | (t_opcode[132] | (t_opcode[133] | t_opcode[134]))))) | ((((t_opcode[135] | t_opcode[136]) | (t_opcode[137] | (t_opcode[138] | t_opcode[139]))) | ((t_opcode[140] | t_opcode[141]) | (t_opcode[142] | (t_opcode[143] | t_opcode[144])))) | (((t_opcode[145] | t_opcode[146]) | (t_opcode[147] | (t_opcode[148] | t_opcode[149]))) | ((t_opcode[150] | t_opcode[151]) | (t_opcode[152] | (t_opcode[153] | t_opcode[154]))))))));
-    d.format = (((((((t_format[0] | t_format[1]) | (t_format[2] | t_format[3])) | ((t_format[4] | t_format[5]) | (t_format[6] | (t_format[7] | t_format[8])))) | (((t_format[9] | t_format[10]) | (t_format[11] | (t_format[12] | t_format[13]))) | ((t_format[14] | t_format[15]) | (t_format[16] | (t_format[17] | t_format[18]))))) | ((((t_format[19] | t_format[20]) | (t_format[21] | t_format[22])) | ((t_format[23] | t_format[24]) | (t_format[25] | (t_format[26] | t_format[27])))) | (((t_format[28] | t_format[29]) | (t_format[30] | (t_format[31] | t_format[32]))) | ((t_format[33] | t_format[34]) | (t_format[35] | (t_format[36] | t_format[37])))))) | (((((t_format[38] | t_format[39]) | (t_format[40] | t_format[41])) | ((t_format[42] | t_format[43]) | (t_format[44] | (t_format[45] | t_format[46])))) | (((t_format[47] | t_format[48]) | (t_format[49] | (t_format[50] | t_format[51]))) | ((t_format[52] | t_format[53]) | (t_format[54] | (t_format[55] | t_format[56]))))) | ((((t_format[57] | t_format[58]) | (t_format[59] | (t_format[60] | t_format[61]))) | ((t_format[62] | t_format[63]) | (t_format[64] | (t_format[65] | t_format[66])))) | (((t_format[67] | t_format[68]) | (t_format[69] | (t_format[70] | t_format[71]))) | ((t_format[72] | t_format[73]) | (t_format[74] | (t_format[75] | t_format[76]))))))) | ((((((t_format[77] | t_format[78]) | (t_format[79] | t_format[80])) | ((t_format[81] | t_format[82]) | (t_format[83] | (t_format[84] | t_format[85])))) | (((t_format[86] | t_format[87]) | (t_format[88] | (t_format[89] | t_format[90]))) | ((t_format[91] | t_format[92]) | (t_format[93] | (t_format[94] | t_format[95]))))) | ((((t_format[96] | t_format[97]) | (t_format[98] | (t_format[99] | t_format[100]))) | ((t_format[101] | t_format[102]) | (t_format[103] | (t_format[104] | t_format[105])))) | (((t_format[106] | t_format[107]) | (t_format[108] | (t_format[109] | t_format[110]))) | ((t_format[111] | t_format[112]) | (t_format[113] | (t_format[114] | t_format[115])))))) | (((((t_format[116] | t_format[117]) | (t_format[118] | t_format[119])) | ((t_format[120] | t_format[121]) | (t_format[122] | (t_format[123] | t_format[124])))) | (((t_format[125] | t_format[126]) | (t_format[127] | (t_format[128] | t_format[129]))) | ((t_format[130] | t_format[131]) | (t_format[132] | (t_format[133] | t_format[134]))))) | ((((t_format[135] | t_format[136]) | (t_format[137] | (t_format[138] | t_format[139]))) | ((t_format[140] | t_format[141]) | (t_format[142] | (t_format[143] | t_format[144])))) | (((t_format[145] | t_format[146]) | (t_format[147] | (t_format[148] | t_format[149]))) | ((t_format[150] | t_format[151]) | (t_format[152] | (t_format[153] | t_format[154]))))))));
-    d.bytes = (((((((t_bytes[0] | t_bytes[1]) | (t_bytes[2] | t_bytes[3])) | ((t_bytes[4] | t_bytes[5]) | (t_bytes[6] | (t_bytes[7] | t_bytes[8])))) | (((t_bytes[9] | t_bytes[10]) | (t_bytes[11] | (t_bytes[12] | t_bytes[13]))) | ((t_bytes[14] | t_bytes[15]) | (t_bytes[16] | (t_bytes[17] | t_bytes[18]))))) | ((((t_bytes[19] | t_bytes[20]) | (t_bytes[21] | t_bytes[22])) | ((t_bytes[23] | t_bytes[24]) | (t_bytes[25] | (t_bytes[26] | t_bytes[27])))) | (((t_bytes[28] | t_bytes[29]) | (t_bytes[30] | (t_bytes[31] | t_bytes[32]))) | ((t_bytes[33] | t_bytes[34]) | (t_bytes[35] | (t_bytes[36] | t_bytes[37])))))) | (((((t_bytes[38] | t_bytes[39]) | (t_bytes[40] | t_bytes[41])) | ((t_bytes[42] | t_bytes[43]) | (t_bytes[44] | (t_bytes[45] | t_bytes[46])))) | (((t_bytes[47] | t_bytes[48]) | (t_bytes[49] | (t_bytes[50] | t_bytes[51]))) | ((t_bytes[52] | t_bytes[53]) | (t_bytes[54] | (t_bytes[55] | t_bytes[56]))))) | ((((t_bytes[57] | t_bytes[58]) | (t_bytes[59] | (t_bytes[60] | t_bytes[61]))) | ((t_bytes[62] | t_bytes[63]) | (t_bytes[64] | (t_bytes[65] | t_bytes[66])))) | (((t_bytes[67] | t_bytes[68]) | (t_bytes[69] | (t_bytes[70] | t_bytes[71]))) | ((t_bytes[72] | t_bytes[73]) | (t_bytes[74] | (t_bytes[75] | t_bytes[76]))))))) | ((((((t_bytes[77] | t_bytes[78]) | (t_bytes[79] | t_bytes[80])) | ((t_bytes[81] | t_bytes[82]) | (t_bytes[83] | (t_bytes[84] | t_bytes[85])))) | (((t_bytes[86] | t_bytes[87]) | (t_bytes[88] | (t_bytes[89] | t_bytes[90]))) | ((t_bytes[91] | t_bytes[92]) | (t_bytes[93] | (t_bytes[94] | t_bytes[95]))))) | ((((t_bytes[96] | t_bytes[97]) | (t_bytes[98] | (t_bytes[99] | t_bytes[100]))) | ((t_bytes[101] | t_bytes[102]) | (t_bytes[103] | (t_bytes[104] | t_bytes[105])))) | (((t_bytes[106] | t_bytes[107]) | (t_bytes[108] | (t_bytes[109] | t_bytes[110]))) | ((t_bytes[111] | t_bytes[112]) | (t_bytes[113] | (t_bytes[114] | t_bytes[115])))))) | (((((t_bytes[116] | t_bytes[117]) | (t_bytes[118] | t_bytes[119])) | ((t_bytes[120] | t_bytes[121]) | (t_bytes[122] | (t_bytes[123] | t_bytes[124])))) | (((t_bytes[125] | t_bytes[126]) | (t_bytes[127] | (t_bytes[128] | t_bytes[129]))) | ((t_bytes[130] | t_bytes[131]) | (t_bytes[132] | (t_bytes[133] | t_bytes[134]))))) | ((((t_bytes[135] | t_bytes[136]) | (t_bytes[137] | (t_bytes[138] | t_bytes[139]))) | ((t_bytes[140] | t_bytes[141]) | (t_bytes[142] | (t_bytes[143] | t_bytes[144])))) | (((t_bytes[145] | t_bytes[146]) | (t_bytes[147] | (t_bytes[148] | t_bytes[149]))) | ((t_bytes[150] | t_bytes[151]) | (t_bytes[152] | (t_bytes[153] | t_bytes[154]))))))));
-    d.attr = (((((((t_attr[0] | t_attr[1]) | (t_attr[2] | t_attr[3])) | ((t_attr[4] | t_attr[5]) | (t_attr[6] | (t_attr[7] | t_attr[8])))) | (((t_attr[9] | t_attr[10]) | (t_attr[11] | (t_attr[12] | t_attr[13]))) | ((t_attr[14] | t_attr[15]) | (t_attr[16] | (t_attr[17] | t_attr[18]))))) | ((((t_attr[19] | t_attr[20]) | (t_attr[21] | t_attr[22])) | ((t_attr[23] | t_attr[24]) | (t_attr[25] | (t_attr[26] | t_attr[27])))) | (((t_attr[28] | t_attr[29]) | (t_attr[30] | (t_attr[31] | t_attr[32]))) | ((t_attr[33] | t_attr[34]) | (t_attr[35] | (t_attr[36] | t_attr[37])))))) | (((((t_attr[38] | t_attr[39]) | (t_attr[40] | t_attr[41])) | ((t_attr[42] | t_attr[43]) | (t_attr[44] | (t_attr[45] | t_attr[46])))) | (((t_attr[47] | t_attr[48]) | (t_attr[49] | (t_attr[50] | t_attr[51]))) | ((t_attr[52] | t_attr[53]) | (t_attr[54] | (t_attr[55] | t_attr[56]))))) | ((((t_attr[57] | t_attr[58]) | (t_attr[59] | (t_attr[60] | t_attr[61]))) | ((t_attr[62] | t_attr[63]) | (t_attr[64] | (t_attr[65] | t_attr[66])))) | (((t_attr[67] | t_attr[68]) | (t_attr[69] | (t_attr[70] | t_attr[71]))) | ((t_attr[72] | t_attr[73]) | (t_attr[74] | (t_attr[75] | t_attr[76]))))))) | ((((((t_attr[77] | t_attr[78]) | (t_attr[79] | t_attr[80])) | ((t_attr[81] | t_attr[82]) | (t_attr[83] | (t_attr[84] | t_attr[85])))) | (((t_attr[86] | t_attr[87]) | (t_attr[88] | (t_attr[89] | t_attr[90]))) | ((t_attr[91] | t_attr[92]) | (t_attr[93] | (t_attr[94] | t_attr[95]))))) | ((((t_attr[96] | t_attr[97]) | (t_attr[98] | (t_attr[99] | t_attr[100]))) | ((t_attr[101] | t_attr[102]) | (t_attr[103] | (t_attr[104] | t_attr[105])))) | (((t_attr[106] | t_attr[107]) | (t_attr[108] | (t_attr[109] | t_attr[110]))) | ((t_attr[111] | t_attr[112]) | (t_attr[113] | (t_attr[114] | t_attr[115])))))) | (((((t_attr[116] | t_attr[117]) | (t_attr[118] | t_attr[119])) | ((t_attr[120] | t_attr[121]) | (t_attr[122] | (t_attr[123] | t_attr[124])))) | (((t_attr[125] | t_attr[126]) | (t_attr[127] | (t_attr[128] | t_attr[129]))) | ((t_attr[130] | t_attr[131]) | (t_attr[132] | (t_attr[133] | t_attr[134]))))) | ((((t_attr[135] | t_attr[136]) | (t_attr[137] | (t_attr[138] | t_attr[139]))) | ((t_attr[140] | t_attr[141]) | (t_attr[142] | (t_attr[143] | t_attr[144])))) | (((t_attr[145] | t_attr[146]) | (t_attr[147] | (t_attr[148] | t_attr[149]))) | ((t_attr[150] | t_attr[151]) | (t_attr[152] | (t_attr[153] | t_attr[154]))))))));
-    d.info = (((((((t_info[0] | t_info[1]) | (t_info[2] | t_info[3])) | ((t_info[4] | t_info[5]) | (t_info[6] | (t_info[7] | t_info[8])))) | (((t_info[9] | t_info[10]) | (t_info[11] | (t_info[12] | t_info[13]))) | ((t_info[14] | t_info[15]) | (t_info[16] | (t_info[17] | t_info[18]))))) | ((((t_info[19] | t_info[20]) | (t_info[21] | t_info[22])) | ((t_info[23] | t_info[24]) | (t_info[25] | (t_info[26] | t_info[27])))) | (((t_info[28] | t_info[29]) | (t_info[30] | (t_info[31] | t_info[32]))) | ((t_info[33] | t_info[34]) | (t_info[35] | (t_info[36] | t_info[37])))))) | (((((t_info[38] | t_info[39]) | (t_info[40] | t_info[41])) | ((t_info[42] | t_info[43]) | (t_info[44] | (t_info[45] | t_info[46])))) | (((t_info[47] | t_info[48]) | (t_info[49] | (t_info[50] | t_info[51]))) | ((t_info[52] | t_info[53]) | (t_info[54] | (t_info[55] | t_info[56]))))) | ((((t_info[57] | t_info[58]) | (t_info[59] | (t_info[60] | t_info[61]))) | ((t_info[62] | t_info[63]) | (t_info[64] | (t_info[65] | t_info[66])))) | (((t_info[67] | t_info[68]) | (t_info[69] | (t_info[70] | t_info[71]))) | ((t_info[72] | t_info[73]) | (t_info[74] | (t_info[75] | t_info[76]))))))) | ((((((t_info[77] | t_info[78]) | (t_info[79] | t_info[80])) | ((t_info[81] | t_info[82]) | (t_info[83] | (t_info[84] | t_info[85])))) | (((t_info[86] | t_info[87]) | (t_info[88] | (t_info[89] | t_info[90]))) | ((t_info[91] | t_info[92]) | (t_info[93] | (t_info[94] | t_info[95]))))) | ((((t_info[96] | t_info[97]) | (t_info[98] | (t_info[99] | t_info[100]))) | ((t_info[101] | t_info[102]) | (t_info[103] | (t_info[104] | t_info[105])))) | (((t_info[106] | t_info[107]) | (t_info[108] | (t_info[109] | t_info[110]))) | ((t_info[111] | t_info[112]) | (t_info[113] | (t_info[114] | t_info[115])))))) | (((((t_info[116] | t_info[117]) | (t_info[118] | t_info[119])) | ((t_info[120] | t_info[121]) | (t_info[122] | (t_info[123] | t_info[124])))) | (((t_info[125] | t_info[126]) | (t_info[127] | (t_info[128] | t_info[129]))) | ((t_info[130] | t_info[131]) | (t_info[132] | (t_info[133] | t_info[134]))))) | ((((t_info[135] | t_info[136]) | (t_info[137] | (t_info[138] | t_info[139]))) | ((t_info[140] | t_info[141]) | (t_info[142] | (t_info[143] | t_info[144])))) | (((t_info[145] | t_info[146]) | (t_info[147] | (t_info[148] | t_info[149]))) | ((t_info[150] | t_info[151]) | (t_info[152] | (t_info[153] | t_info[154]))))))));
+    // SHL
+    t_opcode[155] = ({W_OPCODE{h[155]}} & OP_SHL);
+    t_format[155] = ({W_FMT{h[155]}} & FMT_A);
+    t_bytes[155] = ({3{h[155]}} & 3'd4);
+    t_attr[155] = ({W_ATTR{h[155]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[155] = ({W_INFO{h[155]}} & 46'h3ffffffffc00);
+    t_gdst_v[118] = h[155];
+    t_gdst[118] = ({W_GDST{h[155]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[121] = ({W_GIN{h[155]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[82] = ({W_GIN{h[155]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[52] = ({W_GIN{h[155]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[121] = ({3{h[155]}} & 3'd3);
+    t_f_rd[109] = ({W_F_RD{h[155]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[56] = ({W_F_RS0{h[155]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[58] = ({W_F_RS1{h[155]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[26] = ({W_F_RS2{h[155]}} & {w[26], w[25], w[24], w[23]});
+    // SHR
+    t_opcode[156] = ({W_OPCODE{h[156]}} & OP_SHR);
+    t_format[156] = ({W_FMT{h[156]}} & FMT_A);
+    t_bytes[156] = ({3{h[156]}} & 3'd4);
+    t_attr[156] = ({W_ATTR{h[156]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[156] = ({W_INFO{h[156]}} & 46'h3ffffffffc00);
+    t_gdst_v[119] = h[156];
+    t_gdst[119] = ({W_GDST{h[156]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[122] = ({W_GIN{h[156]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[83] = ({W_GIN{h[156]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[53] = ({W_GIN{h[156]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[122] = ({3{h[156]}} & 3'd3);
+    t_f_rd[110] = ({W_F_RD{h[156]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[57] = ({W_F_RS0{h[156]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[59] = ({W_F_RS1{h[156]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[27] = ({W_F_RS2{h[156]}} & {w[26], w[25], w[24], w[23]});
+    // SRA
+    t_opcode[157] = ({W_OPCODE{h[157]}} & OP_SRA);
+    t_format[157] = ({W_FMT{h[157]}} & FMT_A);
+    t_bytes[157] = ({3{h[157]}} & 3'd4);
+    t_attr[157] = ({W_ATTR{h[157]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[157] = ({W_INFO{h[157]}} & 46'h3ffffffffc00);
+    t_gdst_v[120] = h[157];
+    t_gdst[120] = ({W_GDST{h[157]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[123] = ({W_GIN{h[157]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[84] = ({W_GIN{h[157]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[54] = ({W_GIN{h[157]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[123] = ({3{h[157]}} & 3'd3);
+    t_f_rd[111] = ({W_F_RD{h[157]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[58] = ({W_F_RS0{h[157]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[60] = ({W_F_RS1{h[157]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[28] = ({W_F_RS2{h[157]}} & {w[26], w[25], w[24], w[23]});
+    // C_SHL
+    t_opcode[158] = ({W_OPCODE{h[158]}} & OP_C_SHL);
+    t_format[158] = ({W_FMT{h[158]}} & FMT_KRR);
+    t_bytes[158] = ({3{h[158]}} & 3'd2);
+    t_attr[158] = ({W_ATTR{h[158]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[158] = ({W_INFO{h[158]}} & 46'h3ffffffffc00);
+    t_gdst_v[121] = h[158];
+    t_gdst[121] = ({W_GDST{h[158]}} & {w[11], w[10], w[9], w[8]});
+    t_gin0[124] = ({W_GIN{h[158]}} & {w[11], w[10], w[9], w[8]});
+    t_gin1[85] = ({W_GIN{h[158]}} & {w[15], w[14], w[13], w[12]});
+    t_gin_n[124] = ({3{h[158]}} & 3'd2);
+    t_f_rd[112] = ({W_F_RD{h[158]}} & {w[11], w[10], w[9], w[8]});
+    t_f_rs[14] = ({W_F_RS{h[158]}} & {w[15], w[14], w[13], w[12]});
+    // C_SHR
+    t_opcode[159] = ({W_OPCODE{h[159]}} & OP_C_SHR);
+    t_format[159] = ({W_FMT{h[159]}} & FMT_KRR);
+    t_bytes[159] = ({3{h[159]}} & 3'd2);
+    t_attr[159] = ({W_ATTR{h[159]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[159] = ({W_INFO{h[159]}} & 46'h3ffffffffc00);
+    t_gdst_v[122] = h[159];
+    t_gdst[122] = ({W_GDST{h[159]}} & {w[11], w[10], w[9], w[8]});
+    t_gin0[125] = ({W_GIN{h[159]}} & {w[11], w[10], w[9], w[8]});
+    t_gin1[86] = ({W_GIN{h[159]}} & {w[15], w[14], w[13], w[12]});
+    t_gin_n[125] = ({3{h[159]}} & 3'd2);
+    t_f_rd[113] = ({W_F_RD{h[159]}} & {w[11], w[10], w[9], w[8]});
+    t_f_rs[15] = ({W_F_RS{h[159]}} & {w[15], w[14], w[13], w[12]});
+    // C_SRAI
+    t_opcode[160] = ({W_OPCODE{h[160]}} & OP_C_SRAI);
+    t_format[160] = ({W_FMT{h[160]}} & FMT_KRI);
+    t_bytes[160] = ({3{h[160]}} & 3'd2);
+    t_attr[160] = ({W_ATTR{h[160]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[160] = ({W_INFO{h[160]}} & 46'h3ffffc07fc00);
+    t_gdst_v[123] = h[160];
+    t_gdst[123] = ({W_GDST{h[160]}} & {w[11], w[10], w[9], w[8]});
+    t_gin0[126] = ({W_GIN{h[160]}} & {w[11], w[10], w[9], w[8]});
+    t_imm0[94] = ({W_DIMM{h[160]}} & {29'b0, w[15], w[14], w[13], w[12]});
+    t_gin_n[126] = ({3{h[160]}} & 3'd1);
+    t_imm_n[94] = ({2{h[160]}} & 2'd1);
+    t_f_rd[114] = ({W_F_RD{h[160]}} & {w[11], w[10], w[9], w[8]});
+    t_f_imm[22] = ({W_F_IMM{h[160]}} & {29'b0, w[15], w[14], w[13], w[12]});
+    // SRAI_P
+    t_opcode[161] = ({W_OPCODE{h[161]}} & OP_SRAI_P);
+    t_format[161] = ({W_FMT{h[161]}} & FMT_BP);
+    t_bytes[161] = ({3{h[161]}} & 3'd4);
+    t_attr[161] = ({W_ATTR{h[161]}} & {4'h0, 3'h1, 1'h1, 1'h1, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[161] = ({W_INFO{h[161]}} & 46'h3ffffc07fc00);
+    t_gdst_v[124] = h[161];
+    t_gdst[124] = ({W_GDST{h[161]}} & {w[14], w[13], w[12], w[11]});
+    t_qual0[41] = ({W_QUAL{h[161]}} & {1'b0, w[29], w[28], w[27]});
+    t_gin0[127] = ({W_GIN{h[161]}} & {w[18], w[17], w[16], w[15]});
+    t_imm0[95] = ({W_DIMM{h[161]}} & {23'b0, w[31], w[30], w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]});
+    t_gin_n[127] = ({3{h[161]}} & 3'd1);
+    t_qual_n[41] = ({2{h[161]}} & 2'd1);
+    t_imm_n[95] = ({2{h[161]}} & 2'd1);
+    t_f_rd[115] = ({W_F_RD{h[161]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[59] = ({W_F_RS0{h[161]}} & {w[18], w[17], w[16], w[15]});
+    t_f_imm[23] = ({W_F_IMM{h[161]}} & {23'b0, w[31], w[30], w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]});
+    t_f_pq[33] = ({W_F_PQ{h[161]}} & {w[29], w[28], w[27]});
+    // XORI
+    t_opcode[162] = ({W_OPCODE{h[162]}} & OP_XORI);
+    t_format[162] = ({W_FMT{h[162]}} & FMT_B);
+    t_bytes[162] = ({3{h[162]}} & 3'd4);
+    t_attr[162] = ({W_ATTR{h[162]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h401, 3'h0});
+    t_info[162] = ({W_INFO{h[162]}} & 46'h3ffffc07fc00);
+    t_gdst_v[125] = h[162];
+    t_gdst[125] = ({W_GDST{h[162]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[128] = ({W_GIN{h[162]}} & {w[18], w[17], w[16], w[15]});
+    t_imm0[96] = ({W_DIMM{h[162]}} & {{20{w[31]}}, {w[31], w[30], w[29], w[28], w[27], w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]}});
+    t_gin_n[128] = ({3{h[162]}} & 3'd1);
+    t_imm_n[96] = ({2{h[162]}} & 2'd1);
+    t_f_rd[116] = ({W_F_RD{h[162]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[60] = ({W_F_RS0{h[162]}} & {w[18], w[17], w[16], w[15]});
+    t_f_imm[24] = ({W_F_IMM{h[162]}} & {20'b0, w[31], w[30], w[29], w[28], w[27], w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]});
+    // SETP_LE_NP
+    t_opcode[163] = ({W_OPCODE{h[163]}} & OP_SETP_LE_NP);
+    t_format[163] = ({W_FMT{h[163]}} & FMT_CU);
+    t_bytes[163] = ({3{h[163]}} & 3'd4);
+    t_attr[163] = ({W_ATTR{h[163]}} & {4'h0, 3'h2, 1'h0, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h201, 3'h0});
+    t_info[163] = ({W_INFO{h[163]}} & 46'h3ffffffffc00);
+    t_pdst_v[20] = h[163];
+    t_pdst[20] = ({W_PDST{h[163]}} & {w[31], w[30]});
+    t_gdst_v[126] = h[163];
+    t_gdst[126] = ({W_GDST{h[163]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[129] = ({W_GIN{h[163]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[87] = ({W_GIN{h[163]}} & {w[22], w[21], w[20], w[19]});
+    t_gin_n[129] = ({3{h[163]}} & 3'd2);
+    t_f_rd[117] = ({W_F_RD{h[163]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[61] = ({W_F_RS0{h[163]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[61] = ({W_F_RS1{h[163]}} & {w[22], w[21], w[20], w[19]});
+    t_f_pd[20] = ({W_F_PD{h[163]}} & {w[31], w[30]});
+    // SETP_LE_F_NP
+    t_opcode[164] = ({W_OPCODE{h[164]}} & OP_SETP_LE_F_NP);
+    t_format[164] = ({W_FMT{h[164]}} & FMT_CU);
+    t_bytes[164] = ({3{h[164]}} & 3'd4);
+    t_attr[164] = ({W_ATTR{h[164]}} & {4'h0, 3'h2, 1'h0, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4201, 3'h0});
+    t_info[164] = ({W_INFO{h[164]}} & 46'h3ffffffffc00);
+    t_pdst_v[21] = h[164];
+    t_pdst[21] = ({W_PDST{h[164]}} & {w[31], w[30]});
+    t_gdst_v[127] = h[164];
+    t_gdst[127] = ({W_GDST{h[164]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[130] = ({W_GIN{h[164]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[88] = ({W_GIN{h[164]}} & {w[22], w[21], w[20], w[19]});
+    t_gin_n[130] = ({3{h[164]}} & 3'd2);
+    t_f_rd[118] = ({W_F_RD{h[164]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[62] = ({W_F_RS0{h[164]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[62] = ({W_F_RS1{h[164]}} & {w[22], w[21], w[20], w[19]});
+    t_f_pd[21] = ({W_F_PD{h[164]}} & {w[31], w[30]});
+    // SETP_LT_F_NP
+    t_opcode[165] = ({W_OPCODE{h[165]}} & OP_SETP_LT_F_NP);
+    t_format[165] = ({W_FMT{h[165]}} & FMT_CU);
+    t_bytes[165] = ({3{h[165]}} & 3'd4);
+    t_attr[165] = ({W_ATTR{h[165]}} & {4'h0, 3'h2, 1'h0, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4201, 3'h0});
+    t_info[165] = ({W_INFO{h[165]}} & 46'h3ffffffffc00);
+    t_pdst_v[22] = h[165];
+    t_pdst[22] = ({W_PDST{h[165]}} & {w[31], w[30]});
+    t_gdst_v[128] = h[165];
+    t_gdst[128] = ({W_GDST{h[165]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[131] = ({W_GIN{h[165]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[89] = ({W_GIN{h[165]}} & {w[22], w[21], w[20], w[19]});
+    t_gin_n[131] = ({3{h[165]}} & 3'd2);
+    t_f_rd[119] = ({W_F_RD{h[165]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[63] = ({W_F_RS0{h[165]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[63] = ({W_F_RS1{h[165]}} & {w[22], w[21], w[20], w[19]});
+    t_f_pd[22] = ({W_F_PD{h[165]}} & {w[31], w[30]});
+    // SETP_EQ_F_NPI
+    t_opcode[166] = ({W_OPCODE{h[166]}} & OP_SETP_EQ_F_NPI);
+    t_format[166] = ({W_FMT{h[166]}} & FMT_CU);
+    t_bytes[166] = ({3{h[166]}} & 3'd4);
+    t_attr[166] = ({W_ATTR{h[166]}} & {4'h0, 3'h1, 1'h0, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4201, 3'h0});
+    t_info[166] = ({W_INFO{h[166]}} & 46'h3ffffc07fc00);
+    t_pdst_v[23] = h[166];
+    t_pdst[23] = ({W_PDST{h[166]}} & {w[31], w[30]});
+    t_gdst_v[129] = h[166];
+    t_gdst[129] = ({W_GDST{h[166]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[132] = ({W_GIN{h[166]}} & {w[18], w[17], w[16], w[15]});
+    t_imm0[97] = ({W_DIMM{h[166]}} & {{25{w[26]}}, {w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]}});
+    t_gin_n[132] = ({3{h[166]}} & 3'd1);
+    t_imm_n[97] = ({2{h[166]}} & 2'd1);
+    t_f_rd[120] = ({W_F_RD{h[166]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[64] = ({W_F_RS0{h[166]}} & {w[18], w[17], w[16], w[15]});
+    t_f_imm[25] = ({W_F_IMM{h[166]}} & {25'b0, w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]});
+    t_f_pd[23] = ({W_F_PD{h[166]}} & {w[31], w[30]});
+    // SETP_LT_F_NPI
+    t_opcode[167] = ({W_OPCODE{h[167]}} & OP_SETP_LT_F_NPI);
+    t_format[167] = ({W_FMT{h[167]}} & FMT_CU);
+    t_bytes[167] = ({3{h[167]}} & 3'd4);
+    t_attr[167] = ({W_ATTR{h[167]}} & {4'h0, 3'h1, 1'h0, 1'h0, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4201, 3'h0});
+    t_info[167] = ({W_INFO{h[167]}} & 46'h3ffffc07fc00);
+    t_pdst_v[24] = h[167];
+    t_pdst[24] = ({W_PDST{h[167]}} & {w[31], w[30]});
+    t_gdst_v[130] = h[167];
+    t_gdst[130] = ({W_GDST{h[167]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[133] = ({W_GIN{h[167]}} & {w[18], w[17], w[16], w[15]});
+    t_imm0[98] = ({W_DIMM{h[167]}} & {{25{w[26]}}, {w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]}});
+    t_gin_n[133] = ({3{h[167]}} & 3'd1);
+    t_imm_n[98] = ({2{h[167]}} & 2'd1);
+    t_f_rd[121] = ({W_F_RD{h[167]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[65] = ({W_F_RS0{h[167]}} & {w[18], w[17], w[16], w[15]});
+    t_f_imm[26] = ({W_F_IMM{h[167]}} & {25'b0, w[26], w[25], w[24], w[23], w[22], w[21], w[20], w[19]});
+    t_f_pd[24] = ({W_F_PD{h[167]}} & {w[31], w[30]});
+    // CVT_F32_S32
+    t_opcode[168] = ({W_OPCODE{h[168]}} & OP_CVT_F32_S32);
+    t_format[168] = ({W_FMT{h[168]}} & FMT_A);
+    t_bytes[168] = ({3{h[168]}} & 3'd4);
+    t_attr[168] = ({W_ATTR{h[168]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[168] = ({W_INFO{h[168]}} & 46'h3ffffffffc00);
+    t_gdst_v[131] = h[168];
+    t_gdst[131] = ({W_GDST{h[168]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[134] = ({W_GIN{h[168]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[90] = ({W_GIN{h[168]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[55] = ({W_GIN{h[168]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[134] = ({3{h[168]}} & 3'd3);
+    t_f_rd[122] = ({W_F_RD{h[168]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[66] = ({W_F_RS0{h[168]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[64] = ({W_F_RS1{h[168]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[29] = ({W_F_RS2{h[168]}} & {w[26], w[25], w[24], w[23]});
+    // CVT_F32_U32
+    t_opcode[169] = ({W_OPCODE{h[169]}} & OP_CVT_F32_U32);
+    t_format[169] = ({W_FMT{h[169]}} & FMT_A);
+    t_bytes[169] = ({3{h[169]}} & 3'd4);
+    t_attr[169] = ({W_ATTR{h[169]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[169] = ({W_INFO{h[169]}} & 46'h3ffffffffc00);
+    t_gdst_v[132] = h[169];
+    t_gdst[132] = ({W_GDST{h[169]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[135] = ({W_GIN{h[169]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[91] = ({W_GIN{h[169]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[56] = ({W_GIN{h[169]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[135] = ({3{h[169]}} & 3'd3);
+    t_f_rd[123] = ({W_F_RD{h[169]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[67] = ({W_F_RS0{h[169]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[65] = ({W_F_RS1{h[169]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[30] = ({W_F_RS2{h[169]}} & {w[26], w[25], w[24], w[23]});
+    // FABS_F0
+    t_opcode[170] = ({W_OPCODE{h[170]}} & OP_FABS_F0);
+    t_format[170] = ({W_FMT{h[170]}} & FMT_A);
+    t_bytes[170] = ({3{h[170]}} & 3'd4);
+    t_attr[170] = ({W_ATTR{h[170]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[170] = ({W_INFO{h[170]}} & 46'h3ffffffffc00);
+    t_gdst_v[133] = h[170];
+    t_gdst[133] = ({W_GDST{h[170]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[136] = ({W_GIN{h[170]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[92] = ({W_GIN{h[170]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[57] = ({W_GIN{h[170]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[136] = ({3{h[170]}} & 3'd3);
+    t_f_rd[124] = ({W_F_RD{h[170]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[68] = ({W_F_RS0{h[170]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[66] = ({W_F_RS1{h[170]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[31] = ({W_F_RS2{h[170]}} & {w[26], w[25], w[24], w[23]});
+    // RCP_F32
+    t_opcode[171] = ({W_OPCODE{h[171]}} & OP_RCP_F32);
+    t_format[171] = ({W_FMT{h[171]}} & FMT_A);
+    t_bytes[171] = ({3{h[171]}} & 3'd4);
+    t_attr[171] = ({W_ATTR{h[171]}} & {4'h0, 3'h1, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'hc404, 3'h0});
+    t_info[171] = ({W_INFO{h[171]}} & 46'h3ffffffffc00);
+    t_gdst_v[134] = h[171];
+    t_gdst[134] = ({W_GDST{h[171]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[137] = ({W_GIN{h[171]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[93] = ({W_GIN{h[171]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[58] = ({W_GIN{h[171]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[137] = ({3{h[171]}} & 3'd3);
+    t_f_rd[125] = ({W_F_RD{h[171]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[69] = ({W_F_RS0{h[171]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[67] = ({W_F_RS1{h[171]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[32] = ({W_F_RS2{h[171]}} & {w[26], w[25], w[24], w[23]});
+    // C_FMAX
+    t_opcode[172] = ({W_OPCODE{h[172]}} & OP_C_FMAX);
+    t_format[172] = ({W_FMT{h[172]}} & FMT_KRR);
+    t_bytes[172] = ({3{h[172]}} & 3'd2);
+    t_attr[172] = ({W_ATTR{h[172]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[172] = ({W_INFO{h[172]}} & 46'h3ffffffffc00);
+    t_gdst_v[135] = h[172];
+    t_gdst[135] = ({W_GDST{h[172]}} & {w[11], w[10], w[9], w[8]});
+    t_gin0[138] = ({W_GIN{h[172]}} & {w[11], w[10], w[9], w[8]});
+    t_gin1[94] = ({W_GIN{h[172]}} & {w[15], w[14], w[13], w[12]});
+    t_gin_n[138] = ({3{h[172]}} & 3'd2);
+    t_f_rd[126] = ({W_F_RD{h[172]}} & {w[11], w[10], w[9], w[8]});
+    t_f_rs[16] = ({W_F_RS{h[172]}} & {w[15], w[14], w[13], w[12]});
+    // C_FMIN
+    t_opcode[173] = ({W_OPCODE{h[173]}} & OP_C_FMIN);
+    t_format[173] = ({W_FMT{h[173]}} & FMT_KRR);
+    t_bytes[173] = ({3{h[173]}} & 3'd2);
+    t_attr[173] = ({W_ATTR{h[173]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[173] = ({W_INFO{h[173]}} & 46'h3ffffffffc00);
+    t_gdst_v[136] = h[173];
+    t_gdst[136] = ({W_GDST{h[173]}} & {w[11], w[10], w[9], w[8]});
+    t_gin0[139] = ({W_GIN{h[173]}} & {w[11], w[10], w[9], w[8]});
+    t_gin1[95] = ({W_GIN{h[173]}} & {w[15], w[14], w[13], w[12]});
+    t_gin_n[139] = ({3{h[173]}} & 3'd2);
+    t_f_rd[127] = ({W_F_RD{h[173]}} & {w[11], w[10], w[9], w[8]});
+    t_f_rs[17] = ({W_F_RS{h[173]}} & {w[15], w[14], w[13], w[12]});
+    // FMUL
+    t_opcode[174] = ({W_OPCODE{h[174]}} & OP_FMUL);
+    t_format[174] = ({W_FMT{h[174]}} & FMT_A);
+    t_bytes[174] = ({3{h[174]}} & 3'd4);
+    t_attr[174] = ({W_ATTR{h[174]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[174] = ({W_INFO{h[174]}} & 46'h3ffffffffc00);
+    t_gdst_v[137] = h[174];
+    t_gdst[137] = ({W_GDST{h[174]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[140] = ({W_GIN{h[174]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[96] = ({W_GIN{h[174]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[59] = ({W_GIN{h[174]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[140] = ({3{h[174]}} & 3'd3);
+    t_f_rd[128] = ({W_F_RD{h[174]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[70] = ({W_F_RS0{h[174]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[68] = ({W_F_RS1{h[174]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[33] = ({W_F_RS2{h[174]}} & {w[26], w[25], w[24], w[23]});
+    // FMAX
+    t_opcode[175] = ({W_OPCODE{h[175]}} & OP_FMAX);
+    t_format[175] = ({W_FMT{h[175]}} & FMT_A);
+    t_bytes[175] = ({3{h[175]}} & 3'd4);
+    t_attr[175] = ({W_ATTR{h[175]}} & {4'h0, 3'h2, 1'h1, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 1'h0, 2'h0, 1'h0, 2'h0, 3'h0, 22'h4401, 3'h0});
+    t_info[175] = ({W_INFO{h[175]}} & 46'h3ffffffffc00);
+    t_gdst_v[138] = h[175];
+    t_gdst[138] = ({W_GDST{h[175]}} & {w[14], w[13], w[12], w[11]});
+    t_gin0[141] = ({W_GIN{h[175]}} & {w[18], w[17], w[16], w[15]});
+    t_gin1[97] = ({W_GIN{h[175]}} & {w[22], w[21], w[20], w[19]});
+    t_gin2[60] = ({W_GIN{h[175]}} & {w[26], w[25], w[24], w[23]});
+    t_gin_n[141] = ({3{h[175]}} & 3'd3);
+    t_f_rd[129] = ({W_F_RD{h[175]}} & {w[14], w[13], w[12], w[11]});
+    t_f_rs0[71] = ({W_F_RS0{h[175]}} & {w[18], w[17], w[16], w[15]});
+    t_f_rs1[69] = ({W_F_RS1{h[175]}} & {w[22], w[21], w[20], w[19]});
+    t_f_rs2[34] = ({W_F_RS2{h[175]}} & {w[26], w[25], w[24], w[23]});
+    d.opcode = (((((((t_opcode[0] | t_opcode[1]) | (t_opcode[2] | (t_opcode[3] | t_opcode[4]))) | ((t_opcode[5] | (t_opcode[6] | t_opcode[7])) | (t_opcode[8] | (t_opcode[9] | t_opcode[10])))) | (((t_opcode[11] | t_opcode[12]) | (t_opcode[13] | (t_opcode[14] | t_opcode[15]))) | ((t_opcode[16] | (t_opcode[17] | t_opcode[18])) | (t_opcode[19] | (t_opcode[20] | t_opcode[21]))))) | ((((t_opcode[22] | t_opcode[23]) | (t_opcode[24] | (t_opcode[25] | t_opcode[26]))) | ((t_opcode[27] | (t_opcode[28] | t_opcode[29])) | (t_opcode[30] | (t_opcode[31] | t_opcode[32])))) | (((t_opcode[33] | t_opcode[34]) | (t_opcode[35] | (t_opcode[36] | t_opcode[37]))) | ((t_opcode[38] | (t_opcode[39] | t_opcode[40])) | (t_opcode[41] | (t_opcode[42] | t_opcode[43])))))) | (((((t_opcode[44] | t_opcode[45]) | (t_opcode[46] | (t_opcode[47] | t_opcode[48]))) | ((t_opcode[49] | (t_opcode[50] | t_opcode[51])) | (t_opcode[52] | (t_opcode[53] | t_opcode[54])))) | (((t_opcode[55] | t_opcode[56]) | (t_opcode[57] | (t_opcode[58] | t_opcode[59]))) | ((t_opcode[60] | (t_opcode[61] | t_opcode[62])) | (t_opcode[63] | (t_opcode[64] | t_opcode[65]))))) | ((((t_opcode[66] | t_opcode[67]) | (t_opcode[68] | (t_opcode[69] | t_opcode[70]))) | ((t_opcode[71] | (t_opcode[72] | t_opcode[73])) | (t_opcode[74] | (t_opcode[75] | t_opcode[76])))) | (((t_opcode[77] | t_opcode[78]) | (t_opcode[79] | (t_opcode[80] | t_opcode[81]))) | ((t_opcode[82] | (t_opcode[83] | t_opcode[84])) | (t_opcode[85] | (t_opcode[86] | t_opcode[87]))))))) | ((((((t_opcode[88] | t_opcode[89]) | (t_opcode[90] | (t_opcode[91] | t_opcode[92]))) | ((t_opcode[93] | (t_opcode[94] | t_opcode[95])) | (t_opcode[96] | (t_opcode[97] | t_opcode[98])))) | (((t_opcode[99] | t_opcode[100]) | (t_opcode[101] | (t_opcode[102] | t_opcode[103]))) | ((t_opcode[104] | (t_opcode[105] | t_opcode[106])) | (t_opcode[107] | (t_opcode[108] | t_opcode[109]))))) | ((((t_opcode[110] | t_opcode[111]) | (t_opcode[112] | (t_opcode[113] | t_opcode[114]))) | ((t_opcode[115] | (t_opcode[116] | t_opcode[117])) | (t_opcode[118] | (t_opcode[119] | t_opcode[120])))) | (((t_opcode[121] | t_opcode[122]) | (t_opcode[123] | (t_opcode[124] | t_opcode[125]))) | ((t_opcode[126] | (t_opcode[127] | t_opcode[128])) | (t_opcode[129] | (t_opcode[130] | t_opcode[131])))))) | (((((t_opcode[132] | t_opcode[133]) | (t_opcode[134] | (t_opcode[135] | t_opcode[136]))) | ((t_opcode[137] | (t_opcode[138] | t_opcode[139])) | (t_opcode[140] | (t_opcode[141] | t_opcode[142])))) | (((t_opcode[143] | t_opcode[144]) | (t_opcode[145] | (t_opcode[146] | t_opcode[147]))) | ((t_opcode[148] | (t_opcode[149] | t_opcode[150])) | (t_opcode[151] | (t_opcode[152] | t_opcode[153]))))) | ((((t_opcode[154] | t_opcode[155]) | (t_opcode[156] | (t_opcode[157] | t_opcode[158]))) | ((t_opcode[159] | (t_opcode[160] | t_opcode[161])) | (t_opcode[162] | (t_opcode[163] | t_opcode[164])))) | (((t_opcode[165] | t_opcode[166]) | (t_opcode[167] | (t_opcode[168] | t_opcode[169]))) | ((t_opcode[170] | (t_opcode[171] | t_opcode[172])) | (t_opcode[173] | (t_opcode[174] | t_opcode[175]))))))));
+    d.format = (((((((t_format[0] | t_format[1]) | (t_format[2] | (t_format[3] | t_format[4]))) | ((t_format[5] | (t_format[6] | t_format[7])) | (t_format[8] | (t_format[9] | t_format[10])))) | (((t_format[11] | t_format[12]) | (t_format[13] | (t_format[14] | t_format[15]))) | ((t_format[16] | (t_format[17] | t_format[18])) | (t_format[19] | (t_format[20] | t_format[21]))))) | ((((t_format[22] | t_format[23]) | (t_format[24] | (t_format[25] | t_format[26]))) | ((t_format[27] | (t_format[28] | t_format[29])) | (t_format[30] | (t_format[31] | t_format[32])))) | (((t_format[33] | t_format[34]) | (t_format[35] | (t_format[36] | t_format[37]))) | ((t_format[38] | (t_format[39] | t_format[40])) | (t_format[41] | (t_format[42] | t_format[43])))))) | (((((t_format[44] | t_format[45]) | (t_format[46] | (t_format[47] | t_format[48]))) | ((t_format[49] | (t_format[50] | t_format[51])) | (t_format[52] | (t_format[53] | t_format[54])))) | (((t_format[55] | t_format[56]) | (t_format[57] | (t_format[58] | t_format[59]))) | ((t_format[60] | (t_format[61] | t_format[62])) | (t_format[63] | (t_format[64] | t_format[65]))))) | ((((t_format[66] | t_format[67]) | (t_format[68] | (t_format[69] | t_format[70]))) | ((t_format[71] | (t_format[72] | t_format[73])) | (t_format[74] | (t_format[75] | t_format[76])))) | (((t_format[77] | t_format[78]) | (t_format[79] | (t_format[80] | t_format[81]))) | ((t_format[82] | (t_format[83] | t_format[84])) | (t_format[85] | (t_format[86] | t_format[87]))))))) | ((((((t_format[88] | t_format[89]) | (t_format[90] | (t_format[91] | t_format[92]))) | ((t_format[93] | (t_format[94] | t_format[95])) | (t_format[96] | (t_format[97] | t_format[98])))) | (((t_format[99] | t_format[100]) | (t_format[101] | (t_format[102] | t_format[103]))) | ((t_format[104] | (t_format[105] | t_format[106])) | (t_format[107] | (t_format[108] | t_format[109]))))) | ((((t_format[110] | t_format[111]) | (t_format[112] | (t_format[113] | t_format[114]))) | ((t_format[115] | (t_format[116] | t_format[117])) | (t_format[118] | (t_format[119] | t_format[120])))) | (((t_format[121] | t_format[122]) | (t_format[123] | (t_format[124] | t_format[125]))) | ((t_format[126] | (t_format[127] | t_format[128])) | (t_format[129] | (t_format[130] | t_format[131])))))) | (((((t_format[132] | t_format[133]) | (t_format[134] | (t_format[135] | t_format[136]))) | ((t_format[137] | (t_format[138] | t_format[139])) | (t_format[140] | (t_format[141] | t_format[142])))) | (((t_format[143] | t_format[144]) | (t_format[145] | (t_format[146] | t_format[147]))) | ((t_format[148] | (t_format[149] | t_format[150])) | (t_format[151] | (t_format[152] | t_format[153]))))) | ((((t_format[154] | t_format[155]) | (t_format[156] | (t_format[157] | t_format[158]))) | ((t_format[159] | (t_format[160] | t_format[161])) | (t_format[162] | (t_format[163] | t_format[164])))) | (((t_format[165] | t_format[166]) | (t_format[167] | (t_format[168] | t_format[169]))) | ((t_format[170] | (t_format[171] | t_format[172])) | (t_format[173] | (t_format[174] | t_format[175]))))))));
+    d.bytes = (((((((t_bytes[0] | t_bytes[1]) | (t_bytes[2] | (t_bytes[3] | t_bytes[4]))) | ((t_bytes[5] | (t_bytes[6] | t_bytes[7])) | (t_bytes[8] | (t_bytes[9] | t_bytes[10])))) | (((t_bytes[11] | t_bytes[12]) | (t_bytes[13] | (t_bytes[14] | t_bytes[15]))) | ((t_bytes[16] | (t_bytes[17] | t_bytes[18])) | (t_bytes[19] | (t_bytes[20] | t_bytes[21]))))) | ((((t_bytes[22] | t_bytes[23]) | (t_bytes[24] | (t_bytes[25] | t_bytes[26]))) | ((t_bytes[27] | (t_bytes[28] | t_bytes[29])) | (t_bytes[30] | (t_bytes[31] | t_bytes[32])))) | (((t_bytes[33] | t_bytes[34]) | (t_bytes[35] | (t_bytes[36] | t_bytes[37]))) | ((t_bytes[38] | (t_bytes[39] | t_bytes[40])) | (t_bytes[41] | (t_bytes[42] | t_bytes[43])))))) | (((((t_bytes[44] | t_bytes[45]) | (t_bytes[46] | (t_bytes[47] | t_bytes[48]))) | ((t_bytes[49] | (t_bytes[50] | t_bytes[51])) | (t_bytes[52] | (t_bytes[53] | t_bytes[54])))) | (((t_bytes[55] | t_bytes[56]) | (t_bytes[57] | (t_bytes[58] | t_bytes[59]))) | ((t_bytes[60] | (t_bytes[61] | t_bytes[62])) | (t_bytes[63] | (t_bytes[64] | t_bytes[65]))))) | ((((t_bytes[66] | t_bytes[67]) | (t_bytes[68] | (t_bytes[69] | t_bytes[70]))) | ((t_bytes[71] | (t_bytes[72] | t_bytes[73])) | (t_bytes[74] | (t_bytes[75] | t_bytes[76])))) | (((t_bytes[77] | t_bytes[78]) | (t_bytes[79] | (t_bytes[80] | t_bytes[81]))) | ((t_bytes[82] | (t_bytes[83] | t_bytes[84])) | (t_bytes[85] | (t_bytes[86] | t_bytes[87]))))))) | ((((((t_bytes[88] | t_bytes[89]) | (t_bytes[90] | (t_bytes[91] | t_bytes[92]))) | ((t_bytes[93] | (t_bytes[94] | t_bytes[95])) | (t_bytes[96] | (t_bytes[97] | t_bytes[98])))) | (((t_bytes[99] | t_bytes[100]) | (t_bytes[101] | (t_bytes[102] | t_bytes[103]))) | ((t_bytes[104] | (t_bytes[105] | t_bytes[106])) | (t_bytes[107] | (t_bytes[108] | t_bytes[109]))))) | ((((t_bytes[110] | t_bytes[111]) | (t_bytes[112] | (t_bytes[113] | t_bytes[114]))) | ((t_bytes[115] | (t_bytes[116] | t_bytes[117])) | (t_bytes[118] | (t_bytes[119] | t_bytes[120])))) | (((t_bytes[121] | t_bytes[122]) | (t_bytes[123] | (t_bytes[124] | t_bytes[125]))) | ((t_bytes[126] | (t_bytes[127] | t_bytes[128])) | (t_bytes[129] | (t_bytes[130] | t_bytes[131])))))) | (((((t_bytes[132] | t_bytes[133]) | (t_bytes[134] | (t_bytes[135] | t_bytes[136]))) | ((t_bytes[137] | (t_bytes[138] | t_bytes[139])) | (t_bytes[140] | (t_bytes[141] | t_bytes[142])))) | (((t_bytes[143] | t_bytes[144]) | (t_bytes[145] | (t_bytes[146] | t_bytes[147]))) | ((t_bytes[148] | (t_bytes[149] | t_bytes[150])) | (t_bytes[151] | (t_bytes[152] | t_bytes[153]))))) | ((((t_bytes[154] | t_bytes[155]) | (t_bytes[156] | (t_bytes[157] | t_bytes[158]))) | ((t_bytes[159] | (t_bytes[160] | t_bytes[161])) | (t_bytes[162] | (t_bytes[163] | t_bytes[164])))) | (((t_bytes[165] | t_bytes[166]) | (t_bytes[167] | (t_bytes[168] | t_bytes[169]))) | ((t_bytes[170] | (t_bytes[171] | t_bytes[172])) | (t_bytes[173] | (t_bytes[174] | t_bytes[175]))))))));
+    d.attr = (((((((t_attr[0] | t_attr[1]) | (t_attr[2] | (t_attr[3] | t_attr[4]))) | ((t_attr[5] | (t_attr[6] | t_attr[7])) | (t_attr[8] | (t_attr[9] | t_attr[10])))) | (((t_attr[11] | t_attr[12]) | (t_attr[13] | (t_attr[14] | t_attr[15]))) | ((t_attr[16] | (t_attr[17] | t_attr[18])) | (t_attr[19] | (t_attr[20] | t_attr[21]))))) | ((((t_attr[22] | t_attr[23]) | (t_attr[24] | (t_attr[25] | t_attr[26]))) | ((t_attr[27] | (t_attr[28] | t_attr[29])) | (t_attr[30] | (t_attr[31] | t_attr[32])))) | (((t_attr[33] | t_attr[34]) | (t_attr[35] | (t_attr[36] | t_attr[37]))) | ((t_attr[38] | (t_attr[39] | t_attr[40])) | (t_attr[41] | (t_attr[42] | t_attr[43])))))) | (((((t_attr[44] | t_attr[45]) | (t_attr[46] | (t_attr[47] | t_attr[48]))) | ((t_attr[49] | (t_attr[50] | t_attr[51])) | (t_attr[52] | (t_attr[53] | t_attr[54])))) | (((t_attr[55] | t_attr[56]) | (t_attr[57] | (t_attr[58] | t_attr[59]))) | ((t_attr[60] | (t_attr[61] | t_attr[62])) | (t_attr[63] | (t_attr[64] | t_attr[65]))))) | ((((t_attr[66] | t_attr[67]) | (t_attr[68] | (t_attr[69] | t_attr[70]))) | ((t_attr[71] | (t_attr[72] | t_attr[73])) | (t_attr[74] | (t_attr[75] | t_attr[76])))) | (((t_attr[77] | t_attr[78]) | (t_attr[79] | (t_attr[80] | t_attr[81]))) | ((t_attr[82] | (t_attr[83] | t_attr[84])) | (t_attr[85] | (t_attr[86] | t_attr[87]))))))) | ((((((t_attr[88] | t_attr[89]) | (t_attr[90] | (t_attr[91] | t_attr[92]))) | ((t_attr[93] | (t_attr[94] | t_attr[95])) | (t_attr[96] | (t_attr[97] | t_attr[98])))) | (((t_attr[99] | t_attr[100]) | (t_attr[101] | (t_attr[102] | t_attr[103]))) | ((t_attr[104] | (t_attr[105] | t_attr[106])) | (t_attr[107] | (t_attr[108] | t_attr[109]))))) | ((((t_attr[110] | t_attr[111]) | (t_attr[112] | (t_attr[113] | t_attr[114]))) | ((t_attr[115] | (t_attr[116] | t_attr[117])) | (t_attr[118] | (t_attr[119] | t_attr[120])))) | (((t_attr[121] | t_attr[122]) | (t_attr[123] | (t_attr[124] | t_attr[125]))) | ((t_attr[126] | (t_attr[127] | t_attr[128])) | (t_attr[129] | (t_attr[130] | t_attr[131])))))) | (((((t_attr[132] | t_attr[133]) | (t_attr[134] | (t_attr[135] | t_attr[136]))) | ((t_attr[137] | (t_attr[138] | t_attr[139])) | (t_attr[140] | (t_attr[141] | t_attr[142])))) | (((t_attr[143] | t_attr[144]) | (t_attr[145] | (t_attr[146] | t_attr[147]))) | ((t_attr[148] | (t_attr[149] | t_attr[150])) | (t_attr[151] | (t_attr[152] | t_attr[153]))))) | ((((t_attr[154] | t_attr[155]) | (t_attr[156] | (t_attr[157] | t_attr[158]))) | ((t_attr[159] | (t_attr[160] | t_attr[161])) | (t_attr[162] | (t_attr[163] | t_attr[164])))) | (((t_attr[165] | t_attr[166]) | (t_attr[167] | (t_attr[168] | t_attr[169]))) | ((t_attr[170] | (t_attr[171] | t_attr[172])) | (t_attr[173] | (t_attr[174] | t_attr[175]))))))));
+    d.info = (((((((t_info[0] | t_info[1]) | (t_info[2] | (t_info[3] | t_info[4]))) | ((t_info[5] | (t_info[6] | t_info[7])) | (t_info[8] | (t_info[9] | t_info[10])))) | (((t_info[11] | t_info[12]) | (t_info[13] | (t_info[14] | t_info[15]))) | ((t_info[16] | (t_info[17] | t_info[18])) | (t_info[19] | (t_info[20] | t_info[21]))))) | ((((t_info[22] | t_info[23]) | (t_info[24] | (t_info[25] | t_info[26]))) | ((t_info[27] | (t_info[28] | t_info[29])) | (t_info[30] | (t_info[31] | t_info[32])))) | (((t_info[33] | t_info[34]) | (t_info[35] | (t_info[36] | t_info[37]))) | ((t_info[38] | (t_info[39] | t_info[40])) | (t_info[41] | (t_info[42] | t_info[43])))))) | (((((t_info[44] | t_info[45]) | (t_info[46] | (t_info[47] | t_info[48]))) | ((t_info[49] | (t_info[50] | t_info[51])) | (t_info[52] | (t_info[53] | t_info[54])))) | (((t_info[55] | t_info[56]) | (t_info[57] | (t_info[58] | t_info[59]))) | ((t_info[60] | (t_info[61] | t_info[62])) | (t_info[63] | (t_info[64] | t_info[65]))))) | ((((t_info[66] | t_info[67]) | (t_info[68] | (t_info[69] | t_info[70]))) | ((t_info[71] | (t_info[72] | t_info[73])) | (t_info[74] | (t_info[75] | t_info[76])))) | (((t_info[77] | t_info[78]) | (t_info[79] | (t_info[80] | t_info[81]))) | ((t_info[82] | (t_info[83] | t_info[84])) | (t_info[85] | (t_info[86] | t_info[87]))))))) | ((((((t_info[88] | t_info[89]) | (t_info[90] | (t_info[91] | t_info[92]))) | ((t_info[93] | (t_info[94] | t_info[95])) | (t_info[96] | (t_info[97] | t_info[98])))) | (((t_info[99] | t_info[100]) | (t_info[101] | (t_info[102] | t_info[103]))) | ((t_info[104] | (t_info[105] | t_info[106])) | (t_info[107] | (t_info[108] | t_info[109]))))) | ((((t_info[110] | t_info[111]) | (t_info[112] | (t_info[113] | t_info[114]))) | ((t_info[115] | (t_info[116] | t_info[117])) | (t_info[118] | (t_info[119] | t_info[120])))) | (((t_info[121] | t_info[122]) | (t_info[123] | (t_info[124] | t_info[125]))) | ((t_info[126] | (t_info[127] | t_info[128])) | (t_info[129] | (t_info[130] | t_info[131])))))) | (((((t_info[132] | t_info[133]) | (t_info[134] | (t_info[135] | t_info[136]))) | ((t_info[137] | (t_info[138] | t_info[139])) | (t_info[140] | (t_info[141] | t_info[142])))) | (((t_info[143] | t_info[144]) | (t_info[145] | (t_info[146] | t_info[147]))) | ((t_info[148] | (t_info[149] | t_info[150])) | (t_info[151] | (t_info[152] | t_info[153]))))) | ((((t_info[154] | t_info[155]) | (t_info[156] | (t_info[157] | t_info[158]))) | ((t_info[159] | (t_info[160] | t_info[161])) | (t_info[162] | (t_info[163] | t_info[164])))) | (((t_info[165] | t_info[166]) | (t_info[167] | (t_info[168] | t_info[169]))) | ((t_info[170] | (t_info[171] | t_info[172])) | (t_info[173] | (t_info[174] | t_info[175]))))))));
     d.pdst_v = |t_pdst_v;
-    d.pdst = ((((t_pdst[0] | t_pdst[1]) | (t_pdst[2] | (t_pdst[3] | t_pdst[4]))) | ((t_pdst[5] | t_pdst[6]) | (t_pdst[7] | (t_pdst[8] | t_pdst[9])))) | (((t_pdst[10] | t_pdst[11]) | (t_pdst[12] | (t_pdst[13] | t_pdst[14]))) | ((t_pdst[15] | t_pdst[16]) | (t_pdst[17] | (t_pdst[18] | t_pdst[19])))));
-    d.qual[0] = (((((t_qual0[0] | t_qual0[1]) | (t_qual0[2] | (t_qual0[3] | t_qual0[4]))) | ((t_qual0[5] | t_qual0[6]) | (t_qual0[7] | (t_qual0[8] | t_qual0[9])))) | (((t_qual0[10] | t_qual0[11]) | (t_qual0[12] | (t_qual0[13] | t_qual0[14]))) | ((t_qual0[15] | t_qual0[16]) | (t_qual0[17] | (t_qual0[18] | t_qual0[19]))))) | ((((t_qual0[20] | t_qual0[21]) | (t_qual0[22] | (t_qual0[23] | t_qual0[24]))) | ((t_qual0[25] | t_qual0[26]) | (t_qual0[27] | (t_qual0[28] | t_qual0[29])))) | (((t_qual0[30] | t_qual0[31]) | (t_qual0[32] | (t_qual0[33] | t_qual0[34]))) | ((t_qual0[35] | (t_qual0[36] | t_qual0[37])) | (t_qual0[38] | (t_qual0[39] | t_qual0[40]))))));
+    d.pdst = ((((t_pdst[0] | (t_pdst[1] | t_pdst[2])) | (t_pdst[3] | (t_pdst[4] | t_pdst[5]))) | ((t_pdst[6] | (t_pdst[7] | t_pdst[8])) | (t_pdst[9] | (t_pdst[10] | t_pdst[11])))) | (((t_pdst[12] | (t_pdst[13] | t_pdst[14])) | (t_pdst[15] | (t_pdst[16] | t_pdst[17]))) | ((t_pdst[18] | (t_pdst[19] | t_pdst[20])) | ((t_pdst[21] | t_pdst[22]) | (t_pdst[23] | t_pdst[24])))));
+    d.qual[0] = (((((t_qual0[0] | t_qual0[1]) | (t_qual0[2] | (t_qual0[3] | t_qual0[4]))) | ((t_qual0[5] | t_qual0[6]) | (t_qual0[7] | (t_qual0[8] | t_qual0[9])))) | (((t_qual0[10] | t_qual0[11]) | (t_qual0[12] | (t_qual0[13] | t_qual0[14]))) | ((t_qual0[15] | (t_qual0[16] | t_qual0[17])) | (t_qual0[18] | (t_qual0[19] | t_qual0[20]))))) | ((((t_qual0[21] | t_qual0[22]) | (t_qual0[23] | (t_qual0[24] | t_qual0[25]))) | ((t_qual0[26] | t_qual0[27]) | (t_qual0[28] | (t_qual0[29] | t_qual0[30])))) | (((t_qual0[31] | t_qual0[32]) | (t_qual0[33] | (t_qual0[34] | t_qual0[35]))) | ((t_qual0[36] | (t_qual0[37] | t_qual0[38])) | (t_qual0[39] | (t_qual0[40] | t_qual0[41]))))));
     d.qual[1] = (((t_qual1[0] | t_qual1[1]) | (t_qual1[2] | t_qual1[3])) | ((t_qual1[4] | t_qual1[5]) | (t_qual1[6] | t_qual1[7])));
-    d.qual_n = (((((t_qual_n[0] | t_qual_n[1]) | (t_qual_n[2] | (t_qual_n[3] | t_qual_n[4]))) | ((t_qual_n[5] | t_qual_n[6]) | (t_qual_n[7] | (t_qual_n[8] | t_qual_n[9])))) | (((t_qual_n[10] | t_qual_n[11]) | (t_qual_n[12] | (t_qual_n[13] | t_qual_n[14]))) | ((t_qual_n[15] | t_qual_n[16]) | (t_qual_n[17] | (t_qual_n[18] | t_qual_n[19]))))) | ((((t_qual_n[20] | t_qual_n[21]) | (t_qual_n[22] | (t_qual_n[23] | t_qual_n[24]))) | ((t_qual_n[25] | t_qual_n[26]) | (t_qual_n[27] | (t_qual_n[28] | t_qual_n[29])))) | (((t_qual_n[30] | t_qual_n[31]) | (t_qual_n[32] | (t_qual_n[33] | t_qual_n[34]))) | ((t_qual_n[35] | (t_qual_n[36] | t_qual_n[37])) | (t_qual_n[38] | (t_qual_n[39] | t_qual_n[40]))))));
-    d.f_pd = ((((t_f_pd[0] | t_f_pd[1]) | (t_f_pd[2] | (t_f_pd[3] | t_f_pd[4]))) | ((t_f_pd[5] | t_f_pd[6]) | (t_f_pd[7] | (t_f_pd[8] | t_f_pd[9])))) | (((t_f_pd[10] | t_f_pd[11]) | (t_f_pd[12] | (t_f_pd[13] | t_f_pd[14]))) | ((t_f_pd[15] | t_f_pd[16]) | (t_f_pd[17] | (t_f_pd[18] | t_f_pd[19])))));
+    d.qual_n = (((((t_qual_n[0] | t_qual_n[1]) | (t_qual_n[2] | (t_qual_n[3] | t_qual_n[4]))) | ((t_qual_n[5] | t_qual_n[6]) | (t_qual_n[7] | (t_qual_n[8] | t_qual_n[9])))) | (((t_qual_n[10] | t_qual_n[11]) | (t_qual_n[12] | (t_qual_n[13] | t_qual_n[14]))) | ((t_qual_n[15] | (t_qual_n[16] | t_qual_n[17])) | (t_qual_n[18] | (t_qual_n[19] | t_qual_n[20]))))) | ((((t_qual_n[21] | t_qual_n[22]) | (t_qual_n[23] | (t_qual_n[24] | t_qual_n[25]))) | ((t_qual_n[26] | t_qual_n[27]) | (t_qual_n[28] | (t_qual_n[29] | t_qual_n[30])))) | (((t_qual_n[31] | t_qual_n[32]) | (t_qual_n[33] | (t_qual_n[34] | t_qual_n[35]))) | ((t_qual_n[36] | (t_qual_n[37] | t_qual_n[38])) | (t_qual_n[39] | (t_qual_n[40] | t_qual_n[41]))))));
+    d.f_pd = ((((t_f_pd[0] | (t_f_pd[1] | t_f_pd[2])) | (t_f_pd[3] | (t_f_pd[4] | t_f_pd[5]))) | ((t_f_pd[6] | (t_f_pd[7] | t_f_pd[8])) | (t_f_pd[9] | (t_f_pd[10] | t_f_pd[11])))) | (((t_f_pd[12] | (t_f_pd[13] | t_f_pd[14])) | (t_f_pd[15] | (t_f_pd[16] | t_f_pd[17]))) | ((t_f_pd[18] | (t_f_pd[19] | t_f_pd[20])) | ((t_f_pd[21] | t_f_pd[22]) | (t_f_pd[23] | t_f_pd[24])))));
     d.f_ps0 = ((t_f_ps0[0] | t_f_ps0[1]) | (t_f_ps0[2] | t_f_ps0[3]));
     d.f_ps1 = ((t_f_ps1[0] | t_f_ps1[1]) | (t_f_ps1[2] | t_f_ps1[3]));
     d.gdst_v = |t_gdst_v;
-    d.gdst = ((((((t_gdst[0] | (t_gdst[1] | t_gdst[2])) | ((t_gdst[3] | t_gdst[4]) | (t_gdst[5] | t_gdst[6]))) | ((t_gdst[7] | (t_gdst[8] | t_gdst[9])) | ((t_gdst[10] | t_gdst[11]) | (t_gdst[12] | t_gdst[13])))) | (((t_gdst[14] | (t_gdst[15] | t_gdst[16])) | ((t_gdst[17] | t_gdst[18]) | (t_gdst[19] | t_gdst[20]))) | (((t_gdst[21] | t_gdst[22]) | (t_gdst[23] | t_gdst[24])) | ((t_gdst[25] | t_gdst[26]) | (t_gdst[27] | t_gdst[28]))))) | ((((t_gdst[29] | (t_gdst[30] | t_gdst[31])) | ((t_gdst[32] | t_gdst[33]) | (t_gdst[34] | t_gdst[35]))) | (((t_gdst[36] | t_gdst[37]) | (t_gdst[38] | t_gdst[39])) | ((t_gdst[40] | t_gdst[41]) | (t_gdst[42] | t_gdst[43])))) | (((t_gdst[44] | (t_gdst[45] | t_gdst[46])) | ((t_gdst[47] | t_gdst[48]) | (t_gdst[49] | t_gdst[50]))) | (((t_gdst[51] | t_gdst[52]) | (t_gdst[53] | t_gdst[54])) | ((t_gdst[55] | t_gdst[56]) | (t_gdst[57] | t_gdst[58])))))) | (((((t_gdst[59] | (t_gdst[60] | t_gdst[61])) | ((t_gdst[62] | t_gdst[63]) | (t_gdst[64] | t_gdst[65]))) | ((t_gdst[66] | (t_gdst[67] | t_gdst[68])) | ((t_gdst[69] | t_gdst[70]) | (t_gdst[71] | t_gdst[72])))) | (((t_gdst[73] | (t_gdst[74] | t_gdst[75])) | ((t_gdst[76] | t_gdst[77]) | (t_gdst[78] | t_gdst[79]))) | (((t_gdst[80] | t_gdst[81]) | (t_gdst[82] | t_gdst[83])) | ((t_gdst[84] | t_gdst[85]) | (t_gdst[86] | t_gdst[87]))))) | ((((t_gdst[88] | (t_gdst[89] | t_gdst[90])) | ((t_gdst[91] | t_gdst[92]) | (t_gdst[93] | t_gdst[94]))) | (((t_gdst[95] | t_gdst[96]) | (t_gdst[97] | t_gdst[98])) | ((t_gdst[99] | t_gdst[100]) | (t_gdst[101] | t_gdst[102])))) | (((t_gdst[103] | (t_gdst[104] | t_gdst[105])) | ((t_gdst[106] | t_gdst[107]) | (t_gdst[108] | t_gdst[109]))) | (((t_gdst[110] | t_gdst[111]) | (t_gdst[112] | t_gdst[113])) | ((t_gdst[114] | t_gdst[115]) | (t_gdst[116] | t_gdst[117])))))));
-    d.imm[0] = ((((((t_imm0[0] | t_imm0[1]) | (t_imm0[2] | (t_imm0[3] | t_imm0[4]))) | ((t_imm0[5] | (t_imm0[6] | t_imm0[7])) | (t_imm0[8] | (t_imm0[9] | t_imm0[10])))) | (((t_imm0[11] | (t_imm0[12] | t_imm0[13])) | (t_imm0[14] | (t_imm0[15] | t_imm0[16]))) | ((t_imm0[17] | (t_imm0[18] | t_imm0[19])) | (t_imm0[20] | (t_imm0[21] | t_imm0[22]))))) | ((((t_imm0[23] | (t_imm0[24] | t_imm0[25])) | (t_imm0[26] | (t_imm0[27] | t_imm0[28]))) | ((t_imm0[29] | (t_imm0[30] | t_imm0[31])) | (t_imm0[32] | (t_imm0[33] | t_imm0[34])))) | (((t_imm0[35] | (t_imm0[36] | t_imm0[37])) | (t_imm0[38] | (t_imm0[39] | t_imm0[40]))) | ((t_imm0[41] | (t_imm0[42] | t_imm0[43])) | (t_imm0[44] | (t_imm0[45] | t_imm0[46])))))) | (((((t_imm0[47] | t_imm0[48]) | (t_imm0[49] | (t_imm0[50] | t_imm0[51]))) | ((t_imm0[52] | (t_imm0[53] | t_imm0[54])) | (t_imm0[55] | (t_imm0[56] | t_imm0[57])))) | (((t_imm0[58] | (t_imm0[59] | t_imm0[60])) | (t_imm0[61] | (t_imm0[62] | t_imm0[63]))) | ((t_imm0[64] | (t_imm0[65] | t_imm0[66])) | (t_imm0[67] | (t_imm0[68] | t_imm0[69]))))) | ((((t_imm0[70] | (t_imm0[71] | t_imm0[72])) | (t_imm0[73] | (t_imm0[74] | t_imm0[75]))) | ((t_imm0[76] | (t_imm0[77] | t_imm0[78])) | (t_imm0[79] | (t_imm0[80] | t_imm0[81])))) | (((t_imm0[82] | (t_imm0[83] | t_imm0[84])) | (t_imm0[85] | (t_imm0[86] | t_imm0[87]))) | ((t_imm0[88] | (t_imm0[89] | t_imm0[90])) | (t_imm0[91] | (t_imm0[92] | t_imm0[93])))))));
-    d.imm_n = ((((((t_imm_n[0] | t_imm_n[1]) | (t_imm_n[2] | (t_imm_n[3] | t_imm_n[4]))) | ((t_imm_n[5] | (t_imm_n[6] | t_imm_n[7])) | (t_imm_n[8] | (t_imm_n[9] | t_imm_n[10])))) | (((t_imm_n[11] | (t_imm_n[12] | t_imm_n[13])) | (t_imm_n[14] | (t_imm_n[15] | t_imm_n[16]))) | ((t_imm_n[17] | (t_imm_n[18] | t_imm_n[19])) | (t_imm_n[20] | (t_imm_n[21] | t_imm_n[22]))))) | ((((t_imm_n[23] | (t_imm_n[24] | t_imm_n[25])) | (t_imm_n[26] | (t_imm_n[27] | t_imm_n[28]))) | ((t_imm_n[29] | (t_imm_n[30] | t_imm_n[31])) | (t_imm_n[32] | (t_imm_n[33] | t_imm_n[34])))) | (((t_imm_n[35] | (t_imm_n[36] | t_imm_n[37])) | (t_imm_n[38] | (t_imm_n[39] | t_imm_n[40]))) | ((t_imm_n[41] | (t_imm_n[42] | t_imm_n[43])) | (t_imm_n[44] | (t_imm_n[45] | t_imm_n[46])))))) | (((((t_imm_n[47] | t_imm_n[48]) | (t_imm_n[49] | (t_imm_n[50] | t_imm_n[51]))) | ((t_imm_n[52] | (t_imm_n[53] | t_imm_n[54])) | (t_imm_n[55] | (t_imm_n[56] | t_imm_n[57])))) | (((t_imm_n[58] | (t_imm_n[59] | t_imm_n[60])) | (t_imm_n[61] | (t_imm_n[62] | t_imm_n[63]))) | ((t_imm_n[64] | (t_imm_n[65] | t_imm_n[66])) | (t_imm_n[67] | (t_imm_n[68] | t_imm_n[69]))))) | ((((t_imm_n[70] | (t_imm_n[71] | t_imm_n[72])) | (t_imm_n[73] | (t_imm_n[74] | t_imm_n[75]))) | ((t_imm_n[76] | (t_imm_n[77] | t_imm_n[78])) | (t_imm_n[79] | (t_imm_n[80] | t_imm_n[81])))) | (((t_imm_n[82] | (t_imm_n[83] | t_imm_n[84])) | (t_imm_n[85] | (t_imm_n[86] | t_imm_n[87]))) | ((t_imm_n[88] | (t_imm_n[89] | t_imm_n[90])) | (t_imm_n[91] | (t_imm_n[92] | t_imm_n[93])))))));
-    d.f_rd = ((((((t_f_rd[0] | (t_f_rd[1] | t_f_rd[2])) | (t_f_rd[3] | (t_f_rd[4] | t_f_rd[5]))) | ((t_f_rd[6] | (t_f_rd[7] | t_f_rd[8])) | ((t_f_rd[9] | t_f_rd[10]) | (t_f_rd[11] | t_f_rd[12])))) | (((t_f_rd[13] | (t_f_rd[14] | t_f_rd[15])) | ((t_f_rd[16] | t_f_rd[17]) | (t_f_rd[18] | t_f_rd[19]))) | ((t_f_rd[20] | (t_f_rd[21] | t_f_rd[22])) | ((t_f_rd[23] | t_f_rd[24]) | (t_f_rd[25] | t_f_rd[26]))))) | ((((t_f_rd[27] | (t_f_rd[28] | t_f_rd[29])) | (t_f_rd[30] | (t_f_rd[31] | t_f_rd[32]))) | ((t_f_rd[33] | (t_f_rd[34] | t_f_rd[35])) | ((t_f_rd[36] | t_f_rd[37]) | (t_f_rd[38] | t_f_rd[39])))) | (((t_f_rd[40] | (t_f_rd[41] | t_f_rd[42])) | ((t_f_rd[43] | t_f_rd[44]) | (t_f_rd[45] | t_f_rd[46]))) | ((t_f_rd[47] | (t_f_rd[48] | t_f_rd[49])) | ((t_f_rd[50] | t_f_rd[51]) | (t_f_rd[52] | t_f_rd[53])))))) | (((((t_f_rd[54] | (t_f_rd[55] | t_f_rd[56])) | (t_f_rd[57] | (t_f_rd[58] | t_f_rd[59]))) | ((t_f_rd[60] | (t_f_rd[61] | t_f_rd[62])) | ((t_f_rd[63] | t_f_rd[64]) | (t_f_rd[65] | t_f_rd[66])))) | (((t_f_rd[67] | (t_f_rd[68] | t_f_rd[69])) | ((t_f_rd[70] | t_f_rd[71]) | (t_f_rd[72] | t_f_rd[73]))) | ((t_f_rd[74] | (t_f_rd[75] | t_f_rd[76])) | ((t_f_rd[77] | t_f_rd[78]) | (t_f_rd[79] | t_f_rd[80]))))) | ((((t_f_rd[81] | (t_f_rd[82] | t_f_rd[83])) | ((t_f_rd[84] | t_f_rd[85]) | (t_f_rd[86] | t_f_rd[87]))) | ((t_f_rd[88] | (t_f_rd[89] | t_f_rd[90])) | ((t_f_rd[91] | t_f_rd[92]) | (t_f_rd[93] | t_f_rd[94])))) | (((t_f_rd[95] | (t_f_rd[96] | t_f_rd[97])) | ((t_f_rd[98] | t_f_rd[99]) | (t_f_rd[100] | t_f_rd[101]))) | ((t_f_rd[102] | (t_f_rd[103] | t_f_rd[104])) | ((t_f_rd[105] | t_f_rd[106]) | (t_f_rd[107] | t_f_rd[108])))))));
-    d.f_imm = ((((t_f_imm[0] | t_f_imm[1]) | (t_f_imm[2] | (t_f_imm[3] | t_f_imm[4]))) | ((t_f_imm[5] | (t_f_imm[6] | t_f_imm[7])) | (t_f_imm[8] | (t_f_imm[9] | t_f_imm[10])))) | (((t_f_imm[11] | t_f_imm[12]) | (t_f_imm[13] | (t_f_imm[14] | t_f_imm[15]))) | ((t_f_imm[16] | (t_f_imm[17] | t_f_imm[18])) | (t_f_imm[19] | (t_f_imm[20] | t_f_imm[21])))));
+    d.gdst = (((((((t_gdst[0] | t_gdst[1]) | (t_gdst[2] | t_gdst[3])) | ((t_gdst[4] | t_gdst[5]) | (t_gdst[6] | t_gdst[7]))) | (((t_gdst[8] | t_gdst[9]) | (t_gdst[10] | t_gdst[11])) | ((t_gdst[12] | t_gdst[13]) | (t_gdst[14] | (t_gdst[15] | t_gdst[16]))))) | ((((t_gdst[17] | t_gdst[18]) | (t_gdst[19] | t_gdst[20])) | ((t_gdst[21] | t_gdst[22]) | (t_gdst[23] | t_gdst[24]))) | (((t_gdst[25] | t_gdst[26]) | (t_gdst[27] | t_gdst[28])) | ((t_gdst[29] | t_gdst[30]) | (t_gdst[31] | (t_gdst[32] | t_gdst[33])))))) | (((((t_gdst[34] | t_gdst[35]) | (t_gdst[36] | t_gdst[37])) | ((t_gdst[38] | t_gdst[39]) | (t_gdst[40] | t_gdst[41]))) | (((t_gdst[42] | t_gdst[43]) | (t_gdst[44] | t_gdst[45])) | ((t_gdst[46] | t_gdst[47]) | (t_gdst[48] | (t_gdst[49] | t_gdst[50]))))) | ((((t_gdst[51] | t_gdst[52]) | (t_gdst[53] | t_gdst[54])) | ((t_gdst[55] | t_gdst[56]) | (t_gdst[57] | (t_gdst[58] | t_gdst[59])))) | (((t_gdst[60] | t_gdst[61]) | (t_gdst[62] | t_gdst[63])) | ((t_gdst[64] | t_gdst[65]) | (t_gdst[66] | (t_gdst[67] | t_gdst[68]))))))) | ((((((t_gdst[69] | t_gdst[70]) | (t_gdst[71] | t_gdst[72])) | ((t_gdst[73] | t_gdst[74]) | (t_gdst[75] | t_gdst[76]))) | (((t_gdst[77] | t_gdst[78]) | (t_gdst[79] | t_gdst[80])) | ((t_gdst[81] | t_gdst[82]) | (t_gdst[83] | (t_gdst[84] | t_gdst[85]))))) | ((((t_gdst[86] | t_gdst[87]) | (t_gdst[88] | t_gdst[89])) | ((t_gdst[90] | t_gdst[91]) | (t_gdst[92] | (t_gdst[93] | t_gdst[94])))) | (((t_gdst[95] | t_gdst[96]) | (t_gdst[97] | t_gdst[98])) | ((t_gdst[99] | t_gdst[100]) | (t_gdst[101] | (t_gdst[102] | t_gdst[103])))))) | (((((t_gdst[104] | t_gdst[105]) | (t_gdst[106] | t_gdst[107])) | ((t_gdst[108] | t_gdst[109]) | (t_gdst[110] | t_gdst[111]))) | (((t_gdst[112] | t_gdst[113]) | (t_gdst[114] | t_gdst[115])) | ((t_gdst[116] | t_gdst[117]) | (t_gdst[118] | (t_gdst[119] | t_gdst[120]))))) | ((((t_gdst[121] | t_gdst[122]) | (t_gdst[123] | t_gdst[124])) | ((t_gdst[125] | t_gdst[126]) | (t_gdst[127] | (t_gdst[128] | t_gdst[129])))) | (((t_gdst[130] | t_gdst[131]) | (t_gdst[132] | t_gdst[133])) | ((t_gdst[134] | t_gdst[135]) | (t_gdst[136] | (t_gdst[137] | t_gdst[138]))))))));
+    d.imm[0] = ((((((t_imm0[0] | (t_imm0[1] | t_imm0[2])) | (t_imm0[3] | (t_imm0[4] | t_imm0[5]))) | ((t_imm0[6] | (t_imm0[7] | t_imm0[8])) | (t_imm0[9] | (t_imm0[10] | t_imm0[11])))) | (((t_imm0[12] | (t_imm0[13] | t_imm0[14])) | (t_imm0[15] | (t_imm0[16] | t_imm0[17]))) | ((t_imm0[18] | (t_imm0[19] | t_imm0[20])) | (t_imm0[21] | (t_imm0[22] | t_imm0[23]))))) | ((((t_imm0[24] | (t_imm0[25] | t_imm0[26])) | (t_imm0[27] | (t_imm0[28] | t_imm0[29]))) | ((t_imm0[30] | (t_imm0[31] | t_imm0[32])) | (t_imm0[33] | (t_imm0[34] | t_imm0[35])))) | (((t_imm0[36] | (t_imm0[37] | t_imm0[38])) | (t_imm0[39] | (t_imm0[40] | t_imm0[41]))) | ((t_imm0[42] | (t_imm0[43] | t_imm0[44])) | ((t_imm0[45] | t_imm0[46]) | (t_imm0[47] | t_imm0[48])))))) | (((((t_imm0[49] | (t_imm0[50] | t_imm0[51])) | (t_imm0[52] | (t_imm0[53] | t_imm0[54]))) | ((t_imm0[55] | (t_imm0[56] | t_imm0[57])) | (t_imm0[58] | (t_imm0[59] | t_imm0[60])))) | (((t_imm0[61] | (t_imm0[62] | t_imm0[63])) | (t_imm0[64] | (t_imm0[65] | t_imm0[66]))) | ((t_imm0[67] | (t_imm0[68] | t_imm0[69])) | ((t_imm0[70] | t_imm0[71]) | (t_imm0[72] | t_imm0[73]))))) | ((((t_imm0[74] | (t_imm0[75] | t_imm0[76])) | (t_imm0[77] | (t_imm0[78] | t_imm0[79]))) | ((t_imm0[80] | (t_imm0[81] | t_imm0[82])) | (t_imm0[83] | (t_imm0[84] | t_imm0[85])))) | (((t_imm0[86] | (t_imm0[87] | t_imm0[88])) | (t_imm0[89] | (t_imm0[90] | t_imm0[91]))) | ((t_imm0[92] | (t_imm0[93] | t_imm0[94])) | ((t_imm0[95] | t_imm0[96]) | (t_imm0[97] | t_imm0[98])))))));
+    d.imm_n = ((((((t_imm_n[0] | (t_imm_n[1] | t_imm_n[2])) | (t_imm_n[3] | (t_imm_n[4] | t_imm_n[5]))) | ((t_imm_n[6] | (t_imm_n[7] | t_imm_n[8])) | (t_imm_n[9] | (t_imm_n[10] | t_imm_n[11])))) | (((t_imm_n[12] | (t_imm_n[13] | t_imm_n[14])) | (t_imm_n[15] | (t_imm_n[16] | t_imm_n[17]))) | ((t_imm_n[18] | (t_imm_n[19] | t_imm_n[20])) | (t_imm_n[21] | (t_imm_n[22] | t_imm_n[23]))))) | ((((t_imm_n[24] | (t_imm_n[25] | t_imm_n[26])) | (t_imm_n[27] | (t_imm_n[28] | t_imm_n[29]))) | ((t_imm_n[30] | (t_imm_n[31] | t_imm_n[32])) | (t_imm_n[33] | (t_imm_n[34] | t_imm_n[35])))) | (((t_imm_n[36] | (t_imm_n[37] | t_imm_n[38])) | (t_imm_n[39] | (t_imm_n[40] | t_imm_n[41]))) | ((t_imm_n[42] | (t_imm_n[43] | t_imm_n[44])) | ((t_imm_n[45] | t_imm_n[46]) | (t_imm_n[47] | t_imm_n[48])))))) | (((((t_imm_n[49] | (t_imm_n[50] | t_imm_n[51])) | (t_imm_n[52] | (t_imm_n[53] | t_imm_n[54]))) | ((t_imm_n[55] | (t_imm_n[56] | t_imm_n[57])) | (t_imm_n[58] | (t_imm_n[59] | t_imm_n[60])))) | (((t_imm_n[61] | (t_imm_n[62] | t_imm_n[63])) | (t_imm_n[64] | (t_imm_n[65] | t_imm_n[66]))) | ((t_imm_n[67] | (t_imm_n[68] | t_imm_n[69])) | ((t_imm_n[70] | t_imm_n[71]) | (t_imm_n[72] | t_imm_n[73]))))) | ((((t_imm_n[74] | (t_imm_n[75] | t_imm_n[76])) | (t_imm_n[77] | (t_imm_n[78] | t_imm_n[79]))) | ((t_imm_n[80] | (t_imm_n[81] | t_imm_n[82])) | (t_imm_n[83] | (t_imm_n[84] | t_imm_n[85])))) | (((t_imm_n[86] | (t_imm_n[87] | t_imm_n[88])) | (t_imm_n[89] | (t_imm_n[90] | t_imm_n[91]))) | ((t_imm_n[92] | (t_imm_n[93] | t_imm_n[94])) | ((t_imm_n[95] | t_imm_n[96]) | (t_imm_n[97] | t_imm_n[98])))))));
+    d.f_rd = (((((((t_f_rd[0] | t_f_rd[1]) | (t_f_rd[2] | t_f_rd[3])) | ((t_f_rd[4] | t_f_rd[5]) | (t_f_rd[6] | t_f_rd[7]))) | (((t_f_rd[8] | t_f_rd[9]) | (t_f_rd[10] | t_f_rd[11])) | ((t_f_rd[12] | t_f_rd[13]) | (t_f_rd[14] | t_f_rd[15])))) | ((((t_f_rd[16] | t_f_rd[17]) | (t_f_rd[18] | t_f_rd[19])) | ((t_f_rd[20] | t_f_rd[21]) | (t_f_rd[22] | t_f_rd[23]))) | (((t_f_rd[24] | t_f_rd[25]) | (t_f_rd[26] | t_f_rd[27])) | ((t_f_rd[28] | t_f_rd[29]) | (t_f_rd[30] | t_f_rd[31]))))) | (((((t_f_rd[32] | t_f_rd[33]) | (t_f_rd[34] | t_f_rd[35])) | ((t_f_rd[36] | t_f_rd[37]) | (t_f_rd[38] | t_f_rd[39]))) | (((t_f_rd[40] | t_f_rd[41]) | (t_f_rd[42] | t_f_rd[43])) | ((t_f_rd[44] | t_f_rd[45]) | (t_f_rd[46] | t_f_rd[47])))) | ((((t_f_rd[48] | t_f_rd[49]) | (t_f_rd[50] | t_f_rd[51])) | ((t_f_rd[52] | t_f_rd[53]) | (t_f_rd[54] | t_f_rd[55]))) | (((t_f_rd[56] | t_f_rd[57]) | (t_f_rd[58] | t_f_rd[59])) | ((t_f_rd[60] | t_f_rd[61]) | (t_f_rd[62] | (t_f_rd[63] | t_f_rd[64]))))))) | ((((((t_f_rd[65] | t_f_rd[66]) | (t_f_rd[67] | t_f_rd[68])) | ((t_f_rd[69] | t_f_rd[70]) | (t_f_rd[71] | t_f_rd[72]))) | (((t_f_rd[73] | t_f_rd[74]) | (t_f_rd[75] | t_f_rd[76])) | ((t_f_rd[77] | t_f_rd[78]) | (t_f_rd[79] | t_f_rd[80])))) | ((((t_f_rd[81] | t_f_rd[82]) | (t_f_rd[83] | t_f_rd[84])) | ((t_f_rd[85] | t_f_rd[86]) | (t_f_rd[87] | t_f_rd[88]))) | (((t_f_rd[89] | t_f_rd[90]) | (t_f_rd[91] | t_f_rd[92])) | ((t_f_rd[93] | t_f_rd[94]) | (t_f_rd[95] | t_f_rd[96]))))) | (((((t_f_rd[97] | t_f_rd[98]) | (t_f_rd[99] | t_f_rd[100])) | ((t_f_rd[101] | t_f_rd[102]) | (t_f_rd[103] | t_f_rd[104]))) | (((t_f_rd[105] | t_f_rd[106]) | (t_f_rd[107] | t_f_rd[108])) | ((t_f_rd[109] | t_f_rd[110]) | (t_f_rd[111] | t_f_rd[112])))) | ((((t_f_rd[113] | t_f_rd[114]) | (t_f_rd[115] | t_f_rd[116])) | ((t_f_rd[117] | t_f_rd[118]) | (t_f_rd[119] | t_f_rd[120]))) | (((t_f_rd[121] | t_f_rd[122]) | (t_f_rd[123] | t_f_rd[124])) | ((t_f_rd[125] | t_f_rd[126]) | (t_f_rd[127] | (t_f_rd[128] | t_f_rd[129]))))))));
+    d.f_imm = ((((t_f_imm[0] | (t_f_imm[1] | t_f_imm[2])) | (t_f_imm[3] | (t_f_imm[4] | t_f_imm[5]))) | ((t_f_imm[6] | (t_f_imm[7] | t_f_imm[8])) | ((t_f_imm[9] | t_f_imm[10]) | (t_f_imm[11] | t_f_imm[12])))) | (((t_f_imm[13] | (t_f_imm[14] | t_f_imm[15])) | ((t_f_imm[16] | t_f_imm[17]) | (t_f_imm[18] | t_f_imm[19]))) | ((t_f_imm[20] | (t_f_imm[21] | t_f_imm[22])) | ((t_f_imm[23] | t_f_imm[24]) | (t_f_imm[25] | t_f_imm[26])))));
     d.f_sel = (((t_f_sel[0] | t_f_sel[1]) | (t_f_sel[2] | t_f_sel[3])) | ((t_f_sel[4] | t_f_sel[5]) | (t_f_sel[6] | t_f_sel[7])));
-    d.gin[0] = ((((((t_gin0[0] | (t_gin0[1] | t_gin0[2])) | ((t_gin0[3] | t_gin0[4]) | (t_gin0[5] | t_gin0[6]))) | (((t_gin0[7] | t_gin0[8]) | (t_gin0[9] | t_gin0[10])) | ((t_gin0[11] | t_gin0[12]) | (t_gin0[13] | t_gin0[14])))) | (((t_gin0[15] | (t_gin0[16] | t_gin0[17])) | ((t_gin0[18] | t_gin0[19]) | (t_gin0[20] | t_gin0[21]))) | (((t_gin0[22] | t_gin0[23]) | (t_gin0[24] | t_gin0[25])) | ((t_gin0[26] | t_gin0[27]) | (t_gin0[28] | t_gin0[29]))))) | ((((t_gin0[30] | (t_gin0[31] | t_gin0[32])) | ((t_gin0[33] | t_gin0[34]) | (t_gin0[35] | t_gin0[36]))) | (((t_gin0[37] | t_gin0[38]) | (t_gin0[39] | t_gin0[40])) | ((t_gin0[41] | t_gin0[42]) | (t_gin0[43] | t_gin0[44])))) | (((t_gin0[45] | (t_gin0[46] | t_gin0[47])) | ((t_gin0[48] | t_gin0[49]) | (t_gin0[50] | t_gin0[51]))) | (((t_gin0[52] | t_gin0[53]) | (t_gin0[54] | t_gin0[55])) | ((t_gin0[56] | t_gin0[57]) | (t_gin0[58] | t_gin0[59])))))) | (((((t_gin0[60] | (t_gin0[61] | t_gin0[62])) | ((t_gin0[63] | t_gin0[64]) | (t_gin0[65] | t_gin0[66]))) | (((t_gin0[67] | t_gin0[68]) | (t_gin0[69] | t_gin0[70])) | ((t_gin0[71] | t_gin0[72]) | (t_gin0[73] | t_gin0[74])))) | (((t_gin0[75] | (t_gin0[76] | t_gin0[77])) | ((t_gin0[78] | t_gin0[79]) | (t_gin0[80] | t_gin0[81]))) | (((t_gin0[82] | t_gin0[83]) | (t_gin0[84] | t_gin0[85])) | ((t_gin0[86] | t_gin0[87]) | (t_gin0[88] | t_gin0[89]))))) | ((((t_gin0[90] | (t_gin0[91] | t_gin0[92])) | ((t_gin0[93] | t_gin0[94]) | (t_gin0[95] | t_gin0[96]))) | (((t_gin0[97] | t_gin0[98]) | (t_gin0[99] | t_gin0[100])) | ((t_gin0[101] | t_gin0[102]) | (t_gin0[103] | t_gin0[104])))) | ((((t_gin0[105] | t_gin0[106]) | (t_gin0[107] | t_gin0[108])) | ((t_gin0[109] | t_gin0[110]) | (t_gin0[111] | t_gin0[112]))) | (((t_gin0[113] | t_gin0[114]) | (t_gin0[115] | t_gin0[116])) | ((t_gin0[117] | t_gin0[118]) | (t_gin0[119] | t_gin0[120])))))));
-    d.gin_n = ((((((t_gin_n[0] | (t_gin_n[1] | t_gin_n[2])) | ((t_gin_n[3] | t_gin_n[4]) | (t_gin_n[5] | t_gin_n[6]))) | (((t_gin_n[7] | t_gin_n[8]) | (t_gin_n[9] | t_gin_n[10])) | ((t_gin_n[11] | t_gin_n[12]) | (t_gin_n[13] | t_gin_n[14])))) | (((t_gin_n[15] | (t_gin_n[16] | t_gin_n[17])) | ((t_gin_n[18] | t_gin_n[19]) | (t_gin_n[20] | t_gin_n[21]))) | (((t_gin_n[22] | t_gin_n[23]) | (t_gin_n[24] | t_gin_n[25])) | ((t_gin_n[26] | t_gin_n[27]) | (t_gin_n[28] | t_gin_n[29]))))) | ((((t_gin_n[30] | (t_gin_n[31] | t_gin_n[32])) | ((t_gin_n[33] | t_gin_n[34]) | (t_gin_n[35] | t_gin_n[36]))) | (((t_gin_n[37] | t_gin_n[38]) | (t_gin_n[39] | t_gin_n[40])) | ((t_gin_n[41] | t_gin_n[42]) | (t_gin_n[43] | t_gin_n[44])))) | (((t_gin_n[45] | (t_gin_n[46] | t_gin_n[47])) | ((t_gin_n[48] | t_gin_n[49]) | (t_gin_n[50] | t_gin_n[51]))) | (((t_gin_n[52] | t_gin_n[53]) | (t_gin_n[54] | t_gin_n[55])) | ((t_gin_n[56] | t_gin_n[57]) | (t_gin_n[58] | t_gin_n[59])))))) | (((((t_gin_n[60] | (t_gin_n[61] | t_gin_n[62])) | ((t_gin_n[63] | t_gin_n[64]) | (t_gin_n[65] | t_gin_n[66]))) | (((t_gin_n[67] | t_gin_n[68]) | (t_gin_n[69] | t_gin_n[70])) | ((t_gin_n[71] | t_gin_n[72]) | (t_gin_n[73] | t_gin_n[74])))) | (((t_gin_n[75] | (t_gin_n[76] | t_gin_n[77])) | ((t_gin_n[78] | t_gin_n[79]) | (t_gin_n[80] | t_gin_n[81]))) | (((t_gin_n[82] | t_gin_n[83]) | (t_gin_n[84] | t_gin_n[85])) | ((t_gin_n[86] | t_gin_n[87]) | (t_gin_n[88] | t_gin_n[89]))))) | ((((t_gin_n[90] | (t_gin_n[91] | t_gin_n[92])) | ((t_gin_n[93] | t_gin_n[94]) | (t_gin_n[95] | t_gin_n[96]))) | (((t_gin_n[97] | t_gin_n[98]) | (t_gin_n[99] | t_gin_n[100])) | ((t_gin_n[101] | t_gin_n[102]) | (t_gin_n[103] | t_gin_n[104])))) | ((((t_gin_n[105] | t_gin_n[106]) | (t_gin_n[107] | t_gin_n[108])) | ((t_gin_n[109] | t_gin_n[110]) | (t_gin_n[111] | t_gin_n[112]))) | (((t_gin_n[113] | t_gin_n[114]) | (t_gin_n[115] | t_gin_n[116])) | ((t_gin_n[117] | t_gin_n[118]) | (t_gin_n[119] | t_gin_n[120])))))));
+    d.gin[0] = (((((((t_gin0[0] | t_gin0[1]) | (t_gin0[2] | t_gin0[3])) | ((t_gin0[4] | t_gin0[5]) | (t_gin0[6] | t_gin0[7]))) | (((t_gin0[8] | t_gin0[9]) | (t_gin0[10] | t_gin0[11])) | ((t_gin0[12] | t_gin0[13]) | (t_gin0[14] | (t_gin0[15] | t_gin0[16]))))) | ((((t_gin0[17] | t_gin0[18]) | (t_gin0[19] | t_gin0[20])) | ((t_gin0[21] | t_gin0[22]) | (t_gin0[23] | (t_gin0[24] | t_gin0[25])))) | (((t_gin0[26] | t_gin0[27]) | (t_gin0[28] | t_gin0[29])) | ((t_gin0[30] | t_gin0[31]) | (t_gin0[32] | (t_gin0[33] | t_gin0[34])))))) | (((((t_gin0[35] | t_gin0[36]) | (t_gin0[37] | t_gin0[38])) | ((t_gin0[39] | t_gin0[40]) | (t_gin0[41] | (t_gin0[42] | t_gin0[43])))) | (((t_gin0[44] | t_gin0[45]) | (t_gin0[46] | t_gin0[47])) | ((t_gin0[48] | t_gin0[49]) | (t_gin0[50] | (t_gin0[51] | t_gin0[52]))))) | ((((t_gin0[53] | t_gin0[54]) | (t_gin0[55] | t_gin0[56])) | ((t_gin0[57] | t_gin0[58]) | (t_gin0[59] | (t_gin0[60] | t_gin0[61])))) | (((t_gin0[62] | t_gin0[63]) | (t_gin0[64] | t_gin0[65])) | ((t_gin0[66] | t_gin0[67]) | (t_gin0[68] | (t_gin0[69] | t_gin0[70]))))))) | ((((((t_gin0[71] | t_gin0[72]) | (t_gin0[73] | t_gin0[74])) | ((t_gin0[75] | t_gin0[76]) | (t_gin0[77] | t_gin0[78]))) | (((t_gin0[79] | t_gin0[80]) | (t_gin0[81] | t_gin0[82])) | ((t_gin0[83] | t_gin0[84]) | (t_gin0[85] | (t_gin0[86] | t_gin0[87]))))) | ((((t_gin0[88] | t_gin0[89]) | (t_gin0[90] | t_gin0[91])) | ((t_gin0[92] | t_gin0[93]) | (t_gin0[94] | (t_gin0[95] | t_gin0[96])))) | (((t_gin0[97] | t_gin0[98]) | (t_gin0[99] | t_gin0[100])) | ((t_gin0[101] | t_gin0[102]) | (t_gin0[103] | (t_gin0[104] | t_gin0[105])))))) | (((((t_gin0[106] | t_gin0[107]) | (t_gin0[108] | t_gin0[109])) | ((t_gin0[110] | t_gin0[111]) | (t_gin0[112] | (t_gin0[113] | t_gin0[114])))) | (((t_gin0[115] | t_gin0[116]) | (t_gin0[117] | t_gin0[118])) | ((t_gin0[119] | t_gin0[120]) | (t_gin0[121] | (t_gin0[122] | t_gin0[123]))))) | ((((t_gin0[124] | t_gin0[125]) | (t_gin0[126] | t_gin0[127])) | ((t_gin0[128] | t_gin0[129]) | (t_gin0[130] | (t_gin0[131] | t_gin0[132])))) | (((t_gin0[133] | t_gin0[134]) | (t_gin0[135] | t_gin0[136])) | ((t_gin0[137] | t_gin0[138]) | (t_gin0[139] | (t_gin0[140] | t_gin0[141]))))))));
+    d.gin_n = (((((((t_gin_n[0] | t_gin_n[1]) | (t_gin_n[2] | t_gin_n[3])) | ((t_gin_n[4] | t_gin_n[5]) | (t_gin_n[6] | t_gin_n[7]))) | (((t_gin_n[8] | t_gin_n[9]) | (t_gin_n[10] | t_gin_n[11])) | ((t_gin_n[12] | t_gin_n[13]) | (t_gin_n[14] | (t_gin_n[15] | t_gin_n[16]))))) | ((((t_gin_n[17] | t_gin_n[18]) | (t_gin_n[19] | t_gin_n[20])) | ((t_gin_n[21] | t_gin_n[22]) | (t_gin_n[23] | (t_gin_n[24] | t_gin_n[25])))) | (((t_gin_n[26] | t_gin_n[27]) | (t_gin_n[28] | t_gin_n[29])) | ((t_gin_n[30] | t_gin_n[31]) | (t_gin_n[32] | (t_gin_n[33] | t_gin_n[34])))))) | (((((t_gin_n[35] | t_gin_n[36]) | (t_gin_n[37] | t_gin_n[38])) | ((t_gin_n[39] | t_gin_n[40]) | (t_gin_n[41] | (t_gin_n[42] | t_gin_n[43])))) | (((t_gin_n[44] | t_gin_n[45]) | (t_gin_n[46] | t_gin_n[47])) | ((t_gin_n[48] | t_gin_n[49]) | (t_gin_n[50] | (t_gin_n[51] | t_gin_n[52]))))) | ((((t_gin_n[53] | t_gin_n[54]) | (t_gin_n[55] | t_gin_n[56])) | ((t_gin_n[57] | t_gin_n[58]) | (t_gin_n[59] | (t_gin_n[60] | t_gin_n[61])))) | (((t_gin_n[62] | t_gin_n[63]) | (t_gin_n[64] | t_gin_n[65])) | ((t_gin_n[66] | t_gin_n[67]) | (t_gin_n[68] | (t_gin_n[69] | t_gin_n[70]))))))) | ((((((t_gin_n[71] | t_gin_n[72]) | (t_gin_n[73] | t_gin_n[74])) | ((t_gin_n[75] | t_gin_n[76]) | (t_gin_n[77] | t_gin_n[78]))) | (((t_gin_n[79] | t_gin_n[80]) | (t_gin_n[81] | t_gin_n[82])) | ((t_gin_n[83] | t_gin_n[84]) | (t_gin_n[85] | (t_gin_n[86] | t_gin_n[87]))))) | ((((t_gin_n[88] | t_gin_n[89]) | (t_gin_n[90] | t_gin_n[91])) | ((t_gin_n[92] | t_gin_n[93]) | (t_gin_n[94] | (t_gin_n[95] | t_gin_n[96])))) | (((t_gin_n[97] | t_gin_n[98]) | (t_gin_n[99] | t_gin_n[100])) | ((t_gin_n[101] | t_gin_n[102]) | (t_gin_n[103] | (t_gin_n[104] | t_gin_n[105])))))) | (((((t_gin_n[106] | t_gin_n[107]) | (t_gin_n[108] | t_gin_n[109])) | ((t_gin_n[110] | t_gin_n[111]) | (t_gin_n[112] | (t_gin_n[113] | t_gin_n[114])))) | (((t_gin_n[115] | t_gin_n[116]) | (t_gin_n[117] | t_gin_n[118])) | ((t_gin_n[119] | t_gin_n[120]) | (t_gin_n[121] | (t_gin_n[122] | t_gin_n[123]))))) | ((((t_gin_n[124] | t_gin_n[125]) | (t_gin_n[126] | t_gin_n[127])) | ((t_gin_n[128] | t_gin_n[129]) | (t_gin_n[130] | (t_gin_n[131] | t_gin_n[132])))) | (((t_gin_n[133] | t_gin_n[134]) | (t_gin_n[135] | t_gin_n[136])) | ((t_gin_n[137] | t_gin_n[138]) | (t_gin_n[139] | (t_gin_n[140] | t_gin_n[141]))))))));
     d.f_rdata = ((((t_f_rdata[0] | t_f_rdata[1]) | (t_f_rdata[2] | (t_f_rdata[3] | t_f_rdata[4]))) | ((t_f_rdata[5] | (t_f_rdata[6] | t_f_rdata[7])) | (t_f_rdata[8] | (t_f_rdata[9] | t_f_rdata[10])))) | (((t_f_rdata[11] | (t_f_rdata[12] | t_f_rdata[13])) | (t_f_rdata[14] | (t_f_rdata[15] | t_f_rdata[16]))) | ((t_f_rdata[17] | (t_f_rdata[18] | t_f_rdata[19])) | (t_f_rdata[20] | (t_f_rdata[21] | t_f_rdata[22])))));
     d.f_rbase = (((((t_f_rbase[0] | t_f_rbase[1]) | (t_f_rbase[2] | (t_f_rbase[3] | t_f_rbase[4]))) | ((t_f_rbase[5] | t_f_rbase[6]) | (t_f_rbase[7] | (t_f_rbase[8] | t_f_rbase[9])))) | (((t_f_rbase[10] | t_f_rbase[11]) | (t_f_rbase[12] | (t_f_rbase[13] | t_f_rbase[14]))) | ((t_f_rbase[15] | (t_f_rbase[16] | t_f_rbase[17])) | (t_f_rbase[18] | (t_f_rbase[19] | t_f_rbase[20]))))) | ((((t_f_rbase[21] | t_f_rbase[22]) | (t_f_rbase[23] | (t_f_rbase[24] | t_f_rbase[25]))) | ((t_f_rbase[26] | t_f_rbase[27]) | (t_f_rbase[28] | (t_f_rbase[29] | t_f_rbase[30])))) | (((t_f_rbase[31] | t_f_rbase[32]) | (t_f_rbase[33] | (t_f_rbase[34] | t_f_rbase[35]))) | ((t_f_rbase[36] | (t_f_rbase[37] | t_f_rbase[38])) | (t_f_rbase[39] | (t_f_rbase[40] | t_f_rbase[41]))))));
     d.f_off = (((t_f_off[0] | (t_f_off[1] | t_f_off[2])) | ((t_f_off[3] | t_f_off[4]) | (t_f_off[5] | t_f_off[6]))) | (((t_f_off[7] | t_f_off[8]) | (t_f_off[9] | t_f_off[10])) | ((t_f_off[11] | t_f_off[12]) | (t_f_off[13] | t_f_off[14]))));
-    d.gin[1] = ((((((t_gin1[0] | t_gin1[1]) | (t_gin1[2] | (t_gin1[3] | t_gin1[4]))) | ((t_gin1[5] | t_gin1[6]) | (t_gin1[7] | (t_gin1[8] | t_gin1[9])))) | (((t_gin1[10] | t_gin1[11]) | (t_gin1[12] | (t_gin1[13] | t_gin1[14]))) | ((t_gin1[15] | t_gin1[16]) | (t_gin1[17] | (t_gin1[18] | t_gin1[19]))))) | ((((t_gin1[20] | t_gin1[21]) | (t_gin1[22] | (t_gin1[23] | t_gin1[24]))) | ((t_gin1[25] | t_gin1[26]) | (t_gin1[27] | (t_gin1[28] | t_gin1[29])))) | (((t_gin1[30] | t_gin1[31]) | (t_gin1[32] | (t_gin1[33] | t_gin1[34]))) | ((t_gin1[35] | (t_gin1[36] | t_gin1[37])) | (t_gin1[38] | (t_gin1[39] | t_gin1[40])))))) | (((((t_gin1[41] | t_gin1[42]) | (t_gin1[43] | (t_gin1[44] | t_gin1[45]))) | ((t_gin1[46] | t_gin1[47]) | (t_gin1[48] | (t_gin1[49] | t_gin1[50])))) | (((t_gin1[51] | t_gin1[52]) | (t_gin1[53] | (t_gin1[54] | t_gin1[55]))) | ((t_gin1[56] | t_gin1[57]) | (t_gin1[58] | (t_gin1[59] | t_gin1[60]))))) | ((((t_gin1[61] | t_gin1[62]) | (t_gin1[63] | (t_gin1[64] | t_gin1[65]))) | ((t_gin1[66] | t_gin1[67]) | (t_gin1[68] | (t_gin1[69] | t_gin1[70])))) | (((t_gin1[71] | t_gin1[72]) | (t_gin1[73] | (t_gin1[74] | t_gin1[75]))) | ((t_gin1[76] | (t_gin1[77] | t_gin1[78])) | (t_gin1[79] | (t_gin1[80] | t_gin1[81])))))));
-    d.gin[2] = (((((t_gin2[0] | (t_gin2[1] | t_gin2[2])) | (t_gin2[3] | (t_gin2[4] | t_gin2[5]))) | ((t_gin2[6] | (t_gin2[7] | t_gin2[8])) | ((t_gin2[9] | t_gin2[10]) | (t_gin2[11] | t_gin2[12])))) | (((t_gin2[13] | (t_gin2[14] | t_gin2[15])) | (t_gin2[16] | (t_gin2[17] | t_gin2[18]))) | ((t_gin2[19] | (t_gin2[20] | t_gin2[21])) | ((t_gin2[22] | t_gin2[23]) | (t_gin2[24] | t_gin2[25]))))) | ((((t_gin2[26] | (t_gin2[27] | t_gin2[28])) | (t_gin2[29] | (t_gin2[30] | t_gin2[31]))) | ((t_gin2[32] | (t_gin2[33] | t_gin2[34])) | ((t_gin2[35] | t_gin2[36]) | (t_gin2[37] | t_gin2[38])))) | (((t_gin2[39] | (t_gin2[40] | t_gin2[41])) | (t_gin2[42] | (t_gin2[43] | t_gin2[44]))) | ((t_gin2[45] | (t_gin2[46] | t_gin2[47])) | ((t_gin2[48] | t_gin2[49]) | (t_gin2[50] | t_gin2[51]))))));
-    d.f_rs0 = (((((t_f_rs0[0] | (t_f_rs0[1] | t_f_rs0[2])) | ((t_f_rs0[3] | t_f_rs0[4]) | (t_f_rs0[5] | t_f_rs0[6]))) | ((t_f_rs0[7] | (t_f_rs0[8] | t_f_rs0[9])) | ((t_f_rs0[10] | t_f_rs0[11]) | (t_f_rs0[12] | t_f_rs0[13])))) | (((t_f_rs0[14] | (t_f_rs0[15] | t_f_rs0[16])) | ((t_f_rs0[17] | t_f_rs0[18]) | (t_f_rs0[19] | t_f_rs0[20]))) | ((t_f_rs0[21] | (t_f_rs0[22] | t_f_rs0[23])) | ((t_f_rs0[24] | t_f_rs0[25]) | (t_f_rs0[26] | t_f_rs0[27]))))) | ((((t_f_rs0[28] | (t_f_rs0[29] | t_f_rs0[30])) | ((t_f_rs0[31] | t_f_rs0[32]) | (t_f_rs0[33] | t_f_rs0[34]))) | ((t_f_rs0[35] | (t_f_rs0[36] | t_f_rs0[37])) | ((t_f_rs0[38] | t_f_rs0[39]) | (t_f_rs0[40] | t_f_rs0[41])))) | (((t_f_rs0[42] | (t_f_rs0[43] | t_f_rs0[44])) | ((t_f_rs0[45] | t_f_rs0[46]) | (t_f_rs0[47] | t_f_rs0[48]))) | ((t_f_rs0[49] | (t_f_rs0[50] | t_f_rs0[51])) | ((t_f_rs0[52] | t_f_rs0[53]) | (t_f_rs0[54] | t_f_rs0[55]))))));
-    d.f_rs1 = (((((t_f_rs1[0] | (t_f_rs1[1] | t_f_rs1[2])) | ((t_f_rs1[3] | t_f_rs1[4]) | (t_f_rs1[5] | t_f_rs1[6]))) | ((t_f_rs1[7] | (t_f_rs1[8] | t_f_rs1[9])) | ((t_f_rs1[10] | t_f_rs1[11]) | (t_f_rs1[12] | t_f_rs1[13])))) | (((t_f_rs1[14] | (t_f_rs1[15] | t_f_rs1[16])) | ((t_f_rs1[17] | t_f_rs1[18]) | (t_f_rs1[19] | t_f_rs1[20]))) | (((t_f_rs1[21] | t_f_rs1[22]) | (t_f_rs1[23] | t_f_rs1[24])) | ((t_f_rs1[25] | t_f_rs1[26]) | (t_f_rs1[27] | t_f_rs1[28]))))) | ((((t_f_rs1[29] | (t_f_rs1[30] | t_f_rs1[31])) | ((t_f_rs1[32] | t_f_rs1[33]) | (t_f_rs1[34] | t_f_rs1[35]))) | ((t_f_rs1[36] | (t_f_rs1[37] | t_f_rs1[38])) | ((t_f_rs1[39] | t_f_rs1[40]) | (t_f_rs1[41] | t_f_rs1[42])))) | (((t_f_rs1[43] | (t_f_rs1[44] | t_f_rs1[45])) | ((t_f_rs1[46] | t_f_rs1[47]) | (t_f_rs1[48] | t_f_rs1[49]))) | (((t_f_rs1[50] | t_f_rs1[51]) | (t_f_rs1[52] | t_f_rs1[53])) | ((t_f_rs1[54] | t_f_rs1[55]) | (t_f_rs1[56] | t_f_rs1[57]))))));
-    d.f_rs2 = ((((t_f_rs2[0] | (t_f_rs2[1] | t_f_rs2[2])) | (t_f_rs2[3] | (t_f_rs2[4] | t_f_rs2[5]))) | ((t_f_rs2[6] | (t_f_rs2[7] | t_f_rs2[8])) | ((t_f_rs2[9] | t_f_rs2[10]) | (t_f_rs2[11] | t_f_rs2[12])))) | (((t_f_rs2[13] | (t_f_rs2[14] | t_f_rs2[15])) | (t_f_rs2[16] | (t_f_rs2[17] | t_f_rs2[18]))) | ((t_f_rs2[19] | (t_f_rs2[20] | t_f_rs2[21])) | ((t_f_rs2[22] | t_f_rs2[23]) | (t_f_rs2[24] | t_f_rs2[25])))));
-    d.f_pq = (((((t_f_pq[0] | t_f_pq[1]) | (t_f_pq[2] | t_f_pq[3])) | ((t_f_pq[4] | t_f_pq[5]) | (t_f_pq[6] | t_f_pq[7]))) | (((t_f_pq[8] | t_f_pq[9]) | (t_f_pq[10] | t_f_pq[11])) | ((t_f_pq[12] | t_f_pq[13]) | (t_f_pq[14] | t_f_pq[15])))) | ((((t_f_pq[16] | t_f_pq[17]) | (t_f_pq[18] | t_f_pq[19])) | ((t_f_pq[20] | t_f_pq[21]) | (t_f_pq[22] | t_f_pq[23]))) | (((t_f_pq[24] | t_f_pq[25]) | (t_f_pq[26] | t_f_pq[27])) | ((t_f_pq[28] | t_f_pq[29]) | (t_f_pq[30] | (t_f_pq[31] | t_f_pq[32]))))));
+    d.gin[1] = ((((((t_gin1[0] | (t_gin1[1] | t_gin1[2])) | (t_gin1[3] | (t_gin1[4] | t_gin1[5]))) | ((t_gin1[6] | (t_gin1[7] | t_gin1[8])) | (t_gin1[9] | (t_gin1[10] | t_gin1[11])))) | (((t_gin1[12] | (t_gin1[13] | t_gin1[14])) | (t_gin1[15] | (t_gin1[16] | t_gin1[17]))) | ((t_gin1[18] | (t_gin1[19] | t_gin1[20])) | (t_gin1[21] | (t_gin1[22] | t_gin1[23]))))) | ((((t_gin1[24] | (t_gin1[25] | t_gin1[26])) | (t_gin1[27] | (t_gin1[28] | t_gin1[29]))) | ((t_gin1[30] | (t_gin1[31] | t_gin1[32])) | (t_gin1[33] | (t_gin1[34] | t_gin1[35])))) | (((t_gin1[36] | (t_gin1[37] | t_gin1[38])) | (t_gin1[39] | (t_gin1[40] | t_gin1[41]))) | ((t_gin1[42] | (t_gin1[43] | t_gin1[44])) | ((t_gin1[45] | t_gin1[46]) | (t_gin1[47] | t_gin1[48])))))) | (((((t_gin1[49] | (t_gin1[50] | t_gin1[51])) | (t_gin1[52] | (t_gin1[53] | t_gin1[54]))) | ((t_gin1[55] | (t_gin1[56] | t_gin1[57])) | (t_gin1[58] | (t_gin1[59] | t_gin1[60])))) | (((t_gin1[61] | (t_gin1[62] | t_gin1[63])) | (t_gin1[64] | (t_gin1[65] | t_gin1[66]))) | ((t_gin1[67] | (t_gin1[68] | t_gin1[69])) | (t_gin1[70] | (t_gin1[71] | t_gin1[72]))))) | ((((t_gin1[73] | (t_gin1[74] | t_gin1[75])) | (t_gin1[76] | (t_gin1[77] | t_gin1[78]))) | ((t_gin1[79] | (t_gin1[80] | t_gin1[81])) | (t_gin1[82] | (t_gin1[83] | t_gin1[84])))) | (((t_gin1[85] | (t_gin1[86] | t_gin1[87])) | (t_gin1[88] | (t_gin1[89] | t_gin1[90]))) | ((t_gin1[91] | (t_gin1[92] | t_gin1[93])) | ((t_gin1[94] | t_gin1[95]) | (t_gin1[96] | t_gin1[97])))))));
+    d.gin[2] = (((((t_gin2[0] | (t_gin2[1] | t_gin2[2])) | ((t_gin2[3] | t_gin2[4]) | (t_gin2[5] | t_gin2[6]))) | (((t_gin2[7] | t_gin2[8]) | (t_gin2[9] | t_gin2[10])) | ((t_gin2[11] | t_gin2[12]) | (t_gin2[13] | t_gin2[14])))) | (((t_gin2[15] | (t_gin2[16] | t_gin2[17])) | ((t_gin2[18] | t_gin2[19]) | (t_gin2[20] | t_gin2[21]))) | (((t_gin2[22] | t_gin2[23]) | (t_gin2[24] | t_gin2[25])) | ((t_gin2[26] | t_gin2[27]) | (t_gin2[28] | t_gin2[29]))))) | ((((t_gin2[30] | (t_gin2[31] | t_gin2[32])) | ((t_gin2[33] | t_gin2[34]) | (t_gin2[35] | t_gin2[36]))) | (((t_gin2[37] | t_gin2[38]) | (t_gin2[39] | t_gin2[40])) | ((t_gin2[41] | t_gin2[42]) | (t_gin2[43] | t_gin2[44])))) | ((((t_gin2[45] | t_gin2[46]) | (t_gin2[47] | t_gin2[48])) | ((t_gin2[49] | t_gin2[50]) | (t_gin2[51] | t_gin2[52]))) | (((t_gin2[53] | t_gin2[54]) | (t_gin2[55] | t_gin2[56])) | ((t_gin2[57] | t_gin2[58]) | (t_gin2[59] | t_gin2[60]))))));
+    d.f_rs0 = ((((((t_f_rs0[0] | t_f_rs0[1]) | (t_f_rs0[2] | t_f_rs0[3])) | ((t_f_rs0[4] | t_f_rs0[5]) | (t_f_rs0[6] | (t_f_rs0[7] | t_f_rs0[8])))) | (((t_f_rs0[9] | t_f_rs0[10]) | (t_f_rs0[11] | t_f_rs0[12])) | ((t_f_rs0[13] | t_f_rs0[14]) | (t_f_rs0[15] | (t_f_rs0[16] | t_f_rs0[17]))))) | ((((t_f_rs0[18] | t_f_rs0[19]) | (t_f_rs0[20] | t_f_rs0[21])) | ((t_f_rs0[22] | t_f_rs0[23]) | (t_f_rs0[24] | (t_f_rs0[25] | t_f_rs0[26])))) | (((t_f_rs0[27] | t_f_rs0[28]) | (t_f_rs0[29] | t_f_rs0[30])) | ((t_f_rs0[31] | t_f_rs0[32]) | (t_f_rs0[33] | (t_f_rs0[34] | t_f_rs0[35])))))) | (((((t_f_rs0[36] | t_f_rs0[37]) | (t_f_rs0[38] | t_f_rs0[39])) | ((t_f_rs0[40] | t_f_rs0[41]) | (t_f_rs0[42] | (t_f_rs0[43] | t_f_rs0[44])))) | (((t_f_rs0[45] | t_f_rs0[46]) | (t_f_rs0[47] | t_f_rs0[48])) | ((t_f_rs0[49] | t_f_rs0[50]) | (t_f_rs0[51] | (t_f_rs0[52] | t_f_rs0[53]))))) | ((((t_f_rs0[54] | t_f_rs0[55]) | (t_f_rs0[56] | t_f_rs0[57])) | ((t_f_rs0[58] | t_f_rs0[59]) | (t_f_rs0[60] | (t_f_rs0[61] | t_f_rs0[62])))) | (((t_f_rs0[63] | t_f_rs0[64]) | (t_f_rs0[65] | t_f_rs0[66])) | ((t_f_rs0[67] | t_f_rs0[68]) | (t_f_rs0[69] | (t_f_rs0[70] | t_f_rs0[71])))))));
+    d.f_rs1 = ((((((t_f_rs1[0] | t_f_rs1[1]) | (t_f_rs1[2] | t_f_rs1[3])) | ((t_f_rs1[4] | t_f_rs1[5]) | (t_f_rs1[6] | t_f_rs1[7]))) | (((t_f_rs1[8] | t_f_rs1[9]) | (t_f_rs1[10] | t_f_rs1[11])) | ((t_f_rs1[12] | t_f_rs1[13]) | (t_f_rs1[14] | (t_f_rs1[15] | t_f_rs1[16]))))) | ((((t_f_rs1[17] | t_f_rs1[18]) | (t_f_rs1[19] | t_f_rs1[20])) | ((t_f_rs1[21] | t_f_rs1[22]) | (t_f_rs1[23] | (t_f_rs1[24] | t_f_rs1[25])))) | (((t_f_rs1[26] | t_f_rs1[27]) | (t_f_rs1[28] | t_f_rs1[29])) | ((t_f_rs1[30] | t_f_rs1[31]) | (t_f_rs1[32] | (t_f_rs1[33] | t_f_rs1[34])))))) | (((((t_f_rs1[35] | t_f_rs1[36]) | (t_f_rs1[37] | t_f_rs1[38])) | ((t_f_rs1[39] | t_f_rs1[40]) | (t_f_rs1[41] | t_f_rs1[42]))) | (((t_f_rs1[43] | t_f_rs1[44]) | (t_f_rs1[45] | t_f_rs1[46])) | ((t_f_rs1[47] | t_f_rs1[48]) | (t_f_rs1[49] | (t_f_rs1[50] | t_f_rs1[51]))))) | ((((t_f_rs1[52] | t_f_rs1[53]) | (t_f_rs1[54] | t_f_rs1[55])) | ((t_f_rs1[56] | t_f_rs1[57]) | (t_f_rs1[58] | (t_f_rs1[59] | t_f_rs1[60])))) | (((t_f_rs1[61] | t_f_rs1[62]) | (t_f_rs1[63] | t_f_rs1[64])) | ((t_f_rs1[65] | t_f_rs1[66]) | (t_f_rs1[67] | (t_f_rs1[68] | t_f_rs1[69])))))));
+    d.f_rs2 = (((((t_f_rs2[0] | t_f_rs2[1]) | (t_f_rs2[2] | t_f_rs2[3])) | ((t_f_rs2[4] | t_f_rs2[5]) | (t_f_rs2[6] | t_f_rs2[7]))) | (((t_f_rs2[8] | t_f_rs2[9]) | (t_f_rs2[10] | t_f_rs2[11])) | ((t_f_rs2[12] | t_f_rs2[13]) | (t_f_rs2[14] | (t_f_rs2[15] | t_f_rs2[16]))))) | ((((t_f_rs2[17] | t_f_rs2[18]) | (t_f_rs2[19] | t_f_rs2[20])) | ((t_f_rs2[21] | t_f_rs2[22]) | (t_f_rs2[23] | (t_f_rs2[24] | t_f_rs2[25])))) | (((t_f_rs2[26] | t_f_rs2[27]) | (t_f_rs2[28] | t_f_rs2[29])) | ((t_f_rs2[30] | t_f_rs2[31]) | (t_f_rs2[32] | (t_f_rs2[33] | t_f_rs2[34]))))));
+    d.f_pq = (((((t_f_pq[0] | t_f_pq[1]) | (t_f_pq[2] | t_f_pq[3])) | ((t_f_pq[4] | t_f_pq[5]) | (t_f_pq[6] | t_f_pq[7]))) | (((t_f_pq[8] | t_f_pq[9]) | (t_f_pq[10] | t_f_pq[11])) | ((t_f_pq[12] | t_f_pq[13]) | (t_f_pq[14] | (t_f_pq[15] | t_f_pq[16]))))) | ((((t_f_pq[17] | t_f_pq[18]) | (t_f_pq[19] | t_f_pq[20])) | ((t_f_pq[21] | t_f_pq[22]) | (t_f_pq[23] | t_f_pq[24]))) | (((t_f_pq[25] | t_f_pq[26]) | (t_f_pq[27] | t_f_pq[28])) | ((t_f_pq[29] | t_f_pq[30]) | (t_f_pq[31] | (t_f_pq[32] | t_f_pq[33]))))));
     d.imm[1] = (((((t_imm1[0] | t_imm1[1]) | (t_imm1[2] | t_imm1[3])) | ((t_imm1[4] | t_imm1[5]) | (t_imm1[6] | (t_imm1[7] | t_imm1[8])))) | (((t_imm1[9] | t_imm1[10]) | (t_imm1[11] | t_imm1[12])) | ((t_imm1[13] | t_imm1[14]) | (t_imm1[15] | (t_imm1[16] | t_imm1[17]))))) | ((((t_imm1[18] | t_imm1[19]) | (t_imm1[20] | t_imm1[21])) | ((t_imm1[22] | t_imm1[23]) | (t_imm1[24] | (t_imm1[25] | t_imm1[26])))) | (((t_imm1[27] | t_imm1[28]) | (t_imm1[29] | t_imm1[30])) | ((t_imm1[31] | t_imm1[32]) | (t_imm1[33] | (t_imm1[34] | t_imm1[35]))))));
     d.f_rindex = (((((t_f_rindex[0] | t_f_rindex[1]) | (t_f_rindex[2] | t_f_rindex[3])) | ((t_f_rindex[4] | t_f_rindex[5]) | (t_f_rindex[6] | t_f_rindex[7]))) | (((t_f_rindex[8] | t_f_rindex[9]) | (t_f_rindex[10] | t_f_rindex[11])) | ((t_f_rindex[12] | t_f_rindex[13]) | (t_f_rindex[14] | (t_f_rindex[15] | t_f_rindex[16]))))) | ((((t_f_rindex[17] | t_f_rindex[18]) | (t_f_rindex[19] | t_f_rindex[20])) | ((t_f_rindex[21] | t_f_rindex[22]) | (t_f_rindex[23] | (t_f_rindex[24] | t_f_rindex[25])))) | (((t_f_rindex[26] | t_f_rindex[27]) | (t_f_rindex[28] | t_f_rindex[29])) | ((t_f_rindex[30] | t_f_rindex[31]) | (t_f_rindex[32] | (t_f_rindex[33] | t_f_rindex[34]))))));
     d.f_scale = (((((t_f_scale[0] | t_f_scale[1]) | (t_f_scale[2] | t_f_scale[3])) | ((t_f_scale[4] | t_f_scale[5]) | (t_f_scale[6] | t_f_scale[7]))) | (((t_f_scale[8] | t_f_scale[9]) | (t_f_scale[10] | t_f_scale[11])) | ((t_f_scale[12] | t_f_scale[13]) | (t_f_scale[14] | (t_f_scale[15] | t_f_scale[16]))))) | ((((t_f_scale[17] | t_f_scale[18]) | (t_f_scale[19] | t_f_scale[20])) | ((t_f_scale[21] | t_f_scale[22]) | (t_f_scale[23] | t_f_scale[24]))) | (((t_f_scale[25] | t_f_scale[26]) | (t_f_scale[27] | t_f_scale[28])) | ((t_f_scale[29] | t_f_scale[30]) | (t_f_scale[31] | (t_f_scale[32] | t_f_scale[33]))))));
     d.f_disp = (((((t_f_disp[0] | t_f_disp[1]) | (t_f_disp[2] | t_f_disp[3])) | ((t_f_disp[4] | t_f_disp[5]) | (t_f_disp[6] | t_f_disp[7]))) | (((t_f_disp[8] | t_f_disp[9]) | (t_f_disp[10] | t_f_disp[11])) | ((t_f_disp[12] | t_f_disp[13]) | (t_f_disp[14] | (t_f_disp[15] | t_f_disp[16]))))) | ((((t_f_disp[17] | t_f_disp[18]) | (t_f_disp[19] | t_f_disp[20])) | ((t_f_disp[21] | t_f_disp[22]) | (t_f_disp[23] | t_f_disp[24]))) | (((t_f_disp[25] | t_f_disp[26]) | (t_f_disp[27] | t_f_disp[28])) | ((t_f_disp[29] | t_f_disp[30]) | (t_f_disp[31] | (t_f_disp[32] | t_f_disp[33]))))));
-    d.f_rs = (((t_f_rs[0] | (t_f_rs[1] | t_f_rs[2])) | ((t_f_rs[3] | t_f_rs[4]) | (t_f_rs[5] | t_f_rs[6]))) | ((t_f_rs[7] | (t_f_rs[8] | t_f_rs[9])) | ((t_f_rs[10] | t_f_rs[11]) | (t_f_rs[12] | t_f_rs[13]))));
+    d.f_rs = ((((t_f_rs[0] | t_f_rs[1]) | (t_f_rs[2] | t_f_rs[3])) | ((t_f_rs[4] | t_f_rs[5]) | (t_f_rs[6] | (t_f_rs[7] | t_f_rs[8])))) | (((t_f_rs[9] | t_f_rs[10]) | (t_f_rs[11] | t_f_rs[12])) | ((t_f_rs[13] | t_f_rs[14]) | (t_f_rs[15] | (t_f_rs[16] | t_f_rs[17])))));
     d.f_payload = ((t_f_payload[0] | (t_f_payload[1] | t_f_payload[2])) | (t_f_payload[3] | (t_f_payload[4] | t_f_payload[5])));
     d.f_lanemask = t_f_lanemask[0];
     d.f_lane = ((t_f_lane[0] | t_f_lane[1]) | (t_f_lane[2] | t_f_lane[3]));
@@ -5147,8 +5717,8 @@ package ccv_ops_pkg;
   /* verilator lint_off UNUSEDSIGNAL */
   function automatic ccv_op_slots_t ccv_op_slots(input logic [W_INSN-1:0] w);
     ccv_op_slots_t s;
-    logic [138:0] g;
-    logic [138:0][W_NSLOTS-1:0] t_slots;
+    logic [152:0] g;
+    logic [152:0][W_NSLOTS-1:0] t_slots;
     logic [11:0][3-1:0] t_fet_kind;
     logic [W_NSLOTS-1:0] pc0;
     logic [W_NSLOTS-1:0] pc1;
@@ -5296,6 +5866,20 @@ package ccv_ops_pkg;
     g[136] = (w[10:0] & 11'h7ff) == 11'h1e8;  // MWAIT
     g[137] = (w[10:0] & 11'h7ff) == 11'h0e8;  // BAR_INIT
     g[138] = (w[10:0] & 11'h7ff) == 11'h128;  // BAR_WAIT_PHASE
+    g[139] = (w[10:0] & 11'h7ff) == 11'h2c0;  // SHL
+    g[140] = (w[10:0] & 11'h7ff) == 11'h300;  // SHR
+    g[141] = (w[10:0] & 11'h7ff) == 11'h340;  // SRA
+    g[142] = (w[10:0] & 11'h0ff) == 11'h01e;  // C_SHL
+    g[143] = (w[10:0] & 11'h0ff) == 11'h022;  // C_SHR
+    g[144] = (w[10:0] & 11'h0ff) == 11'h09e;  // C_SRAI
+    g[145] = (w[10:0] & 11'h7ff) == 11'h350;  // SRAI_P
+    g[146] = (w[10:0] & 11'h7ff) == 11'h24c;  // XORI
+    g[147] = (w[10:0] & 11'h7ff) == 11'h07c;  // SETP_LE_NP
+    g[148] = (w[10:0] & 11'h7ff) == 11'h2fc;  // SETP_LE_F_NP
+    g[149] = (w[10:0] & 11'h7ff) == 11'h2bc;  // SETP_LT_F_NP
+    g[150] = (w[10:0] & 11'h7ff) == 11'h33c;  // SETP_EQ_F_NPI
+    g[151] = (w[10:0] & 11'h0ff) == 11'h05e;  // C_FMAX
+    g[152] = (w[10:0] & 11'h0ff) == 11'h05a;  // C_FMIN
     t_slots[0] = ({W_NSLOTS{g[0]}} & W_NSLOTS'(1));
     t_slots[1] = ({W_NSLOTS{g[1]}} & W_NSLOTS'(1));
     t_slots[2] = ({W_NSLOTS{g[2]}} & W_NSLOTS'(1));
@@ -5447,7 +6031,21 @@ package ccv_ops_pkg;
     t_slots[137] = ({W_NSLOTS{g[137]}} & W_NSLOTS'(1));
     t_slots[138] = ({W_NSLOTS{g[138]}} & W_NSLOTS'(1));
     t_fet_kind[11] = ({3{g[138]}} & 3'd4);
-    s.slots = (((((((t_slots[0] | t_slots[1]) | (t_slots[2] | t_slots[3])) | ((t_slots[4] | t_slots[5]) | (t_slots[6] | t_slots[7]))) | (((t_slots[8] | t_slots[9]) | (t_slots[10] | t_slots[11])) | ((t_slots[12] | t_slots[13]) | (t_slots[14] | (t_slots[15] | t_slots[16]))))) | ((((t_slots[17] | t_slots[18]) | (t_slots[19] | t_slots[20])) | ((t_slots[21] | t_slots[22]) | (t_slots[23] | t_slots[24]))) | (((t_slots[25] | t_slots[26]) | (t_slots[27] | t_slots[28])) | ((t_slots[29] | t_slots[30]) | (t_slots[31] | (t_slots[32] | t_slots[33])))))) | (((((t_slots[34] | t_slots[35]) | (t_slots[36] | t_slots[37])) | ((t_slots[38] | t_slots[39]) | (t_slots[40] | t_slots[41]))) | (((t_slots[42] | t_slots[43]) | (t_slots[44] | t_slots[45])) | ((t_slots[46] | t_slots[47]) | (t_slots[48] | (t_slots[49] | t_slots[50]))))) | ((((t_slots[51] | t_slots[52]) | (t_slots[53] | t_slots[54])) | ((t_slots[55] | t_slots[56]) | (t_slots[57] | (t_slots[58] | t_slots[59])))) | (((t_slots[60] | t_slots[61]) | (t_slots[62] | t_slots[63])) | ((t_slots[64] | t_slots[65]) | (t_slots[66] | (t_slots[67] | t_slots[68]))))))) | ((((((t_slots[69] | t_slots[70]) | (t_slots[71] | t_slots[72])) | ((t_slots[73] | t_slots[74]) | (t_slots[75] | t_slots[76]))) | (((t_slots[77] | t_slots[78]) | (t_slots[79] | t_slots[80])) | ((t_slots[81] | t_slots[82]) | (t_slots[83] | (t_slots[84] | t_slots[85]))))) | ((((t_slots[86] | t_slots[87]) | (t_slots[88] | t_slots[89])) | ((t_slots[90] | t_slots[91]) | (t_slots[92] | (t_slots[93] | t_slots[94])))) | (((t_slots[95] | t_slots[96]) | (t_slots[97] | t_slots[98])) | ((t_slots[99] | t_slots[100]) | (t_slots[101] | (t_slots[102] | t_slots[103])))))) | (((((t_slots[104] | t_slots[105]) | (t_slots[106] | t_slots[107])) | ((t_slots[108] | t_slots[109]) | (t_slots[110] | t_slots[111]))) | (((t_slots[112] | t_slots[113]) | (t_slots[114] | t_slots[115])) | ((t_slots[116] | t_slots[117]) | (t_slots[118] | (t_slots[119] | t_slots[120]))))) | ((((t_slots[121] | t_slots[122]) | (t_slots[123] | t_slots[124])) | ((t_slots[125] | t_slots[126]) | (t_slots[127] | (t_slots[128] | t_slots[129])))) | (((t_slots[130] | t_slots[131]) | (t_slots[132] | t_slots[133])) | ((t_slots[134] | t_slots[135]) | (t_slots[136] | (t_slots[137] | t_slots[138]))))))));
+    t_slots[139] = ({W_NSLOTS{g[139]}} & W_NSLOTS'(1));
+    t_slots[140] = ({W_NSLOTS{g[140]}} & W_NSLOTS'(1));
+    t_slots[141] = ({W_NSLOTS{g[141]}} & W_NSLOTS'(1));
+    t_slots[142] = ({W_NSLOTS{g[142]}} & W_NSLOTS'(1));
+    t_slots[143] = ({W_NSLOTS{g[143]}} & W_NSLOTS'(1));
+    t_slots[144] = ({W_NSLOTS{g[144]}} & W_NSLOTS'(1));
+    t_slots[145] = ({W_NSLOTS{g[145]}} & W_NSLOTS'(1));
+    t_slots[146] = ({W_NSLOTS{g[146]}} & W_NSLOTS'(1));
+    t_slots[147] = ({W_NSLOTS{g[147]}} & W_NSLOTS'(1));
+    t_slots[148] = ({W_NSLOTS{g[148]}} & W_NSLOTS'(1));
+    t_slots[149] = ({W_NSLOTS{g[149]}} & W_NSLOTS'(1));
+    t_slots[150] = ({W_NSLOTS{g[150]}} & W_NSLOTS'(1));
+    t_slots[151] = ({W_NSLOTS{g[151]}} & W_NSLOTS'(1));
+    t_slots[152] = ({W_NSLOTS{g[152]}} & W_NSLOTS'(1));
+    s.slots = (((((((t_slots[0] | t_slots[1]) | (t_slots[2] | t_slots[3])) | ((t_slots[4] | t_slots[5]) | (t_slots[6] | (t_slots[7] | t_slots[8])))) | (((t_slots[9] | t_slots[10]) | (t_slots[11] | (t_slots[12] | t_slots[13]))) | ((t_slots[14] | t_slots[15]) | (t_slots[16] | (t_slots[17] | t_slots[18]))))) | ((((t_slots[19] | t_slots[20]) | (t_slots[21] | t_slots[22])) | ((t_slots[23] | t_slots[24]) | (t_slots[25] | (t_slots[26] | t_slots[27])))) | (((t_slots[28] | t_slots[29]) | (t_slots[30] | (t_slots[31] | t_slots[32]))) | ((t_slots[33] | t_slots[34]) | (t_slots[35] | (t_slots[36] | t_slots[37])))))) | (((((t_slots[38] | t_slots[39]) | (t_slots[40] | t_slots[41])) | ((t_slots[42] | t_slots[43]) | (t_slots[44] | (t_slots[45] | t_slots[46])))) | (((t_slots[47] | t_slots[48]) | (t_slots[49] | (t_slots[50] | t_slots[51]))) | ((t_slots[52] | t_slots[53]) | (t_slots[54] | (t_slots[55] | t_slots[56]))))) | ((((t_slots[57] | t_slots[58]) | (t_slots[59] | t_slots[60])) | ((t_slots[61] | t_slots[62]) | (t_slots[63] | (t_slots[64] | t_slots[65])))) | (((t_slots[66] | t_slots[67]) | (t_slots[68] | (t_slots[69] | t_slots[70]))) | ((t_slots[71] | t_slots[72]) | (t_slots[73] | (t_slots[74] | t_slots[75]))))))) | ((((((t_slots[76] | t_slots[77]) | (t_slots[78] | t_slots[79])) | ((t_slots[80] | t_slots[81]) | (t_slots[82] | (t_slots[83] | t_slots[84])))) | (((t_slots[85] | t_slots[86]) | (t_slots[87] | (t_slots[88] | t_slots[89]))) | ((t_slots[90] | t_slots[91]) | (t_slots[92] | (t_slots[93] | t_slots[94]))))) | ((((t_slots[95] | t_slots[96]) | (t_slots[97] | t_slots[98])) | ((t_slots[99] | t_slots[100]) | (t_slots[101] | (t_slots[102] | t_slots[103])))) | (((t_slots[104] | t_slots[105]) | (t_slots[106] | (t_slots[107] | t_slots[108]))) | ((t_slots[109] | t_slots[110]) | (t_slots[111] | (t_slots[112] | t_slots[113])))))) | (((((t_slots[114] | t_slots[115]) | (t_slots[116] | t_slots[117])) | ((t_slots[118] | t_slots[119]) | (t_slots[120] | (t_slots[121] | t_slots[122])))) | (((t_slots[123] | t_slots[124]) | (t_slots[125] | (t_slots[126] | t_slots[127]))) | ((t_slots[128] | t_slots[129]) | (t_slots[130] | (t_slots[131] | t_slots[132]))))) | ((((t_slots[133] | t_slots[134]) | (t_slots[135] | (t_slots[136] | t_slots[137]))) | ((t_slots[138] | t_slots[139]) | (t_slots[140] | (t_slots[141] | t_slots[142])))) | (((t_slots[143] | t_slots[144]) | (t_slots[145] | (t_slots[146] | t_slots[147]))) | ((t_slots[148] | t_slots[149]) | (t_slots[150] | (t_slots[151] | t_slots[152]))))))));
     s.fet_kind = (((t_fet_kind[0] | (t_fet_kind[1] | t_fet_kind[2])) | (t_fet_kind[3] | (t_fet_kind[4] | t_fet_kind[5]))) | ((t_fet_kind[6] | (t_fet_kind[7] | t_fet_kind[8])) | (t_fet_kind[9] | (t_fet_kind[10] | t_fet_kind[11]))));
     s.hit = |g;
     if (!s.hit) s.slots = W_NSLOTS'(1);

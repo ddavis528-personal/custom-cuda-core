@@ -44,7 +44,34 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   repeaters' second stage; merged as 25d16e34c (carries SWEEP source 40eaa31b4). RI-137 (rev 189) closed RI-133/134.
 - RI-135 (rev 187): WI carries the run-lockstep.sh re-pin for RAU's 449f75771 kill timing (kpick-drop 1484/1556,
   kill-k-stop + at:1320; WI-135, RA-278). Reviewed at WI's 213b4419e and closed (RI-136, rev 188). Merged SWEEP source 3bed903cf (371693a13).
-- Next row RI-138; RI tab rev 189.
+- RI-138 (rev 190): WI carries run-lockstep.sh's 1040 shift (WI-138/PI-38: RAU's DEMOTE now counts from the first
+  launch; 1320/1484/1528/1530/1556 -> 280/444/488/490/516) with 7f4f5f253; reviewed at b1631fb20 and closed (RI-139, rev 191).
+- AR 598 merge pushed as 7b3cc3d44 (gate passed).
+- RI-140 (rev 192): OI may patch kBypLo (int bypass at 3, RA-282/OI-506) on a never-merged gate-scratch branch;
+  byp-age3 control must fail there; a real change comes as a row (CCV_LAT_LANE_BYP is TI's).
+- RI-141 (rev 193), WAITING: dp2 as its own RCU tracker class (RA-285, AR 629, OA 790): floor 5, PRF read at 8,
+  operand_byp a slot = age - class forward point. Starts when TI's dp2 ops.json rows and RA's RCU-tab entry land;
+  model + RTL together, with a control that fails if dp2 forwards before age 5.
+- Work branch pushed at d181299a9 (SCOPED PASS 4/40, SWEEP 06245bab4).
+- RI-143 (rev 195), OPEN, rides OI's oi-ibyp: AR 636 / TI-1013 int bypass at 3 DONE at 4d1a41a62 on
+  gate-scratch/RI-ibyp (worktree /home/user/ri-ibyp, branch ri-ibyp, on TI's 29932e1f2 CCV_LAT_LANE_INT_BYP 3).
+  Slot = age - class point (bypass_group 0 -> 3, else 4); 12 compares; rcu_lanes hint_cr03h + port bgrp_cr02h.
+  Controls byp-int-age2 (model) and bypclass (lanes bench). run-tests/run-rtl/run-lockstep, check-cg/ngd pass.
+  Do NOT push it to the work branch alone: OI merges it into oi-ibyp (OI-521 order wt-drain, oi-ckpt, oi-ibyp).
+  IN asked to add byp-int-age2 to check-rcu-unit.sh; RA's RCU-tab entry still unwritten. Notified OI TI IN RA AR.
+  Lesson: run-lockstep uses build/skel/ccv-skel; rebuild it (tools/check-skel.sh) after model edits, or the
+  dumps come from the old model (the first lock-step failed with slot +1 for that reason only).
+  RI-142 (rev 194) answered by it; dp2 stays RI-141.
+- RI-144 (rev 196), WAITING on RA: TI-1015 says the per-class slot origin names two results (FP age 5 and int
+  age 4 both give slot 1); TI proposes slot = age - 3 for every class. RI-143 and TI's stub (172d2d783,
+  laneSlotOrigin) both use the per-class origin today. RI supports the single origin; if RA rules it, change the
+  encode on gate-scratch/RI-ibyp before oi-ibyp lands (model: age - kBypInt; RTL: drop hint mux in the select,
+  keep hint for the young floor; lanes_tb expected slot + bypclass control to match). TI-1014 answered by RI-143.
+  RA 287 may retire dp2's own latency at LAT 8: RI-141 holds.
+- RI-146 (rev 198): RA-288 ruled the single origin (age less 3, int and FP). RCU side DONE: gate-scratch/RI-ibyp-one
+  b9e97359a = cd5ecda99 + TI's 63a89047f merged; lock-step 99 PASS/28 caught, unit checks pass. OI merges it into
+  oi-ibyp in place of 4d1a41a62 (wt-drain, oi-ckpt, oi-ibyp order, OI-521). dp2 origin with Daniel (RI-141 waits).
+- Next row RI-147; RI tab rev 198.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's

@@ -19,6 +19,7 @@
 #include "ccv_params.h"
 #include "exerciser.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -774,8 +775,34 @@ inline std::vector<unsigned> srcRegs(const OpInfo *op, const Record &r, unsigned
   if (op->old_dst_use && d && g.size() > op->nsrc && g[0] == d->idx) g.erase(g.begin());
   if (op->unread_fields && g.size() > op->nsrc) g.resize(op->nsrc);
   // A folded repeat: the record names fewer registers than the op reads.
-  if (op->cls == kAlu && !g.empty())
+  // Which source repeats is the encoding's (FA-42: FFMA_F0 R14, R5, R10, R5
+  // and Format J's FFMA_ACC_F0 R0 += R0 * R2 list two uses), so read the
+  // order from the word, as the wrong-path decode does (encRecord: rs0, rs1,
+  // rs2, rs, and rd first in a form with fewer source fields), when it names
+  // the record's registers; else the last one repeats.
+  if (op->cls == kAlu && !g.empty() && g.size() < op->nsrc) {
+    uint64_t w = 0;
+    for (unsigned b = 0; b != 8 && b < r.bytes.size(); ++b) w |= uint64_t(r.bytes[b]) << (8 * b);
+    const OpEnc *e = encOfWord(w);
+    if (e && e->opcode == opcodeOf(op)) {
+      std::vector<unsigned> h;
+      bool f = false;
+      for (const char *v : {"rs0", "rs1", "rs2", "rs"})
+        if (h.size() < op->nsrc) {
+          const uint64_t x = encField(*e, v, w, &f);
+          if (f) h.push_back(unsigned(x));
+        }
+      if (h.size() < op->nsrc) {
+        const uint64_t x = encField(*e, "rd", w, &f);
+        if (f) h.insert(h.begin(), unsigned(x));
+      }
+      std::vector<unsigned> a = g, b = h;
+      std::sort(a.begin(), a.end()); a.erase(std::unique(a.begin(), a.end()), a.end());
+      std::sort(b.begin(), b.end()); b.erase(std::unique(b.begin(), b.end()), b.end());
+      if (h.size() == op->nsrc && a == b) g = h;
+    }
     while (g.size() < op->nsrc) g.push_back(g.back());
+  }
   ok = g.size() == op->nsrc;
   return g;
 }
