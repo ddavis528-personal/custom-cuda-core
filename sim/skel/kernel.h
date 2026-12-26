@@ -37,6 +37,8 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ccv {
@@ -638,7 +640,22 @@ struct Kernel {
   /// finished=0 regardless (colwalk-p1k at CCV_TB_LATENCY 600, 11-27).
   bool cut_short = false;
   std::map<std::pair<std::string, uint64_t>, std::vector<std::string>> held;
-  std::set<std::pair<std::string, uint64_t>> executed;
+  /// Each (where, tid) that executed, so a second execution is a replay:
+  /// `where` interned to a small index, the pair hashed (TI-1024: a
+  /// std::set of string pairs was most of a long run's growth, about 150 B
+  /// an execution).
+  struct ExecKey {
+    uint32_t where;
+    uint64_t tid;
+    bool operator==(const ExecKey &o) const { return where == o.where && tid == o.tid; }
+  };
+  struct ExecHash {
+    size_t operator()(const ExecKey &k) const noexcept {
+      return std::hash<uint64_t>()(k.tid * 0x9e3779b97f4a7c15ull ^ k.where);
+    }
+  };
+  std::unordered_map<std::string, uint32_t> exec_where;
+  std::unordered_set<ExecKey, ExecHash> executed;
   std::set<uint64_t> reexecuted;                   ///< tids that ran twice
 };
 

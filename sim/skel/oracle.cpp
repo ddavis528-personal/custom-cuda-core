@@ -181,6 +181,16 @@ std::string Oracle::load(const std::string &path) {
   std::string line;
   unsigned n = 0;
   bool have_init = false, have_final = false;
+  // One record a line: reserved up front, so the vector never doubles past
+  // what the file holds (TI-1024).
+  {
+    std::ifstream c(path, std::ios::binary);
+    size_t lines = 0;
+    char buf[1 << 16];
+    while (c.read(buf, sizeof buf) || c.gcount())
+      for (std::streamsize i = 0; i != c.gcount(); ++i) lines += buf[i] == '\n';
+    recs.reserve(lines);
+  }
   try {
     while (std::getline(in, line)) {
       ++n;
@@ -272,6 +282,12 @@ std::string Oracle::load(const std::string &path) {
         }
         r.stalls_before = std::move(tries);
         tries.clear();
+        // Each list holds exactly its entries (TI-1024): a RegVal is 140 B.
+        r.uses.shrink_to_fit();
+        r.defs.shrink_to_fit();
+        r.mem.shrink_to_fit();
+        r.imms.shrink_to_fit();
+        r.quals.shrink_to_fit();
         recs.push_back(std::move(r));
       }
     }

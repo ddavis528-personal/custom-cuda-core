@@ -407,7 +407,8 @@ void Kernel::failHeld(const std::string &where, uint64_t tid, const char *fmt, .
 }
 
 void Kernel::executing(const std::string &where, uint64_t tid) {
-  if (!executed.insert({where, tid}).second) {
+  const uint32_t wi = exec_where.emplace(where, uint32_t(exec_where.size())).first->second;
+  if (!executed.insert({wi, tid}).second) {
     held.erase({where, tid});      // a replay: the earlier execution is moot
     group_held.erase({where, tid});
     if (reexecuted.insert(tid).second) hit("reexec");
