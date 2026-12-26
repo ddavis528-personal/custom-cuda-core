@@ -481,9 +481,13 @@ def _git(root, *a):
 
 
 def resolve_merge(root=ROOT, say=print):
-    """--resolve: each conflicted index file, from git's stages."""
+    """--resolve: each conflicted index file, from git's stages. Every
+    conflicted file's index side is written first: resolve()'s --split reads
+    every index file, and one still holding conflict markers stopped it
+    (SW-25, SWEEP-22: cg-waivers.json and ngd-ratchet.json both conflicted)."""
     left = []
     done = []
+    todo = []
     for name in FILES:
         rel = "rtl/" + name
         st = {n: _git(root, "show", ":%d:%s" % (n, rel)) for n in (1, 2, 3)}
@@ -496,9 +500,15 @@ def resolve_merge(root=ROOT, say=print):
         if len(stubs) != 1 or len(fulls) != 1:
             left.append("%s: not one index and one full list (stages 2, 3); resolve by hand" % rel)
             continue
+        todo.append((name, rel, docs, stubs[0], fulls[0]))
+    for name, rel, docs, sn, _ in todo:
+        with open(index_path(name, root), "w") as fh:
+            json.dump(docs[sn], fh, indent=2)
+            fh.write("\n")
+    for name, rel, docs, sn, fn in todo:
         say("  %s: the %s side's change since the merge base, into rtl/<blk>/%s/"
-            % (rel, "ours" if fulls[0] == 2 else "theirs", WAIVERS))
-        left += resolve(name, docs[1], docs[fulls[0]], docs[stubs[0]], root, say)
+            % (rel, "ours" if fn == 2 else "theirs", WAIVERS))
+        left += resolve(name, docs[1], docs[fn], docs[sn], root, say)
         done.append(rel)
     if done:
         _git(root, "add", "--", *done)
@@ -635,6 +645,46 @@ def selftest():
            % load("ngd-ratchet.json", "flow", root=t))
     expect(problems(t) == [], "resolve leaves problems: %s" % problems(t))
     shutil.rmtree(t)
+    # --resolve on a real merge with two index files conflicted (SW-25): a
+    # branch edits the old lists of cg-waivers.json and ngd-ratchet.json,
+    # the other moved both to the blocks; both edits land, nothing is left.
+    if shutil.which("git"):
+        t = tree(dict(base, **{"rtl/cg-waivers.json": old_list,
+                               "rtl/ngd-ratchet.json": {"_comment": "old",
+                                                        "flow": {"bbb_b": [1], "bbb_x": [2]}}}))
+        g = lambda *a: _git(t, "-c", "user.name=t", "-c", "user.email=t@t", *a)
+        g("init", "-q", "-b", "base")
+        g("add", "-A")
+        g("commit", "-qm", "base")
+        g("checkout", "-qb", "edit")
+        for n, d in (("cg-waivers.json", new_list),
+                     ("ngd-ratchet.json", {"_comment": "old", "flow": {"bbb_b": [0.5]}})):
+            open(os.path.join(t, "rtl", n), "w").write(json.dumps(d, indent=2) + "\n")
+        g("commit", "-qam", "edit")
+        g("checkout", "-q", "base")
+        idx = {"_comment": "index: entries live in rtl/<blk>/%s/" % WAIVERS}
+        for rel, d in dict(blocks, **{"rtl/cg-waivers.json": idx,
+                                       "rtl/ngd-ratchet.json": idx}).items():
+            os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
+            open(os.path.join(t, rel), "w").write(json.dumps(d, indent=2) + "\n")
+        g("add", "-A")
+        g("commit", "-qm", "layout")
+        g("merge", "-q", "edit")
+        both = sorted(x for x in (g("diff", "--name-only", "--diff-filter=U") or "").split())
+        try:
+            done, left = resolve_merge(t, say=lambda *_: None)
+            err = None
+        except Exception as e:
+            done, left, err = [], [], "%s: %s" % (type(e).__name__, e)
+        got = sorted(_key(e) for e in load("cg-waivers.json", "waivers", root=t))
+        expect(both == ["rtl/cg-waivers.json", "rtl/ngd-ratchet.json"] and err is None
+               and sorted(done) == both and left == []
+               and got == sorted(_key(e) for e in new_list["waivers"])
+               and load("ngd-ratchet.json", "flow", root=t) == {"bbb_b": [0.5]}
+               and not (g("diff", "--name-only", "--diff-filter=U") or "").split(),
+               "--resolve with two index files conflicted: %s"
+               % (err or repr((both, done, left, got, load("ngd-ratchet.json", "flow", root=t)))))
+        shutil.rmtree(t)
     for b in bad:
         sys.stderr.write("ccv_budget selftest: %s\n" % b)
     if not bad:
