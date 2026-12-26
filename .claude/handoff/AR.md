@@ -659,6 +659,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA rev 254 (read): FA asks TI to pin 78adcee; provisional floors prod
   48.8, prod-mw 49.1 (12 KB, splits counted). -pred twins 55.58/56.21,
   mispredicts -46%, split 36-37%. FI's cycles on 78adcee pending.
+- TI-1012 -> AR 635 (.1026482, rev 651; TI notified): pin 78adcee after
+  the 885d950 push; later fast-forward releases asked by FA/CP, same rule.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
