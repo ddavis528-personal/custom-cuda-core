@@ -71,7 +71,10 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - RI-146 (rev 198): RA-288 ruled the single origin (age less 3, int and FP). RCU side DONE: gate-scratch/RI-ibyp-one
   b9e97359a = cd5ecda99 + TI's 63a89047f merged; lock-step 99 PASS/28 caught, unit checks pass. OI merges it into
   oi-ibyp in place of 4d1a41a62 (wt-drain, oi-ckpt, oi-ibyp order, OI-521). dp2 origin with Daniel (RI-141 waits).
-- Next row RI-147; RI tab rev 198.
+- RI-147 (rev 199): RA-289 (Daniel, in session) rules dp2 slot = age-4 (ages 5-6 -> 1-2); general: age-3-(lat_class-LAT_LANE).
+  RI-142 folds into RI-141. RI-141 BLOCKED on TI: no dp2 ops rows (TI-1003 hold, O-44) and no dp2 bypass_group code.
+  When they land: young floor 5 for dp2, slot = age-4, control forwarding dp2 at age 4. Spec: RCU arch rev 22 Bypass tracker.
+- Next row RI-148; RI tab rev 199.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
