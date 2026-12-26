@@ -2217,7 +2217,8 @@ endmodule
                    if os.path.isdir(os.path.join(ROOT, d))
                    for x in ("-y", d)]
                 # A blackboxed design child's assertions name the package (OI-71).
-                + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
+                + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv"]
+                + self.harness_pkgs() + [tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
@@ -2242,6 +2243,15 @@ endmodule
                 self.errors.append("strap %s changes in scenario %s's trace (%d values): "
                                    "a strap is tied, one value a run" % (p, sc, n))
         return out
+
+    def harness_pkgs(self):
+        """The unit's own package files, in its "files" order, ahead of the
+        blackboxed children that import them (MI-267: ccv_miu's children
+        import miu_kind_pkg). One the blackbox map names already, or
+        rtl/ccv_assert_pkg.sv, is not read twice."""
+        bb = set(self.spec.get("blackbox", {}).values())
+        return [f for f in self.spec.get("files", [])
+                if f.endswith("_pkg.sv") and f != "rtl/ccv_assert_pkg.sv" and f not in bb]
 
     def replay(self, traces):
         """Run each scenario's trace through the harness; returns
@@ -5588,6 +5598,27 @@ def _selftest():
            "a clang++ replay differs from the g++ one: %s"
            % (cl.errors[:1] or sorted(sc for sc in ref.obs if cl.obs.get(sc) != ref.obs[sc])))
     expect(cl.data == ref.data, "a clang++ replay measured otherwise than g++'s")
+    # 8d. MI-267: a blackboxed child that imports a package the unit lists
+    #     only in "files" builds in the harness, which compiles the unit's
+    #     package files first, and replays as the unit without it does; a
+    #     package the blackbox map names too is read once.
+    pk = fixture_unit("fx_good_pkg", "cg_fx_good")
+    pk.spec["files"] = ["test/cg/fixtures/cg_fx_pkg.sv"] + pk.spec["files"]
+    pk.spec["blackbox"] = {"cg_fx_bbimp": "test/cg/fixtures/cg_fx_bbimp.sv"}
+    try:
+        pk.measure(vcds=vcds)
+        pke = pk.errors
+    except SystemExit as e:
+        pke = [str(e)]
+    expect(not pke and pk.obs == ref.obs,
+           "a blackboxed child importing a package from the unit's files did not "
+           "build or replay: %s" % (pke[:1] or "the replay differs"))
+    pk2 = fixture_unit("fx_good_pkg2", "cg_fx_good")
+    pk2.spec["files"] = ["test/cg/fixtures/cg_fx_pkg.sv"] + pk2.spec["files"]
+    pk2.spec["blackbox"] = {"cg_fx_pkg": "test/cg/fixtures/cg_fx_pkg.sv"}
+    expect(pk2.harness_pkgs() == [] and pk.harness_pkgs() == ["test/cg/fixtures/cg_fx_pkg.sv"],
+           "the harness reads a package twice, or not at all: %s, %s"
+           % (pk.harness_pkgs(), pk2.harness_pkgs()))
     # 8c. OI-157: a unit holds its scenarios' changes by value, not the
     #     trace. Every mask's change count from them equals the trace's, and a
     #     unit that is not the selftest's keeps no trace.

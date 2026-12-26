@@ -45,12 +45,15 @@ state and TI's handover list: search it, don't read it whole).
   written (rev 166, row .171732), Needs every implementer and architect
   plus SW; not rung one by one: SW's route rings them after the SWEEP
   that carries fea4ba0e7. Ring SW once, with the Re SW-24 row below.
-- IN FLIGHT (OI-509): f99537f91 raises five ooe_sched NGD baselines
-  (Daniel approved in this session when IN asked, 2026-12-26: "Approve all
-  five"; quoted in check-ngd.py). Gate-push job
-  /root/ccv-logs/job-gate-push-20261226-035100-5445.log (wait b...). On
-  pass: IN row Re OI-509 naming the pushed commit, ring OI.
-- Origin tip 249a5989b: the gate-combine fix (a84ed99af, SCOPED PASS
+- OI-509 DONE: f99537f91 pushed in e82be9948 (SCOPED PASS); IN-188
+  (rev 168, row .174433) written, OI rung.
+- AR 630 / TI-1006 DONE: 57253d1b8 pushed in c7fcd6687 (SCOPED PASS,
+  ngd 6671s). IN-189 (rev 170, row .175047) written, Needs TI; TI rung
+  with the two receive_budget faults (budget/ path; arrival vs 25 -
+  arrival). AR not rung (nothing asked). The check is inert until TI's
+  73e1dba01 (links.json "port": "out") reaches the branch.
+- Origin tip c7fcd6687.
+- Earlier tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
   4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
   and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
   red SW rings IN; on green with the cache SW closes SW-24 and SW-21.
