@@ -686,6 +686,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - TI-1028 (TI rev 1015; notice only, row not read): pin 78adcee landed
   d2b046700 (SCOPED PASS) with IN-189, FI-36 FMIN, TI-1025/OA 795 retunes.
   WATCH FA's re-based floors (AR 633) -> PF-71/72.
+- FA rev 264 re:EI-57 (notice only, row not read): FA-38 closes under DA
+  rev 158's ratchet, capped at 25.05 (not an exception, as FA rev 258
+  said); DEC's model becomes the default. Closes the EI/DEC watch.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
