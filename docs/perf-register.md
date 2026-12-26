@@ -3258,6 +3258,19 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   gains on every kernel it changes. FI's cycles on this release are the
   baseline for re-ranking the rest. TI pins it once they show a gain by
   the S1 bar.
+- **Latches merged** (CP-126; b2e75a3, source df0a06c,
+  `-ccv-merge-latches`, on with the layout). A loop with several latches
+  gets one latch block, placed last in the loop; CP's layout check adds
+  the rule (every loop has one latch, and nothing of the loop sits above
+  it). Issue groups against 548a464: pathtrace -15.3%, spp1 -15.1%;
+  pathtrace-prod +1.5%, prod-mw +1.9%, front end +0.9%. pathtrace-prod's
+  while-while loop shares one header between its inner and outer loops,
+  and merging fuses them (leaf loop 3.4 to 2.2 lanes per group); no rule
+  over the CFG alone separates it from pathtrace. Against base, no kernel
+  is worse (prod -56.2%, pathtrace -34.7%). CP next carries the source
+  loop nest down to the layout, so nested loops are separated before the
+  merge, then the traversal study. FA's two-form comparison sets the
+  default; TI pins b2e75a3 in place of 548a464 once FA's cycles allow.
 - **After the layout** (FA rev 239): pathtrace-prod has no invariant
   breaks, and runs 7.58 active lanes per issue group, up from 3.34. Every
   late split left is the fairness rule's. FA-45 proposes raising

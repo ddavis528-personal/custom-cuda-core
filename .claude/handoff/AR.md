@@ -549,6 +549,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   OA's side must take it). ASKED DANIEL: 12 KB + 24 ckpts? OOE back-pressure
   74-88% of D's empty issue (OA/OI FYI). On answer: DA row, AR 625 to FA,
   TI, OA.
+- CP-126 (CP rev 202; FYI, FA decides the default): b2e75a3 (source
+  df0a06c, -ccv-merge-latches) vs 548a464: pathtrace -15.3%, prod +1.5%
+  (while-while fused), prod-mw +1.9%; none worse than base. TI to pin
+  b2e75a3 instead of 548a464 when FA's cycles allow. The prod floor re-base
+  asked of Daniel is on whichever release TI pins. Next: CP separates nested
+  loops before the merge, then the traversal study.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
