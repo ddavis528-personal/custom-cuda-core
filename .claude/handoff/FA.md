@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 649, OA 778, TI 1009, IS 240, CP 207, WA 230, SA 8, FA 258, FI 95, EI 83, OI 613, IN 134. Others as
+AR 649, OA 778, TI 1009, IS 240, CP 207, WA 230, SA 8, FA 259, FI 95, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- EI-52 (EI rev 85): flip DEC model to default (makeDec, as makeMiu 024b0215a); EI says Daniel asked in EI's session (told Daniel in FA's chat). FA rev 259: M0 met except item 2's remTwo microtest in check-sv-hosted (EI-28 'both hosts'), which precedes the flip; then TI flips + sim/dec/ into gate-scope rcu_ls.
 - EI-51 (EI rev 84): DEC RTL landed 360c601c3 (SCOPED PASS 29/40). FA rev 258 accepts: sl_sm 25.0 (rule 25), block CG 246/13,410 = 1.83% (22 flops spare); **FA-38 CLOSED, no exception**; EI to shrink/drop the interim 25.15 ratchet entry. DEC rev 100: u_cg/u_csr_hdr take kill_detect_rst_cd01h_n (RST-2).
 - FI rev 95: 12 KB + 24 ckpts on F17 (8): cm32 (A, ret by RAS) 98.91 passes 98.6 ((B) 98.55); cm128 97.36 is ONE iteration, cold (never reaches 0x455c), not its warm N=2 floor figure (predsim warm 98.94). FA rev 257: asked TI for a streaming oracle (gates cm128 N=2, prod-mw, prod-pred-mw floors), FI whether already raised.
 - FI rev 93 (re:CP-131): pathtrace 78adcee 12 KB/24 ckpts: 9,395,593 cyc; every-resolution 70.56 (incl 16,129 jumps), branches 62.62, w/o splits 89.99; splits 66% of 22,359 mispredicts; jump_ids stall 0.08%; penalty 8.27. MIU pred-memory check fails late (TI-1022: stale P1, with MI/OI). Prod forms wait on TI's FMIN (79dc9236a, rides 78adcee pin) and -mw on a streaming oracle. **FA rev 255 / FET rev 249 F17 (8): the floor measure = warm guarded branches + rets (predsim's count), jumps excluded.** Asked FI which measure FA-43's cm figures used: every resolution (jumps in). FI rev 94: cm32 24.7 KB on F17 (8)'s measure 98.55 (rets redirect until ptgt compare) or 98.91 counting rets by RAS pop. FA rev 256 / FET rev 250: a ret counts by FET's predicted target (98.91 passes); FI reports both until the ptgt compare lands, then they must agree; asked for cm32/cm128 at 12 KB on this measure.
