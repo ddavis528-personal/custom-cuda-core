@@ -466,7 +466,10 @@ MAP = [
     # benches under test/dec/ reach only its unit tests. rtl/dec/ joins
     # lint, cg, ngd, stage and formal with FA's RTL partition.
     # dec_rtl too: EI's RTL benches check the RTL against the model (FA-33).
-    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl"]),
+    # rcu_ls too, ahead of DEC's model becoming the skeleton's default (EI-52,
+    # the makeMiu-style flip; sim/miu/ the same at MA-75): rcu_ls_models()
+    # then lists dec, and the WA-38 check below needs this edge.
+    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl", "rcu_ls"]),
     # LANE's and SFU's models (lane-impl.md sections 4 and 7; IN-90, RA 272):
     # the skeleton, kernels and SV-hosted run once makeLane/makeSfu take them
     # (TI-870); lane_unit joins with LI's first test commit.
@@ -1173,21 +1176,48 @@ def rcu_rtl_readers(root=ROOT, blk="rcu"):
     return out
 
 
-def rcu_ls_models(root="."):
-    """The block models rcu_ls's skeleton runs (WA-38): every model the
-    skeleton selects by default (its make function's fallback return builds
-    the model), and every one test/rcu/run-lockstep.sh selects by name
-    (CCV_<X>_IMPL=model)."""
-    out = set()
-    for f in ("sim/skel/kernel.cpp", "sim/skel/ooe.cpp"):
-        src = open(os.path.join(root, f)).read()
-        for m in re.finditer(r'getenv\("CCV_([A-Z]+)_IMPL"\)(.*?)\n}\n', src, re.S):
-            rets = re.findall(r"return ([^;]*);", m.group(2))
-            if rets and "Model" in rets[-1]:
-                out.add(m.group(1).lower())
-    sh = open(os.path.join(root, "test/rcu/run-lockstep.sh")).read()
-    out |= {x.lower() for x in re.findall(r"CCV_([A-Z]+)_IMPL=model", sh)}
+def _factory_defaults(srcs):
+    """{function name: True when its fallback return builds the model} for
+    every factory in `srcs` that reads a CCV_<X>_IMPL itself."""
+    out = {}
+    for src in srcs:
+        for m in re.finditer(r'(\w+)\(int inst, Kernel &k\) \{\n((?:(?!\n}\n).)*?)'
+                             r'getenv\("CCV_([A-Z]+)_IMPL"\)(.*?)\n}\n', src, re.S):
+            rets = re.findall(r"return ([^;]*);", m.group(4))
+            out[m.group(1)] = (m.group(3).lower(), bool(rets) and "Model" in rets[-1])
     return out
+
+
+def rcu_ls_read(kernel, ooe, lockstep):
+    """(models, unread) for rcu_ls (WA-38): the block models its skeleton
+    runs, every model the skeleton selects by default and every one
+    test/rcu/run-lockstep.sh selects by name (CCV_<X>_IMPL=model); and each
+    `case Blk::X` whose default this reader cannot tell (EI-52: a flip
+    through a new or changed template would otherwise drop out unseen)."""
+    facts = _factory_defaults([kernel, ooe])
+    out = {b for b, model in facts.values() if model}
+    # makeImpl's default is its last return: the stub while it reads StubT.
+    t = re.search(r"static std::unique_ptr<Block> makeImpl\(.*?\n}\n", kernel, re.S)
+    impl_stub = bool(t) and re.findall(r"return ([^;]*);", t.group(0))[-1:] == [
+        "std::make_unique<StubT>(inst, k)"]
+    unread = []
+    for b, expr in re.findall(r"case Blk::(\w+):\s*return ([^;]*);", kernel):
+        if expr.startswith("std::make_unique<"):
+            continue
+        if expr.startswith("makeImpl<") and impl_stub:
+            continue
+        f = re.match(r"(\w+)\(inst, k\)$", expr)
+        if f and f.group(1) in facts:
+            continue
+        unread.append("%s: %s" % (b, expr))
+    out |= {x.lower() for x in re.findall(r"CCV_([A-Z]+)_IMPL=model", lockstep)}
+    return out, unread
+
+
+def rcu_ls_models(root="."):
+    txt = [open(os.path.join(root, f)).read()
+           for f in ("sim/skel/kernel.cpp", "sim/skel/ooe.cpp", "test/rcu/run-lockstep.sh")]
+    return rcu_ls_read(*txt)[0]
 
 
 def selftest():
@@ -1453,6 +1483,23 @@ def selftest():
     # scope left out let three scoped gates pass a RAU model change that
     # moved the RCU's restore timing (WI-69).
     ms = rcu_ls_models()
+    txt = [open(f).read() for f in ("sim/skel/kernel.cpp", "sim/skel/ooe.cpp",
+                                    "test/rcu/run-lockstep.sh")]
+    _, unread = rcu_ls_read(*txt)
+    expect(not unread, "rcu_ls_read() cannot tell these blocks' default (stub or model), "
+                       "so rcu_ls may miss a model: %s" % unread)
+    # Controls (EI-52): a flip through a template it does not know, and
+    # makeImpl's default turned to the model, are both unread.
+    k2 = txt[0].replace("return makeImpl<Dec>(", "return makeImplModel<Dec>(")
+    expect(k2 != txt[0] and any(u.startswith("DEC:") for u in rcu_ls_read(k2, *txt[1:])[1]),
+           "(control) a DEC flip through an unknown template is not reported unread")
+    k3 = txt[0].replace("  return std::make_unique<StubT>(inst, k);\n}", "  return model(inst, k);\n}")
+    expect(k3 != txt[0] and len(rcu_ls_read(k3, *txt[1:])[1]) >= 2,
+           "(control) makeImpl defaulting to the model leaves its blocks read as stubs")
+    k4 = re.sub(r'(static std::unique_ptr<Block> makeMiu\(int inst, Kernel &k\) \{\n)',
+                r'\1  (void)0;\n', txt[0])
+    expect("miu" in rcu_ls_read(k4, *txt[1:])[0],
+           "(control) a factory with a line before its getenv is not read")
     expect({"ooe", "rcu", "pca", "rau", "miu"} <= ms and not ms & {"dcu"},
            "rcu_ls_models() misreads the defaults or run-lockstep.sh: %s" % sorted(ms))
     for b in sorted(ms):
