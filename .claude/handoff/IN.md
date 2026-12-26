@@ -45,21 +45,10 @@ state and TI's handover list: search it, don't read it whole).
   written (rev 166, row .171732), Needs every implementer and architect
   plus SW; not rung one by one: SW's route rings them after the SWEEP
   that carries fea4ba0e7. Ring SW once, with the Re SW-24 row below.
-- IN FLIGHT: gate-push of 078f0e358 (gate-combine fix a84ed99af), job
-  /root/ccv-logs/job-gate-push-20261226-024351-17538.log, wait task
-  b4p40rlg4. On pass: IN row Re SW-24 (and SW-21), one notice to SW
-  naming IN-186 and that row.
-- SW-21 (task 89): CI run 51840097468 on the split workflow: gate (ngd)
-  1h39m, gate (cg) 1h45m, gate (rest) 2h47m all green; the combine job
-  failed: `parts/gate-rest/verify has no synth-cache beside it` (the rest
-  half synthesises nothing). Fixed in in-handoff (gate-combine: a cache is
-  needed only from a half that ran cg or ngd; 21 controls, 3 mutants).
-  SW-24 (SW tab rev 96) reports the same join failure on SWEEP-21's
-  release run 51841623509 (rest 4h17m there, cg 3h09m, ngd 2h39m); no
-  cache published for b4cf5a580; SW's fix (2) is the one built. Push it
-  with the gate after task 92's (merge a84ed99af into in-formal), then IN
-  row Re SW-24/SW-21 (the fix commit, rest's 4h17m headroom note), ring
-  SW; SWEEP-22's release run is the check. Optional: dispatch on rzr9cy.
+- Origin tip 249a5989b: the gate-combine fix (a84ed99af, SCOPED PASS
+  4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
+  and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
+  red SW rings IN; on green with the cache SW closes SW-24 and SW-21.
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2
