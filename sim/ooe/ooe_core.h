@@ -160,6 +160,9 @@ struct Config {
   unsigned lat_rcu = ccv::prov::kLatRcu;
   unsigned lat_lane = ccv::prov::kLatLane;
   unsigned lat_lane_byp = ccv::prov::kLatLaneByp;
+  /// The integer group's own fastest point on the lane (OA 784, RA 279):
+  /// 0 keeps lat_lane_byp for every group; 3 forwards int a cycle early.
+  unsigned lat_lane_byp_int = 0;
   unsigned lat_l1_wake = ccv::prov::kLatL1Wake;
   unsigned lat_l1_cmpl = ccv::prov::kLatL1Cmpl;
   /// When an epoch notice has landed in FET: ccv_ooe_fet_redirect's fixed
@@ -227,12 +230,17 @@ struct Config {
     t[kGrpInt][kGrpSfu] = t[kGrpFp][kGrpSfu] = t[kGrpSfu][kGrpInt] = t[kGrpSfu][kGrpFp] = uint8_t(sfu);
     return t;
   }
-  unsigned fastOf(unsigned unit) const { return unit == 1 ? lat_lane_byp : fast[unit]; }
+  /// A unit's fastest bypass point for a producer in group pg: the lane's is
+  /// lat_lane_byp, or lat_lane_byp_int for the integer group when set (OA 784).
+  unsigned fastOf(unsigned unit, unsigned pg) const {
+    if (unit != 1) return fast[unit];
+    return pg == kGrpInt && lat_lane_byp_int ? lat_lane_byp_int : lat_lane_byp;
+  }
   /// The bypass wake for a pair, in cycles after the producer's issue, or
   /// 0 for none: the consumer waits the producer's full latency.
   unsigned bypWake(unsigned unit, unsigned pg, unsigned cg) const {
     if (unit >= kUnits || pg >= kGroups || cg >= kGroups || byp[pg][cg] == kNoByp) return 0;
-    const unsigned f = fastOf(unit);
+    const unsigned f = fastOf(unit, pg);
     if (!f) return 0;
     const unsigned w = f + byp[pg][cg];
     return w < unitLat(unit) ? w : 0;

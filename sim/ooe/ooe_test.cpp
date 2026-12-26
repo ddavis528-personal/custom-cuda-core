@@ -1802,7 +1802,12 @@ void testWakeTimes() {
 
 void testBypassGroups() {
   g_test = "bypass-groups";
+  // ib: OA 784's integer fastest point (0: the lane's lat_lane_byp for every
+  // group). int's dependants wake at it, FP's at lat_lane_byp still.
+  for (unsigned ib : {0u, 3u}) {
   Config c = groupConfig();
+  c.lat_lane_byp_int = ib;
+  const unsigned fi = ib ? ib : c.lat_lane_byp, ff = c.lat_lane_byp;
   EXPECT(c.check().empty(), "%s", c.check().c_str());
   Env e(c);
   e.keep_log = true;
@@ -1829,14 +1834,19 @@ void testBypassGroups() {
   e.launch(0, 0, p);
   e.finish();
   struct W { uint64_t prod, cons; unsigned want; const char *what; };
-  const W ws[] = {{1, 2, 6, "SFU -> SFU"}, {1, 3, 9, "SFU -> ALU"}, {4, 5, 5, "ALU -> SFU"},
-                  {4, 6, c.lat_lane_byp, "ALU -> ALU"}, {7, 8, c.lat_rcu, "RCU -> ALU"},
+  const W ws[] = {{1, 2, 6, "SFU -> SFU"}, {1, 3, 9, "SFU -> ALU"}, {4, 5, fi + 1, "ALU -> SFU"},
+                  {4, 6, fi, "ALU -> ALU"}, {7, 8, c.lat_rcu, "RCU -> ALU"},
                   {4, 9, c.lat_lane, "ALU -> RCU"}, {1, 10, 12, "SFU -> RCU"},
-                  {4, 11, c.lat_lane_byp + 2, "ALU -> FP"}, {11, 12, c.lat_lane_byp + 2, "FP -> ALU"},
-                  {11, 13, c.lat_lane_byp, "FP -> FP"}};
+                  {4, 11, fi + 2, "ALU -> FP"}, {11, 12, ff + 2, "FP -> ALU"},
+                  {11, 13, ff, "FP -> FP"}};
   for (const W &w : ws)
-    EXPECT(issueCycle(e, w.cons) - issueCycle(e, w.prod) == w.want, "%s woke after %llu, want %u",
-           w.what, (unsigned long long)(issueCycle(e, w.cons) - issueCycle(e, w.prod)), w.want);
+    EXPECT(issueCycle(e, w.cons) - issueCycle(e, w.prod) == w.want, "%s woke after %llu, want %u (int point %u)",
+           w.what, (unsigned long long)(issueCycle(e, w.cons) - issueCycle(e, w.prod)), w.want, ib);
+  }
+  // An integer point at or over the lane's latency is refused too.
+  Config badi = groupConfig();
+  badi.lat_lane_byp_int = badi.lat_lane;
+  EXPECT(!badi.check().empty(), "an integer bypass no faster than the register file was accepted");
   // A fastest point at or over the unit's latency is refused at elaboration.
   Config bad = groupConfig();
   bad.fast[4] = 12;

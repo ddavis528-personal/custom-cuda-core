@@ -31,7 +31,7 @@ std::string Config::apply(const std::string &spec) {
       {"rs_free_lag", &rs_free_lag}, {"cw_hold_lag", &cw_hold_lag}, {"discard_reserve", &discard_reserve}, {"discard_reserve_cond", &discard_reserve_cond}, {"discard_wait_max", &discard_wait_max}, {"discard_wait_free_max", &discard_wait_free_max}, {"drain_fixed_max", &drain_fixed_max}, {"kill_fixed_max", &kill_fixed_max}, {"decq_stuck_max", &decq_stuck_max}, {"inject_ath_final", &inject_ath_final}, {"inject_fallback_no_exempt", &inject_fallback_no_exempt}, {"rs_late_lag", &rs_late_lag}, {"decq_free_lag", &decq_free_lag}, {"decq_credit_lag", &decq_credit_lag}, {"ren_floor", &ren_floor},
       {"ren_ceil", &ren_ceil}, {"pred_ren_floor", &pred_ren_floor},
       {"pred_ren_ceil", &pred_ren_ceil}, {"lat_rcu", &lat_rcu}, {"lat_lane", &lat_lane},
-      {"lat_lane_byp", &lat_lane_byp}, {"lat_l1_wake", &lat_l1_wake},
+      {"lat_lane_byp", &lat_lane_byp}, {"lat_lane_byp_int", &lat_lane_byp_int}, {"lat_l1_wake", &lat_l1_wake},
       {"lat_l1_cmpl", &lat_l1_cmpl}, {"cmpl_wake_delay", &cmpl_wake_delay}, {"payload_stages", &payload_stages}, {"rename_stages", &rename_stages}, {"branch_ends_group", &branch_ends_group}, {"rename_one_warp", &rename_one_warp}, {"demote_fallback", &demote_fallback}, {"idle_r_k", &idle_r_k},
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"demote_wait", &demote_wait}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
@@ -160,9 +160,10 @@ std::string Config::check() const {
   // OA 564/565: a pool the banks do not divide rounds up, its top rows held.
   if ((fl_buf || fl_direct) && fl_banks == 0) return "fl_banks must be nonzero";
   for (unsigned u = 0; u != kUnits; ++u)
-    if (fastOf(u) && fastOf(u) >= unitLat(u)) {
+    for (unsigned g : {unsigned(kGrpInt), unsigned(kGrpFp)})
+    if (fastOf(u, g) && fastOf(u, g) >= unitLat(u)) {
       std::snprintf(buf, sizeof buf, "unit %u's fastest bypass %u is not under its latency %u",
-                    u, fastOf(u), unitLat(u));
+                    u, fastOf(u, g), unitLat(u));
       return buf;
     }
   return "";
@@ -1935,7 +1936,7 @@ unsigned Core::cellCode(unsigned i, unsigned j) const {
   const uint8_t w = woff_[size_t(i) * n_ + j];
   if (w == kLateOff) return kLateLine;
   const unsigned unit = robOf(rs_[j]).u.attr.lat_class;
-  const unsigned pen = w - cfg_.fastOf(unit);
+  const unsigned pen = w - cfg_.fastOf(unit, robOf(rs_[j]).u.attr.bypass_group & 7u);
   for (unsigned k = 0; k != pens_.size(); ++k)
     if (pens_[k] == pen) return k;
   return kWakeLines;   // no line carries it: the structural check reports it
@@ -1946,7 +1947,7 @@ bool Core::wakeLine(unsigned j, unsigned k) const {
   if (k == kLateLine) return p.late;
   if (k >= pens_.size() || !p.issued) return false;
   const unsigned unit = robOf(p).u.attr.lat_class;
-  const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
+  const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit, robOf(p).u.attr.bypass_group & 7u) : 0;
   return f && now_ + skew_ >= p.issue_at + f + pens_[k];
 }
 
@@ -2121,7 +2122,7 @@ bool Core::lineAt(unsigned j, unsigned k, uint64_t t) const {
   if (k == kLateLine) return p.late || (p.issued && !p.on_completion && t + skew_ >= p.late_at);
   if (k >= pens_.size() || !p.issued) return false;
   const unsigned unit = robOf(p).u.attr.lat_class;
-  const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
+  const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit, robOf(p).u.attr.bypass_group & 7u) : 0;
   return f && t + skew_ >= p.issue_at + f + pens_[k];
 }
 
