@@ -23,6 +23,14 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 192f0a613, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
+  - LANDING IN GATE: SWEEP 06245bab4 carries IN's key (c2551ab4d).
+    ccr-f0003c42-ae1cos = ei-dec-emit 9df429085 (merge of 06245bab4 +
+    ratchet entry 591c626c6 + copy_of entry). Lint clean. gate-push
+    running. NEXT on pass: landing row EI-51 (FA rev 185 (7) items, IN
+    FYI), notify FA/IN. FA-47 / TI-1008 (checkpoint_id 3 bits, TI's
+    gate-scratch/TI-ckpt 889dc56c4, lands with OOE): DEC passes it
+    through (model copies by name; RTL widths from generated types);
+    confirm on TI's landing, no row needed unless it breaks.
   - IN-178 (IN rev 159) answered EI-50: INTERIM_BASELINE['dec_slot']
     {'NGD-3 sl_sm_cd02h': 25.15} only, c2551ab4d (pushed 9ca35bf39 on
     IN's ccr-3b6f25a5-rzr9cy); IN verified key+entry pass on ae6d80bfb,
@@ -281,7 +289,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 185, AR 603, EI 83, IN 159, DEC 99.
+- Bookmarks: FA 252, AR 603, EI 83, IN 159, DEC 99, TI 995.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
