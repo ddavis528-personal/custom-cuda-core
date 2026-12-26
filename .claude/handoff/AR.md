@@ -676,6 +676,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   encode done 4d1a41a62 (gate-scratch/RI-ibyp, for OI's oi-ibyp), 12
   compares; asks IN for byp-int-age2 in check-rcu-unit.sh; RA's RCU-tab
   entry still unwritten.
+- TI-1020 (TI rev 1007; notice only, row not read): 885d950 pin push
+  landed d28c10bb0 with AR 630's sending-end budget and the dp2 rows;
+  78adcee is TI's next push.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
