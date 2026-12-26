@@ -434,11 +434,13 @@ inline unsigned bypGroupOf(const OpInfo *op) {
 inline unsigned laneFwdPoint(const OpInfo *op) {
   return op && bypGroupOf(op) == kBypInt ? ccv::prov::kLatLaneIntByp : ccv::prov::kLatLaneByp;
 }
-/// The age a forwarded operand's slot counts from (RA 285): its producer's
-/// class's forward point. TI-1015 asks RA whether it should instead be one
-/// origin for every class, since per-class origins let one slot name two
-/// results; that ruling changes only this.
-inline unsigned laneSlotOrigin(const OpInfo *op) { return laneFwdPoint(op); }
+/// The age a forwarded operand's slot counts from: one origin for every
+/// class, the lane's fastest forward point, CCV_LAT_LANE_INT_BYP (TI-1015,
+/// TI-1017). A section issues one op a cycle, so the age names one producer;
+/// counted from each class's own point (RA 285), an FP result at age 4 and
+/// an integer one at age 3 are both slot 0, which lnorm1 and rope meet at
+/// the default settings. The class bounds only which slots a producer takes.
+inline unsigned laneSlotOrigin(const OpInfo *) { return ccv::prov::kLatLaneIntByp; }
 /// A barrier uop (TI-40): reported to SYU at retire. A wait, and an arrive
 /// under CCV_BAR_RELEASE=0, complete in OOE without issue, as exit does; an
 /// arrive that carries its release fence (releaseFence) completes on MIU's.
