@@ -1562,9 +1562,9 @@
       "value": 2,
       "status": "tunable",
       "decided_at": "generated",
-      "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8; integer forward point by DA rev 174, AR 636",
-      "derive": "max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_INT_BYP, max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP))))",
-      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less CCV_LAT_LANE_INT_BYP, one origin for integer and FP (RA-288), since a section issues one op a cycle and the age alone names the producer; counted from each class's own point, an FP result at age 4 and an integer one at age 3 were both slot 0 (TI-1017). dp2's origin is Daniel's to rule (RA-288). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, and an integer producer ages CCV_LAT_LANE_INT_BYP up to CCV_LAT_LANE - 2, so the width is taken over every class's window (AR 629, RA-285); it stays 2 bits with the integer point at 3 (AR 636, RA 285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
+      "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8; integer forward point by DA rev 174, AR 636; slot per class by Daniel, RA 289",
+      "derive": "max(1, clog2(CCV_LAT_LANE - 1 - CCV_LAT_LANE_INT_BYP))",
+      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot, its age (the cycles between the producer's and the dependant's arrival at the lane) less CCV_LAT_LANE_INT_BYP and less the producer class's latency beyond CCV_LAT_LANE: slot = age - CCV_LAT_LANE_INT_BYP - (class latency - CCV_LAT_LANE) (Daniel, RA 289). Integer and FP producers have latency CCV_LAT_LANE, so their slot is the age less CCV_LAT_LANE_INT_BYP (RA-288); a dp2 producer's is the age less CCV_LAT_LANE_INT_BYP + CCV_LAT_LANE_DP2 - CCV_LAT_LANE, its ages 5 and 6 slots 1 and 2. So every class names the same LANE flops: slot 0 the E2/E3 cut (integer only), 1 the result flop's forward copy, 2 the flop after it. An integer producer forwards ages CCV_LAT_LANE_INT_BYP up to CCV_LAT_LANE - 2, an FP producer from CCV_LAT_LANE_BYP and a dp2 producer from CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, so every class's highest slot is CCV_LAT_LANE - 2 - CCV_LAT_LANE_INT_BYP and the width holds 0 to that: 2 bits with the integer point at 3 (AR 636, RA 289). At CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
     },
     {
       "name": "CCV_P_W_LANE_BYP_SEL",
@@ -1573,7 +1573,7 @@
       "decided_at": "generated",
       "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8",
       "derive": "1 + clog2(CCV_SECTIONS) + CCV_P_W_LANE_BYP_AGE",
-      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less CCV_LAT_LANE_INT_BYP, one origin for integer and FP producers (RA-288; 0 the E2/E3 cut, 1 the result flop, 2 the copy); a dp2 producer's origin is Daniel's to rule (RA-288). With [0] clear the section's byte of that port is the value RCU read."
+      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less CCV_LAT_LANE_INT_BYP and less the producer class's latency beyond CCV_LAT_LANE (Daniel, RA 289): integer and FP the age less CCV_LAT_LANE_INT_BYP (RA-288), dp2 the age less CCV_LAT_LANE_INT_BYP + CCV_LAT_LANE_DP2 - CCV_LAT_LANE; 0 the E2/E3 cut, 1 the result flop's forward copy, 2 the flop after it, the same flops for every class. With [0] clear the section's byte of that port is the value RCU read."
     },
     {
       "name": "CCV_L_PRF_LANE_READ_BITS",
