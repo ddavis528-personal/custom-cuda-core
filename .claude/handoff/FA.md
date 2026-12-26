@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 640, OA 778, TI 986, IS 240, CP 203, WA 230, SA 8, FA 247, FI 88, EI 83, OI 613, IN 134. Others as
+AR 643, OA 778, TI 986, IS 240, CP 204, WA 230, SA 8, FA 248, FI 88, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- AR 627 (AR rev 643): N = lowest geomean of cycle ratios to N=48 over divergent benches; guards no bench >0.2% worse, S1 within 0.2%, never off. FI runs cm32 at 24 ckpts on 33c866c + base. CP-128 (CP rev 204): cm32's warm controls +5.7%, all unconditional jumps (6,012 -> 10,219) from two latch jumps in core_state_transition. FA rev 248 ranked (b) CP rotates loops first, (a) no checkpoint for jumps (OOE PF row, OA 702) measured by FI's model switch at 16/24 ckpts; Daniel's 24-ckpt question waits on those runs (told AR; tell Daniel).
 - FI re:FA-44 partial (FI rev 88; FA rev 247): 548a464 vs base, F18 24.7 KB 16 ckpt: cm32 +1.03% slower (warm ckpt_full +12%, layout adds controls), cm128 -1.82%; no splits. Asked CP for control counts base vs layout. S1 (13,814) is N-invariant, so FA proposed to AR: N by fewest cycles summed over the multi-warp benches, never off. Tracer benches on 33c866c wait on TI's FA-42 push.
 - re:CP-127 (FA rev 246): 33c866c separates nested loops before merging latches. Warm, exact: prod = 548a464 (1,413,575 @48, 1,120,355 @1024, 9.19 lanes, 48.58 predsim, no region breaks); tracer = b2e75a3 (1,658,489 / 1,395,620). TI pins 33c866c; FI's tracer benches on 33c866c. Release extract scratchpad cc7 (cfgs k11); oracles deleted.
 - re:CP-126 (FA rev 245): b2e75a3 (src df0a06c) adds -ccv-merge-latches (default on). Warm groups vs 548a464: tracer -15.5% @48 (1.66M), -19.1% @1024 (1,395,620; 8.24 lanes); prod +2.1% @48 (1,443,069), +2.6% @1024 (1,149,000; 8.98). Predsim 24.7: prod 53.60 (split 37.98, ceiling 62.02 < 62.8), tracer 66.30 (split 27.56). FA: keep on; CP separates nested loops next. recon.py's region test flags continue arms to the merged latch (prod 0x5a6c/0x5c20, tracer 0x57da/0x582c): overstated late, not a defect. TI may pin b2e75a3; FI runs FA-44's tracer benches on b2e75a3. Oracles: scratchpad bench/o9 (cfgs k9, release cc6; warm prod 0x4b4e, tracer 0x493c, fe 0x4aa6).
