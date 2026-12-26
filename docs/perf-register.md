@@ -3308,6 +3308,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **24 checkpoints approved** (DA rev 172, Daniel in AR's session; AR
   632): 6 a slot, jumps on the 2 spare ids with no storage. FA raises the
   TI rows and amends F15 (5); FI makes it the model's default.
+  FA-47 corrects the price: OOE's RAT checkpoints and branch records grow
+  from 4 to 6 a slot too (about 3,200 flops; jump ids stay untracked in
+  OOE), so about 11,900 flops in all; the gain is unchanged. OA and OI to
+  confirm OOE's three small changes. Brought back to Daniel.
 - **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
   inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
   exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
