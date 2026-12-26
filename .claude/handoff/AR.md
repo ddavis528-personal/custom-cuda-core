@@ -653,6 +653,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - OA 793 / OI-517: int-at-3 (A) S1 +0.011%, cm128 +0.154%, cm32 -1.223%.
   AR 634 (.1025564, rev 650; OA notified): AR 625's bar (S1 + coremarks)
   holds, AR 626 (2) was too narrow. ASKED Daniel whether to adopt A.
+- CP-131 (CP rev 207; notice only): PF-73 (2) released 78adcee (gemv
+  -15.6..16.6% issue groups, pathtrace -0.75..2.14%); next (4). TI's pin
+  may move past 33c866c: floors re-base on the pinned release.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

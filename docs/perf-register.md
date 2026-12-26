@@ -3316,6 +3316,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   For Daniel. CP finds loop rotation does not apply to these benches
   (CP-130), so fix (b) drops out; merged branch conditions, which trade
   controls for issue groups, are left to FI's cycle weight.
+- **Item (2) released** (CP-131; release 78adcee): zero-based `.shared`
+  addressing cuts gemv's issue groups 15.6-16.6%, and the branch-negate
+  fold cuts the pathtrace family's 0.75-2.14%. MOVI48 belongs to item (3).
+  Next is coremark's item (4), in AR 623's order.
 - **24 checkpoints approved** (DA rev 172, Daniel in AR's session; AR
   632): 6 a slot, jumps on the 2 spare ids with no storage. FA raises the
   TI rows and amends F15 (5); FI makes it the model's default.
