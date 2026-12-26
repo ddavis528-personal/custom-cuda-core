@@ -73,7 +73,9 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   LAT 8 fits ~23/23/12 and retires dp2's E2a. RA 287 (rev 266) -> AR
   notified; AR 631: noted, merge stands; if LI's E2 > 25, AR takes LAT 8
   (and dp2's return to uniform) to Daniel with OI's re-price. LI (no
-  session yet): 0b synthesises E2 first, over 25 = LAT 8.
+  session yet): 0b synthesises E2 first. AR 632 (DA rev 172, verified):
+  LAT 7 stays until real synthesis; 0b's E1-E3 go to AR -> Daniel with
+  OI's price; dp2's E2a stands meanwhile. LANE tab rev 103 says so.
   Next row RA 288. Owed: RCU tab entries for dp2's
   tracker class (floor 5, PRF read 8) and the slot encoding (RA 285).
   Next with Daniel: whatever he asks; stages now all fit on paper,

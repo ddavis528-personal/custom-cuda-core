@@ -153,8 +153,9 @@ code, until they exist.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
     carry-save in E2, with the subnormal stop bit. **Synthesise E2 first**
     (RA 287): the spec's "E2, walked" puts it at about 30.6 against 25,
-    and over 25 LANE takes LAT 8 (RA 230), where dp2 returns to the
-    uniform latency. Build nothing LAT-7-only until E2 is measured. Then
+    and your E1 to E3 figures go to AR, which takes them to Daniel with
+    OI's price; LANE stays at LAT 7, and dp2's E2a stands, until then
+    (DA rev 172, AR 632). Then
     a compound add-round and specials in E3 (about 24.6, the spec's
     E3 walk, with the negative-sum complement). The merge with `merge_data` and the destination routing sit
     after the result flop, on the lane's out-side (about 3.0 against a 4 NGD sender budget; RA 286,

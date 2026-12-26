@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=102 exported=2026-12-26 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 102 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=103 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 103 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -316,7 +316,7 @@ The shifter’s four mux levels, each with a 192-load select, hide only about 1.
 
 **At LAT 8 it fits with margin:** E2 is the 3:2, the LZA and the coarse shift, about 23 with no gating; E3 the fine shift and the compound adder, about 23; E4 the round, select and merge, about 12. dp2 returns to the uniform latency (AR 572’s LAT 8 placement), and E2a, the dp2 issue rule, dp2’s lat\_class and TI-1003’s DP2 parameters retire.
 
-**Next (RA 287): LI’s phase 0b synthesises E2 first** (the gating, the 3:2, the LZA with the stop bit, the normaliser). If E2 comes in over 25, LANE takes LAT 8 (RA 230). The ±30% band (21 to 39) cannot settle it on paper, but E2 would have to beat this estimate by about 18% for LAT 7 to hold. No more LAT-7-only structure is built until 0b reports.
+**Next (RA 287): LI’s phase 0b synthesises E2 first** (the gating, the 3:2, the LZA with the stop bit, the normaliser). Daniel keeps LANE at LAT 7 until real synthesis confirms the gate counts (DA rev 172, AR 632): 0b’s figures for E1 to E3 go to AR, which takes them to Daniel with OI’s price, and dp2’s E2a stands meanwhile. The ±30% band (21 to 39) cannot settle it on paper, but E2 would have to beat this estimate by about 18% for LAT 7 to hold.
 
 Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
 
