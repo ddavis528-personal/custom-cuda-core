@@ -62,7 +62,13 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   Lesson: run-lockstep uses build/skel/ccv-skel; rebuild it (tools/check-skel.sh) after model edits, or the
   dumps come from the old model (the first lock-step failed with slot +1 for that reason only).
   RI-142 (rev 194) answered by it; dp2 stays RI-141.
-- Next row RI-144; RI tab rev 195.
+- RI-144 (rev 196), WAITING on RA: TI-1015 says the per-class slot origin names two results (FP age 5 and int
+  age 4 both give slot 1); TI proposes slot = age - 3 for every class. RI-143 and TI's stub (172d2d783,
+  laneSlotOrigin) both use the per-class origin today. RI supports the single origin; if RA rules it, change the
+  encode on gate-scratch/RI-ibyp before oi-ibyp lands (model: age - kBypInt; RTL: drop hint mux in the select,
+  keep hint for the young floor; lanes_tb expected slot + bypclass control to match). TI-1014 answered by RI-143.
+  RA 287 may retire dp2's own latency at LAT 8: RI-141 holds.
+- Next row RI-145; RI tab rev 196.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
