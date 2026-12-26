@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 649, OA 778, TI 1009, IS 240, CP 207, WA 230, SA 8, FA 260, FI 95, EI 83, OI 613, IN 134. Others as
+AR 649, OA 778, TI 1009, IS 240, CP 207, WA 230, SA 8, FA 261, FI 95, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- EI-54 (EI rev 87): c1=1/15 default, 79 clean. S1 stub 1363 / c1=0 1366 (+0.22%) / default 1367 (+0.29%); total stub 171,910 / c1=0 +1.44% / default +2.09% (+0.63% over c1=0, accepted). FA rev 261: (c1) cost accepted, push default+microtest; BUT c1=0 vs stub drifted -0.388% (EI-49) -> +1.44% unexplained: EI bisects 192f0a613 vs now (vadd, atomkill, loop, provswap, divtail2, div, spinwait) + vadd stall bins; TI HOLDS the makeDec flip until FA answers.
 - EI-53 (EI rev 86): model default was c1=0 (dec_core.h), RTL is c1=1/parts 15. FA rev 260 / DEC rev 101: (a) model default = RTL's form; EI reruns 79 kernels + svh (S1 within 0.2% of stub, total within 0.2% of EI-26/27's accepted); remTwo microtest plan accepted (L=6 and 3, c1-rem1 control in both hosts; CCV_DEC_LANES out of reported runs); then TI flips.
 - EI-52 (EI rev 85): flip DEC model to default (makeDec, as makeMiu 024b0215a); EI says Daniel asked in EI's session (told Daniel in FA's chat). FA rev 259: M0 met except item 2's remTwo microtest in check-sv-hosted (EI-28 'both hosts'), which precedes the flip; then TI flips + sim/dec/ into gate-scope rcu_ls.
 - EI-51 (EI rev 84): DEC RTL landed 360c601c3 (SCOPED PASS 29/40). FA rev 258 accepts: sl_sm 25.0 (rule 25), block CG 246/13,410 = 1.83% (22 flops spare); **FA-38 CLOSED, no exception**; EI to shrink/drop the interim 25.15 ratchet entry. DEC rev 100: u_cg/u_csr_hdr take kill_detect_rst_cd01h_n (RST-2).
