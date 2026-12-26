@@ -127,6 +127,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; each performance bench meets its own warm predict-correct floor, the best practical prediction reaches there (DA rev 168, replacing 97%; AR 613), and no fetch stall for want of a branch target (AR 604); gains past the floors are ordinary perf ideas |
 | PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each bench's floor; since DA rev 168 a rung past the floors, by the S1 bar (DA revs 160-162, 168; AR 606, 613) |
 | PF-73 | Compiler optimizations across every benchmark: machine if-conversion of short branches first, then what a production -O2/-O3 compiler applies that ours does not | compiler (CP), ISA, FET | open (Daniel, DA rev 169, 2026-12-25): survey and build in order of expected cycles; floors re-base on each pin (AR 619) |
+| PF-74 | Integer lane ops early: write-back at CCV_LAT_LANE - 1 and/or an integer forward point at 3, a latency per op class | LANE (RA), OOE (OA), RCU, TI | open (RA 279, Daniel's question in RA's session; AR 625): OI's upper bound first; under 0.2% S1 is dropped |
 
 ## Entries
 
@@ -3040,6 +3041,27 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   S1 can't separate the rungs (FA rev 224, FI rev 82): its ten kernels
   have too few branches to warm a predictor, so F18 and BTFN both run S1
   in 13,794 cycles. The choice rests on the six performance benches.
+  Four of those six don't run in the skeleton yet (FA-42, TI to fix).
+  Daniel, DA rev 171: "We can decide based on the benches that run now
+  and then revisit when we have more to judge" (AR 622). The size is
+  decided on coremark32 and coremark128 cycles, with predsim rates on all
+  six. It is revisited when the other four run.
+  Interim (FA rev 233, row .253320; predsim, FET rev 235, 16 checkpoints):
+
+  | Bench | 24.7 KB | 12 KB |
+  |---|---|---|
+  | coremark32 | 98.95 | 98.93 |
+  | coremark128 | 98.95 | 98.94 |
+  | front end | 91.93 | 91.88 |
+  | tracer | 62.55 | 62.55 |
+  | pathtrace-prod | 63.27 | 63.19 |
+  | pathtrace-prod-mw | 63.36 | 62.98 |
+
+  FA recommends 12 KB, pending FI's coremark cycles (FA-43); a cycle gap
+  over 0.5% would reverse it. FA would spend some of the saving on 24
+  checkpoints (1,128 flops; coremark32 -5.2% cycles), if OA can take the
+  wider ckpt_id. Coremark32 so far: 2,454,917 cycles at 24.7 KB against
+  3,940,729 under BTFN.
 - **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
   open an entry for more complex and better prediction schemes.
 - **Now:** FET predicts statically at D, with no table or history (FET
@@ -3096,6 +3118,34 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   F17 (4): open a history predictor once a kernel's mispredicts are mostly
   forward branches. PF-32 (an earlier resolution) shrinks the same cost
   from the other side, and the two are measured together.
+- **FI's cycles at both rungs** (FA-43, FI rev 86; FA's AR 622 final, FA
+  rev 244), 16 checkpoints: 12 KB costs +0.02% cycles on coremark32 and
+  +0.45% on one cold coremark128 iteration (warm-up), against 24.7 KB.
+  BTFN costs +60.5% and +31.5%. FA picks the 12 KB rung (TAGE 1K + local,
+  21.75 KiB of arrays against 33.75) for v1. 24 checkpoints (6 a slot)
+  against 16: -5.2% cycles on coremark32 (-5.1% at 12 KB), at about 8,700
+  flops (8 x 1,084 bits: 911 slot state, 32 waiting, 141 predictor);
+  checkpoint_id widens from 2 to 3 bits on `ccv_fet_dec_instr`. That is
+  Daniel's call; FA recommends it. D's empty-issue cycles are 74%
+  (coremark32) and 88% (coremark128) OOE back-pressure, then full
+  checkpoints: FET is not the coremarks' limiter.
+- **Decided** (DA rev 173, Daniel in AR's session; AR 633): v1 takes the
+  12 KB rung, and 24 checkpoints with jump ids at about 12,150 flops (FET
+  8,700, OOE 3,450: FA-47, OA 792). pathtrace-prod's floor is re-based to
+  its warm predict-correct rate less 0.3 on the release TI pins, at 12 KB
+  and 24 checkpoints, with splits counted (DA 162), once FI's cycles
+  confirm the layout's gain. FA states it, and it is recorded here.
+  Divergent prediction (PF-72) stays a study, not a v1 requirement.
+  FA applies it (FA-48; FET rev 248 names 12 KB): the re-base covers
+  pathtrace-prod and pathtrace-prod-mw, since -mw also misses its floor at
+  12 KB (62.98 against 63.1). Provisional prod floor 48.3 (predsim 48.61 at
+  12 KB on 33c866c); FA states the final figures from FI's cycles.
+  On 78adcee (FA rev 254; FA asks TI to pin it, so FI measures the floors
+  once), warm, splits counted, at 12 KB: pathtrace-prod 49.13 and -mw
+  49.38. The provisional floors are 48.8 and 49.1. The predicated twins
+  reach 55.58 and 56.21: mispredicts fall 46-47% (-38% warm resolutions),
+  but the split share stays 36-37%, so predication does not reach 97%
+  either. FI's cycles decide whether it pays (AR 628).
 
 ### PF-72 Prediction across the warp: a predicted taken mask
 
@@ -3192,3 +3242,203 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   are pricing before if-conversion is ranked. Warp-cooperative traversal
   is a source change, not a compiler one: it may come as a second export,
   and the current tracer stays the bench of record.
+- **Item (1) released** (CP-124; f8e394b, source 4740b2f). Two-address
+  copies became three-address, measured in issue groups against
+  `kernels-base/`. Most kernels gain up to 15%, but pathtrace-prod got
+  worse by 3.7% and prod-mw by 10.4%. Divergent kernels move by tens of
+  percent with any change to block layout, under lowest-PC-first
+  reconvergence, so their counts can't measure a compiler change.
+  sel stays off for the same reason: spp1 got 58% worse.
+- **Order** (AR 623): layout for reconvergence comes first. In every
+  structured region, the post-dominator sits at a higher PC than the
+  region's blocks, so lowest-PC-first reconverges there by construction.
+  A per-kernel check flags each region that breaks the rule. Then the
+  traversal study, then constants. For coremark, scheduling comes before
+  register pressure (FA rev 231: a third of retire stalls are loads, two
+  fifths are execution latency). FA says whether any case needs a hardware
+  reconvergence hint (an ISA change, a new item for Daniel). f8e394b is
+  pinned only once FI's cycles show a gain by the S1 bar.
+- **No hardware hint is needed** (FA rev 235). With fairness off,
+  lowest-PC-first reconverges on time at all 7,799 splits in
+  pathtrace-prod that keep the invariant. Today's layout breaks it for 55%
+  of splits, in two shapes. One is a loop-body branch whose post-dominator
+  is the header (the four traversal branches); a single latch at the
+  loop's top PC fixes it. The other is a block placed past its join.
+  FAIR_N = 48 holds today's layout together (+53% issue groups with
+  fairness off), and is re-swept once CP's layout lands.
+- **Layout for reconvergence released** (CP-125; 548a464, source
+  92009b6, `-ccv-reconv-layout`). CP's layout check finds no
+  violation in the 95 functions; the base export has 410 regions and 97
+  loop exits that break the invariant. Issue groups against base (not yet
+  cycles): pathtrace-prod -56.9%, prod-mw -58.1%, pathtrace -22.9%,
+  coremark-derived-pl -21.8%, rope-diverged -16.8%, layernorm -11.6%, the
+  rest -8.2% to within 0.3%. No kernel gets worse. sel is on again, and
+  gains on every kernel it changes. FI's cycles on this release are the
+  baseline for re-ranking the rest. TI pins it once they show a gain by
+  the S1 bar.
+- **Latches merged** (CP-126; b2e75a3, source df0a06c,
+  `-ccv-merge-latches`, on with the layout). A loop with several latches
+  gets one latch block, placed last in the loop; CP's layout check adds
+  the rule (every loop has one latch, and nothing of the loop sits above
+  it). Issue groups against 548a464: pathtrace -15.3%, spp1 -15.1%;
+  pathtrace-prod +1.5%, prod-mw +1.9%, front end +0.9%. pathtrace-prod's
+  while-while loop shares one header between its inner and outer loops,
+  and merging fuses them (leaf loop 3.4 to 2.2 lanes per group); no rule
+  over the CFG alone separates it from pathtrace. Against base, no kernel
+  is worse (prod -56.2%, pathtrace -34.7%). CP next carries the source
+  loop nest down to the layout, so nested loops are separated before the
+  merge, then the traversal study. FA's two-form comparison sets the
+  default; TI pins b2e75a3 in place of 548a464 once FA's cycles allow.
+- **Choosing N** (FA rev 247; AR 627): S1 is one uniform warp and reads
+  13,814 at every N, so it cannot choose. TI takes the N with the lowest
+  geometric mean of per-bench cycle ratios to N = 48 over the divergent
+  benches. No bench may lose more than 0.2%, and S1 stays within 0.2%; a
+  larger loss goes to Daniel. coremark32 is 1.03% slower on 548a464 than on
+  its base twin, from full checkpoints (warm ckpt_full stalls +12%), not
+  prediction; FI runs 24 checkpoints on the pinned release for Daniel's
+  checkpoint decision.
+- **Jumps fill the checkpoints** (CP-128; FA rev 248): the layout adds
+  warm jumps (coremark-derived 6,012 to 10,219, two latch jumps of the
+  inlined per-character loop), and every jump holds a FET checkpoint.
+  Two fixes, both wanted: (b) first, CP rotates loops whose latch the
+  layout turns into an unconditional jump (exit test copied into the
+  latch; compiler only, its own flag and release); (a) a direct jump
+  takes no checkpoint (its target is known at decode), which OOE must
+  accept as a jump with branch = 0 (OA 702), raised as a PF row with OA
+  only if it pays. FI runs coremark32 with FET's model switch at 16 and 24
+  checkpoints on 33c866c and its base twin. The 24-checkpoint question
+  waits for those runs: if dropping jump checkpoints recovers most of the
+  5.2%, the extra 8,700 flops may not be needed.
+- **The runs answer it: both, and 24 is most of it** (FI rev 89; FA rev
+  250). coremark32 cycles against the same build's 16 checkpoints with
+  jumps holding storage: jumps without storage alone, -0.37% on the base
+  twin and -1.87% on 33c866c; 24 checkpoints alone, -5.18% and -6.14%;
+  both, -5.46% and -6.68%. With both, 33c866c beats the base twin, so the
+  layout's +1.07% is recovered. FA recommends 6 checkpoints a slot (24 in
+  all), a 3-bit id with the 2 spare ids a slot for jumps (no storage; OOE
+  still frees by id, so OA 702's objection does not arise): about 8,700
+  flops, checkpoint_id 2 to 3 bits, ckpt_free 4 to 8 bits a slot. S1 moves
+  0.1% (FI-30). Loop rotation then gains little and ranks after PF-73 (2).
+  For Daniel. CP finds loop rotation does not apply to these benches
+  (CP-130), so fix (b) drops out; merged branch conditions, which trade
+  controls for issue groups, are left to FI's cycle weight.
+- **Item (2) released** (CP-131; release 78adcee): zero-based `.shared`
+  addressing cuts gemv's issue groups 15.6-16.6%, and the branch-negate
+  fold cuts the pathtrace family's 0.75-2.14%. MOVI48 belongs to item (3).
+  Next is coremark's item (4), in AR 623's order.
+- **24 checkpoints approved** (DA rev 172, Daniel in AR's session; AR
+  632): 6 a slot, jumps on the 2 spare ids with no storage. FA raises the
+  TI rows and amends F15 (5); FI makes it the model's default.
+  FA-47 corrects the price: OOE's RAT checkpoints and branch records grow
+  from 4 to 6 a slot too (about 3,200 flops; jump ids stay untracked in
+  OOE), so about 11,900 flops in all; the gain is unchanged. OA and OI to
+  confirm OOE's three small changes. Brought back to Daniel. OA confirms
+  (OA 792): OOE about 3,450 flops with the ptgt table, about 12,150 in all.
+- **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
+  inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
+  exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
+  issue groups -1.0% (-0.5% on four warps). It stays a twin: the benches
+  of record keep their natural source, since the transform is a
+  compiler's. Its cycles price machine if-conversion (item (5)); past
+  0.2%, CP estimates the general pass and FA and CP reorder.
+- **Nested loops separated** (CP-127; release 33c866c): the layout now
+  separates nested loops before merging latches. pathtrace-prod regains
+  its CP-126 loss, and pathtrace keeps its -15%. CP moves on to the
+  traversal study (AR 621).
+- **After the layout** (FA rev 239): pathtrace-prod has no invariant
+  breaks, and runs 7.58 active lanes per issue group, up from 3.34. Every
+  late split left is the fairness rule's. FA-45 proposes raising
+  `CCV_FAIR_N` from 48 to 1024: issue groups -20.8% on prod and -12.1% on
+  the tracer. The curve is not monotone (256 is worse than 48). AR 624
+  agrees, subject to FI's cycle sweep over N = 48 to 4096 on S1 and the
+  benches; TI takes the best N by the S1 bar. Fairness is also the
+  forward-progress guarantee, so N is never off.
+  `test/kernels/spinwait` proves forward progress at every N tested; the
+  worst-case wait is 32 x N picks (FA rev 241). On 548a464, 40.8% of
+  pathtrace-prod's warm resolutions are lane splits (48.6% predict-correct
+  over all, 82.1% over lane-agreeing). FA proposes quoting divergent
+  benches' floors over lane-agreeing resolutions. Daniel ruled in FA's
+  session (FA-46): "the floor should apply whether the lanes agree or
+  diverge. If we need to handle divergent predictions to reach our goals,
+  I want to see that clearly." So DA rev 162 stands, and the
+  lane-agreeing rate is reported beside the floor, never in its place.
+- **pathtrace-prod misses its floor on 548a464** (FA-46; FET rev 241,
+  F18 (1)). The layout makes reconvergence work, so more resolutions
+  split: 40.81%, against 21.87% on 885d950. A predictor that gives the
+  group one direction can reach at most 59.19, under the 62.8 floor. F18
+  reaches 48.58 (82.07 lane-agreeing). No PF-72 rung beats the base
+  predictor on that build (at 23 KB, base 48.51): last mask 44.98, lowest-n
+  47.54, per group 39.60, per lane 39.31. A perfect split predictor would
+  reach 89.4. The choice, Daniel's: (a) re-base the floor on 548a464 once
+  FI's cycles show the layout's net gain (FA recommends), or (b) make
+  divergent prediction a v1 rung.
+
+### PF-74 Integer lane ops earlier than FP
+
+- **Origin:** RA 279: Daniel asked in RA's session whether integer ops
+  should bypass sooner than FP. Integer shares LANE's multiplier array but
+  needs no normalise or round; with its own E2 adder it could write back
+  at `CCV_LAT_LANE` - 1 at no cost to FP's timing inside LANE.
+- **Now:** every lane op writes back at `CCV_LAT_LANE` (7); lane
+  dependants take the lane-local bypass at `CCV_LAT_LANE_BYP` (4); SFU
+  consumers wake at `CCV_LAT_LANE` - 1.
+- **What it buys:** early write-back shortens only the consumers that wake
+  at `CCV_LAT_LANE`: memory ops on address arithmetic (mad.lo into ld/st),
+  RCU-executed and cross-lane consumers, late-column dependants (A-62). A
+  lane-to-lane integer chain gains only from an integer forward point at
+  3, which RA is asked whether LANE allows.
+- **What it costs:** an integer op and an FP op picked a cycle earlier
+  collide on a section's result path. AR 625 prefers issue-side
+  reservation (one bit per section, FP picked last cycle, masking integer
+  candidates; four bits per lane issue port, a term in the pick's timing,
+  OA to price) to a second write port per section on RCU's register file
+  (the core's largest array). The scheduler and bypass need a latency per
+  op class: one more class value and a TI parameter, acceptable at top
+  level.
+- **Signal:** OI's upper bound with no write-back conflicts, in cycles
+  over S1, coremark32 and coremark128: (a) write-back at `CCV_LAT_LANE` -
+  1, (b) integer forward point at 3, (c) both. Under 0.2% on S1 and the
+  coremarks, dropped.
+- **OA agrees** (OA 784, crossing AR 625): OOE's wake is already per
+  producer-consumer pair; an integer forward point at 3 is one more input
+  to the wake countdown's initial value. OA's preferred form is integer
+  forwarding at 3 with write-back unchanged at `CCV_LAT_LANE`. If
+  write-back moves too, the mask is one flop per pipe, kept off select's
+  block path (27.95 NGD, OA 774). OI adds the model knob; RH runs S1, cm32
+  and cm128 with the model MIU.
+- **Narrowed** (RA 280; AR 626): integer forwards at 3, write-back
+  unchanged, measured first. A per-class fastest point is acceptable at
+  top level. If built, TI's rows carry it through the values that assume
+  one fastest point: `CCV_P_W_LANE_BYP_AGE` (3 bits at `CCV_LAT_LANE` 8),
+  `CCV_LAT_BYP_PEN_SFU`'s require, and the gate's "bypassing at 3"
+  negative control.
+- **Penalties** (RA 281): the integer-to-FP penalty of 2 holds measured
+  from 3 (FP consumer at 5, inside the window). LANE's shared bypass mux
+  needs no penalty at all, so the runs also price `CCV_LAT_BYP_PEN_INT_FP`
+  0.
+- **Priced** (OI-517; OA 793; AR 634): A, the integer bypass at 3 with
+  write-back unchanged at LAT_LANE 7, against Z (bypass at 4): S1 +0.011%,
+  coremark128 +0.154%, coremark32 -1.223% (+ is slower). C, with the
+  penalties at 0, adds nothing. The penalty goes to 0 anyway (OA 787 to
+  789). The bar is AR 625's, S1 and the coremarks, so coremark32's gain
+  goes to Daniel. OOE and OI recommend A. Cost: LANE's early integer
+  forward, RCU's compares from 8 to 12, one input on OOE's wake countdown
+  mux. Owed by OI: the totals and run counts, and why S1 and coremark128
+  slow. The LAT 8 arms are kept for if LAT 8 is taken.
+- **Adopted** (DA rev 174, Daniel in AR's session; AR 636): A, integer
+  forward at 3, write-back unchanged, `CCV_LAT_BYP_PEN_INT_FP` 0. Lane
+  classes: integer 3, FP 4, dp2 5 (write-back 8), SFU. TI's parameter
+  rows; LANE spec (RA, LI); OOE's fastOf and wake mux, the model default
+  (OA, OI); RCU's compares 8 to 12 (RI); the gate's "bypassing at 3"
+  control is reworded per class (TI's check-kernel; AR 637). OI's owed
+  totals are in (OI-518, OI-519; OI-520): no arm loses over 0.2%, worst
+  coremark128 +0.154%. A becomes the model default once TI's integer
+  forward-point rows land.
+- **LAT_LANE 8 re-priced** (OI-523, for AR 631; Daniel holds LAT 7 until
+  LI's synthesis, DA rev 172). With A, 7 to 8 costs S1 +0.82%, coremark128
+  +0.05%, coremark32 +1.04% (Z: +1.09%, +1.12%, +0.99%; b4cf5a580 without
+  the bypass change: +0.61%, +0.36%, +1.15%). The earlier price was S1
+  +0.84%, coremark32 +2.06% (OI-428). A's gain over Z at LANE 8: S1 -0.26%,
+  coremark128 -0.91%, coremark32 -1.18%. The SFU confound is negligible
+  (2 of 79 S1 kernels). Every run finished clean. This price goes to Daniel
+  with LI's E1-E3 synthesis.
