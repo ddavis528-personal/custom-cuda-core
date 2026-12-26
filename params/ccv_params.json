@@ -1522,7 +1522,7 @@
     },
     {
       "name": "CCV_LAT_LANE_BYP",
-      "value": 4,
+      "value": 3,
       "status": "tunable",
       "decided_at": "LANE per-block session",
       "source": "OOE Stage 4 session (2026-10-02), interface change set",

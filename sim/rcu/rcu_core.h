@@ -120,6 +120,7 @@ struct OpClass {
   bool gdst = false;      ///< writes a GPR
   int imm_slot = -1;      ///< lane operand port the immediate replaces, or -1
   bool imm_used = false;  ///< the payload's imm is read (the lead's imm promise)
+  bool int_byp = false;   ///< MEASUREMENT ONLY (RA 282): the integer bypass group, forwarded from age 3
   bool ireg = false;      ///< shfl.up/down/bfly: c per lane from source port 1 (O-85's _R forms)
   unsigned reads = 0;     ///< GPR source ports 0-2 read
   int base_src = -1, index_src = -1, data_src = -1;   ///< memop operand map
@@ -377,9 +378,10 @@ private:
     int dslot = -1; ///< a done slot other than the lead's (movi-in-lane's movi keeps R's)
     unsigned old_dst = kZero, old_pos = 0;   ///< a merge's old destination (AR 544 (d)(iii))
     bool gmerge = false;   ///< the merge is the GPR's: merge, and not an atomic's step
+    bool int_byp = false;  ///< MEASUREMENT ONLY (RA 282)
   };
   /// The bypass history: a lane producer of a GPR, by issue cycle.
-  struct Producer { uint64_t a; unsigned row, pos, secs, lead; };
+  struct Producer { uint64_t a; unsigned row, pos, secs, lead; bool int_byp; };
   // Migration.
   struct MapEnt { MapMsg m; uint64_t landed; unsigned id, slot; };   ///< slot: rcu_mig's entry
   struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id, slot; };

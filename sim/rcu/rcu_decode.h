@@ -32,6 +32,7 @@ inline R::OpClass classOf(const OpInfo *op, bool copy, bool pred_copy) {
   oc.guarded = op->guard;
   oc.pdata = op->pdata;
   oc.gdst = op->gdst;
+  oc.int_byp = bypGroupOf(op) == kBypInt;   // MEASUREMENT ONLY (RA 282)
   for (unsigned i = 0; i != op->nsrc; ++i)
     if (!(op->alu_imm >= 0 && int(i) == op->imm_slot)) oc.reads |= 1u << i;
   oc.imm_used = op->alu_imm >= 0 || op->srd_sel >= 0 || op->cls == kPredLogic;

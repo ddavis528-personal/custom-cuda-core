@@ -558,7 +558,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     LaneDesc d = it->d;
     d.a = t;
     descs.push_back(d);
-    if (!d.copy && d.gdst && !d.sfu) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead});
+    if (!d.copy && d.gdst && !d.sfu) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead, d.int_byp});
     it = late_.erase(it);
   }
   while (!hist_.empty() && t - hist_.front().a > kBypHi) hist_.pop_front();
@@ -637,6 +637,12 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
                seqOf(is.tid), i, (unsigned long long)age, kBypLo);
           continue;
         }
+        // MEASUREMENT ONLY (RA 282, RI-140): age 3 for an integer producer only.
+        if (age < 4 && !p.int_byp) {
+          fail("seq %llu reads operand %u %llu cycles after a non-integer lane producer; only the "
+               "integer group forwards from 3", seqOf(is.tid), i, (unsigned long long)age);
+          continue;
+        }
         if (p.pos != pos[i]) continue;
         ++hits;
         const unsigned sel = 1u | p.lead << 1 | unsigned(age - kBypLo) << (1 + kBypSecBits);
@@ -680,6 +686,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     d.old_dst = is.old_dst;
     d.old_pos = is.old_pos;
     d.gmerge = is.merge && !is.atom;
+    d.int_byp = is.oc.int_byp;
     // late-copy: the copy waits CCV_LAT_LANE cycles, landing after the
     // contract OOE wakes the load's readers on.
     own.tid = is.tid;
@@ -715,7 +722,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     descs.push_back(d);
     // A lane producer of a GPR enters the bypass history (copies never do).
     if (!copy && is.oc.gdst && is.oc.unit == Unit::Lane)
-      hist_.push_back({t, is.dst, is.dst_pos, secMask(is.dst_w, is.dst_pos), lead});
+      hist_.push_back({t, is.dst, is.dst_pos, secMask(is.dst_w, is.dst_pos), lead, is.oc.int_byp});
   }
   if (any_lane) {
     if (!in.lane_can) fail("rcu_lane_ops sent without a credit (a fixed-latency channel)");

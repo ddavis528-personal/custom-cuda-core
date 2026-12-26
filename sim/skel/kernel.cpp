@@ -3902,7 +3902,11 @@ private:
   /// channel add to CCV_LAT_LANE, not here: the slot builds them.
   static constexpr unsigned kPipe = ccv::prov::kLatLaneBase - 1 - 2 * kLatHop;
   static_assert(ccv::prov::kLatLaneBase >= 1 + 2 * kLatHop, "no room for the lane pipeline");
-  static_assert(ccv::prov::kLatLaneByp >= kPipe,
+  // MEASUREMENT ONLY (RA 279, OA 786, TI-1001, RI-140; gate-scratch, never
+  // merged): CCV_LAT_LANE_BYP is 3 here, the integer group's point, a cycle
+  // under kPipe; the integer pipeline forwards a cycle early and writes back
+  // at CCV_LAT_LANE as before. Any other producer at age < kPipe fails below.
+  static_assert(ccv::prov::kLatLaneByp + 1 >= kPipe,
                 "a dependant at CCV_LAT_LANE_BYP would arrive before its producer's result");
   /// An SFU op's pipeline: CCV_LAT_SFU - CCV_LAT_LANE cycles longer, the
   /// link terms the same on both (RA's rev 95: LANE 7, SFU 12).
@@ -3913,7 +3917,7 @@ private:
   /// This lane's results by arrival cycle, with the lead section of the op
   /// that held each section (-1: none): what its bypass mux can forward,
   /// kept until RCU's register file holds them (A-59).
-  struct Res { uint64_t at; std::array<int, kSecs> lead; uint32_t v; };
+  struct Res { uint64_t at; std::array<int, kSecs> lead; uint32_t v; bool ibyp = false; };
 
   unsigned lane_;
   std::deque<Out> q_;
@@ -3938,6 +3942,12 @@ private:
       const Res *h = nullptr;
       for (const Res &r : hist_)
         if (r.at + age == now_ && r.lead[k] == int(lead)) h = &r;
+      if (h && age < kPipe && !h->ibyp) {
+        k_.fail("lane %u: seq %llu operand %u forwards a non-integer result %u cycles back, "
+                "under its pipeline's %u (measurement patch: only the integer group forwards early)",
+                lane_, (unsigned long long)seq, i, age, kPipe);
+        continue;
+      }
       if (!h) {
         k_.fail("lane %u: seq %llu operand %u section %u forwards the op led by section %u "
                 "from %u cycles back, where nothing arrived",
@@ -3992,6 +4002,7 @@ private:
       put(r, c.lane_rcu, "sfu_result", stray ? 0x5f0e5f0eu : 0u);
       sfu_stray_ = sfu_stray_ || stray;
       h.v = uint32_t(get(r, c.lane_rcu, "result"));
+      h.ibyp = op && bypGroupOf(op) == kBypInt;
       // The copy-only op writes only inactive lanes and is never a producer.
       if (opc != kOpCopy) hist_.push_back(h);
       enqueue(r, m.tid, now_ + kPipe, false);
