@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=99 exported=2026-12-21 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 99 on 2026-12-21 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=DEC rev=100 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *DEC*, at revision 100 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # DEC — decode
 
@@ -408,7 +408,7 @@ The X decode path, receiver to entry, stays inside dec\_slot at about 18 (item 3
 
 - Control flops are under the 2% allowance: pointers, cursor, pop, pair flags and the pointer, about 30 per module.
 - kill\_valid’s capture is one ungated flop per module.
-- The reset is flopped once per module before use (RST-1) and lands at every endpoint in the same cycle (RST-2).
+- The reset is flopped once per module before use (RST-1) and lands at every endpoint in the same cycle (RST-2). In ccv\_dec the clock gate (u\_cg) and the CSR header (u\_csr\_hdr) take the first reset stage, kill\_detect\_rst\_cd01h\_n, not the raw rst\_n, so they leave reset in the same cycle as every other flop in DEC; this adds no flop, and SYU’s and PCA’s tops wire it the same way (EI-51 (4), FA register rev 258).
 
 **9. Kill, ack and wake.**
 
