@@ -47,16 +47,13 @@ state and TI's handover list: search it, don't read it whole).
   that carries fea4ba0e7. Ring SW once, with the Re SW-24 row below.
 - OI-509 DONE: f99537f91 pushed in e82be9948 (SCOPED PASS); IN-188
   (rev 168, row .174433) written, OI rung.
-- IN FLIGHT (AR 630, TI-1006): 57253d1b8 check-ngd holds a budgeted
-  second-kind sending end (links.json "port": "out", read through TI's
-  ccv_links.no_flop_send_budget; empty until TI's 73e1dba01 lands).
-  Selftest 290 controls pass; mutant (no depth compare) killed by s2_zero,
-  s8. Gate-push job /root/ccv-logs/job-gate-push-20261226-054424-1063.log.
-  On pass: IN row Re AR 630 and TI-1006 (Needs AR, TI), ring both. Tell TI:
-  receive_budget reads rtl/<blk>/ccv_<blk>.ngd.json (now rtl/<blk>/budget/,
-  so it always defaults to 12) and takes the largest "arrival" as the
-  budget, where an input's budget is 25 - arrival.
-- Origin tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
+- AR 630 / TI-1006 DONE: 57253d1b8 pushed in c7fcd6687 (SCOPED PASS,
+  ngd 6671s). IN-189 (rev 170, row .175047) written, Needs TI; TI rung
+  with the two receive_budget faults (budget/ path; arrival vs 25 -
+  arrival). AR not rung (nothing asked). The check is inert until TI's
+  73e1dba01 (links.json "port": "out") reaches the branch.
+- Origin tip c7fcd6687.
+- Earlier tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
   4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
   and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
   red SW rings IN; on green with the cache SW closes SW-24 and SW-21.
