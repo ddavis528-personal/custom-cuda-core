@@ -27,7 +27,8 @@
   "FSUB", "CVT_F32_S32_P", "RCP_U32", "RSQRT_F32", "RCP_F32_P", "PXOR",
   "C_RECONV", "PMOV", "NANOWAIT", "MONITOR", "MWAIT", "SRD_SEL4", "SRD_SEL5", "SRD_SEL6", "SRD_SEL7", "BAR_INIT", "BAR_WAIT_PHASE",
   "SHL", "SHR", "SRA", "C_SHL", "C_SHR", "C_SRAI", "SRAI_P", "XORI", "SETP_LE_NP", "SETP_LE_F_NP", "SETP_LT_F_NP", "SETP_EQ_F_NPI", "SETP_LT_F_NPI", "CVT_F32_S32", "CVT_F32_U32", "FABS_F0", "RCP_F32", "C_FMAX", "C_FMIN",
-  "FMUL", "FMAX"
+  "FMUL", "FMAX",
+  "FMIN"
  ],
  "ops": [
   {"name": "POR", "cls": "kPredLogic", "nsrc": 0, "gdst": false, "pread": true, "pwrite": true, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1},
@@ -205,6 +206,7 @@
   {"name": "C_FMAX", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp"},
   {"name": "C_FMIN", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp"},
   {"name": "FMUL", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp", "note": "Three-address twins of C_FMUL and C_FMAX (CP-124, f8e394b's -ccv-three-addr: its optimized pathtrace and pathtrace-prod issue them; TI-994); attributes as C_FMUL's."},
-  {"name": "FMAX", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp"}
+  {"name": "FMAX", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp"},
+  {"name": "FMIN", "cls": "kAlu", "nsrc": 2, "gdst": true, "pread": false, "pwrite": false, "guard": false, "pdata": false, "base_src": -1, "index_src": -1, "data_src": -1, "disp_imm": -1, "scale_imm": -1, "alu_imm": -1, "imm_slot": -1, "byp": "kBypFp", "note": "Three-address twin of C_FMIN, as FMAX is of C_FMAX: 78adcee's pathtrace-prod forms issue it (FI-36); attributes as FMAX's."}
 ]
 }

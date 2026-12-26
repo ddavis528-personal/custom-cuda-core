@@ -354,6 +354,7 @@ package rcu_dec_pkg;
       174: c = 27'h7ece000;   // C_FMIN
       175: c = 27'h7ece000;   // FMUL
       176: c = 27'h7ece000;   // FMAX
+      177: c = 27'h7ece000;   // FMIN
       511: c = pcopy ? 27'h7e0c806 : 27'h7e0c805;   // copy-only (A-38)
       default: c = 27'h0000007;
     endcase
@@ -597,7 +598,7 @@ package rcu_dec_pkg;
       6: t = 27'h7ecc000;
       7: t = 27'h7e54000;
       8: t = 27'h7ece000;
-      9: t = 27'h0000007;
+      9: t = 27'h7ece000;
       10: t = 27'h0000007;
       11: t = 27'h0000007;
       12: t = 27'h0000007;
