@@ -1535,7 +1535,7 @@
       "status": "tunable",
       "decided_at": "LANE per-block session",
       "source": "Daniel's decision, DA rev 174 (bypass option A), as AR 636 records it; OI-517's pricing",
-      "doc": "The integer class's forward point: a dependent lane op of an integer lane producer may issue this many cycles after it, issue to dependent issue, as CCV_LAT_LANE_BYP is for FP. The write-back is unchanged (CCV_LAT_LANE). The pair penalties add to it for an integer producer, and RCU's bypass window opens at it; on ccv_rcu_lane_ops an integer producer's slot is its age less this (RA-285). The fastest of the lane's forward points, so the SFU penalty's require and the bypass slot's width are taken from it (AR 636 (3)).",
+      "doc": "The integer class's forward point: a dependent lane op of an integer lane producer may issue this many cycles after it, issue to dependent issue, as CCV_LAT_LANE_BYP is for FP. The write-back is unchanged (CCV_LAT_LANE). The pair penalties add to it for an integer producer, and RCU's bypass window opens at it; on ccv_rcu_lane_ops an integer or FP producer's slot is its age less this, one origin for both classes (RA-288; TI-1015, TI-1017): 0 the E2/E3 cut, 1 the result flop, 2 the copy. The fastest of the lane's forward points, so the SFU penalty's require and the bypass slot's width are taken from it (AR 636 (3)).",
       "require": "CCV_LAT_LANE_INT_BYP <= CCV_LAT_LANE_BYP"
     },
     {
@@ -1564,7 +1564,7 @@
       "decided_at": "generated",
       "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8; integer forward point by DA rev 174, AR 636",
       "derive": "max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_INT_BYP, max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP))))",
-      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less the forward point of the producer's class (RA-285). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, and an integer producer ages CCV_LAT_LANE_INT_BYP up to CCV_LAT_LANE - 2, so the width is taken over every class's window (AR 629, RA-285); it stays 2 bits with the integer point at 3 (AR 636, RA 285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
+      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less CCV_LAT_LANE_INT_BYP, one origin for integer and FP (RA-288), since a section issues one op a cycle and the age alone names the producer; counted from each class's own point, an FP result at age 4 and an integer one at age 3 were both slot 0 (TI-1017). dp2's origin is Daniel's to rule (RA-288). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, and an integer producer ages CCV_LAT_LANE_INT_BYP up to CCV_LAT_LANE - 2, so the width is taken over every class's window (AR 629, RA-285); it stays 2 bits with the integer point at 3 (AR 636, RA 285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
     },
     {
       "name": "CCV_P_W_LANE_BYP_SEL",
@@ -1573,7 +1573,7 @@
       "decided_at": "generated",
       "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8",
       "derive": "1 + clog2(CCV_SECTIONS) + CCV_P_W_LANE_BYP_AGE",
-      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less its class's forward point, CCV_LAT_LANE_BYP or, for a dp2 producer, CCV_LAT_LANE_DP2_BYP (RA-285). With [0] clear the section's byte of that port is the value RCU read."
+      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less CCV_LAT_LANE_INT_BYP, one origin for integer and FP producers (RA-288; 0 the E2/E3 cut, 1 the result flop, 2 the copy); a dp2 producer's origin is Daniel's to rule (RA-288). With [0] clear the section's byte of that port is the value RCU read."
     },
     {
       "name": "CCV_L_PRF_LANE_READ_BITS",
