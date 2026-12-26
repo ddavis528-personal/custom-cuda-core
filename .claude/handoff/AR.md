@@ -599,6 +599,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (.1018548, rev 645; RA, OA, TI notified): accepted; per pipe; TI params
   CCV_LAT_LANE_DP2 = LAT_LANE+1 + fwd, max-latency sizing; synthesised NGD
   still owed (AR 572), E2a out if it fits; OI prices, >0.2% to Daniel.
+- OA 790 (FYI, notice only, row not read): OOE signs RA 284's dp2 issue
+  rule, dp2 its own latency class (8, fwd 5), AR 625 reservation form.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
