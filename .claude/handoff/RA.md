@@ -58,6 +58,19 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 - None.
 
 ## Open work, most urgent first (state: RA/open-work-log.md, RA/spec-doc.md)
+- LANE uArch DEEP DIVE with Daniel (one arithmetic question at a time;
+  record only when he says so). Recorded, LANE tab rev 96 (snapshot rev 96):
+  E1 walked (24.6), dp2 walked (E2a at LAT 8, accepted AR 629, OA 790,
+  TI-1003, TI-1005 slot encoding, OI-512, RI-141 tracker class queued),
+  A+2 walked (19.3 of 22; FMA exponent diff carry-save into E1; receive
+  budget ~18.5 on paper), E3 walked (26.8 as specced -> merge moved to the
+  out-side, E3 23.8; subnormal stop bit in the LZA; dp2 AOI22 gating ahead
+  of E2's 3:2, E2 24.0-24.7; integer's own 3:2 copy if bypass@3 built).
+  RA 286 (merge to the out-side of lane_rcu_res) -> AR (accept), RI (FYI),
+  rev 265, notified. Next row RA 287. Owed: RCU tab entries for dp2's
+  tracker class (floor 5, PRF read 8) and the slot encoding (RA 285).
+  Next with Daniel: whatever he asks; stages now all fit on paper,
+  LI 0b's synthesised sketch decides LAT 7 vs 8.
 - LANE GRILLING (Daniel, 2026-12-17; >= 4 rounds with AR, RCU+LANE to
   cycle-model depth). LANE tab rev 43 (AR 540 review taken, RA 228).
   Round 1 RA 229 / AR 541 closed: decode via ccv_op_attr; E1 bypass+swizzle+

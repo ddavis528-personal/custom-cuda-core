@@ -143,16 +143,22 @@ code, until they exist.
     column rule: no column ever holds more than 16 bits; everything else
     rides the addend port of E2's 3:2), about 24.6 NGD on the spec's E1
     walk, after the front end (bypass, swizzle, extension, Booth recode)
-    has moved into A+2. The partition kill's enables are decoded in A+2
-    and captured (about 94 flops a lane).
+    has moved into A+2 (about 19.3 of 22 on the spec's A+2 walk; the
+    receive budget is about 18.5 on paper, Daniel's to set from this
+    sketch). The partition kill's enables are decoded in A+2 and captured
+    (about 94 flops a lane). The FMA's exponent difference is captured in
+    carry-save form in A+2 and resolved in E1 under the alignment shift.
     The integer multiply's 64-bit add is on the back-end's compound
     adder in E3 (Daniel's final-adder rule), not in E2.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
-    carry-save in E2, then a compound add-round, specials and merge in E3.
+    carry-save in E2 (with the subnormal stop bit; about 24.0 to 24.7),
+    then a compound add-round and specials in E3 (about 23.8, the spec's
+    E3 walk). The merge with `merge_data` and the destination routing sit
+    after the result flop, on the lane's out-side (about 3.0 of 12; RA 286).
     At LAT 8 (if Daniel declines RA 260) it is add and LZA in E3, then
     normalise, round, saturate and merge in E4.
   - **The result flop's two copies,** port and forward ages, each
-    `(* keep *)`.
+    `(* keep *)`, each with its own copy of the merge.
 
   Report each one's depth from the model's structure as soon as you have
   it.
@@ -167,12 +173,13 @@ code, until they exist.
   `sfu_result` right-aligned (RA 258) and passes an inactive lane's operand,
   old_dst's element, back unchanged (RA 257).
 - **dp2 takes a dp2-only stage, E2a, at latency 8** (the spec's "dp2,
-  walked"; Daniel, in session; RA 284, pending AR's and OA's answers). E1
-  holds two of each product's shift levels (about 23.7); E2a the last
-  level and the 5-to-2 reduction into dp2-only flops; E2 a mux after its
-  3:2, so every op's E2 is about 24.4. A dp2 at t blocks a non-dp2 LANE
-  op at t+1 on that lane; dp2 to dp2 runs at full rate. Measure E2 with
-  the mux beside E1. The model's dp2 timing follows RA 284's outcome.
+  walked"; Daniel, in session; RA 284, accepted in AR 629, OA 790, TI-1003
+  and OI-512). E1 holds two of each product's shift levels (about 23.7);
+  E2a the last level and the 5-to-2 reduction into dp2-only flops; E2
+  takes the dp2 pair by AOI22 gating ahead of its 3:2 (E3, walked). A
+  dp2 granted at t blocks a non-dp2 LANE op at t+1 on that LANE issue
+  pipe; dp2 to dp2 runs at full rate. Its latency is
+  `CCV_LAT_LANE_DP2` (8) and its bypass `CCV_LAT_LANE_DP2_BYP` (5).
 
 ## 5. The model, and how the RTL is verified against it
 
