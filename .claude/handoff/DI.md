@@ -51,6 +51,9 @@ NOW (newest): TI-989: merged TI's 2765f5b60 (CCV_RST_LAT 2 with every block's re
    via TI. Its gate (dc6a656f3) is RED on RST-2 global only: block miu reset at cycle 1, needs +1 stage under
    RST_LAT 2 (MI's ccv_miu has no reset stage; MI's tip lacks TI's 2765f5b60). DI-316 (rev 365, row .561473) asks MI
 - TI-998 answered in DI-317 (rev 366): the pf count bug was the model's (fillWrite left m.pf on a
+- MI-266 fix merged (b631ea879). Gate on 34918293c (7 h) red only on check-cg: ccv_miu peaks 2558 MiB,
+  not in tools/heavy-units.json. DI-318 (rev 367, row .564228) asks IN to list it (MI FYI). Merge IN's
+  commit when it lands, then gate-push again. TI landed the TI-998 fix (TI-1020, d28c10bb0).
   dirty-victim entry). Fix 47e552db5 on gate-scratch/DI-ti998 for TI's pin move; on this branch as
   b5080b0bf. SWEEP source 06245bab4 merged (de40afdb5). All held with the MI merge; backup
   gate-scratch/DI-mimerge. Worktree $S/pin885 is TI-998's repro (skel + cm128 oracle built).
