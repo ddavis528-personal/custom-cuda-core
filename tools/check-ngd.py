@@ -238,7 +238,15 @@ MACRO_BASELINE = {
 # and 22.5 NGD of cells as its 27.2 build, the rest the input's fanout (14
 # to 18 loads, ABC's NAND2 copies; OI-487, OA 771 (1)), revisited with the
 # other ratchet items.
+# DA rev 158 (Daniel allows a ratchet NGD entry for dec_slot's sl_sm/sl_flag
+# path), AR 589 (capped at 25.1), FA rev 181 (DEC rev 96, outcome 1: written
+# once check-ngd reports it over on the landed source), EI-50 (it does: sl_sm
+# at 25.0 printed, over the 25 stage, on EI's landing ae6d80bfb): dec_slot's
+# sl_sm_cd02h at 25.15, AR's 25.1 plus the 0.05 rounding, never higher; never
+# xhl_cd01h or the X1 decode. sl_smn (24.5) and sl_flag meet the rule today,
+# so they have no key: one that later goes over needs its own ruling.
 INTERIM_BASELINE = {
+    "dec_slot": {"NGD-3 sl_sm_cd02h": 25.15},
     "ooe_go": {"NGD-3 unmet_p_cq01h": 25.9},
     "ooe_mempl": {"NGD-3 gnt_cq01h": 25.65, "NGD-3 hq_cq02h": 25.65},
     "ooe_rendep": {"NGD-3 gsn_cq01h": 28.65},

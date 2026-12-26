@@ -132,6 +132,7 @@ Pre predecode(uint64_t w, const char *brk) {
   p.kind = e ? Kind(skel::kOps[e->opcode - 1].fet_kind) : Kind::None;
   p.slots = skel::slotsOfWord(lw, p.bytes);
   if (p.kind != Kind::Jump && p.kind != Kind::Branch) p.off = 0;
+  p.call = e && p.kind == Kind::Jump && skel::kOps[e->opcode - 1].gdst;
   return p;
 }
 

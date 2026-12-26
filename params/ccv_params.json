@@ -1939,6 +1939,15 @@
       "doc": "How many cycles FET's own release of a tier-1 slot an exit freed may trail and still land before RAU's next launch into it (WA-21 (16), AR 480): the exited report's crossing to RAU plus RAU's crossing to FET on ccv_rau_fet_launch, less the later of OOE's ccv_ooe_fet_ckpt_free and its decode-queue credit (ccv_ooe_fet_decq_credit), each with its repeater stages, all taken as sent in the cycle the exit retires. RAU's own turnaround, at least a cycle, only adds to it. The require fails the params if a repeater stage breaks it; AR then rules, as for CCV_LAT_SYU_SLOT_SLACK."
     },
     {
+      "name": "CCV_LAT_PTGT_SLACK",
+      "value": 1,
+      "status": "arch",
+      "source": "AR 604 (4); OA 778 (3), the ordering stated as a latency bound (the formula TI's)",
+      "derive": "CCV_LAT_HOP + link_n('fet_dec_instr') + bnd_rx('fet_dec_instr') + CCV_LAT_HOP + link_n('dec_ooe_uop') + bnd_rx('dec_ooe_uop') - (CCV_LAT_HOP + link_n('fet_ooe_ptgt') + bnd_rx('fet_ooe_ptgt')) - 1",
+      "require": "CCV_LAT_PTGT_SLACK >= 0",
+      "doc": "How many cycles ccv_fet_ooe_ptgt's crossing may lengthen and still write OOE's target table before the ret or register jump it predicts renames (OA 778 (3)): the instruction's crossings on ccv_fet_dec_instr and ccv_dec_ooe_uop, less the prediction's crossing, each with its repeater stages and boundary flop, less 1 so the write lands strictly first. Both leave FET's U flops in the same cycle. DEC's own time, the decode queue and rename only add to the instruction's path, so the bound holds on the crossings alone. The require fails the params if a repeater stage breaks it; OA and FA then rule."
+    },
+    {
       "name": "CCV_MIU_DISCARD_BOUND",
       "value": 45,
       "status": "provisional",
@@ -2009,6 +2018,49 @@
       "derive": "CCV_TIER1_WARPS + 1",
       "require": "link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit') <= link_n('ooe_fet_redirect') + bnd_rx('ooe_fet_redirect')",
       "doc": "The most cycles from kill_valid landing at OOE to OOE sending the last killed warp's epoch_only notice on ccv_ooe_fet_redirect (OA 696, OI-409): a kill drops its warps' queued redirects and sends its notices first, one a cycle, so a tier-1 warp each plus the landing cycle; the model's figure, which OOE's RTL redirect queue (ooe_redir) matches. The require is OA 694's: no decode-queue credit for a killed warp lands at FET after its notice, since FET resets the warp's credits to full at the notice; with CCV_LAT_DECQ_CREDIT_DELAY's require the two crossings are equal. Feeds CCV_FET_KILL_ACK_BOUND."
+    },
+    {
+      "name": "CCV_OOE_DRAIN_FIXED",
+      "value": 18,
+      "status": "provisional",
+      "source": "OI-499 (1), OA 587, OA 604, TI-685",
+      "decided_at": "OOE per-block session (OA 587)",
+      "doc": "OOE's own cycles in a demote's drain (OI-499 (1)): the cycles a warp spends in Demoting neither held nor waiting on a rewind, up to the drained send, worst 9 over 727 runs of OOE's model, doubled. The drained send follows the map send (OA 604), so the (SLOTS - 1) term OA asked for otherwise is already counted. The model's drain_fixed_max holds every run to it (a CHECK). A term of CCV_OOE_DRAIN_BOUND."
+    },
+    {
+      "name": "CCV_OOE_KILL_FIXED",
+      "value": 16,
+      "status": "provisional",
+      "source": "OI-499 (1), OA 587, TI-685",
+      "decided_at": "OOE per-block session (OA 587)",
+      "doc": "OOE's own cycles from kill_valid landing to its kill_ack, apart from the waits on MIU (OI-499 (1)): worst 8 over 727 runs of OOE's model, doubled. The model's kill_fixed_max holds every run to it (a CHECK). A term of CCV_OOE_KILL_ACK_BOUND."
+    },
+    {
+      "name": "CCV_OOE_DRAIN_BOUND",
+      "value": 4359,
+      "status": "provisional",
+      "source": "OI-499 (2), OA 587, OA 589 (2), OA 593, TI-685",
+      "decided_at": "OOE per-block session (OA 587), with its inputs (a derived value is never more settled than they are)",
+      "derive": "CCV_OOE_DRAIN_FIXED + CCV_P_ROB_DEPTH + CCV_P_DECQ + CCV_P_ROB_DEPTH * CCV_TIER1_WARPS + CCV_MIU_DISCARD_BOUND + 2 * CCV_P_TIMEOUT_MEM + (CCV_GPRS + 3) // 4 + 1",
+      "doc": "The most cycles from OOE accepting a demote to its drained send (OA 587, OA 589 (2), OI-499 (2)): OOE's own cycles (CCV_OOE_DRAIN_FIXED); the warp's ROB to retire (CCV_P_ROB_DEPTH) and its decode queue to empty (CCV_P_DECQ); every tier-1 warp's ROB ahead of it at the retire port (CCV_P_ROB_DEPTH x CCV_TIER1_WARPS); MIU's replay completions (CCV_MIU_DISCARD_BOUND); two memory round trips at CCV_P_TIMEOUT_MEM, standing in for a memory latency bound; the register spill, four GPRs a beat (ceil(CCV_GPRS / 4)); and the send. OA 593's full-decode-queue liveness counter stays below it: OOE's model CHECKs that counter at 2 x CCV_P_TIMEOUT_MEM + CCV_OOE_DRAIN_FIXED, and check-kernel pins the corpus's worst (43) below 86. Feeds CCV_FET_MIG_WAIT_BOUND."
+    },
+    {
+      "name": "CCV_OOE_KILL_ACK_BOUND",
+      "value": 4157,
+      "status": "provisional",
+      "source": "OI-499 (2), OA 587, OA 589 (1) (10), TI-685",
+      "decided_at": "OOE per-block session (OA 587), with its inputs (a derived value is never more settled than they are)",
+      "derive": "CCV_OOE_KILL_FIXED + CCV_MIU_DISCARD_BOUND + 2 * CCV_P_TIMEOUT_MEM",
+      "doc": "The most cycles from kill_valid landing at OOE to OOE's kill_ack (OA 587, OI-499 (2)): OOE's own cycles (CCV_OOE_KILL_FIXED), MIU's completions for the killed warps (CCV_MIU_DISCARD_BOUND, which OA 589 (10) keeps here as an upper bound; CCV_MIU_KILL_CMPL_BOUND is the tighter term once OA 596 settles it), and two memory round trips at CCV_P_TIMEOUT_MEM, standing in for a memory latency bound (OA 589 (1)). It joins CCV_RAU_KILL_LIMIT's maximum with the kill's hop and the ack's, as MIU's does (TI-685)."
+    },
+    {
+      "name": "CCV_FET_MIG_WAIT_BOUND",
+      "value": 4363,
+      "status": "provisional",
+      "source": "FA-10 (4), AR 484 (2), OA 593 (d), OI-499 (2)",
+      "decided_at": "OOE per-block session (OA 587), with its inputs (a derived value is never more settled than they are)",
+      "derive": "CCV_OOE_DRAIN_BOUND + 2 * CCV_LAT_HOP",
+      "doc": "The most cycles FET waits from sending a demote to OOE's drained arriving (FA-10 (4), AR 484 (2)): OOE's drain (CCV_OOE_DRAIN_BOUND) plus the demote's hop and the drained's. FET's assertion and RAU's bin cite it."
     },
     {
       "name": "CCV_FET_KILL_ACK_BOUND",
@@ -2178,13 +2230,13 @@
     },
     {
       "name": "CCV_RAU_KILL_LIMIT",
-      "value": 8250,
+      "value": 8322,
       "status": "provisional",
-      "source": "WA-18 (3), AR 469 (18), AR 480 (24), MA-59, MA-62, OA 598 (c), WA rev 62 (b)",
+      "source": "WA-18 (3), AR 469 (18), AR 480 (24), MA-59, MA-62, OA 598 (c), WA rev 62 (b), OI-499, TI-685",
       "decided_at": "RAU per-block session, from the receivers' kill bounds",
-      "derive": "2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_FET_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN))))))",
+      "derive": "2 * max(CCV_OOE_KILL_ACK_BOUND + 2 * CCV_LAT_HOP, max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_FET_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN)))))))",
       "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
-      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,250 (8,234 before MA-62). FET's bound joins the maximum (FA-23 (1), TI-847); OOE's own ack bound joins once OI's fixed terms are published (OA 587, OA 589). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below."
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. OOE's (CCV_OOE_KILL_ACK_BOUND, with the kill's hop and the ack's; OI-499, TI-685) is the slowest today: 8,322 (8,250 on MIU's, CCV_MIU_KILL_QUIESCE, before OOE's joined; 8,234 before MA-62). FET's bound joins the maximum (FA-23 (1), TI-847). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below."
     },
     {
       "name": "CCV_LAT_READY_ACK_GAP",
