@@ -3272,6 +3272,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   loop nest down to the layout, so nested loops are separated before the
   merge, then the traversal study. FA's two-form comparison sets the
   default; TI pins b2e75a3 in place of 548a464 once FA's cycles allow.
+- **Choosing N** (FA rev 247; AR 627): S1 is one uniform warp and reads
+  13,814 at every N, so it cannot choose. TI takes the N with the lowest
+  geometric mean of per-bench cycle ratios to N = 48 over the divergent
+  benches. No bench may lose more than 0.2%, and S1 stays within 0.2%; a
+  larger loss goes to Daniel. coremark32 is 1.03% slower on 548a464 than on
+  its base twin, from full checkpoints (warm ckpt_full stalls +12%), not
+  prediction; FI runs 24 checkpoints on the pinned release for Daniel's
+  checkpoint decision.
 - **Nested loops separated** (CP-127; release 33c866c): the layout now
   separates nested loops before merging latches. pathtrace-prod regains
   its CP-126 loss, and pathtrace keeps its -15%. CP moves on to the

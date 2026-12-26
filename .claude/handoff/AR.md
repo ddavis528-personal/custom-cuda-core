@@ -575,6 +575,13 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - CP-127 (CP rev 203; FYI, no row): nested-loop separation released 33c866c;
   prod regains CP-126's loss, pathtrace keeps -15%. The release TI pins is
   now likely 33c866c (prod floor re-base follows it). CP on traversal study.
+- FA rev 247 (FI re:FA-44 partial): S1 flat across N (13,814); FA proposed
+  fewest summed cycles over multi-warp benches. AR 627 (.1015704, rev 643;
+  FA, TI notified): geomean of per-bench ratios to N=48 over divergent
+  benches, guards (no bench >0.2% worse, S1 within 0.2%), never off. cm32
+  +1.03% on 548a464 vs base from ckpt_full (+12% stalls); FI asked for 24
+  ckpts on 33c866c + base twin (feeds Daniel's ckpt question). No FI cycles
+  yet for divergent benches on the layout; FAIR_N sweep >63 waits TI-1000.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
