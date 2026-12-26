@@ -3272,6 +3272,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   loop nest down to the layout, so nested loops are separated before the
   merge, then the traversal study. FA's two-form comparison sets the
   default; TI pins b2e75a3 in place of 548a464 once FA's cycles allow.
+- **Nested loops separated** (CP-127; release 33c866c): the layout now
+  separates nested loops before merging latches. pathtrace-prod regains
+  its CP-126 loss, and pathtrace keeps its -15%. CP moves on to the
+  traversal study (AR 621).
 - **After the layout** (FA rev 239): pathtrace-prod has no invariant
   breaks, and runs 7.58 active lanes per issue group, up from 3.34. Every
   late split left is the fairness rule's. FA-45 proposes raising

@@ -572,6 +572,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   no penalty, so RA suggests the runs also price INT_FP 0. In PF-74.
 - OA 785 (FYI, no row): reservation not needed while write-back stays at
   LAT_LANE; INT_FP 0 measured too. Consistent with AR 625/626.
+- CP-127 (CP rev 203; FYI, no row): nested-loop separation released 33c866c;
+  prod regains CP-126's loss, pathtrace keeps -15%. The release TI pins is
+  now likely 33c866c (prod floor re-base follows it). CP on traversal study.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
