@@ -355,23 +355,6 @@
     {
       "module": "rau_ctx",
       "rule": "CG-3",
-      "target": "sag_q_ca02h",
-      "floor_pct": {
-        "medium": 7,
-        "high": 2
-      },
-      "measured_pct": {
-        "medium": 9,
-        "high": 4
-      },
-      "why": "Slot grids (16): change only on a slot's last live member freed (from this cycle's free), a kill or an admission. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
-      "by": "WI",
-      "date": "2026-12-20",
-      "enable": "sa_en_ca02h"
-    },
-    {
-      "module": "rau_ctx",
-      "rule": "CG-3",
       "target": "sag_v_dv_ca02h",
       "floor_pct": {
         "medium": 7,
@@ -520,6 +503,23 @@
       "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
       "by": "WI",
       "date": "2026-12-21"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "sag_q_ca02h",
+      "floor_pct": {
+        "medium": 7,
+        "high": 2
+      },
+      "measured_pct": {
+        "medium": 9,
+        "high": 4
+      },
+      "why": "Slot grids (16, with sago_q, its copy for crl (NGD-7), 32 in one gate): change only on a slot's last live member freed (from this cycle's free), a kill or an admission. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sa_en_ca02h"
     }
   ]
 }

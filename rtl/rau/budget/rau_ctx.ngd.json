@@ -115,6 +115,12 @@
       "date": "2026-12-17",
       "why": "in 20.8 (re:WI-79: measured 20.3 at step 122 plus 0.5); driver rau_intake's pt_q_ca02h, a flop to the port, out 0 <= 4.2 (WI-80)."
     },
+    "crl_ca02h": {
+      "required": 4.3,
+      "by": "WI tab re:WA rev 279 (crl variant A accepted: out 3.3 + <= 1)",
+      "date": "2026-12-25",
+      "why": "out 4.3: 3.3 + 1 (WA rev 279). Measured 3.8 with sago_q (3.3 without the fanout term), from rau_ctx's own flops (sfvo_q, essfo_q, sago_q, sag_v_dv; no input in its cone; sago_q is sag_q's kept copy, NGD-7). One receiver, rau_admit's crl_ca01h (8 bits, each read once in dpw_ca02h, the drain's gate). Checked by assertion crd_led and mutant CCV_MUT_CRL_NOFREE."
+    },
     "rf_ca02h": {
       "required": 14.0,
       "by": "WI tab re:WI-74 (WA rev 190, rau_ctx's port budgets)",
