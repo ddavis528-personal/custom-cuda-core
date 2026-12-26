@@ -55,13 +55,16 @@ state and TI's handover list: search it, don't read it whole).
 - Origin tip 3e6041b9b (SW-25, FI-35, ccv_links map pushed, SCOPED PASS).
   Rows: IN-192 Re MI-267 (rev 173), IN-193 Re SW-26 (rev 174; SW, MI
   rung), IN-194 Re DI-318 (same ask; rev 175; DI rung), IN-195 Re SW-25
-  and IN-196 Re FI-35 (rev 176, last row .180183; no ring). Next is IN-197.
+  and IN-196 Re FI-35 (rev 176; no ring), IN-197 Re EI-52 (4) (rev 177,
+  last row .181078; no ring). Next is IN-198.
 - GATING (in-formal, job-gate-push-20261226-154218-1719, tip db57ac5a2):
   2bbba2317 heavy-units ccv_miu (SW-26, DI-318) and db57ac5a2 ENOSPC
   scan counts only the OS's error form (3e6041b9b's summary read OUT OF
   DISK from its own claim name; 2 controls, 2 mutants). On pass: ff hook
-  checkout; IN-197 Re SW-26/DI-318 naming the commit (no ring: SW merges
+  checkout; IN-198 Re SW-26/DI-318 naming the commit (no ring: SW merges
   at its sweep; MI, DI were told they may cherry-pick 2bbba2317).
+- QUEUED after it: 6c70f34ac gate-scope sim/dec/ -> rcu_ls + rcu_ls_read()
+  unread check (EI-52 (4), IN-197). Row naming the pushed commit, no ring.
 - HELD for OI: d3960f3fb on gate-scratch/IN-ibyp (on RI's 4d1a41a62;
   worktree /home/user/in-ibyp): check-rcu-unit holds byp-int-age2. OI
   merges it into oi-ibyp (IN-191, OI rung). Never merge it into rzr9cy
