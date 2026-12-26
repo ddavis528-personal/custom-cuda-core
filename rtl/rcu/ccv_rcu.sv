@@ -122,6 +122,7 @@ module ccv_rcu (
   logic [NS*6-1:0] i_spos_cr02h;
   logic [NS*6-1:0] i_swid_cr02h;
   logic [NS*2-1:0] i_dpos_cr02h;
+  logic [4*ccv_prelim_pkg::CCV_P_W_BYP_GROUP-1:0] i_bgrp_cr02h;  // S0-S3's bypass_group, to rcu_lanes' history (AR 636)
   logic [NS*2-1:0] i_dwid_cr02h;
   logic [NS*2-1:0] i_opos_cr02h;
   logic [NS*4-1:0] i_lsec_cr00h;
@@ -155,6 +156,7 @@ module ccv_rcu (
   assign i_spos_cr02h[0*6 +: 6] = ooe_rcu_issue_s0_payload.src_pos;
   assign i_swid_cr02h[0*6 +: 6] = ooe_rcu_issue_s0_payload.src_width;
   assign i_dpos_cr02h[0*2 +: 2] = ooe_rcu_issue_s0_payload.dst_pos;
+  assign i_bgrp_cr02h[0*ccv_prelim_pkg::CCV_P_W_BYP_GROUP +: ccv_prelim_pkg::CCV_P_W_BYP_GROUP] = ooe_rcu_issue_s0_payload.bypass_group;
   assign i_dwid_cr02h[0*2 +: 2] = ooe_rcu_issue_s0_payload.dst_width;
   assign i_opos_cr02h[0*2 +: 2] = ooe_rcu_issue_s0_payload.old_dst_pos;
   assign i_lsec_cr00h[0*4 +: 4] = ooe_rcu_issue_s0_payload.lead_sec_mask;
@@ -194,6 +196,7 @@ module ccv_rcu (
   assign i_spos_cr02h[1*6 +: 6] = ooe_rcu_issue_s1_payload.src_pos;
   assign i_swid_cr02h[1*6 +: 6] = ooe_rcu_issue_s1_payload.src_width;
   assign i_dpos_cr02h[1*2 +: 2] = ooe_rcu_issue_s1_payload.dst_pos;
+  assign i_bgrp_cr02h[1*ccv_prelim_pkg::CCV_P_W_BYP_GROUP +: ccv_prelim_pkg::CCV_P_W_BYP_GROUP] = ooe_rcu_issue_s1_payload.bypass_group;
   assign i_dwid_cr02h[1*2 +: 2] = ooe_rcu_issue_s1_payload.dst_width;
   assign i_opos_cr02h[1*2 +: 2] = ooe_rcu_issue_s1_payload.old_dst_pos;
   assign i_lsec_cr00h[1*4 +: 4] = ooe_rcu_issue_s1_payload.lead_sec_mask;
@@ -233,6 +236,7 @@ module ccv_rcu (
   assign i_spos_cr02h[2*6 +: 6] = ooe_rcu_issue_s2_payload.src_pos;
   assign i_swid_cr02h[2*6 +: 6] = ooe_rcu_issue_s2_payload.src_width;
   assign i_dpos_cr02h[2*2 +: 2] = ooe_rcu_issue_s2_payload.dst_pos;
+  assign i_bgrp_cr02h[2*ccv_prelim_pkg::CCV_P_W_BYP_GROUP +: ccv_prelim_pkg::CCV_P_W_BYP_GROUP] = ooe_rcu_issue_s2_payload.bypass_group;
   assign i_dwid_cr02h[2*2 +: 2] = ooe_rcu_issue_s2_payload.dst_width;
   assign i_opos_cr02h[2*2 +: 2] = ooe_rcu_issue_s2_payload.old_dst_pos;
   assign i_lsec_cr00h[2*4 +: 4] = ooe_rcu_issue_s2_payload.lead_sec_mask;
@@ -272,6 +276,7 @@ module ccv_rcu (
   assign i_spos_cr02h[3*6 +: 6] = ooe_rcu_issue_s3_payload.src_pos;
   assign i_swid_cr02h[3*6 +: 6] = ooe_rcu_issue_s3_payload.src_width;
   assign i_dpos_cr02h[3*2 +: 2] = ooe_rcu_issue_s3_payload.dst_pos;
+  assign i_bgrp_cr02h[3*ccv_prelim_pkg::CCV_P_W_BYP_GROUP +: ccv_prelim_pkg::CCV_P_W_BYP_GROUP] = ooe_rcu_issue_s3_payload.bypass_group;
   assign i_dwid_cr02h[3*2 +: 2] = ooe_rcu_issue_s3_payload.dst_width;
   assign i_opos_cr02h[3*2 +: 2] = ooe_rcu_issue_s3_payload.old_dst_pos;
   assign i_lsec_cr00h[3*4 +: 4] = ooe_rcu_issue_s3_payload.lead_sec_mask;
@@ -1025,6 +1030,7 @@ module ccv_rcu (
     .pod_cr02h   (i_pod_cr02h[0 +: NK*WP]),
     .tag_cr02h   (i_tag_cr02h[0 +: NK*WT]),
     .drow_cr02h  (i_drw_cr02h[0 +: NK*2]),
+    .bgrp_cr02h  (i_bgrp_cr02h),
     .ocl_cr02h   (i_cls_cr02h[0 +: NK*CW]),
     .acta_cr03h  (p_act_cr03h[0 +: NK*N]),
     .gv_cr03h    (p_gv_cr03h),

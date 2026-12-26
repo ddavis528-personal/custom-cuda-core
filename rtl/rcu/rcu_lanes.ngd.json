@@ -186,6 +186,12 @@
       "by": "RI, under RA-43 (RA rev 113, rev 117) and the fanout term (AR 326, RA rev 106)",
       "date": "2026-11-09",
       "why": "Each slot's class word (rcu_dec_pkg::rcu_cls) straight from rcu_isd's flops, loaded in A-1 from the slot's lead fields (RA-43; one shared capture, RI-25), wire only; fanout is check-ngd's. This ends RA rev 117's interim on the opcode's class decode."
+    },
+    "bgrp_cr02h": {
+      "arrival": 1.4,
+      "by": "RI, as dpos_cr02h (RA tab rev 78; fanout term AR 326, RA rev 106), for AR 636",
+      "date": "2026-12-26",
+      "why": "The issue channel's S slots' bypass_group from RCU's interface flop, wire only, as the other payload fields; it loads the bypass history's integer-class bit."
     }
   }
 }

@@ -212,42 +212,54 @@ void testLaneTiming() {
   }
 }
 
-/// The bypass window, ages CCV_LAT_LANE_BYP (kBypLo, 4) to CCV_LAT_LANE - 2
-/// (kBypHi; 5 at CCV_LAT_LANE 7, the default since Z): select forward | lead << 1 |
-/// (age - kBypLo) << 3; past kBypHi the PRF holds it; below kBypLo a read is a
-/// contract breach.
+/// The bypass window, by the producer's class (AR 636, RA-285): an integer
+/// producer (bypass_group 0) forwards ages CCV_LAT_LANE_INT_BYP (kBypInt, 3) to
+/// CCV_LAT_LANE - 2 (kBypHi; 5 at CCV_LAT_LANE 7), an FP one from
+/// CCV_LAT_LANE_BYP (kBypFp, 4): select forward | lead << 1 | (age - point) << 3,
+/// the slot; past kBypHi the PRF holds it; below the point a read is a contract
+/// breach. byp-age3 is an FP producer's dependant at 3, byp-int-age2 an integer
+/// one's at 2.
 void testBypassWindow() {
   g_test = "bypass";
-  for (unsigned age = kBypLo - 1; age != kBypHi + 3; ++age) {
-    Env e;
-    e.t = 40;
-    In in = Env::idleIn();
-    placeLane(in, laneOp(11, 3, 4, 1));
-    e.step(in);
-    for (unsigned c = 1; c <= std::max(age, kLaneW); ++c) {
-      In x = Env::idleIn();
-      if (c == kLaneW) x.lres = laneRes(0x77777777u);
-      if (c == age) placeLane(x, laneOp(12, 11, 3, 2));
-      Out o = e.step(x);
-      if (c != age || !o.lane) continue;
-      const unsigned sel = o.lane->sec[0].byp[0];
-      if (age >= kBypLo && age <= kBypHi)
-        EXPECT(sel == (1u | (age - kBypLo) << 3), "age %u select %u", age, sel);
-      if (age > kBypHi) {
-        EXPECT(sel == 0, "age %u bypasses (%u)", age, sel);
-        EXPECT(o.lane->opnd[0][0] == 0x77777777u, "age %u reads %08x, not the PRF's", age, o.lane->opnd[0][0]);
-      }
-      EXPECT(o.lane->sec[0].byp[1] == 0, "the unrelated port bypasses");
-    }
-    if (age < kBypLo) CONTROL("byp-age3", e.failed("CCV_LAT_LANE_BYP"), "age 3 read passed");
-    else {
-      // Drain the second op's results.
-      while (e.t <= 40 + age + kLaneW) {
+  for (unsigned grp : {0u, 1u}) {
+    const unsigned lo = bypPointOf(grp);
+    for (unsigned age = lo - 1; age != kBypHi + 3; ++age) {
+      Env e;
+      e.t = 40;
+      In in = Env::idleIn();
+      Issue pr = laneOp(11, 3, 4, 1);
+      pr.bgroup = grp;
+      placeLane(in, pr);
+      e.step(in);
+      for (unsigned c = 1; c <= std::max(age, kLaneW); ++c) {
         In x = Env::idleIn();
-        if (e.t == 40 + age + kLaneW) x.lres = laneRes(0);
-        e.step(x);
+        if (c == kLaneW) x.lres = laneRes(0x77777777u);
+        if (c == age) placeLane(x, laneOp(12, 11, 3, 2));
+        Out o = e.step(x);
+        if (c != age || !o.lane) continue;
+        const unsigned sel = o.lane->sec[0].byp[0];
+        if (age >= lo && age <= kBypHi)
+          EXPECT(sel == (1u | (age - lo) << 3), "group %u age %u select %u", grp, age, sel);
+        if (age > kBypHi) {
+          EXPECT(sel == 0, "group %u age %u bypasses (%u)", grp, age, sel);
+          EXPECT(o.lane->opnd[0][0] == 0x77777777u, "age %u reads %08x, not the PRF's", age, o.lane->opnd[0][0]);
+        }
+        EXPECT(o.lane->sec[0].byp[1] == 0, "the unrelated port bypasses");
       }
-      EXPECT(e.fails.empty(), "age %u: %s", age, e.fails.empty() ? "" : e.fails[0].c_str());
+      if (age < lo) {
+        if (grp == 0)
+          CONTROL("byp-int-age2", e.failed("CCV_LAT_LANE_INT_BYP"), "integer age 2 read passed");
+        else
+          CONTROL("byp-age3", e.failed("CCV_LAT_LANE_BYP"), "FP age 3 read passed");
+      } else {
+        // Drain the second op's results.
+        while (e.t <= 40 + age + kLaneW) {
+          In x = Env::idleIn();
+          if (e.t == 40 + age + kLaneW) x.lres = laneRes(0);
+          e.step(x);
+        }
+        EXPECT(e.fails.empty(), "group %u age %u: %s", grp, age, e.fails.empty() ? "" : e.fails[0].c_str());
+      }
     }
   }
 }

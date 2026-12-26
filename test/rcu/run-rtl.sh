@@ -40,7 +40,8 @@
 #                   of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
-#                   bypage (a forward's age one more), immpos (the immediate
+#                   bypage (a forward's age one more), bypclass (every producer's
+#                   slot from CCV_LAT_LANE_BYP, before AR 636), immpos (the immediate
 #                   at position 0), pcrow (a PC row from every issue) and
 #                   swlate (SW a cycle late), sfusec (an SFU result in
 #                   sec_valid as well), dstout (a dst outside its footprint,
@@ -226,7 +227,7 @@ done
 for m in lanes mem; do
   us="rcu_${m}_c4"; [ $m = lanes ] && us="$us rcu_lanes_sm"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done
-  case $m in lanes) cs="bypage immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane addr-lead nodata-p0" ;; esac
+  case $m in lanes) cs="bypage bypclass immpos pcrow swlate sfusec dstout" ;; mem) cs="align pstlane addr-lead nodata-p0" ;; esac
   for c in $cs; do
     # A control is caught by the bench's own compare, or, for sfusec, by the
     # RTL's lanes_lockstep assertion, which stops the run before it reports.

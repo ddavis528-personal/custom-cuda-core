@@ -558,7 +558,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     LaneDesc d = it->d;
     d.a = t;
     descs.push_back(d);
-    if (!d.copy && d.gdst && !d.sfu) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead});
+    if (!d.copy && d.gdst && !d.sfu) hist_.push_back({t, d.dst, d.dst_pos, secMask(d.dst_w, d.dst_pos), d.lead, d.blo});
     it = late_.erase(it);
   }
   while (!hist_.empty() && t - hist_.front().a > kBypHi) hist_.pop_front();
@@ -622,8 +622,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     pos[kMergePort] = is.old_pos;
     wid[kMergePort] = is.dst_w;
     rd[kMergePort] = is.merge;
-    // The bypass (A-59): a source a lane producer of age 4-5 has yet to
-    // write; younger is a contract breach, older is in the PRF.
+    // The bypass (A-59): a source a lane producer has yet to write, from its
+    // class's forward point (integer 3, FP 4; AR 636) to CCV_LAT_LANE - 2;
+    // younger is a contract breach, older is in the PRF.
     std::array<unsigned, kPorts> byp{};
     bool fwd = false;
     for (unsigned i = 0; i != kPorts; ++i) {
@@ -632,14 +633,15 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
       for (const Producer &p : hist_) {
         if (p.row != rows[i]) continue;
         const uint64_t age = t - p.a;
-        if (age < kBypLo) {
-          fail("seq %llu reads operand %u %llu cycles after its lane producer; CCV_LAT_LANE_BYP is %u",
-               seqOf(is.tid), i, (unsigned long long)age, kBypLo);
+        if (age < p.blo) {
+          fail("seq %llu reads operand %u %llu cycles after its lane producer; %s is %u",
+               seqOf(is.tid), i, (unsigned long long)age,
+               p.blo == kBypInt ? "CCV_LAT_LANE_INT_BYP" : "CCV_LAT_LANE_BYP", p.blo);
           continue;
         }
         if (p.pos != pos[i]) continue;
         ++hits;
-        const unsigned sel = 1u | p.lead << 1 | unsigned(age - kBypLo) << (1 + kBypSecBits);
+        const unsigned sel = 1u | p.lead << 1 | unsigned(age - p.blo) << (1 + kBypSecBits);
         if (brk != "no-lane-bypass") byp[i] = sel;
         fwd = true;
         ++st_.byp_sels;
@@ -680,6 +682,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     d.old_dst = is.old_dst;
     d.old_pos = is.old_pos;
     d.gmerge = is.merge && !is.atom;
+    d.blo = bypPointOf(is.bgroup);
     // late-copy: the copy waits CCV_LAT_LANE cycles, landing after the
     // contract OOE wakes the load's readers on.
     own.tid = is.tid;
@@ -715,7 +718,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     descs.push_back(d);
     // A lane producer of a GPR enters the bypass history (copies never do).
     if (!copy && is.oc.gdst && is.oc.unit == Unit::Lane)
-      hist_.push_back({t, is.dst, is.dst_pos, secMask(is.dst_w, is.dst_pos), lead});
+      hist_.push_back({t, is.dst, is.dst_pos, secMask(is.dst_w, is.dst_pos), lead, d.blo});
   }
   if (any_lane) {
     if (!in.lane_can) fail("rcu_lane_ops sent without a credit (a fixed-latency channel)");

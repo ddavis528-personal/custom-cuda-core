@@ -12,7 +12,8 @@
 // copies, SFU ops (full width, slot 0) and ops of class 0 (nothing to the
 // lanes). Rows from a small pool so that sources meet their producers at
 // the bypass ages; the bench keeps the module's input contract: no source
-// a lane producer younger than CCV_LAT_LANE_BYP has yet to write, never two
+// a lane producer younger than its class's forward point (CCV_LAT_LANE_INT_BYP
+// for bypass_group 0, CCV_LAT_LANE_BYP else; AR 636) has yet to write, never two
 // producers matching. Leads at times a superset of what the payload uses.
 // The bank reads are random bytes: the operands are checked as routed,
 // not as a register file.
@@ -22,8 +23,9 @@
 //
 // Runs: random traffic. --cg <idle|medium|high> <vcd> runs one clock-gating
 // scenario (tools/check-cg.py); the random run alone issues SFU ops (RA rev 140
-// (3)). --control <bypage|immpos|pcrow|swlate> expects a wrong
-// rule (a forward's age one more; the immediate's port at position 0; a PC row
+// (3)). --control <bypage|bypclass|immpos|pcrow|swlate> expects a wrong
+// rule (a forward's age one more; every producer's slot counted from the FP
+// point, as before AR 636; the immediate's port at position 0; a PC row
 // from every issue's phys_pred_dst, not the zero predicate's; SW a cycle late):
 // the run must fail (test/rcu/run-rtl.sh). Exit 0 only with no mismatch.
 //===----------------------------------------------------------------------===//
@@ -60,10 +62,16 @@ namespace {
 constexpr unsigned kN = LN_COPIES, kK = 4, kP = 4, kZero = 255, kWB = ccv::prov::kWLaneBypSel,
                    kWT = ccv::prov::kWRobTag;   // rob_tag width from the params (RA 205)
 constexpr unsigned kLat = ccv::prov::kLatLane, kByp = ccv::prov::kLatLaneByp, kSfu = ccv::prov::kLatSfu;
+// The forward point by the producer's class (AR 636, RA-285): an integer
+// producer (bypass_group 0) at CCV_LAT_LANE_INT_BYP, any other at
+// CCV_LAT_LANE_BYP; the select's slot is the age less it.
+constexpr unsigned kIByp = ccv::prov::kLatLaneIntByp;
 constexpr unsigned kHi = kLat - 2;   // the oldest age forwarded
-// Forwarded ages kByp .. kHi, each a coverage bin; the select's age field
-// is CCV_P_W_LANE_BYP_AGE wide (both follow the links through kLat).
-constexpr unsigned kNAge = kHi - kByp + 1, kAgeMask = (1u << ccv::prov::kWLaneBypAge) - 1;
+constexpr unsigned bypLo(bool in) { return in ? kIByp : kByp; }
+// Forwarded ages lo .. kHi of each class, each a coverage bin; the select's
+// slot field is CCV_P_W_LANE_BYP_AGE wide (both follow the links through kLat).
+constexpr unsigned kNAge = kHi - kIByp + 1, kAgeMask = (1u << ccv::prov::kWLaneBypAge) - 1;
+static_assert(kIByp <= kByp, "the integer point is the lane's fastest");
 
 template <typename T> void put(T &s, unsigned lsb, unsigned w, uint64_t v) {
   for (unsigned i = 0; i < w; ++i) {
@@ -99,7 +107,7 @@ struct Op {
   unsigned lsec = 0, lsrc = 0;
   bool limm = false, lmrg = false;
   bool gdst = false, immu = false, pdt = false, mrg = false, pwe = false, cont = false, pc = false;
-  unsigned rds = 0, isl = 3, opc = 0, tag = 0, drow = 0;
+  unsigned rds = 0, isl = 3, opc = 0, tag = 0, drow = 0, bgrp = 0;
   uint32_t imm = 0, act = 0, gv = 0;
   unsigned src[3]{}, spos[3]{}, swid[3]{};
   unsigned dst = kZero, odst = kZero, dpos = 0, dwid = 0, opos = 0, pd = 0, pod = 0;
@@ -216,6 +224,7 @@ struct Bench {
         put(dut->pod_cr02h, 6 * s, 6, o.pod);
         put(dut->tag_cr02h, kWT * s, kWT, o.tag);
         put(dut->drow_cr02h, 2 * s, 2, o.drow);
+        put(dut->bgrp_cr02h, 3 * s, 3, o.bgrp);
       }
     else
       dut->cont_cr02h = 15;   // the rest of the payload holds: no message
@@ -379,7 +388,7 @@ struct Bench {
 struct Gen {
   std::mt19937_64 r;
   std::string control;
-  unsigned cov_atom = 0, cov_pcopy = 0, cov_byp[kNAge]{}, cov_imm_hi = 0, cov_copy = 0, cov_sfu = 0, cov_pdt = 0, cov_split = 0,
+  unsigned cov_atom = 0, cov_pcopy = 0, cov_byp[2][kNAge]{}, cov_imm_hi = 0, cov_copy = 0, cov_sfu = 0, cov_pdt = 0, cov_split = 0,
            cov_super = 0, cov_multi = 0, cov_pwe = 0, cov_sw = 0;
   // SFU ops (the random run only: the clock-gating scenarios keep their
   // mix). An SFU result lands on the lane-result path kSfu - kLat cycles
@@ -406,8 +415,8 @@ struct Gen {
     pos = w == 0 ? 0 : w == 1 ? 2 * below(2) : below(4);
   }
 
-  // The history of lane producers of a GPR: {A, row, pos, lead}.
-  struct Prod { uint64_t a; unsigned row, pos, lead; };
+  // The history of lane producers of a GPR: {A, row, pos, lead, integer}.
+  struct Prod { uint64_t a; unsigned row, pos, lead; bool in; };
   std::vector<Prod> hist;
 
   // Legal: no producer younger than the bypass age on the row; at most one
@@ -418,7 +427,7 @@ struct Gen {
     for (const Prod &h : hist) {
       const uint64_t age = a - h.a;
       if (age > kHi || h.row != row) continue;   // age 0: this group's own
-      if (age < kByp) return false;
+      if (age < bypLo(h.in)) return false;
       if (h.pos == pos) ++hits;
     }
     return hits < 2;
@@ -427,7 +436,7 @@ struct Gen {
     // Now and then a producer at a forwarded age; else from the pool.
     std::vector<const Prod *> fw;
     for (const Prod &h : hist)
-      if (h.a < a && a - h.a >= kByp && a - h.a <= kHi) fw.push_back(&h);
+      if (h.a < a && a - h.a >= bypLo(h.in) && a - h.a <= kHi) fw.push_back(&h);
     for (int tries = 0; tries < 16; ++tries) {
       if (!fw.empty() && p(0.35)) {
         const Prod *h = fw[below(unsigned(fw.size()))];
@@ -461,6 +470,8 @@ struct Gen {
       o.cls = roll < 75 ? Lane : roll < 88 ? Copy : None;
       // RA rev 140 (3): SFU ops on slot 0, the whole group, one a group.
       if (sfu && s == 0 && roll >= 60 && roll < 75) o.cls = Sfu;
+      // The producer's class: integer half the time, else FP and the rest.
+      o.bgrp = p(0.5) ? 0u : 1u + below(5);
       if (o.cls == Sfu) {
         o.foot = 15;
       } else {
@@ -532,10 +543,13 @@ struct Gen {
         if (!o.rdp(i) || o.prow(i) == kZero) continue;
         for (const Prod &h : hist) {
           const uint64_t age = a - h.a;
-          if (h.a >= a || age < kByp || age > kHi || h.row != o.prow(i) || h.pos != o.ppos(i)) continue;
-          const unsigned ag = unsigned(age - kByp) + (control == "bypage" ? 1u : 0u);
+          const unsigned lo = bypLo(h.in);
+          if (h.a >= a || age < lo || age > kHi || h.row != o.prow(i) || h.pos != o.ppos(i)) continue;
+          // bypclass: every class's slot from CCV_LAT_LANE_BYP, the rule before AR 636.
+          const unsigned from = control == "bypclass" ? kByp : lo;
+          const unsigned ag = unsigned(age - from) + (control == "bypage" ? 1u : 0u);
           o.byp[i] = 1u | h.lead << 1 | (ag & kAgeMask) << 3;
-          ++cov_byp[age - kByp];
+          ++cov_byp[h.in][age - lo];
         }
       }
       if (o.cls == Copy) ++cov_copy;
@@ -548,7 +562,7 @@ struct Gen {
       if (o.isl != 3 && s > 0 && o.cls != None) ++cov_imm_hi;
       if (o.pwe) ++cov_pwe;
       if (o.cls != None) ++nops;
-      if (o.cls == Lane && o.gdst) hist.push_back({a, o.dst, o.dpos, s});
+      if (o.cls == Lane && o.gdst) hist.push_back({a, o.dst, o.dpos, s, o.bgrp == 0});
       x.v[s] = true;
       x.op[s] = o;
     }
@@ -586,7 +600,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
   for (unsigned i = 0; i < kSfu + 4; ++i) b.step();
   if (scenario != "idle") {
     bool cov_ages = true;
-    for (unsigned g = 0; g < kNAge; ++g) cov_ages = cov_ages && gen.cov_byp[g];
+    for (unsigned c = 0; c < 2; ++c)
+      for (unsigned g = 0; g + bypLo(c) <= kHi; ++g) cov_ages = cov_ages && gen.cov_byp[c][g];
     const bool cov = cov_ages && gen.cov_imm_hi && gen.cov_copy && gen.cov_atom &&
                      gen.cov_pcopy && gen.cov_pdt && gen.cov_split && gen.cov_super && gen.cov_multi && gen.cov_pwe;
     // sfu and sw are required in the random run (RA rev 140 (3)); the
@@ -597,7 +612,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &control
     }
     if (!cov) {
       std::fprintf(stderr, "rcu_lanes: coverage: atom %u pcopy %u byp %u/%u imm_hi %u copy %u sfu %u pdata %u split %u "
-                           "super %u multi %u pwe %u\n", gen.cov_atom, gen.cov_pcopy, gen.cov_byp[0], gen.cov_byp[1], gen.cov_imm_hi,
+                           "super %u multi %u pwe %u\n", gen.cov_atom, gen.cov_pcopy, gen.cov_byp[1][0] + gen.cov_byp[0][0],
+                   gen.cov_byp[1][1] + gen.cov_byp[0][1], gen.cov_imm_hi,
                    gen.cov_copy, gen.cov_sfu, gen.cov_pdt, gen.cov_split, gen.cov_super, gen.cov_multi,
                    gen.cov_pwe);
       ++b.fails;

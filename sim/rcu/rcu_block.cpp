@@ -282,6 +282,7 @@ private:
     is.foot = unsigned(get(p, c.ooe_rcu, "footprint"));
     is.imm = issueImm(p, c.ooe_rcu, slot);
     is.opcode = unsigned(get(p, c.ooe_rcu, "opcode"));
+    is.bgroup = unsigned(get(p, c.ooe_rcu, "bypass_group"));
     is.lead.sec = unsigned(get(p, c.ooe_rcu, "lead_sec_mask"));
     is.lead.src = unsigned(get(p, c.ooe_rcu, "lead_src_used"));
     is.lead.imm = get(p, c.ooe_rcu, "lead_imm_used") != 0;

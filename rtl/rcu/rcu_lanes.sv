@@ -81,7 +81,9 @@ module rcu_lanes #(
   localparam int WO = ccv_prelim_pkg::CCV_L_W_OPCODE,        // 9
   localparam int WB = ccv_prov_pkg::CCV_P_W_LANE_BYP_SEL,    // a bypass select, 5
   localparam int LAT = ccv_prov_pkg::CCV_LAT_LANE,           // 7
-  localparam int BYP = ccv_prov_pkg::CCV_LAT_LANE_BYP,       // 4
+  localparam int BYP = ccv_prov_pkg::CCV_LAT_LANE_BYP,       // 4: an FP (non-integer) producer's forward point
+  localparam int IBYP = ccv_prov_pkg::CCV_LAT_LANE_INT_BYP,  // 3: an integer producer's (AR 636)
+  localparam int WG = ccv_prelim_pkg::CCV_P_W_BYP_GROUP,     // bypass_group, 3
   localparam int LSF = ccv_prov_pkg::CCV_LAT_SFU,            // 12
   localparam int DH = LAT - 2,                               // history: ages 1 .. LAT-2
   localparam int DL = LAT - 1,                               // lwb_d: A+1 .. A+LAT-1
@@ -116,6 +118,7 @@ module rcu_lanes #(
   input  logic [NK*WP-1:0]        pod_cr02h,       // phys_pred_old_dst
   input  logic [NK*WT-1:0]        tag_cr02h,       // rob_tag
   input  logic [NK*2-1:0]         drow_cr02h,      // done_row
+  input  logic [NK*WG-1:0]        bgrp_cr02h,      // bypass_group: the producer's forward class (AR 636)
   input  logic [NK*rcu_dec_pkg::CLS_W-1:0] ocl_cr02h, // op class (rcu_isd's flops from the lead)
   // A+1.
   input  logic [NK*N-1:0]         acta_cr03h,      // rcu_pred: active_a
@@ -284,11 +287,15 @@ module rcu_lanes #(
 
   // ---- A: the bypass compare (stage I) ----------------------------------
   // History: entry (a, e), a = 1 .. DH the age, e the producer's lead
-  // section: {valid, dst row, dst pos}, pushed in A for a lane op that
-  // writes a GPR (never a copy or an SFU op).
+  // section: {valid, dst row, dst pos, integer class}, pushed in A for a
+  // lane op that writes a GPR (never a copy or an SFU op). The class sets
+  // the entry's forward point (AR 636, RA-285): IBYP for an integer
+  // producer (bypass_group 0), BYP for any other; the select's slot is the
+  // age less that point.
   logic [DH*NK-1:0]    hv_cr03h;
   logic [DH*NK*WR-1:0] hrow_cr03h;
   logic [DH*NK*2-1:0]  hpos_cr03h;
+  logic [DH*NK-1:0]    hint_cr03h;
   // Each slot's ports: read, row, position.
   logic [NK*NP-1:0]    rdp_cr02h;
   logic [NK*NP*WR-1:0] prow_cr02h;
@@ -320,10 +327,13 @@ module rcu_lanes #(
           // compares, so the decode runs beside them, not before.
           hit_cr02h = r_cr02h != ZROW && hv_cr03h[(a-1)*NK + e] &&
                       hrow_cr03h[((a-1)*NK + e)*WR +: WR] == r_cr02h;
-          if (a < BYP) begin
+          // Ages below IBYP are young for both classes, ages from BYP
+          // forward for both; only IBYP .. BYP-1 reads the entry's class.
+          if (a < IBYP || (a < BYP && !hint_cr03h[(a-1)*NK + e])) begin
             young_cr02h[p] |= hit_cr02h;
           end else if (hit_cr02h && hpos_cr03h[((a-1)*NK + e)*2 +: 2] == ppos_cr02h[p*2 +: 2]) begin
-            bsel_cr02h[p*WB +: WB] |= WB'(1) | (WB'(e) << 1) | (WB'(a - BYP) << (1 + WS));
+            bsel_cr02h[p*WB +: WB] |= WB'(1) | (WB'(e) << 1) |
+              ((hint_cr03h[(a-1)*NK + e] ? WB'(a - IBYP) : WB'(a - BYP)) << (1 + WS));
             hits = hits + 1;
           end
         end
@@ -526,6 +536,7 @@ module rcu_lanes #(
       if (h1_en_cr02h) begin
         hrow_cr03h[e*WR +: WR] <= dst_cr02h[e*WR +: WR];
         hpos_cr03h[e*2 +: 2]   <= dpos_cr02h[2*e +: 2];
+        hint_cr03h[e]          <= bgrp_cr02h[e*WG +: WG] == '0;
       end
     end
     for (genvar a = 2; a < DH + 1; a++) begin : g_age
@@ -535,6 +546,7 @@ module rcu_lanes #(
         if (hn_en_cr03h) begin
           hrow_cr03h[((a-1)*NK + e)*WR +: WR] <= hrow_cr03h[((a-2)*NK + e)*WR +: WR];
           hpos_cr03h[((a-1)*NK + e)*2 +: 2]   <= hpos_cr03h[((a-2)*NK + e)*2 +: 2];
+          hint_cr03h[(a-1)*NK + e]            <= hint_cr03h[(a-2)*NK + e];
         end
       end
     end
@@ -874,8 +886,9 @@ module rcu_lanes #(
   `CCV_ASSERT(lanes_foot, !foot_bad_cr02h)
   `CCV_ASSERT(lanes_copy, !cpy_bad_cr02h)
   `CCV_ASSERT(lanes_dst_in_foot, !dst_bad_cr02h)
-  // A source a lane producer younger than CCV_LAT_LANE_BYP has yet to
-  // write: the scheduler never issues it (A-59). Never two producers.
+  // A source a lane producer younger than its class's forward point
+  // (CCV_LAT_LANE_INT_BYP integer, CCV_LAT_LANE_BYP else) has yet to
+  // write: the scheduler never issues it (A-59, AR 636). Never two producers.
   `CCV_ASSERT(lanes_byp_young, young_cr02h == '0)
   `CCV_ASSERT(lanes_byp_multi, multi_cr02h == '0)
   // One SFU op a cycle (swb_d has one entry a stage).

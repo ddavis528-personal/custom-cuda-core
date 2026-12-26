@@ -51,7 +51,7 @@ the dones sent by done slot.
 | 35 | BRANCH | ROB tag | branch mask (taken is != 0) | aux, below |
 | 36 | GUARD_FWD | issue slot reading the guard | MIU slot whose PM write it takes | predicate row |
 | 37 | RSRC_FWD | R source (0, 1) | MIU slot whose MW write it takes | row |
-| 38 | BYPASS_SEL | issue slot | source port (0, 1, 2) | select \| footprint << 8; select = 1 \| lead << 1 \| (age - 4) << 3 |
+| 38 | BYPASS_SEL | issue slot | source port (0, 1, 2) | select \| footprint << 8; select = 1 \| lead << 1 \| (age - point) << 3, the point 3 for an integer producer, 4 else (AR 636) |
 | 39 | KILL_DRAIN | warp mask | epoch | KILL_DRAIN loaded |
 | 40 | KILL_ACK | epoch | | |
 | 41 | MIG_PAIR | warp | direction (0 demote, 1 restore) | |
@@ -86,8 +86,11 @@ RI asked TI to correct it.
 ## Negative controls in the unit tests
 
 Each control prints `control <name> caught` when the model refuses its
-hazard. There are seven: lane-missing, lane-early, byp-age3, guard-hazard, v60,
-mig-row-order, restore-zero. (lead-rsrc-swap went with lead_r_src0/1:
+hazard. There are eight: lane-missing, lane-early, byp-int-age2, byp-age3,
+guard-hazard, v60, mig-row-order, restore-zero. byp-int-age2 issues an
+integer producer's dependant at age 2, below CCV_LAT_LANE_INT_BYP, and
+byp-age3 an FP producer's at age 3, below CCV_LAT_LANE_BYP: the forward
+point is the producer's class's (bypass_group; AR 636, RA-285). (lead-rsrc-swap went with lead_r_src0/1:
 R0 and R1 are read in A from the payload's phys_src, RA-39 as OA rev 336
 took it.) The run ends in `rcu-test: PASS (0 failures)`.
 

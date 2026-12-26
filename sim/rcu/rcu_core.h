@@ -72,8 +72,15 @@ constexpr unsigned kSfuW = ccv::prov::kLatSfu - 1;
 constexpr unsigned kAddrLaunch = ccv::prov::kLatRcuAddr - 1;
 constexpr unsigned kRW = 2;   ///< R's write, A+2: the A+2 rule (RA-29 (a))
 static_assert(kRW + 1 == ccv::prov::kLatRcu, "R writes at A+2, readable at A + CCV_LAT_RCU");
-/// The lane bypass window (Lane and memory tab): ages LAT_LANE_BYP to LAT_LANE - 2.
-constexpr unsigned kBypLo = ccv::prov::kLatLaneByp, kBypHi = ccv::prov::kLatLane - 2;
+/// The lane bypass window (Lane and memory tab): ages from the producer's class's
+/// forward point to LAT_LANE - 2. An integer producer (bypass_group 0) forwards
+/// from CCV_LAT_LANE_INT_BYP, every other lane producer from CCV_LAT_LANE_BYP
+/// (AR 636, DA rev 174); operand_byp's slot is the age less that point (RA-285).
+/// kBypLo is the earliest of them, where the history's compares start.
+constexpr unsigned kBypInt = ccv::prov::kLatLaneIntByp, kBypFp = ccv::prov::kLatLaneByp;
+constexpr unsigned kBypLo = kBypInt < kBypFp ? kBypInt : kBypFp, kBypHi = ccv::prov::kLatLane - 2;
+/// A lane producer's forward point, by its bypass_group (stub.h's codes: 0 integer).
+constexpr unsigned bypPointOf(unsigned group) { return group == 0 ? kBypInt : kBypFp; }
 /// KILL_DRAIN = 2 + link(issue) + bnd_rx(issue) + CCV_LAT_SFU + 1 + link(done)
 /// + bnd_rx(done) (Done tab; RA-42). The base cites the params' derived
 /// CCV_LAT_RCU_KILL_DRAIN (RA rev 125), 15 at the defaults, where every link
@@ -143,6 +150,7 @@ struct Issue {
   unsigned foot = 0;
   uint32_t imm = 0;
   unsigned opcode = 0;   ///< carried to the lanes as sec_opcode, never decoded here
+  unsigned bgroup = 0;   ///< bypass_group: the producer's forward point (AR 636)
   Lead lead;
   OpClass oc;
   uint64_t tid = 0;      ///< trace identity, for the block's checks only
@@ -377,9 +385,10 @@ private:
     int dslot = -1; ///< a done slot other than the lead's (movi-in-lane's movi keeps R's)
     unsigned old_dst = kZero, old_pos = 0;   ///< a merge's old destination (AR 544 (d)(iii))
     bool gmerge = false;   ///< the merge is the GPR's: merge, and not an atomic's step
+    unsigned blo = kBypFp; ///< the producer's forward point, from its bypass_group
   };
   /// The bypass history: a lane producer of a GPR, by issue cycle.
-  struct Producer { uint64_t a; unsigned row, pos, secs, lead; };
+  struct Producer { uint64_t a; unsigned row, pos, secs, lead, blo; };
   // Migration.
   struct MapEnt { MapMsg m; uint64_t landed; unsigned id, slot; };   ///< slot: rcu_mig's entry
   struct CmdEnt { CmdMsg c; uint64_t landed; unsigned id, slot; };
