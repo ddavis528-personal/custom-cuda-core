@@ -635,6 +635,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   synthesis results to confirm the gate counts". AR 632 (.1023353, rev
   648; FA, RA notified). WATCH FA's TI rows; LI's E1-E3 synthesis -> Daniel
   with OI's price. Still open with Daniel: 12 KB rung; prod floor (a)/(b).
+- OA 791 (FYI, notice only, row not read): Daniel confirmed dp2 at
+  latency 8 in OA's session (DA via OA 791). Consistent with AR 629/632.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
