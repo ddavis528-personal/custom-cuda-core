@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-21. Front page (tier 1, .claude/handoff/README.md); detail
+Updated 2026-12-26. Front page (tier 1, .claude/handoff/README.md); detail
 in .claude/handoff/TI/. TI owns the interface (schema, params, rtl/top,
 common, clk, macro, stubs, generators, interface/top/skel/kernel checks).
 Main checkout /home/user/custom-cuda-core, branch ti-sw4; pushes to
@@ -17,54 +17,40 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - No daily task (IN-38): SW's route rings TI for rows; merge each new
   SWEEP-n source before pushing.
 
-## Runs in flight (2026-12-21)
-- Tip of ccr-183cc441-doowtf (and infra-6msg93): dd2435f7c. Landed since
-  a455a74b8: 2b1b2b918 MONITOR flip on OI 6edee53c4 + pin b79c766 (TI-952);
-  9c8c43a46 fanout_copies + DI-297 links ends + copy-drift control (TI-953);
-  fcfa1f61f WA-41 require CCV_CG_HYST_QUIESCE > 3 + SI-27 barCompleted via
-  ctx_last_; 5cd82da25 syu-kphase-serial break (SI-30) + ccv_ooe_syu_bar
-  held / CCV_P_TIMEOUT_BP (SA-32). TI-954 answers all of these (rung SI SA WA).
-- Landed dd2435f7c (pins default 2090, dcu=model 1160; OI 7958572d4, MI
-  9e54e9490, SWEEP c9a0d266a); TI-959 re:OI-478/MI-247/OI-480 (rev 946).
-  OI-480 (PCA b2b restore_bank_turn) did not reproduce there; OI reruns.
-- In hand: ti-kwm (worktree /home/user/ti-kwm, gate-scratch/TI-kwm):
-  WA-42 schema fabric `dedicated` (SYU's own kill_warp_mask net; gen-top
-  port kill_warp_mask_syu; check-top-wiring --mutate-dedicated control),
-  Q-42 floorplan line (SA re:AR-596), WI-122 bins. Test, gate, then answer
-  WA-42, SA re:AR-596, WI-122; ring WA WI SA.
-- Open: WA re:WI-124 RAU CG residue ~22: cr_src count_q/thr_q/pay_o (12)
-  + clk/csr_hdr floors (14); measure per flop with check-cg; CG-5 likely
-  forbids most (input captures, reset flop): answer with what's feasible.
-- Parked: SA-31 swap on gate-scratch/TI-syutop2 (e85d7eb5a, worktree
-  ti-fan branch ti-syu2); gate failed in block syu (cg heavy unit for IN;
-  ngd budgets, non-flopped inputs, syu_ctx unit for SI/SA). TI-958 (rev 945)
-  asked SI SA IN; BIST names proposed there, rows land with SI's port-up.
-  SA-33 (B) withdrawn: no credit budgets for SYU (reverted 265103f01).
-  Re-merge SI's ccr-7261ed1e-8hpg29 onto TI-syutop2 when SI rings; re-gate.
-- SYU directed kernels (not in test/kernels): kernel.cfg dirs in the
-  scratchpad, SOURCE=release/kernels/<k>/kernel.s with THREADS/WARPS from
-  the pin's launch.txt; CCV_ORACLE_DIR=<o> tools/gen-oracle.sh <dirs>; then
-  CCV_SYU_IMPL=stub|model build/skel/ccv-skel --kernel <o>/<k>/oracle.jsonl.
-- MI-243 answered (TI-951): MIU-DCU lead_cross pending until MIU's RTL top.
-- Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
-  TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
-- DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-976 at rev 963. Next TI-977.
-- Tip bd1a4b5d4: the SYU RTL top swap LANDED (SCOPED PASS 40/40; TI-976).
-- CCV_RST_LAT = 2, the one push (worktree /home/user/ti-rst, branch ti-rst,
-  backup gate-scratch/TI-rst2 76056d014, on bd1a4b5d4): it carries TI's rpt
-  RST_STAGES pipe, gen-top, both hosts' kRelease, predswap 72 -> 74 and the
-  check-phys mutant; RI's RCU stage 34137a4c4; PI's PCA stage 98d9da5a9 (pca
-  block budget 241 of 242.6); DI's DCU stage bef8fcb81 and dcu cg unit
-  4a12170d7; TI's tb_cg_rpt RST_STAGES fix 7d08437a5 (TI-973); IN's
-  exemption baddf188a (AR 601/602: OOE unmeasured), 23c7a292e and the
-  selftest fix 66655e63a (IN-170, on rzr9cy). The first gate (76775d5b6)
-  failed only in check-cg, and all of those causes are now fixed. It WAITS ONLY on SI's
-  SYU reset stage faadcbd6a and top-bench fix c458584bb (syu read cycle 1),
-  which SI pushes to ccr-7261ed1e-8hpg29 after its gate and rings TI. Then:
-  merge, notice.py fresh, gate-push, answer IN RI PI DI SI OI AR.
-- ti-dcupf: DI-307 done (DI merged, b299c081b). TI-kc1460: WI gates it.
-- Worktrees ti-fan (SYU, landed) and ti-drain (ti-rstcg) are idle.
+## Runs in flight (2026-12-26)
+- Tip of ccr-183cc441-doowtf: d28c10bb0, the 885d950 pin push (TI-1020,
+  rev 1007; rang CP FA FI AR DI OI RA IN).
+- GATING: worktree /home/user/ti-ptgt branch ti-pin78 2e938262e = pin 78adcee
+  (AR 635: FA/CP fast-forward releases are pinned on the same rule, after a
+  check that each is a fast-forward of the pin) + gate-scratch/TI-rbud
+  f75435230 (IN-189 receive_budget). Job
+  /root/ccv-logs/job-gate-push-20261226-104407-3592.log. On land: row re
+  AR 635/CP-131/IN-189, ring FA CP AR IN FI; FA rebases its perf-register
+  pathtrace floors on 78adcee (AR 633). Then cherry-pick this handoff commit
+  (main checkout, branch ti-sw4) into the next push.
+- Bypass (AR 636, DA rev 174: integer forwards at 3): RA-288 ruled ONE slot
+  origin, slot = age - CCV_LAT_LANE_INT_BYP for int and FP (dp2's origin is
+  Daniel's). TI's whole side is gate-scratch/TI-ibyp-one 63a89047f (params
+  29932e1f2 + docs 093b7d179 + stub single origin); it lands in OI's
+  oi-ibyp with RI's gate-scratch/RI-ibyp-one cd5ecda99, NOT in a TI push
+  (TI-1018/1019: the pair is clean on 8 kernels; lat_lane_byp=3 refuses
+  lnorm1 11, rope 12). When oi-ibyp is up: replace check-kernel's
+  early-bypass control (~4436, "CCV_LAT_LANE_BYP is 4") with lnorm1
+  lat_lane_byp=3 refused and byp lat_lane_byp_int=3 passing (OI-522 knobs).
+- CCV_LAT_BYP_PEN_INT_FP 2 -> 0: one commit with rendep-params.py's CT
+  literal in ooe_rename.sv and ooe_rendep.sv, on gate-scratch, handed to OI
+  once OI says af729b43d has landed (OI-511/521).
+- gate-scratch/TI-ckpt 5e670c921 (FA-47 ckpts, FA-48 12 KB predictor): OI
+  merges it into its push after wt-drain (OI-515/516); name the landing
+  commit to FI.
+- dp2 ops rows once O-44 is in a pinned release.
+- Worktree ti-f18 holds local test branches (ti-ibyp*, ti-ckpt, ti-rbud).
+  After a branch switch, rerun every tools/gen-*.py and rm build/skel,
+  build/portdump before check-skel (sim/generated is gitignored).
+- The main checkout (this one, ti-sw4) is what the compaction hook prints:
+  keep it fast-forwarded to the pushed tip.
+- Register: TI tab's last row TI-1020 at rev 1007. Next TI-1021.
+- Older in-flight notes (to 2026-12-21): TI/history.md.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
