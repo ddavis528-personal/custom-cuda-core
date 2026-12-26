@@ -425,6 +425,20 @@ inline unsigned bypGroupOf(const OpInfo *op) {
   default: return kBypInt;
   }
 }
+/// A lane producer's forward point (AR 629 (2), AR 636): the cycles from its
+/// issue to a dependant's that the lane's bypass serves. An integer producer
+/// forwards at CCV_LAT_LANE_INT_BYP, every other lane producer at
+/// CCV_LAT_LANE_BYP, FP's. On ccv_rcu_lane_ops a forwarded operand's slot is
+/// its producer's age less this (RA-285), so RCU's encode and the lane's
+/// decode both read it.
+inline unsigned laneFwdPoint(const OpInfo *op) {
+  return op && bypGroupOf(op) == kBypInt ? ccv::prov::kLatLaneIntByp : ccv::prov::kLatLaneByp;
+}
+/// The age a forwarded operand's slot counts from (RA 285): its producer's
+/// class's forward point. TI-1015 asks RA whether it should instead be one
+/// origin for every class, since per-class origins let one slot name two
+/// results; that ruling changes only this.
+inline unsigned laneSlotOrigin(const OpInfo *op) { return laneFwdPoint(op); }
 /// A barrier uop (TI-40): reported to SYU at retire. A wait, and an arrive
 /// under CCV_BAR_RELEASE=0, complete in OOE without issue, as exit does; an
 /// arrive that carries its release fence (releaseFence) completes on MIU's.
