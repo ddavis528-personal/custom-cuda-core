@@ -3129,6 +3129,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   Daniel's call; FA recommends it. D's empty-issue cycles are 74%
   (coremark32) and 88% (coremark128) OOE back-pressure, then full
   checkpoints: FET is not the coremarks' limiter.
+- **Decided** (DA rev 173, Daniel in AR's session; AR 633): v1 takes the
+  12 KB rung, and 24 checkpoints with jump ids at about 12,150 flops (FET
+  8,700, OOE 3,450: FA-47, OA 792). pathtrace-prod's floor is re-based to
+  its warm predict-correct rate less 0.3 on the release TI pins, at 12 KB
+  and 24 checkpoints, with splits counted (DA 162), once FI's cycles
+  confirm the layout's gain. FA states it, and it is recorded here.
+  Divergent prediction (PF-72) stays a study, not a v1 requirement.
 
 ### PF-72 Prediction across the warp: a predicted taken mask
 

@@ -642,6 +642,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   OA/OI asked to confirm. ASKED Daniel whether DA rev 172 stands at 11,900.
 - OA 792 (FYI, notice only): OOE confirms 24 ckpts; OOE ~3,450 with ptgt
   table, ~12,150 in all. Daniel's question now at ~12,150.
+- DANIEL 12-26 (DA rev 173, .168863): "Yes, 24 checkpoints still approved
+  at 12,150 flops. And use the 12kB predictor. And yes you can rebase the
+  floor for pathtrace". AR 633 (.1024433, rev 649; FA, TI notified). No
+  open questions to Daniel. WATCH FA's re-based prod floor (record in
+  PF-71/72), FA's F18 amendment and TI size rows.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
