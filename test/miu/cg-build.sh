@@ -13,6 +13,13 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
     -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated -I$PWD/sim/skel -I$PWD/sim/miu -I$PWD/sim/include $d" \
     "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
 }
+vb() {   # an SV bench (--binary), its top, then the files (DCU's and PCA's form)
+  local top=$1; shift
+  verilator --binary --timing --trace -j 2 --assert -Wno-fatal -Wno-lint -Wno-style \
+    --output-split 2000 --output-split-cfuncs 500 \
+    --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+    -I"$PWD/rtl/top/ports" "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$@"
+}
 case "$unit" in
   miu_cap)
     vl miu_cap "" "" "$PWD/rtl/miu/miu_cap.sv" "$PWD/test/miu/cap_tb.cpp" ;;
@@ -67,5 +74,8 @@ case "$unit" in
     vl miu_a2 "--trace-max-width 8192" "" "$PWD/rtl/miu/miu_grp.sv" "$PWD/rtl/miu/miu_a2.sv" "$PWD/test/miu/a2_tb.cpp" ;;
   miu_a2_s64)   # MA-33 (3): 64 sets, the page offset's tag bits PA[15:13] in pa_fold
     vl miu_a2 "--trace-max-width 8192 -GDS=64" "-DCCV_A2_SETS=64" "$PWD/rtl/miu/miu_grp.sv" "$PWD/rtl/miu/miu_a2.sv" "$PWD/test/miu/a2_tb.cpp" ;;
+  ccv_miu)   # the block top (IN-168 (3), DI-316): the whole block runs, the unit measures the top's own flops
+    vb tb_cg_miu -y "$PWD/rtl/common" -y "$PWD/rtl/macro" -y "$PWD/rtl/ctech/sim" -y "$PWD/rtl/clk" \
+      -y "$PWD/rtl/miu" "$PWD/rtl/miu/miu_kind_pkg.sv" "$PWD/rtl/miu/ccv_miu.sv" "$PWD/test/miu/tb_cg_miu.sv" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac
