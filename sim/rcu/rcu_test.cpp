@@ -239,7 +239,7 @@ void testBypassWindow() {
         if (c != age || !o.lane) continue;
         const unsigned sel = o.lane->sec[0].byp[0];
         if (age >= lo && age <= kBypHi)
-          EXPECT(sel == (1u | (age - lo) << 3), "group %u age %u select %u", grp, age, sel);
+          EXPECT(sel == (1u | (age - kBypLo) << 3), "group %u age %u select %u", grp, age, sel);  // one origin (TI-1015)
         if (age > kBypHi) {
           EXPECT(sel == 0, "group %u age %u bypasses (%u)", grp, age, sel);
           EXPECT(o.lane->opnd[0][0] == 0x77777777u, "age %u reads %08x, not the PRF's", age, o.lane->opnd[0][0]);

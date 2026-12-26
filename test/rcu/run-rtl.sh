@@ -40,8 +40,8 @@
 #                   of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
-#                   bypage (a forward's age one more), bypclass (every producer's
-#                   slot from CCV_LAT_LANE_BYP, before AR 636), immpos (the immediate
+#                   bypage (a forward's age one more), bypclass (each producer's
+#                   slot from its own class's point, TI-1015's two-result rule), immpos (the immediate
 #                   at position 0), pcrow (a PC row from every issue) and
 #                   swlate (SW a cycle late), sfusec (an SFU result in
 #                   sec_valid as well), dstout (a dst outside its footprint,

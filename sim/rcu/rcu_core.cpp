@@ -641,7 +641,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
         }
         if (p.pos != pos[i]) continue;
         ++hits;
-        const unsigned sel = 1u | p.lead << 1 | unsigned(age - p.blo) << (1 + kBypSecBits);
+        // One origin for every class (TI-1015): the slot is the age less the lane's
+        // fastest point, so no two producers share a slot.
+        const unsigned sel = 1u | p.lead << 1 | unsigned(age - kBypLo) << (1 + kBypSecBits);
         if (brk != "no-lane-bypass") byp[i] = sel;
         fwd = true;
         ++st_.byp_sels;

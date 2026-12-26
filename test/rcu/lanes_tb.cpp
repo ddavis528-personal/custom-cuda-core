@@ -24,8 +24,8 @@
 // Runs: random traffic. --cg <idle|medium|high> <vcd> runs one clock-gating
 // scenario (tools/check-cg.py); the random run alone issues SFU ops (RA rev 140
 // (3)). --control <bypage|bypclass|immpos|pcrow|swlate> expects a wrong
-// rule (a forward's age one more; every producer's slot counted from the FP
-// point, as before AR 636; the immediate's port at position 0; a PC row
+// rule (a forward's age one more; each producer's slot counted from its own
+// class's point, which names two results (TI-1015); the immediate's port at position 0; a PC row
 // from every issue's phys_pred_dst, not the zero predicate's; SW a cycle late):
 // the run must fail (test/rcu/run-rtl.sh). Exit 0 only with no mismatch.
 //===----------------------------------------------------------------------===//
@@ -545,8 +545,9 @@ struct Gen {
           const uint64_t age = a - h.a;
           const unsigned lo = bypLo(h.in);
           if (h.a >= a || age < lo || age > kHi || h.row != o.prow(i) || h.pos != o.ppos(i)) continue;
-          // bypclass: every class's slot from CCV_LAT_LANE_BYP, the rule before AR 636.
-          const unsigned from = control == "bypclass" ? kByp : lo;
+          // The slot is the age less the integer point for every class (TI-1015);
+          // bypclass: each class's slot from its own point (RA 285's first rule).
+          const unsigned from = control == "bypclass" ? lo : kIByp;
           const unsigned ag = unsigned(age - from) + (control == "bypage" ? 1u : 0u);
           o.byp[i] = 1u | h.lead << 1 | (ag & kAgeMask) << 3;
           ++cov_byp[h.in][age - lo];

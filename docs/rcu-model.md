@@ -51,7 +51,7 @@ the dones sent by done slot.
 | 35 | BRANCH | ROB tag | branch mask (taken is != 0) | aux, below |
 | 36 | GUARD_FWD | issue slot reading the guard | MIU slot whose PM write it takes | predicate row |
 | 37 | RSRC_FWD | R source (0, 1) | MIU slot whose MW write it takes | row |
-| 38 | BYPASS_SEL | issue slot | source port (0, 1, 2) | select \| footprint << 8; select = 1 \| lead << 1 \| (age - point) << 3, the point 3 for an integer producer, 4 else (AR 636) |
+| 38 | BYPASS_SEL | issue slot | source port (0, 1, 2) | select \| footprint << 8; select = 1 \| lead << 1 \| (age - 3) << 3 for every class (TI-1015); an integer producer forwards from age 3, any other from 4 (AR 636) |
 | 39 | KILL_DRAIN | warp mask | epoch | KILL_DRAIN loaded |
 | 40 | KILL_ACK | epoch | | |
 | 41 | MIG_PAIR | warp | direction (0 demote, 1 restore) | |

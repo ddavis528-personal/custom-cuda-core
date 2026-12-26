@@ -290,8 +290,9 @@ module rcu_lanes #(
   // section: {valid, dst row, dst pos, integer class}, pushed in A for a
   // lane op that writes a GPR (never a copy or an SFU op). The class sets
   // the entry's forward point (AR 636, RA-285): IBYP for an integer
-  // producer (bypass_group 0), BYP for any other; the select's slot is the
-  // age less that point.
+  // producer (bypass_group 0), BYP for any other. The select's slot is the
+  // age less IBYP for every class, one origin (TI-1015): a per-class origin
+  // gives an FP producer at age 5 and an integer one at age 4 the same slot.
   logic [DH*NK-1:0]    hv_cr03h;
   logic [DH*NK*WR-1:0] hrow_cr03h;
   logic [DH*NK*2-1:0]  hpos_cr03h;
@@ -333,7 +334,7 @@ module rcu_lanes #(
             young_cr02h[p] |= hit_cr02h;
           end else if (hit_cr02h && hpos_cr03h[((a-1)*NK + e)*2 +: 2] == ppos_cr02h[p*2 +: 2]) begin
             bsel_cr02h[p*WB +: WB] |= WB'(1) | (WB'(e) << 1) |
-              ((hint_cr03h[(a-1)*NK + e] ? WB'(a - IBYP) : WB'(a - BYP)) << (1 + WS));
+              (WB'(a - IBYP) << (1 + WS));
             hits = hits + 1;
           end
         end
