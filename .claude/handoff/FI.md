@@ -99,6 +99,37 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
+1a. NOW: FA-47 / FA-48 land with OI's oi-ckpt push; tracers wait on FMIN.
+   Never run benches or gen-oracle beside a gate; delete oracles after use
+   (the a2851f7f5 gate died of 18 GB of FI oracles; FI-35 raised with IN).
+   FA-47 (6 storage ids + jump ids 6-7, ckpt_ids_full, stall jump_ids,
+   redirect to a jump id fails) and FA-48 (params pick F18 (3)'s rung; 12 KB
+   = 5e670c921's values) are written in scratch: $S/fa47-flip.patch (on
+   0dd12d5cc) and $S/fa48-rung.patch (on a25fb945b, /home/user/fi-bp); unit
+   and check-skel pass. TI's params (889dc56c4, 045d82445, 5e670c921) ride
+   OI's oi-ckpt push, not TI's: land both patches when that reaches a SWEEP
+   or a commit named for FI (merge, apply, unit + check-skel + kernels,
+   gate-push). On 889dc56c4 the OOE free mask strides by 6 (62/79 kernels
+   clean, the stub too); rerun the 79 kernels once fixed.
+   Floor measure (F17 (8), FA rev 256): a ret counts by its RAS pop
+   (ret_ras_ok/ret_btb_ok), not its redirect. Report both until OI-501's
+   ptgt compare lands, then check they agree. Reported (FI rev 95) at
+   24 ckpts, 24 KB / 12 KB, by RAS (by redirect): cm32 98.94 / 98.91
+   (98.58 / 98.55), cycles 2,320,837 / 2,322,645; cm128 97.47 / 97.36
+   (97.12 / 97.02), 2,017,214 / 2,018,091. Logs $S/bench/r/*-ck24.log.
+   Tracers on compiler 78adcee (binary $S/ccv-skel-tr24 = fi-ck, knobs
+   CKPTS=6 JUMP_NOCKPT=1 BP_RUNG=12k; run78b.sh): pathtrace 9,395,593 cycles,
+   floor measure 62.62 (floor 62.2), but 47,700 MIU predicate-memory check
+   failures (TI-1022: stale P1 fill, with MI and OI); rerun once fixed.
+   -prod and -pred need FMIN (missing from ops.json; FI-36, TI added it as
+   row 177 in 79dc9236a, gating with the 78adcee pin, TI-1021): merge TI's
+   named commit, rebuild, rerun. -mw and -pred-mw need a streaming oracle
+   (5.5 GB on disk, past 15 GB RAM). FA-48 floors: -prod and -mw at 12 KB /
+   24 ckpts, rate less 0.3.
+   CP-128 correction for FA (sent): cm32 24 ckpts base 2,320,766,
+   33c866c 2,318,273 (+0.13%; jump_ids 4,673 warm).
+   AR 624 FAIR_N: S1 13,814 at N=48 and N=2; points past 63 unblocked by
+   TI's d28c10bb0 (W_FAIR_CNT, may be merged); each N needs its own oracle.
 1b. FA-41 / F18 (FET tab rev 234; text in the live doc, F18 (2)-(14)):
    behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
    CCV_FET_BP_RUNG=24k|12k). Pushed 6f51669c9 (gate b5952c146, SCOPED PASS):
@@ -129,5 +160,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 82, FA 222, AR 625, FET spec tab 234, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 95, FA 256, AR 643, CP 204, DA 171, FET spec tab 245, Conventions 24, TI 1009, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

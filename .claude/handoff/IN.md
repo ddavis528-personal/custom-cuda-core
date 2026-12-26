@@ -40,6 +40,23 @@ state and TI's handover list: search it, don't read it whole).
   (`notice.py fresh`, then `git merge --no-edit -q in-handoff`) for each
   gate-push. `/home/user/custom-cuda-core`: the hook's checkout; bring it
   to origin after a push.
+- Task 92 DONE: fea4ba0e7 pushed (SCOPED PASS 40/40; budget/ holds
+  *.ngd.json, waivers/ every override and feedback declaration). IN-186
+  written (rev 166, row .171732), Needs every implementer and architect
+  plus SW; not rung one by one: SW's route rings them after the SWEEP
+  that carries fea4ba0e7. Ring SW once, with the Re SW-24 row below.
+- OI-509 DONE: f99537f91 pushed in e82be9948 (SCOPED PASS); IN-188
+  (rev 168, row .174433) written, OI rung.
+- AR 630 / TI-1006 DONE: 57253d1b8 pushed in c7fcd6687 (SCOPED PASS,
+  ngd 6671s). IN-189 (rev 170, row .175047) written, Needs TI; TI rung
+  with the two receive_budget faults (budget/ path; arrival vs 25 -
+  arrival). AR not rung (nothing asked). The check is inert until TI's
+  73e1dba01 (links.json "port": "out") reaches the branch.
+- Origin tip c7fcd6687.
+- Earlier tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
+  4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
+  and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
+  red SW rings IN; on green with the cache SW closes SW-24 and SW-21.
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2
@@ -57,11 +74,12 @@ state and TI's handover list: search it, don't read it whole).
 - SWEEP of 2026-12-25 (Friday): IN-184 (rev 165, close-out Re SI-38: e3d7b4d94 already
   fixed the empty log, in SWEEP-20's source). IN-185 (rev 165, last row node
   m8yvbw8rqgz.171286): reach found IS's pushed roster (p8esoz, both repos, 12-17)
-  stale for EI/FA/FI/SA/SI; IS rung. QUEUED next push: be8f88751 gate-scope maps
-  tools/check-docs.sh to the prelude (scope report map-gap; selftest + mutant).
-  Task 69: 71b79cfbc (regated: one git log per record, commit facts cached);
-  old/new equivalence on 107 records running (bg bjnv5yjtd, scratchpad/rg/);
-  push only if old.txt == new.txt, then rerun the full report.
+  stale for EI/FA/FI/SA/SI; IS rung. PUSHED 3e1372adb (SCOPED PASS, 4 of 40):
+  be8f88751 check-docs.sh -> prelude, ebb74e96c regated speed-up (per-file
+  path-limited log kept: a whole-range log differed on 3 of 107 records;
+  output identical to the old code, 7m50s vs 40+ min). Full report (313
+  records, 16 min): 10.4% of 548 h section time re-gated peers' work; IN 11.1%,
+  TI 12.5%, DI 16.9%, PI 17.9%; told Daniel. Task 69 remains: periodic report.
 - DONE (Daniel 2026-12-25, tighten scope wherever possible; task 91): content-aware
   gate-scope scopes + check-docs generated-dir fix + CI three parts PUSHED cbe1e0214
   (SCOPED PASS 40/40). IN-183 (rev 164, last row node m8yvbw8rqgz.169939; FYI, no ring).
@@ -73,8 +91,18 @@ state and TI's handover list: search it, don't read it whole).
   cg half 3h16m (its cg section passed; heavy-lock wait 13549 s summed),
   red only on check-docs `rtl/generated` on a branch's fresh clone (the
   2026-12-21 weekly's cause too; release trees carry generated files).
-  Fix 78fa37874 pushed in cbe1e0214. REDISPATCHED: run 51770492251 on cbe1e0214
-  (three parts, started 10:27Z); watch it.
+  Fix 78fa37874 pushed in cbe1e0214. Run 51770492251 on cbe1e0214 (three
+  parts): cg 2h45m PASS, ngd 1h47m PASS, rest PARTIAL PASS 38/40 in 3h26m but
+  its Tool-matrix drift step failed (matrix still recorded Yosys 0.33/SBY
+  0.69), so the gate join was skipped. Fixed: db858240f re-records the matrix
+  under 0.71 (six lifted cells; run-spike-1a first_error case-blind; gate-scope
+  maps the matrix files to [] and spike/tb/ to s1b) + 7634ba7ae re-anchors
+  check-1a's case 31 tripwire to F-22 (Icarus PARSE-FAIL, Yosys CHECK; the
+  first gate failed on it: run check-1a.sh before pushing matrix changes).
+  PUSHED 2c8d53388 (SCOPED PASS 40/40, ran ALL once for the map change).
+  REDISPATCHED: run 51840097468 on 2c8d53388 (19:59Z); watch it.
+  Weekly scheduled runs (12-07/14/21, on TI's default branch) failed only on
+  check-docs rtl/generated: fixed by cbe1e0214, reaches the default with a SWEEP.
   Rest half 4h40m (ngd 4h17m of it) -> ngd its own job (three parts,
   committed after 78fa37874). IN row Re SW-21 + ring SW only once the
   redispatched three-part run is green (times, SPLIT CLEAN PASS).

@@ -1086,13 +1086,13 @@ fi
 # ccv_ooe's cross-module loops (OA 524): each declaration's ahead is its
 # signed lag plus the reader's offset in ccv_ooe, read from ccv_ooe.sv. The
 # control edits an offset, which must fail.
-if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json >/dev/null; then
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/waivers/ccv_ooe.feedback.json >/dev/null; then
   say "ccv_ooe loops: ahead = lag + offset" "PASS"
 else
   say "ccv_ooe loops: ahead = lag + offset" "FAIL"
-  python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json | tail -5; fail=1
+  python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/waivers/ccv_ooe.feedback.json | tail -5; fail=1
 fi
-if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json --control >/dev/null; then
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/waivers/ccv_ooe.feedback.json --control >/dev/null; then
   say "  control offset-edit (ccv_ooe loops)" "MISSED"; fail=1
 else
   say "  control offset-edit (ccv_ooe loops)" "caught"
@@ -1104,9 +1104,10 @@ fi
 # that loop, as if it stood in rtl/ooe; the lint must refuse it.
 l23d=$(mktemp -d)
 cp rtl/ooe/ooe_sched.sv "$l23d/"
-python3 - "$l23d/ooe_sched.feedback.json" <<'EOF'
+mkdir -p "$l23d/waivers"
+python3 - "$l23d/waivers/ooe_sched.feedback.json" <<'EOF'
 import json, sys
-d = json.load(open("rtl/ooe/ooe_sched.feedback.json"))
+d = json.load(open("rtl/ooe/waivers/ooe_sched.feedback.json"))
 d["reads"]["cok0_nx_cq02h"]["loop"].remove("cb_cq04h")
 json.dump(d, open(sys.argv[1], "w"), indent=2)
 EOF

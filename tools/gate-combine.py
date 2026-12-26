@@ -21,7 +21,9 @@ own job from nothing.
 names the cache tools/cache-publish.sh uploads). --cache-into DIR: once the
 join passes, the union of the synth-cache beside each run's build/verify
 (entries are keyed by content, so the same key is the same netlist) goes
-into DIR, for that publish; a run with no synth-cache beside it is refused.
+into DIR, for that publish; a run that ran a synthesising section (cg or
+ngd) with no synth-cache beside it is refused, and one that ran neither (CI's
+`rest` half, SW-21) may have none.
 Prints `SPLIT PASS -- ...` (or `SPLIT SCOPED PASS` beside --changed) and
 exits 0, or names every refusal and exits 1. Never a plain PASS.
 """
@@ -33,6 +35,8 @@ import shutil
 import sys
 
 CACHE_ENTRY = re.compile(r"(abc-)?[0-9a-f]{64}\.(json|blif|log)$")
+# The sections whose tools write build/synth-cache (check-cg, check-ngd).
+SYNTH_SECTIONS = ("cg", "ngd")
 
 
 def load(d):
@@ -117,7 +121,10 @@ def merge_caches(dirs, into):
         if os.path.isdir(src):
             srcs.append(src)
         else:
-            bad.append("%s has no synth-cache beside it" % d)
+            ran = [j for j in SYNTH_SECTIONS
+                   if load(d)["sections"].get(j, {}).get("outcome") == "pass"]
+            if ran:
+                bad.append("%s ran %s but has no synth-cache beside it" % (d, " and ".join(ran)))
     if bad:
         return 0, bad
     os.makedirs(into, exist_ok=True)
@@ -205,14 +212,26 @@ def selftest():
     expect((n, why, got), (3, [], sorted(["abc-" + k2 + ".blif", k1 + ".json", k3 + ".json"])),
            "--cache-into's union is not both halves' entries alone: %s" % ((n, why, got),))
     n, why = merge_caches([CL, R], os.path.join(root, "union2"))
-    expect(bool(why), True, "--cache-into accepted a half with no synth-cache")
+    expect(bool(why), True, "--cache-into accepted a half that ran cg with no synth-cache")
+    # SW-21's run 51840097468: the rest half runs neither cg nor ngd, so has no cache.
+    RS = run("RS", cached=False, secs={"a": "pass", "ngd": "elsewhere", "cg": "elsewhere"})
+    into3 = os.path.join(root, "union3")
+    n, why = merge_caches([RS, CL, CR], into3)
+    got = sorted(os.listdir(into3)) if os.path.isdir(into3) else []
+    expect((n, why, got), (3, [], sorted(["abc-" + k2 + ".blif", k1 + ".json", k3 + ".json"])),
+           "--cache-into refused or changed the union for a half that synthesised nothing: %s"
+           % ((n, why, got),))
+    RN = run("RN", cached=False, secs={"a": "elsewhere", "ngd": "pass", "cg": "elsewhere"})
+    n, why = merge_caches([RN, CR], os.path.join(root, "union4"))
+    expect(bool(why), True, "--cache-into accepted a half that ran ngd with no synth-cache")
     for x in bad:
         sys.stderr.write("gate-combine selftest: %s\n" % x)
     if not bad:
         print("  split gate: another commit, tree or dirty run, a gap, a double, an imported "
               "failure or edited log are each refused; --clean refuses a cached, scoped or "
               "part-scoped half, --commit another commit, --cache-into a half with no "
-              "cache, and its union is both halves' entries alone (19 controls)")
+              "cache after cg or ngd but takes one that synthesised nothing, and its union "
+              "is the halves' entries alone (21 controls)")
     return 1 if bad else 0
 
 

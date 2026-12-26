@@ -1,0 +1,310 @@
+{
+  "_comment": "rtl/cg-waivers.json's entries for rtl/dcu/ (Daniel, 2026-12-25): the rules are in rtl/cg-waivers.json's _comment and tools/ccv_budget.py",
+  "waivers": [
+    {
+      "module": "dcu_cap",
+      "rule": "CG-1",
+      "target": "lsi_q_cc02h",
+      "max_flops": 9,
+      "measured_flops": 9,
+      "lead": true,
+      "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_cap's row; Daniel's ruling on RI-15, RA rev 87)",
+      "date": "2026-11-22",
+      "why": "ccv_miu_dcu_req's lead field lead_set_index, flopped every cycle beside the slot's valid (9 bits, one slot; 4 instances). It is held at D0 = H+2 for the bank's tag read and arbitration, and nothing earlier names the lookup, so its only enable would be the valid on the wire, an input (CG-5). check-cg measures it at 0% idle, 26% medium and 90% high activity. rst_cr01h_n, v_q_cc02h and vo_q_cc02h (3) sit within the module's own allowance (7 of 70 flops). Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2%, as MA's partition plans (a lead: true waiver against the block's 2%)."
+    },
+    {
+      "module": "dcu_btag",
+      "rule": "CG-1",
+      "target": "pk_q_cc02h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_btag's row; Daniel's ruling on RI-15, RA rev 87; split from the pk_q_cc03h waiver when increment B's relook port took 2 flops of the allowance, DI-70)",
+      "date": "2026-11-28",
+      "why": "The bank's pick of ccv_miu_dcu_req's leads (each slot's valid and lead_set_index's bank bits, the lowest slot naming the bank), flopped every cycle at H+1 (pk_q_cc02h, the tag RFs' read enable at D0 = H+2, which must come from this module's own flops: CG-5, 'Hard macros') and again a cycle on (pk_q_cc03h, the read's slot for the PA select at D1); 4 bits each, one bank, 8 instances. Nothing earlier names the lookup, so their only enable would be the valid on the wire, an input; check-cg measures both at 0% idle activity. The module's allowance (7 of 71 flops, taken smallest first; 71 since TI-628 flopped each way's state and dirty) holds rst_cr01h_n, we_q_cc03h, the relook's take (xg_q_cc02h, xg_q_cc03h; DI-70) and the fill's tag RMW take and write (mg_q_cc02h, mwe_q_cc03h; DI-25), so this waiver and its twin for pk_q_cc02h name the 8 left over. Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%, as dcu_cap's lsi_q_cc02h)."
+    },
+    {
+      "module": "dcu_btag",
+      "rule": "CG-1",
+      "target": "pk_q_cc03h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_btag's row; Daniel's ruling on RI-15, RA rev 87)",
+      "date": "2026-11-22",
+      "why": "The bank's pick of ccv_miu_dcu_req's leads (each slot's valid and lead_set_index's bank bits, the lowest slot naming the bank), flopped every cycle at H+1 (pk_q_cc02h, the tag RFs' read enable at D0 = H+2, which must come from this module's own flops: CG-5, 'Hard macros') and again a cycle on (pk_q_cc03h, the read's slot for the PA select at D1); 4 bits each, one bank, 8 instances. Nothing earlier names the lookup, so their only enable would be the valid on the wire, an input; check-cg measures both at 0% idle activity. The module's allowance (7 of 71 flops, taken smallest first; 71 since TI-628 flopped each way's state and dirty) holds rst_cr01h_n, we_q_cc03h, the relook's take (xg_q_cc02h, xg_q_cc03h; DI-70) and the fill's tag RMW take and write (mg_q_cc02h, mwe_q_cc03h; DI-25), so this waiver and its twin for pk_q_cc02h name the 8 left over. Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%, as dcu_cap's lsi_q_cc02h)."
+    },
+    {
+      "module": "dcu_cred",
+      "rule": "CG-1",
+      "target": "ent_q_cc05h",
+      "max_flops": 8,
+      "measured_flops": 8,
+      "credit": true,
+      "by": "DI (MA 636 (2), the DCU tab; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+      "date": "2026-12-19",
+      "why": "ccv_dcu_miu_cred's first payload stage, each bank's entry return (dcu_bctl ent_ret) captured as it arrives, one flop a bank (8; the second stage, loaded under the valid's flop, is gated). NGD-5 keeps the OR of the banks' returns out of ccv_dcu between bctl and bstd, so the returns are captured here. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle. The valid cv_q_cc05h and rst_cr01h_n sit within the module's own allowance; its twin std_q_cc05h is waived below. Credit-return pulse flops, charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+    },
+    {
+      "module": "dcu_cred",
+      "rule": "CG-1",
+      "target": "std_q_cc05h",
+      "max_flops": 8,
+      "measured_flops": 8,
+      "credit": true,
+      "by": "DI (MA 636 (2), the DCU tab; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+      "date": "2026-12-19",
+      "why": "ccv_dcu_miu_cred's first payload stage, each bank's store-data return (dcu_bstd ret) captured as it arrives, one flop a bank (8; the second stage, loaded under the valid's flop, is gated). NGD-5 keeps the OR of the banks' returns out of ccv_dcu between bctl and bstd, so the returns are captured here. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle. The valid cv_q_cc05h and rst_cr01h_n sit within the module's own allowance; its twin ent_q_cc05h is waived above. Credit-return pulse flops, charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+    },
+    {
+      "module": "dcu_cap",
+      "rule": "CG-1",
+      "target": "crd_q_cc03h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "credit": true,
+      "by": "DI (DI-278; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+      "date": "2026-12-19",
+      "why": "ccv_miu_dcu_req's channel credit (DI-278; the model's receiver returns it the cycle after the pop, sim/skel/channel.h CreditAt::Pop): one flop, its D the valid's flop v_q_cc02h, so it is the valid a cycle on and nothing of this module's can gate it. With it the module's allowance (7 flops, taken smallest first) would be one over (rst_cr01h_n, we_q_cc03h, xg_q_cc02h/03h, mg_q_cc02h, mwe_q_cc03h and the lead pk_q's leftover). A credit-return pulse flop, charged to the DCU block's per-instance 2%, marked credit (Daniel's ruling on RI-14), as dcu_cred's."
+    },
+    {
+      "module": "dcu_pfcfg",
+      "rule": "CG-1",
+      "target": "crd_q_cc03h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "credit": true,
+      "by": "DI (DI-278 (3); Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+      "date": "2026-12-19",
+      "why": "cru_dcu_cfg_credit (DI-278 (3); the model's receiver returns it the cycle after the pop, CreditAt::Pop): one flop, its D the access valid's flop cv_q_cc02h, so it is the valid a cycle on and nothing of this module's can gate it. With it the module's allowance (7 flops, taken smallest first) is one over, and its answer valid rv_q_cc04h is the flop left out. A credit-return pulse flop, charged to the DCU block's per-instance 2%, marked credit (Daniel's ruling on RI-14), as dcu_cap's crd_q_cc03h."
+    },
+    {
+      "module": "dcu_rarb",
+      "rule": "CG-1",
+      "target": "crf_q_cc06h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "credit": true,
+      "by": "DI (the DCU tab's dcu_rarb row, rev 216, MA-67; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+      "date": "2026-12-04",
+      "why": "ccv_dcu_miu_rsp's credit returns, one flop a slot (4), each the channel's pulse captured as it arrives: rarb counts each slot's credits in use (up a launch, down a credit back) to give a late or fill answer, or a go, a slot only with a credit beyond the promises not yet launched. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle; the count it feeds is gated on it. rst_cr01h_n and the leads' and level's flops (fq_q, gq_q, lvl_q) sit within the module's own allowance (4 of 7; 344 flops); dcu_rslot's lead sl_q is waived below. Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+    },
+    {
+      "module": "dcu_rarb",
+      "rule": "CG-1",
+      "target": "sl_q_cc06h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "by": "DI (DI-149, MA rev 457: dcu_rslot's lead; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+      "date": "2026-12-04",
+      "why": "dcu_rslot's lead, one flop a slot (4): per slot, it may carry an answer next cycle, a superset of the slot's valid (asserted), which each dcu_rslot captures in its own flop to gate its 1,105 payload flops (CG-5: dcu_rarb's valid is an input there). It is set from the inputs of the cycle before (dcu_bctl's answer leads and own slots, dcu_fill's fpend and listing lead) and this module's owed counts and promises, so no flop of this module names it earlier and it is written every cycle; it also replaces the answer lead al_q as the D3 gate's enable. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7. Interface lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+    },
+    {
+      "module": "dcu_rarb",
+      "rule": "CG-1",
+      "target": "kres_q_cc06h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "by": "DI (DI-189 (6), MA's ruling on the store's ack lane; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+      "date": "2026-12-12",
+      "why": "The store's ack lane's slot reservations, one flop a slot (4): per slot, a store lookup at D2 (dcu_bctl's ack lead, sal, its slot on aoslot) whose ack may take the slot at D3, so the D3 ranking keeps the slot from the late and fill answers by a flop (the ack's exact valid OR'd in put av, alate and NGD-1 over the stage). It is set from the inputs of the cycle before, so no flop of this module names it earlier and it is written every cycle. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7.3. Lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+    },
+    {
+      "module": "dcu_rarb",
+      "rule": "CG-3",
+      "target": "go_q_cc06h",
+      "floor_pct": {
+        "high": 42
+      },
+      "measured_pct": {
+        "high": 44
+      },
+      "why": "The go's flops (go, goo, gsl and pp[0], 36 flops) under g_en_cc06h = gq_q || |go_q, the go possible a cycle ahead or a go to clear. Two inputs of this cycle refuse a go possible, and CG-5 keeps both out of the enable: MA rev 467 (1) lets the k-th go take a free slot only while the free slots at L (from rv_cc05h) outnumber the fill answers owed, and a fill's F holds its own cycle's go (MA on DI-169 (a), fpend_cc05h, dcu_fill's flop), so gq_q is no longer cleared a cycle ahead by the fill. In the high scenario 44% of 3721 enabled cycles change (DI-175's tree), medium and idle at 75% or over. A gate ahead of the fill needs F a cycle earlier from dcu_fill, its pick moved a stage. Floor 2 under.",
+      "by": "DI (MA rev 467 (1)-(2), DI-159/161; MA on DI-169 (a); dcu_rarb's allowance, 7 flops, holds 4 auto-waived)",
+      "date": "2026-12-06"
+    },
+    {
+      "module": "dcu_park",
+      "rule": "CG-1",
+      "target": "avq_cc06h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "lead": true,
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; Daniel's ruling on RI-15, RA rev 87)",
+      "date": "2026-12-05",
+      "why": "dcu_bctl's av lead (a bank read that may park, at D3), flopped every cycle beside nothing earlier that names the read, so its only enable would be the lead on the wire, an input (CG-5); it is the enable of the descriptor stage s1 (s1_en). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. A lead: true waiver against the DCU block's per-instance 2% (Daniel's ruling on RI-15, as dcu_cap's lsi_q_cc02h)."
+    },
+    {
+      "module": "dcu_park",
+      "rule": "CG-1",
+      "target": "s1v_cc07h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "lead": true,
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; Daniel's ruling on RI-15, RA rev 87)",
+      "date": "2026-12-05",
+      "why": "The av lead a cycle on (avq_cc06h's copy at D5), the enable of the descriptor stage s2 (s2_en), flopped every cycle: gating it on avq_cc06h || s1v_cc07h would save nothing at one flop. check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. A lead: true waiver against the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+    },
+    {
+      "module": "dcu_park",
+      "rule": "CG-1",
+      "target": "vpin_q_cc09h",
+      "max_flops": 8,
+      "measured_flops": 8,
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit)",
+      "date": "2026-12-05",
+      "why": "The victim-check pin answer, one bit a way (8): every cycle dcu_bctl asks whether a parked or staging entry pins each way of the set it checks (vck_set_cc08h, an input), and the answer must be a flop (outputs from flops) that follows the question each cycle, so its only enable would be the input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and wpin_q_cc09h) don't. Its flops count against the DCU block's per-instance 2%."
+    },
+    {
+      "module": "dcu_park",
+      "rule": "CG-1",
+      "target": "wpin_q_cc09h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit)",
+      "date": "2026-12-05",
+      "why": "The write-check pin answer (1): every cycle dcu_bctl asks whether a parked or staging entry pins the set and way a write would take (wck_set_cc08h, wck_way_cc08h, inputs), and the answer must be a flop that follows the question each cycle, so its only enable would be an input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and vpin_q_cc09h) don't. Its flop counts against the DCU block's per-instance 2%."
+    },
+    {
+      "module": "dcu_park",
+      "rule": "CG-1",
+      "target": "spin_q_cc09h",
+      "max_flops": 8,
+      "measured_flops": 8,
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; MA rev 578 (4): the store read's pin check)",
+      "date": "2026-12-17",
+      "why": "The store read's pin answer, one bit a way (8), as vpin_q_cc09h's: every cycle dcu_bctl asks which ways of ga's set a parked or staging entry pins (sck_set_cc08h, an input), and the answer must be a flop (outputs from flops) that follows the question each cycle, so its only enable would be the input (CG-5). check-cg measures it at 0% idle activity (21% medium, 28% high). The module's allowance (7 flops) is spent as vpin_q_cc09h's waiver says; these 8 don't fit. Its flops count against the DCU block's per-instance 2%."
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-1",
+      "target": "vck_q_cc04h",
+      "max_flops": 6,
+      "measured_flops": 6,
+      "lead": true,
+      "why": "The victim check's set, vck_q_cc04h (WR = 6 flops), dcu_park's pin-check lead (DI-157 (b), MA rev 464): the set dcu_bctl will check next cycle, formed from the candidate fill slot's set (a lead's fs_cc03h or the slot's sse) and flopped every cycle so dcu_park answers vpin from its own flops a cycle on. A lead field: its only enable would be the candidate's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87).",
+      "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-1",
+      "target": "pk_q_cc02h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): the pick itself, read by the D0 hit path. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+      "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+      "date": "2026-12-12"
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-1",
+      "target": "pks_q_cc02h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy that selects the set alone (the set path through the fold table's 64:1 row select, D0's longest). A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+      "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+      "date": "2026-12-12"
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-1",
+      "target": "pkt_q_cc02h",
+      "max_flops": 4,
+      "measured_flops": 4,
+      "lead": true,
+      "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy for the fold row's upper ways. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+      "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+      "date": "2026-12-12"
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-1",
+      "target": "rsq_q_cc04h",
+      "max_flops": 6,
+      "measured_flops": 6,
+      "lead": true,
+      "why": "The dirty-row read's set, rsq_q_cc04h (WR = 6 flops), dcu_bord's rs a cycle on (DI-256 (3)): a fill's lead's set (fls_cc03h, an input, under fln_cc03h, an input) or else the victim check's vck_q_cc04h, itself a lead field (its waiver above). A lead's capture: its only enable would be the lead's own valid, an input (CG-5), or vck's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+      "by": "DI (dcu_bctl's owner; its allowance is full, 108 of 110.6 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+      "date": "2026-12-17"
+    },
+    {
+      "module": "dcu_bctl",
+      "rule": "CG-3",
+      "target": "qh_q_cc04h",
+      "enable": "qp_en_cc04h",
+      "floor_pct": {
+        "high": 61
+      },
+      "measured_pct": {
+        "high": 63
+      },
+      "why": "The waiter queue's pop flops (qh, qha, qhk, qhs, qhw, qn1, qn, qne, qt; 28 flops) under qp_en_cc04h, open from flops alone (CG-5) when the head may go: a queued waiter, the bank free (bf) and no hold, store, gap or relook. The head loses only to what this cycle's arbitration grants first: in the high scenario 1177 of 1189 wasted enabled cycles are a held fill's grant (hf with th), and the held fill's readiness needs nm (a lead naming the bank) and wof, both inputs this cycle, so CG-5 keeps them out. In high 63% of 3211 enabled cycles change; medium (87%) and idle at 75% or over. A gate that closes on a ready held fill from flops alone changes the arbitration (the held fill would also block ta and tw, 38 cycles in 7025 in high): MA's policy, raised in DI-259. Floor 2 under.",
+      "by": "DI; MA ruled (a), keep it, in DI-259 (MA rev 598) (dcu_bctl's allowance is full, 108 of 110.6 flops auto-waived)",
+      "date": "2026-12-17"
+    },
+    {
+      "module": "dcu_pf_tin",
+      "rule": "CG-1",
+      "target": "tv_q_cc06h",
+      "max_flops": 8,
+      "measured_flops": 8,
+      "lead": true,
+      "by": "DI (DI-204/DI-205: the prefetcher's train intake, MA-70 (5); Daniel's ruling on RI-15, RA rev 87)",
+      "date": "2026-12-12",
+      "why": "Each bank's prefetcher train event valid, a lead flopped every cycle a cycle ahead of its payload (8 bits, one a bank; one instance). Nothing earlier names a train event, so its only enable would be the valid on the wire, an input (CG-5); each slot's 43-bit payload is captured under it. rst_cr01h_n and ov_q_cc08h (2) sit within the module's own allowance. Allowed by Daniel's ruling on RI-15: module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%)."
+    },
+    {
+      "module": "dcu_mon",
+      "rule": "CG-3",
+      "target": "t_q_cc03h",
+      "floor_pct": {
+        "medium": 13,
+        "high": 56
+      },
+      "measured_pct": {
+        "medium": 15,
+        "high": 58
+      },
+      "why": "The monitor table's trig bits, one an entry (32): set by a probe's or a store's hit on an armed entry's line, cleared by the entry's wake or a clear. They sit under vt_en (any entry valid or an arm pending), the only enable from this module's own flops that covers a trig's set (CG-5: the probe and write ports that set one are inputs); in medium and high scenarios entries stay armed with few hits, so trig changes on 15% and 58% of its enabled cycles (floors 2 under). Per-entry enables would take the port compares, inputs. MA rev 564 (re:DI-236) rule (b): waived and charged, with valid's 32, to the DCU block's 2% (64 flops).",
+      "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+      "block": true,
+      "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
+      "date": "2026-12-15"
+    },
+    {
+      "module": "dcu_mon",
+      "rule": "CG-4",
+      "target": "v_q_cc03h",
+      "max_flops": 32,
+      "measured_flops": 32,
+      "why": "The monitor table's valid bits, one an entry (32): set by the entry's arm, cleared by its wake or a clear. Each bit's own hold is its enable (an arm to it, its wake, a clear naming it), one flop a gate, under CG-4's 8; grouped under vt_en they would change on few enabled cycles (CG-3), as trig does. MA rev 564 (re:DI-236) rule (b): waived and charged, with trig's 32, to the DCU block's 2% (64 flops).",
+      "by": "DI (dcu_mon's owner; MA rev 564, re:DI-236, rule (b): valid and trig waived and charged to the DCU block's 2%)",
+      "block": true,
+      "ruling": "MA rev 564 (re:DI-236), rule (b): dcu_mon's valid and trig flops charged to the DCU block's 2%",
+      "date": "2026-12-15"
+    },
+    {
+      "module": "dcu_mon",
+      "rule": "CG-3",
+      "target": "cq_q_cc03h",
+      "floor_pct": {
+        "medium": 0,
+        "high": 0
+      },
+      "measured_pct": {
+        "medium": 0,
+        "high": 2
+      },
+      "why": "The clear's entry flops, one an entry (32): rau_dcu_clr is a broadcast, which no_flop_port_budget cannot name, so it goes straight into these flops (AR rev 285 (5)) and every clear reads them a cycle late, which the schema allows (a late clear is a legal spurious wake). They sit under cq_en (any entry valid, an arm's lead or pending, or cq itself), the only enable from this module's own flops (CG-5: the clear mask has no valid of its own); clears are rare, so cq changes on 0% and 2% of its enabled cycles in medium and high. MA 668 (re:DI-297) rule (a): waived under MA rev 564 rule (b) and charged, with valid's and trig's 64, to the DCU block's 2% (96 flops).",
+      "by": "DI (dcu_mon's owner; MA 668, re:DI-297, rule (a), under MA rev 564 rule (b): cq waived and charged to the DCU block's 2%)",
+      "block": true,
+      "ruling": "MA 668 (re:DI-297), rule (a) under MA rev 564 rule (b): dcu_mon's clear entry flops charged, with valid and trig, to the DCU block's 2% (96 flops)",
+      "date": "2026-12-20"
+    }
+  ]
+}

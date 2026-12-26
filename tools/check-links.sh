@@ -238,6 +238,13 @@ budgets its lead at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "
 is fixed_latency: its sending end has no credit|pb.append({"end": "rcu_lane_ops@rcu", "port": "credit", "why": "x"})
 a flopped end (not no_flop)|nf[1]["channels"].remove("rcu_pca_mig")
 names port 'credit' at a receiving end|pb[0]["port"] = "credit"
+whose link is no second-kind link|pb.append({"end": "rcu_ooe_done@rcu", "port": "out", "budget": 4, "why": "x"})
+whose link is no second-kind link|pb[:] = [e for e in pb if e["end"] != "lane_rcu_res@rcu"]
+plus receiver 12 NGD is over 24|[e for e in pb if e["end"] == "lane_rcu_res@lane"][0].update(budget=13)
+a number at least 0|[e for e in pb if e["end"] == "lane_rcu_res@lane"][0].pop("budget")
+a number at least 0|[e for e in pb if e["end"] == "lane_rcu_res@lane"][0].update(budget="4")
+a budget is an|pb[0]["budget"] = 4
+names port 'out' at a receiving end|pb[0]["port"] = "out"
 CASES
 if [ -z "$missed" ]; then
   say "links.json: no_flop_port_budget off its ends refused" "PASS ($refused cases, each by name)"
@@ -253,7 +260,7 @@ import json, sys
 sys.path.insert(0, "tools")
 import ccv_links as lk
 ends, _ = lk.schema_ends()
-recv, cred = lk.port_budget_entries(sorted(ends), ends, "params/links.json")
+recv, cred, _ = lk.port_budget_entries(sorted(ends), ends, "params/links.json")
 assert ("rcu", "rcu_pca_mig") in cred and ("rcu", "rcu_pca_mig") not in recv, (recv, cred)
 assert lk.no_flop_port_budget(sorted(ends), ends, "params/links.json") == recv
 assert lk.no_flop_credit_budget(sorted(ends), ends, "params/links.json") == cred
@@ -261,11 +268,21 @@ d = json.load(open("params/links.json"))
 d["no_flop_port_budget"] = [e for e in d["no_flop_port_budget"]
                             if not (e["end"] == "rcu_pca_mig@rcu" and e.get("port") == "credit")]
 json.dump(d, open(sys.argv[1], "w"))
-_, cred0 = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
+_, cred0, _ = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
 assert ("rcu", "rcu_pca_mig") not in cred0, ("control: still budgeted", cred0)
+# AR 630: lane_rcu_res@lane's "out" entry is read as that sending end's
+# budget, 4 NGD, and as no receiving or credit end; dropped from a copy, the
+# end is budgeted no more (the control).
+send = lk.no_flop_send_budget(sorted(ends), ends, "params/links.json")
+assert send == {("lane", "lane_rcu_res"): 4.0}, send
+assert ("lane", "lane_rcu_res") not in recv | cred, (recv, cred)
+d = json.load(open("params/links.json"))
+d["no_flop_port_budget"] = [e for e in d["no_flop_port_budget"] if e.get("port") != "out"]
+json.dump(d, open(sys.argv[1], "w"))
+assert not lk.no_flop_send_budget(sorted(ends), ends, sys.argv[1]), "control: still budgeted"
 PY
 ); then
-  say "links.json: a sending end's credit budget taken" "PASS"
+  say "links.json: a sending end's credit budget and a second-kind sender's out budget taken" "PASS"
 else
   bad "links.json no_flop_port_budget credit entry" "$(tail -1 <<<"$out")"
 fi

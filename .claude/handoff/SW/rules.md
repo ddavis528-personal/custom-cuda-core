@@ -72,3 +72,10 @@
 - notice.py: keep --summary under ~250 characters or it is cut.
 - Never commit on your branch while a sweep's gate runs: the release checks
   the gated commit and tree. Save edits as a patch and apply after the push.
+
+- File-move conflicts (Daniel, 2026-12-26): a merge conflict that comes only
+  from IN-186's move of budgets and waivers (rtl/<name>.json to
+  rtl/<blk>/budget/ and rtl/<blk>/waivers/) SW settles itself with
+  `python3 tools/ccv_budget.py --resolve` (and `--split` for strays), then
+  `--check`. Every other conflict in others' work still drops the branch to
+  its owner.

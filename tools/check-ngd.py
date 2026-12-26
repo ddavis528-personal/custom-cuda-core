@@ -238,6 +238,12 @@ MACRO_BASELINE = {
 # and 22.5 NGD of cells as its 27.2 build, the rest the input's fanout (14
 # to 18 loads, ABC's NAND2 copies; OI-487, OA 771 (1)), revisited with the
 # other ratchet items.
+# DA via OI-509 (Daniel, 2026-12-26, asked by IN: "Approve all five"): for
+# the netlist ooe_sched's memop-only mgl_cq03h output produces (OA 780 (m)),
+# sslot_cq03h 28.25 -> 28.85, busy_cq03h 25.85 -> 26.85 (measured 26.8) and
+# older_m_cq03h 25.45 -> 25.55 (measured 25.5) here, and in FLOW_BASELINE
+# cidx_cq03h 27.75 -> 28.1 and siss_cq03h 27.85 -> 29.1; each only falls
+# from here, with the other ratchet items.
 # DA rev 158 (Daniel allows a ratchet NGD entry for dec_slot's sl_sm/sl_flag
 # path), AR 589 (capped at 25.1), FA rev 181 (DEC rev 96, outcome 1: written
 # once check-ngd reports it over on the landed source), EI-50 (it does: sl_sm
@@ -253,10 +259,10 @@ INTERIM_BASELINE = {
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.95, "NGD-3 busy_cq03h": 25.85,
-                  "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.95, "NGD-3 busy_cq03h": 26.85,
+                  "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.55,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
-                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.55},
+                  "NGD-3 sslot_cq03h": 28.85, "NGD-3 wake_cq02h": 26.55},
 }
 
 
@@ -2515,6 +2521,10 @@ def report(u, verbose=False):
 # == The policy ================================================================
 
 def load(path, key, default):
+    """check-cg's load: rtl/<name> is every block's waivers/<name> merged."""
+    if os.path.dirname(os.path.abspath(path)) == os.path.join(ROOT, "rtl") and \
+            os.path.basename(path) in cg.budget.FILES:
+        return cg.budget.load(os.path.basename(path), key, default)
     return json.load(open(path)).get(key, default) if os.path.exists(path) else default
 
 
@@ -2553,7 +2563,7 @@ FLOW_BASELINE = {
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
-    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
+    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 28.1, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 29.1, "NGD-3 vel_cq03h": 28.75},  # cidx, siss: DA 2026-12-26 (OI-509)
     "rau_admit": {"NGD-3 dead_ca01h": 27.65},
 }
 
@@ -2563,7 +2573,7 @@ def ooe_module(mod):
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
            fan_base=None, may_rise=ooe_module, macro=None, macro_base=None,
-           interim=None, interim_base=None, flow=None, flow_base=None):
+           interim=None, interim_base=None, flow=None, flow_base=None, all_modules=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
@@ -2579,7 +2589,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     flow = flow or {}
     flow_base = FLOW_BASELINE if flow_base is None else flow_base
     flow_val = {}
-    fails = list(budgets.check(units, modules))
+    # NGD-4's "a design module" reads every one: a block-filtered run's
+    # modules are its own block's, and every budget file stays checked.
+    fails = list(budgets.check(units, modules if all_modules is None else all_modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
     for u in units:
@@ -3007,6 +3019,27 @@ def rtl_credit_budget(name, root=ROOT):
     return {c for b, c in lk.no_flop_credit_budget(sorted(ends), ends, None, root) if b == name}
 
 
+def rtl_send_budget(name, root=ROOT):
+    """Block type `name`'s no-flop sending ends of a second-kind link that
+    carry a budget (AR 630, amending AR's rev 326; params/links.json
+    no_flop_port_budget, "port": "out", "budget": <NGD>; TI-1006): {channel
+    without ccv_: budget}, read by tools/ccv_links.py no_flop_send_budget,
+    which refuses an entry anywhere else or a pair over 24. Each slot's
+    valid and payload there is held from the block's flops to the wrapper's
+    port to that budget; every other sending end stays straight from a
+    flop. Empty while ccv_links.py has no such reader."""
+    spec = importlib.util.spec_from_file_location(
+        "ccv_links", os.path.join(root, "tools", "ccv_links.py"))
+    lk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lk)
+    read = getattr(lk, "no_flop_send_budget", None)
+    if read is None:
+        return {}
+    ends, _ = lk.schema_ends(root)
+    return {c: float(v) for (b, c), v in read(sorted(ends), ends, None, root).items()
+            if b == name}
+
+
 def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     """Both sides of a zero-cycle end held per lead field (DA tab rev 116,
     re:RI-26 and re:AR-334: "RCU in-side 13 on the four lead fields; OOE's
@@ -3128,7 +3161,7 @@ def hidden_stages(name, t, ends, straight):
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
                 ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None,
-                inputs=None):
+                send_budgeted=None, inputs=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -3175,7 +3208,16 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           AR 487, RI-86 (d)) is held the same way, from the wrapper's port
           at 0 to the block's input budget for it, its valid, payload and
           lead staying straight from flops: `credit_budgeted`, the block's
-          such channels, rtl_credit_budget(name) when not given.
+          such channels, rtl_credit_budget(name) when not given. The
+          sending end of a second-kind link (AR 630, amending AR's rev 326:
+          its sender is no longer held at 0) is held the same way the other
+          way round: where params/links.json gives the end a budget
+          ("port": "out"; TI-1006), each slot's valid and payload is held,
+          from the block's flops through the hierarchy to the wrapper's
+          port, to that budget, and nothing reaches it from an input.
+          `send_budgeted` is the block's such ends, {channel: budget},
+          rtl_send_budget(name) when not given. Every other output is held
+          straight from a flop, whatever its budget file says.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
           tap's path into each of its endpoints (`taps`, wake_taps(name)
           when not given: a child's port, the block clock's wake, or a
@@ -3339,8 +3381,55 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
             why.append("%s is reached %s a port of %s's (unit %s)" % (
                 where, "from" if out else "to", src_name(mn), u.name))
         return why
+    def reach_out(mn, cell, port, path, thru):
+        """(e), the sending end (AR 630): the longest timed path from a
+        flop to output `port` of instance (mn, cell), through wires,
+        glue and children, a level's own as p_ro and a child's net's
+        fanout term in its parent's io, a leaf's by its unit. A path from
+        an input is named in `thru`. NEG where none."""
+        where = "%s%s" % (path + "." if path else "", port)
+        if mn in timings:
+            t = timings[mn]
+            d = t.p_ro.get(port, NEG)
+            for (p, q), dl in sorted(t.io.items()):
+                if q != port or is_clock(p):
+                    continue
+                if p not in t.cut:
+                    thru.append("%s is reached from input %s" % (where, p))
+                    continue
+                c, typ, pn, _ = t.cut[p]
+                if typ in st.lib or is_clock(pn):
+                    continue
+                d = max(d, dl + reach_out(typ, (mn, c), pn,
+                                          "%s.%s" % (path, c) if path else c, thru))
+            return d
+        u = found.get((mn, cell))
+        if u is None:
+            return NEG
+        if any(q == port for (_, q) in u.t.io):
+            thru.append("%s is reached from a port of %s's (unit %s)"
+                        % (where, src_name(mn), u.name))
+        return u.t.p_ro.get(port, NEG)
+
+    sbud = rtl_send_budget(name) if send_budgeted is None else send_budgeted
+    spat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_(?:valid|payload)$"
+                      % "|".join(re.escape(c) for c in sorted(sbud))) if sbud else None
     t = timings[st.top]
     for o in [o for o in t.outs if o not in t.cut]:
+        m = spat.match(o) if spat and start != st.top else None
+        if m:
+            req, thru = sbud[m.group(1)], []
+            d = reach_out(st.top, None, o, "", thru)
+            if thru:
+                fails.append("block %s: output %s, a second-kind link's sending end held to its "
+                             "port budget (AR 630), runs straight through from an input: %s"
+                             % (name, o, "; ".join(thru)))
+            if d > req + EPS:
+                fails.append("block %s: output %s, a second-kind link's sending end held to its "
+                             "port budget (params/links.json no_flop_port_budget, \"port\": "
+                             "\"out\"; AR 630), is %.1f NGD after a flop, over its %g"
+                             % (name, o, d, req))
+            continue
         # Straight from a flop is the netlist's shape: timed without the
         # fanout term, which a flop with more than 4 loads would add.
         why = straight(st.top, None, o, True, "")
@@ -3571,14 +3660,31 @@ def seed_fanout(units, budgets, ratchet, modules):
           % (sum(len(v) for v in caps.values()), len(caps)))
 
 
-def main_check(only=None, seed=False):
+BLOCKS_ENV = "CCV_NGD_BLOCKS"
+
+
+def main_check(only=None, seed=False, blocks=None):
     units = load_units()
     modules = design_modules()
+    all_modules = modules
     parents = parented(units, modules)
     if only:
         units = [u for u in units if u.name == only]
         if not units:
             raise SystemExit("check-ngd: no unit %s" % only)
+        blocks = None
+    # One block's units alone (check-cg's block_selection, Daniel,
+    # 2026-12-25): the units, modules, ratchet entries and macro waivers of
+    # the selection, the selected blocks' reads; lead_cross and the macro
+    # contract, budget arithmetic alone, still run over every budget.
+    keep = None
+    if blocks:
+        n0 = len(units)
+        units, keep, _ = cg.block_selection(blocks, modules, units, cg.partitions(cg.design_modules()))
+        modules = {m: v for m, v in modules.items() if m in keep}
+        print("  blocks: %s alone (%s): %d of %d unit(s), %d design module(s)"
+              % (" ".join(blocks), BLOCKS_ENV, len(units), n0, len(modules)))
+    sel = (lambda d: d) if not blocks else (lambda d: {m: v for m, v in d.items() if m in keep})
     budgets = Budgets.load()
     for u in cg.measured(units, lambda u: u.measure(budgets=budgets, modules=modules),
                          times=cg.last_times("check-ngd")):
@@ -3597,18 +3703,21 @@ def main_check(only=None, seed=False):
         for f in bfails:
             print("    " + f)
         return 1 if bfails else 0
-    ratchet = load(RATCHET, "modules", {})
-    fan = load(RATCHET, "fanout", {})
+    ratchet = sel(load(RATCHET, "modules", {}))
+    fan = sel(load(RATCHET, "fanout", {}))
     fails = policy(units, budgets, ratchet, modules, fan=fan,
                    fan_base=load(FANOUT_BASELINE, "modules", {}),
-                   macro=load(RATCHET, "macro", {}),
-                   interim=load(RATCHET, "interim", {}),
-                   flow=load(RATCHET, "flow", {}))
+                   macro=sel(load(RATCHET, "macro", {})),
+                   interim=sel(load(RATCHET, "interim", {})),
+                   flow=sel(load(RATCHET, "flow", {})), all_modules=all_modules)
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
     # Each macro instance's size (Daniel, 2026-11-17), a waiver outside it.
-    lines, more = macro_size(macro_insts(units), load(MACRO_WAIVERS, "waivers", []))
+    mwaivers = load(MACRO_WAIVERS, "waivers", [])
+    if blocks:
+        mwaivers = [w for w in mwaivers if w.get("module") in keep]
+    lines, more = macro_size(macro_insts(units), mwaivers)
     for l in lines:
         print("  " + l)
     for mod, inst, typ, w, d, dw, k in sorted(set(macro_insts(units))):
@@ -3629,7 +3738,7 @@ def main_check(only=None, seed=False):
         ng, fails = ng + k, fails + f
     print("  BIST broadcast groups (MACRO-3): %d shared group(s) in the units, at most %d "
           "bytes of data each" % (ng, int(cg.param("CCV_MACRO_BIST_GROUP_MAX_BYTES"))))
-    if seed:
+    if seed and not blocks:
         seed_fanout(units, budgets, ratchet, modules)
     for mod in sorted(fan):
         print("  fanout ratchet: %-14s %2d path(s) over the stage with the fanout term, "
@@ -3650,6 +3759,8 @@ def main_check(only=None, seed=False):
             "%s inside its parent" % m if m in parents else
             "%s alone, within %g (no module instantiates it yet)" % (m, INNER) for m in inner))
     parts = cg.partitions(cg.design_modules())
+    if blocks:
+        parts = [p for p in parts if p[0] in blocks]
     global STRAP_SEEN
     STRAP_SEEN = set()   # the block reads alone: a unit's own read proves no tie
     try:
@@ -3673,7 +3784,8 @@ def main_check(only=None, seed=False):
     more, over = cg.heavy_check("check-ngd")
     for l in more + cg.time_lines():
         print("  " + l)
-    cg.save_times("check-ngd")
+    if not blocks:
+        cg.save_times("check-ngd")
     fails += over
     print("  %d unit(s), %d port budget(s) in %d module file(s), stage %g NGD, ports %g by "
           "default" % (len(units), len(budgets.e), len(budgets.files), STAGE, PORT))
@@ -4698,6 +4810,46 @@ def selftest():
         else:
             expect(any("input r_credit" in x and want in x for x in f),
                    "a credit input's logic (%s) passed, or failed otherwise: %s" % (tag, f))
+    #    A second-kind link's sending end (AR 630, amending AR's rev 326):
+    #    listed and given a "required" in its block's budget file, each
+    #    slot's port is held from the block's flops to the wrapper's port to
+    #    it: a 2-bit multiply after the flop passes within it, an 8-bit one
+    #    does not. Listed with no budget, it stays straight from a flop; a
+    #    budget on an ordinary no-flop sending end (unlisted) excuses
+    #    nothing; and an input running straight through to a budgeted port
+    #    is refused whatever its depth.
+    #    A second-kind link's sending end (AR 630, amending AR's rev 326;
+    #    TI-1006): given a budget in params/links.json, each slot's port is
+    #    held from the block's flops to the wrapper's port to it: a 2-bit
+    #    multiply after the flop passes within it, an 8-bit one does not, nor
+    #    does the 2-bit one at a budget of 0. Unlisted, it stays straight
+    #    from a flop, and a "required" in the block's budget file excuses
+    #    nothing; an input running straight through to a budgeted port is
+    #    refused whatever its depth.
+    sreq = math.ceil(src2.t.p_ro["y"] * 10 - EPS) / 10
+    sreqf = Budgets(extra={("ngd_fx_sblk", "s_payload"): dict(why, required=float(PORT))})
+    for tag, w, thr, sbud, b, want in (
+            ("s2", 2, 0, {"s": sreq}, none, None),
+            ("s2_zero", 2, 0, {"s": 0.0}, none, "NGD after a flop, over its 0"),
+            ("s2_off", 2, 0, {}, sreqf, "not straight from a flop"),
+            ("s8", 8, 0, {"s": sreq}, none, "NGD after a flop"),
+            ("s2_thru", 2, 1, {"s": float(PORT)}, none, "runs straight through from an input")):
+        _, f = block_check("fx_" + tag, "ngd_fx_swrp", files, [], b, [src2, src8],
+                           block="ngd_fx_sblk", params={"W": w, "T": thr}, ends=[],
+                           budgeted=set(), credit_budgeted=set(), send_budgeted=sbud)
+        if want is None:
+            expect(not f and sreq > EPS,
+                   "a second-kind sending end within its budget (%s, %.1f NGD) was refused, "
+                   "or tests nothing: %s" % (tag, sreq, f))
+        else:
+            expect(any("output s_payload" in x and want in x for x in f),
+                   "a second-kind sending end's logic (%s) passed, or failed otherwise: %s"
+                   % (tag, f))
+    #    The repo's own: RCU receives lane_rcu_res and sends none of it;
+    #    once links.json budgets LANE's end (TI-1006), it is LANE's at 4.
+    rs, ls = rtl_send_budget("rcu"), rtl_send_budget("lane")
+    expect("lane_rcu_res" not in rs and ls in ({}, {"lane_rcu_res": 4.0}),
+           "rtl_send_budget names the wrong ends: lane %s, rcu %s" % (ls, rs))
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
@@ -5275,7 +5427,11 @@ def main():
     ap.add_argument("--unit")
     ap.add_argument("--seed-fanout", action="store_true",
                     help="write the fanout baseline and ratchet from this run (once)")
+    ap.add_argument("--blocks", help="these blocks alone (default: $%s, else every block)"
+                    % BLOCKS_ENV)
     a = ap.parse_args()
+    if a.blocks:
+        os.environ[BLOCKS_ENV] = a.blocks
     os.makedirs(BUILD, exist_ok=True)
     if a.selftest:
         return selftest()
@@ -5303,7 +5459,7 @@ def main():
         if "block" in n:
             print("  block of two sram_fx (Daniel, 2026-11-17): %s" % n["block"])
         return 1 if bad else 0
-    return main_check(a.unit, a.seed_fanout)
+    return main_check(a.unit, a.seed_fanout, blocks=cg.env_blocks(BLOCKS_ENV))
 
 
 if __name__ == "__main__":

@@ -353,7 +353,13 @@ struct Ctx {
     va_end(ap);
     why = b;
   }
-  Cfg cfg() const { Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; return c; }
+  Cfg cfg() const {
+    Cfg c; c.brk = brk; c.kill_ack_bound = kKillAckBound; c.mig_wait_bound = ccv::prov::kFetMigWaitBound;
+    // F18 (10)'s sizes from the params (TI-997), as fet_block sets them.
+    c.ftq = ccv::kFetFtqBlocks; c.bp_pipes = ccv::kFetBpPipes; c.l0 = ccv::kFetL0Entries;
+    c.upd_q = ccv::kFetUpdqEntries; c.ras = ccv::kFetRasEntries; c.bp_loop = ccv::kFetBpLoop;
+    return c;
+  }
   void clean(const Harness &h) {
     expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails.front().c_str());
     std::string w;
@@ -928,6 +934,22 @@ void tPredBins(Ctx &c) {
     c.expect(b("mispredict_bwd") == (arm == 0) && b("mispredict_fwd") == (arm == 1),
              "arm %d: mispredict_bwd %llu, mispredict_fwd %llu", arm, b("mispredict_bwd"), b("mispredict_fwd"));
     c.expect(b("mispredict_div") == (arm == 0), "arm %d: mispredict_div %llu", arm, b("mispredict_div"));
+    // pen_*: the redirect's penalty (FI-26 (8)), its parts summing to it,
+    // and equal to F6's figure for its path when nothing held it.
+    {
+      ull hist = 0;
+      for (const char *n : {"pen_le4", "pen_le8", "pen_9", "pen_10", "pen_le12", "pen_le16", "pen_le24", "pen_le32",
+                            "pen_le64", "pen_gt64"})
+        hist += b(n);
+      c.expect(b("pen_n") == 1 && hist == 1 && b("pen_cycles") == b("pen_fixed") + b("pen_bp_late") + b("pen_other"),
+               "arm %d: pen_n %llu, hist %llu, pen_cycles %llu = fixed %llu + bp_late %llu + other %llu", arm,
+               b("pen_n"), hist, b("pen_cycles"), b("pen_fixed"), b("pen_bp_late"), b("pen_other"));
+      const ull want = b("lat_redirect_lb") ? lat::kRedirectLb : lat::kRedirectIc;
+      c.expect(!(b("lat_redirect_lb") || b("lat_redirect_ic")) || (b("pen_cycles") == want && b("pen_other") == 0),
+               "arm %d: an unheld redirect's pen_cycles %llu (%llu), pen_other %llu", arm, b("pen_cycles"), want,
+               b("pen_other"));
+      c.expect(b("pen_n_warm") == (arm == 1), "arm %d: pen_n_warm %llu", arm, b("pen_n_warm"));
+    }
     // The _warm twins (F17 (8)).
     c.expect(b("jump_resolved_warm") == 1 && b("branch_resolved_warm") == (arm == 0 ? 1u : 2u),
              "arm %d: jump_resolved_warm %llu (1), branch_resolved_warm %llu (%u)", arm, b("jump_resolved_warm"),
@@ -2748,7 +2770,7 @@ const char *const kControls[] = {
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
     "release-ckpt-skip", "idle-unmarked", "release-early", "redirect-target",
     // Slice 3.
-    "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "beat-twice", "held-no-step",
+    "kill-issue",    "kill-ack-early", "launch-gen-keep", "gen-wrap-skip", "kill-late-skip", "mig-before-credits", "mig-bound-zero", "pen-skew", "beat-twice", "held-no-step",
     "timed-no-back", "restore-early",  "inval-early",   "inval-no-poison",    "free-after-notice",
     // F7.
     "noexec-skip",   "bounds-skip",    "window-skip",   "fault-nostop",

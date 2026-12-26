@@ -22,6 +22,10 @@ default in both hosts until it passes M0.
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
+**An OI helper session (OJ: the OOE logic-depth and clock-gating ratchet;
+OK: OOE's outbound boundary formatters) starts at `.claude/handoff/OJ.md` or
+`.claude/handoff/OK.md`** (DA via OI-505); it has no register tab, and its
+rows go through OI.
 **The infrastructure agent (IN) starts at `.claude/handoff/IN.md`** (Daniel,
 2026-12-06).
 **The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
@@ -130,7 +134,12 @@ waiver, a budget or a ratchet.
   it; `rtl/cg-ratchet.json` only shrinks.
 - **Logic depth** (Daniel, 2026-10-17): 25 NGD between flops, with 12 NGD
   a side per port by default. A port over that needs budgets, in
-  `<module>.ngd.json`. Nothing runs straight through a module, and no logic
+  `<module>.ngd.json`. Every budget lives in its block's `rtl/<blk>/budget/`,
+  every waiver, ratchet entry and feedback declaration in its
+  `rtl/<blk>/waivers/` (2026-12-25), so a change there regates that block
+  alone; `tools/ccv_budget.py --split` puts stray entries home,
+  and `--resolve` settles a merge's conflict in an old `rtl/<name>.json`.
+  Nothing runs straight through a module, and no logic
   sits in a parent between its children. A register that drives an output
   is copied, each copy `(* keep *)`. Fanout past 4 counts as an inverter
   tree. Block limits are a sum of parts, never a whole-block synthesis.

@@ -1,0 +1,16 @@
+{
+  "_comment": "rtl/cg-waivers.json's entries for rtl/common/ (Daniel, 2026-12-25): the rules are in rtl/cg-waivers.json's _comment and tools/ccv_budget.py",
+  "waivers": [
+    {
+      "module": "ccv_common_cr_cnt",
+      "rule": "CG-1",
+      "target": "cr_q",
+      "max_flops": 9,
+      "measured_flops": 8,
+      "why": "The common credit counter's register, {ok_q, thr_q, count_q} (TI-537; AR 415 (3), AR 416 and 426): written every cycle, since a credit's arrival is an input and no enable can come from the module's own flops (CG-5), and gating it would cost about the clock it saves at this size. The largest instance is MIU's DCU bank credits, QDEPTH 16 spent up to 4 a cycle with thresholds K and 2K: 5 + 2 + 1 = 8 flops (unit cr_cnt_miu), past the module's allowance of 7; max_flops 9 adds csr_cr's one flop (AR 426). One module-level waiver for every block's credit counters, which no longer keep their own (TI-537); ccv_common_cr_src's own register, at most 7 at the units' parameters, fits its allowance. Marked credit: the flops capture credit returns, so each instance's count against its block's 2% (Daniel's ruling on RI-14, RA rev 88).",
+      "by": "TI",
+      "date": "2026-11-28",
+      "credit": true
+    }
+  ]
+}

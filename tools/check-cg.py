@@ -249,6 +249,10 @@ _spec = importlib.util.spec_from_file_location(
     "lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
+_bspec = importlib.util.spec_from_file_location(
+    "ccv_budget", os.path.join(ROOT, "tools", "ccv_budget.py"))
+budget = importlib.util.module_from_spec(_bspec)
+_bspec.loader.exec_module(budget)
 _sspec = importlib.util.spec_from_file_location(
     "ccv_slang", os.path.join(ROOT, "tools", "ccv_slang.py"))
 slang = importlib.util.module_from_spec(_sspec)
@@ -472,7 +476,7 @@ def net_cells(path, chunk=1 << 24):
 def size_ratchet(path=None):
     """rtl/size-ratchet.json's entries, {unit: cells}."""
     path = SIZE_RATCHET if path is None else path
-    return dict(json.load(open(path)).get("units", {})) if os.path.exists(path) else {}
+    return dict(load(path, "units"))
 
 
 def size_fail(name, cells, cap=None, ratchet=None):
@@ -2213,7 +2217,8 @@ endmodule
                    if os.path.isdir(os.path.join(ROOT, d))
                    for x in ("-y", d)]
                 # A blackboxed design child's assertions name the package (OI-71).
-                + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
+                + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv"]
+                + self.harness_pkgs() + [tf, nv]
                 + [self.spec["blackbox"][k] for k in sorted(self.spec.get("blackbox", {}))])
         if r.returncode:
             raise SystemExit("check-cg: unit %s: harness build failed:\n%s"
@@ -2238,6 +2243,15 @@ endmodule
                 self.errors.append("strap %s changes in scenario %s's trace (%d values): "
                                    "a strap is tied, one value a run" % (p, sc, n))
         return out
+
+    def harness_pkgs(self):
+        """The unit's own package files, in its "files" order, ahead of the
+        blackboxed children that import them (MI-267: ccv_miu's children
+        import miu_kind_pkg). One the blackbox map names already, or
+        rtl/ccv_assert_pkg.sv, is not read twice."""
+        bb = set(self.spec.get("blackbox", {}).values())
+        return [f for f in self.spec.get("files", [])
+                if f.endswith("_pkg.sv") and f != "rtl/ccv_assert_pkg.sv" and f not in bb]
 
     def replay(self, traces):
         """Run each scenario's trace through the harness; returns
@@ -4097,6 +4111,12 @@ def waiver_refusal(w, f, arrivals=None):
 
 
 def load(path, key):
+    """A budget file's entries: for rtl/<name>, each block's
+    rtl/<blk>/waivers/<name> merged (tools/ccv_budget.py; Daniel,
+    2026-12-25); any other path (a fixture's), that file."""
+    if os.path.dirname(os.path.abspath(path)) == os.path.join(ROOT, "rtl") and \
+            os.path.basename(path) in budget.FILES:
+        return budget.load(os.path.basename(path), key)
     return json.load(open(path))[key] if os.path.exists(path) else ([] if key == "waivers" else {})
 
 
@@ -4353,17 +4373,133 @@ def unmeasured(units):
     return ["%s not measured: %s" % (u.name, u.errors[0].splitlines()[0]) for u in units if u.errors]
 
 
-def main_check(only=None, verbose=False):
+# == One block's units (Daniel, 2026-12-25) ===================================
+# A change that can reach only some blocks' verdicts (a block's own waivers,
+# ratchet entries or budgets) runs check-cg on those blocks alone:
+# tools/gate-scope.py names the section cg@<block> and verify.sh passes the
+# blocks in CCV_CG_BLOCKS (check-ngd: CCV_NGD_BLOCKS). The run is the full
+# run's, on a selection: every unit whose module lives under rtl/<block>/ or
+# anywhere in the block's structural read (its common children and its
+# repeaters), closed over each selected unit's blackboxed children; the
+# design modules, waivers and ratchet entries of those modules; the block's
+# own partition. A superset of what the block's sums read, and it fails
+# closed: block_parts fails an instance with flops and no measured unit.
+BLOCKS_ENV = "CCV_CG_BLOCKS"
+
+
+def block_names():
+    blocks = json.load(open(os.path.join(ROOT, "params", "blocks.json")))
+    return [b["name"] for b in (blocks["blocks"] if isinstance(blocks, dict) else blocks)]
+
+
+def env_blocks(var):
+    """The blocks a scoped run names in `var` (space or comma separated), or
+    None for the whole run. An unknown name is an error, never a no-op."""
+    raw = os.environ.get(var, "").replace(",", " ").split()
+    if not raw:
+        return None
+    known = set(block_names())
+    bad = sorted(set(raw) - known)
+    if bad:
+        raise SystemExit("%s names %s, not a block of params/blocks.json (%s)"
+                         % (var, ", ".join(bad), ", ".join(sorted(known))))
+    return sorted(set(raw))
+
+
+def module_block(rel):
+    """The block whose directory holds a design file: rtl/<block>/..."""
+    parts = rel.replace(os.sep, "/").split("/")
+    return parts[1] if len(parts) > 2 and parts[0] == "rtl" else None
+
+
+def block_selection(blocks, modules, units, parts):
+    """(units, module names, parts) a run of `blocks` alone measures."""
+    want = set(blocks)
+    sel_parts = [p for p in parts if p[0] in want]
+    # modules: check-cg's {module: (rel, text, first)} or check-ngd's {module: rel}.
+    keep = {m for m, v in modules.items()
+            if module_block(v[0] if isinstance(v, tuple) else v) in want}
+    for name, top, files, bbs in sel_parts:
+        st = structure("blk_" + name, top, files, bbs)
+        keep |= {src_name(m) for m in st.mods}
+        keep |= {src_name(m) for m in getattr(st, "bbmods", ())}
+    # Every design module a kept module's file names (an instance, or a
+    # mention: a superset), to closure: an unassembled block's common
+    # children, flattened into its units, are measured with it.
+    rels = {m: (v[0] if isinstance(v, tuple) else v) for m, v in modules.items()}
+    words = {}
+    grown = True
+    while grown:
+        grown = False
+        for m in sorted(keep):
+            rel = rels.get(m)
+            if rel is None:
+                continue
+            if rel not in words:
+                words[rel] = set(re.findall(r"\b\w+\b", lint.strip_comments(
+                    open(os.path.join(ROOT, rel)).read()))) & set(rels)
+            new = words[rel] - keep
+            if new:
+                keep |= new
+                grown = True
+        for u in units:
+            if u.module in keep:
+                for b in u.spec.get("blackbox", {}):
+                    if b not in keep:
+                        keep.add(b)
+                        grown = True
+    return [u for u in units if u.module in keep], keep, sel_parts
+
+
+def block_selection_selftest(expect):
+    """A block's budget change reruns that block alone (Daniel, 2026-12-25),
+    on the repo's own units: each block keeps every unit of its own
+    modules; one block alone is not every unit; and every unit is some
+    block's, a block's common children with it, so a budget change in any
+    block reaches every unit that flattens its modules."""
     modules = design_modules()
     units = load_units()
+    parts = partitions(modules)
+    names = {u.name for u in units}
+    blocks = sorted({module_block(v[0]) for v in modules.values()}
+                    & set(block_names()))
+    seen = set()
+    for b in blocks:
+        got = {u.name for u in block_selection([b], modules, units, parts)[0]}
+        seen |= got
+        own = {u.name for u in units
+               if module_block(modules[u.module][0] if u.module in modules else "") == b}
+        expect(own <= got, "a %s budget change misses its own unit(s): %s"
+               % (b, sorted(own - got)[:4]))
+        if len(blocks) > 1:
+            expect(got != names, "a %s budget change reruns every unit" % b)
+    expect(seen == names, "unit(s) no block's budget change reaches: %s"
+           % sorted(names - seen)[:4])
+
+
+def main_check(only=None, verbose=False, blocks=None):
+    modules = design_modules()
+    units = load_units()
+    every_unit = {u.name for u in units}
     resets = child_resets(units)
     if only:
         units = [u for u in units if u.name == only]
         if not units:
             raise SystemExit("check-cg: no unit %s" % only)
+        blocks = None
     ratchet = load(RATCHET, "modules")
     fratchet = load(RATCHET, "findings")
     waivers = load(WAIVERS, "waivers")
+    keep = None
+    if blocks:
+        n0 = len(units)
+        units, keep, _ = block_selection(blocks, modules, units, partitions(modules))
+        modules = {m: v for m, v in modules.items() if m in keep}
+        ratchet = {m: v for m, v in ratchet.items() if m in keep}
+        fratchet = {m: v for m, v in fratchet.items() if m in keep}
+        waivers = [w for w in waivers if w.get("module") in keep]
+        print("  blocks: %s alone (%s): %d of %d unit(s), %d design module(s), %d waiver(s)"
+              % (" ".join(blocks), BLOCKS_ENV, len(units), n0, len(modules), len(waivers)))
     findings = []
 
     def measure(u):
@@ -4418,9 +4554,13 @@ def main_check(only=None, verbose=False):
     parts = partitions(modules)
     have = {p[0] for p in parts}
     every = type("every", (), {"__contains__": lambda self, b: True})()
+    reset_parts = [p for p in partitions(modules, every) if p[0] not in have]
+    if blocks:
+        parts = [p for p in parts if p[0] in blocks]
+        reset_parts = [p for p in reset_parts if p[0] in blocks]
+        aratchet = {m: v for m, v in aratchet.items() if m in keep}
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
-                          fratchet=fratchet,
-                          reset_parts=[p for p in partitions(modules, every) if p[0] not in have])
+                          fratchet=fratchet, reset_parts=reset_parts)
     sums, ifails = interim_sums()
     more, ilines = interim_sums_check(sums, interim_state())
     fails += ifails + more
@@ -4432,16 +4572,22 @@ def main_check(only=None, verbose=False):
     fails += unmeasured(units)
     lines += size_lines({u.name: u.cells for u in units if u.cells is not None})
     sfails, slines = size_ratchet_check({u.name: u.cells for u in units if u.cells is not None},
-                                        {u.name for u in units})
+                                        every_unit, ratchet=None if not blocks else
+                                        {n: c for n, c in size_ratchet().items()
+                                         if n in {u.name for u in units}})
     fails += sfails
     lines += slines
     more, over = heavy_check("check-cg")
     lines += more + time_lines()
-    save_times("check-cg")
+    if not blocks:
+        save_times("check-cg")
     fails += over
     for l in lines:
         print("  " + l)
-    if not parts:
+    if not parts and blocks:
+        print("  block budget: %s has no RTL top yet (a generated stub), so none is checked"
+              % ", ".join(blocks))
+    elif not parts:
         print("  block budget: no block has RTL yet (every block top is a generated stub), "
               "so none is checked")
     for mod in sorted(ratchet):
@@ -5452,6 +5598,27 @@ def _selftest():
            "a clang++ replay differs from the g++ one: %s"
            % (cl.errors[:1] or sorted(sc for sc in ref.obs if cl.obs.get(sc) != ref.obs[sc])))
     expect(cl.data == ref.data, "a clang++ replay measured otherwise than g++'s")
+    # 8d. MI-267: a blackboxed child that imports a package the unit lists
+    #     only in "files" builds in the harness, which compiles the unit's
+    #     package files first, and replays as the unit without it does; a
+    #     package the blackbox map names too is read once.
+    pk = fixture_unit("fx_good_pkg", "cg_fx_good")
+    pk.spec["files"] = ["test/cg/fixtures/cg_fx_pkg.sv"] + pk.spec["files"]
+    pk.spec["blackbox"] = {"cg_fx_bbimp": "test/cg/fixtures/cg_fx_bbimp.sv"}
+    try:
+        pk.measure(vcds=vcds)
+        pke = pk.errors
+    except SystemExit as e:
+        pke = [str(e)]
+    expect(not pke and pk.obs == ref.obs,
+           "a blackboxed child importing a package from the unit's files did not "
+           "build or replay: %s" % (pke[:1] or "the replay differs"))
+    pk2 = fixture_unit("fx_good_pkg2", "cg_fx_good")
+    pk2.spec["files"] = ["test/cg/fixtures/cg_fx_pkg.sv"] + pk2.spec["files"]
+    pk2.spec["blackbox"] = {"cg_fx_pkg": "test/cg/fixtures/cg_fx_pkg.sv"}
+    expect(pk2.harness_pkgs() == [] and pk.harness_pkgs() == ["test/cg/fixtures/cg_fx_pkg.sv"],
+           "the harness reads a package twice, or not at all: %s, %s"
+           % (pk.harness_pkgs(), pk2.harness_pkgs()))
     # 8c. OI-157: a unit holds its scenarios' changes by value, not the
     #     trace. Every mask's change count from them equals the trace's, and a
     #     unit that is not the selftest's keeps no trace.
@@ -6296,6 +6463,7 @@ def _selftest():
     reset_or_selftest(expect)
     common_factor_selftest(expect)
     macro_selftest(expect)
+    block_selection_selftest(expect)
     # 21. Last, as it changes them: every fixture unit compacted (SW-3).
     compact_selftest(expect, allu, mods)
     for x in bad:
@@ -6306,8 +6474,8 @@ def _selftest():
               "lead and credit waivers outside the module budget, "
               "enable sources and the reset, the reset's balance (RST-2), repeater "
               "instantiations, kept copies, the "
-              "synthesis cache, heavy units one at a time, hard macros, compacted "
-              "netlists (%d controls)" % checks)
+              "synthesis cache, heavy units one at a time, hard macros, one block's "
+              "units alone, compacted netlists (%d controls)" % checks)
     return 1 if bad else 0
 
 
@@ -6552,6 +6720,8 @@ def main():
     ap.add_argument("--selftest-macro", action="store_true",
                     help="the hard macros' controls alone, with their numbers")
     ap.add_argument("--unit")
+    ap.add_argument("--blocks", help="these blocks alone (default: $%s, else every block)"
+                    % BLOCKS_ENV)
     a = ap.parse_args()
     if a.selftest:
         return selftest()
@@ -6574,7 +6744,9 @@ def main():
             for x in n.get("metric", []):
                 print("  " + x)
         return 1 if bad else 0
-    return main_check(a.unit, verbose=bool(a.unit))
+    if a.blocks:
+        os.environ[BLOCKS_ENV] = a.blocks
+    return main_check(a.unit, verbose=bool(a.unit), blocks=env_blocks(BLOCKS_ENV))
 
 
 if __name__ == "__main__":
