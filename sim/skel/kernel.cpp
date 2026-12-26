@@ -9585,13 +9585,26 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
   return std::make_unique<Rau>(inst, k);
 }
 
-/// FI's FET model (sim/fet/; FI-7 (3)) and EI's DEC model (sim/dec/; EI-7):
-/// CCV_FET_IMPL and CCV_DEC_IMPL select model or stub (the default), as
-/// CCV_RAU_IMPL does, until each passes M0. Weak until each block's files are
-/// in blocks.list (its implementer appends them): with none linked, =model
-/// stops the run rather than run the stub in its place.
+/// FI's FET model (sim/fet/; FI-7 (3)): CCV_FET_IMPL selects model or stub
+/// (the default), as CCV_RAU_IMPL does, until it passes M0. Weak until its
+/// files are in blocks.list: with none linked, =model stops the run rather
+/// than run the stub in its place.
 std::unique_ptr<Block> makeFetModel(int inst, Kernel &k) __attribute__((weak));
-std::unique_ptr<Block> makeDecModel(int inst, Kernel &k) __attribute__((weak));
+/// EI's DEC model (sim/dec/; EI-7) is the default in both hosts since its M0
+/// (FA revs 259-262, EI-57: the makeDec flip, TI-1027), in its RTL's form,
+/// c1 = 1 with 15 parts; CCV_DEC_IMPL=stub selects the stub.
+std::unique_ptr<Block> makeDecModel(int inst, Kernel &k);
+
+static std::unique_ptr<Block> makeDec(int inst, Kernel &k) {
+  const char *impl = std::getenv("CCV_DEC_IMPL");
+  const std::string v = impl ? impl : "";
+  if (v == "stub") return std::make_unique<Dec>(inst, k);
+  if (!v.empty() && v != "model") {
+    std::fprintf(stderr, "CCV_DEC_IMPL=%s: not stub or model\n", v.c_str());
+    std::abort();
+  }
+  return makeDecModel(inst, k);
+}
 /// SI's SYU model (sim/syu/; SA-28, TI-862): CCV_SYU_IMPL selects model or
 /// stub (the default) the same way, until it passes M0; weak until SI appends
 /// its files to blocks.list.
@@ -9638,7 +9651,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   if (inst < 0) return std::make_unique<Testbench>(inst, k);
   switch (kBlkInsts[inst].type) {
   case Blk::FET:  return makeImpl<Fet>("CCV_FET_IMPL", "sim/fet/", makeFetModel, inst, k);
-  case Blk::DEC:  return makeImpl<Dec>("CCV_DEC_IMPL", "sim/dec/", makeDecModel, inst, k);
+  case Blk::DEC:  return makeDec(inst, k);          // CCV_DEC_IMPL
   case Blk::OOE:  return makeOoe(inst, k);          // ooe.cpp
   case Blk::RCU:  return makeRcu(inst, k);          // CCV_RCU_IMPL
   case Blk::LANE: return std::make_unique<Lane>(inst, k);
