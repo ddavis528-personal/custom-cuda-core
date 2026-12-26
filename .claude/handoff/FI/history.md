@@ -226,3 +226,35 @@
 Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all three), FI-17 from FA's side
 ((h) waits on TI-885).
 
+
+## Item 1a as it stood before the FA-47/48 work (moved from FI.md)
+
+1a. NOW: FA-43 / AR 620 / AR 622 / FA-44 / AR 624 (DA revs 169-171).
+   Pushed 139ada2e2 (7ce08af63: F18 sizes from TI-997's ccv::kFet* params,
+   static_asserts in fet_block.cpp; TI's 363fad9fc merged). FA-43 reported
+   (FI rev 86, response row .98450); TI-997 answered (FI rev 87).
+   Benches: scratchpad bench/ (runb.sh <oracle dir> <name>: f18 24k, 12k,
+   btfn; tab.py <logs>; mkcfg2.sh <rel> <kernels|kernels-base> <k> <name>
+   [iters]; for cm128 set THREADS=128, WARPS=4, 0x20000=128 after). Run
+   coremark128 alone, never beside a gate (OOM). Binary $S/ccv-skel-pen.
+   cm32priv N=2 warm 0x455c, 24k/12k/BTFN: 2,454,773 / 2,455,386 /
+   3,940,731; 98.68 / 98.67 / 65.80%; pen mean 7.36 at the FET input.
+   cm128priv N=1 cold: 2,024,253 / 2,033,386 / 2,661,280. Splits 0.
+   FA-44 (cm32, 24k): base 2,454,701; 548a464 2,480,002 (+1.03%; more
+   controls, warm ckpt_full 162,929 -> 182,442); f8e394b 2,438,728 (-0.65%).
+   cm128 548a464 vs base oracles in bench/o4 (k/cm128-548, -548base): run
+   each alone at 24k, then write the FA-44 row and notify FA.
+   FA re:CP-127 (FA rev 246, over re:CP-126's b2e75a3): the tracer benches
+   (frontend, pathtrace, pathtrace-prod) run on compiler release 33c866c;
+   sources in bench/src/33c866c/ (prod and every base twin equal 548a464's). They wait on TI's FA-42 push (TI-993 opcodes, with
+   680a3beda for FI-32): merge it when TI names it, copy each base twin's
+   LOAD inputs beside its kernel.s, report the split share beside each rate
+   (FA-46).
+   AR 624 / FA re:FI-34: CCV_FAIR_N sweep 48, 64, ..., 4096 at F18 24k, 16
+   ckpts, over S1 and the benches; each N needs its own oracles
+   (gen-oracle reads CCV_FAIR_N). 48 first; the rest after TI's 95b466d8b
+   (CCV_W_FAIR_CNT widening, TI-1000) lands with the pin move.
+
+## Moved from FI.md item 1a (FA re:CP-131, superseded)
+
+Pushed a2851f7f5 (SWEEP 06245bab4 merged); answered TI-1008/1010 (FI rev 90); FA re:CP-131 (FA rev 254) asked for the tracers on compiler 78adcee at 12 KB, 24 ckpts. IN row raised as FI-35 (disk-use counts other writers; the .d job-log dir is never made; no OUT OF DISK line).

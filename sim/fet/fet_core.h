@@ -108,6 +108,9 @@ struct Cfg {
   /// this many cycles are binned. The assertion, CCV_FET_MIG_WAIT_BOUND,
   /// waits for CCV_OOE_DRAIN_BOUND (FA-10).
   unsigned mig_wait_watch = 64;
+  /// CCV_FET_MIG_WAIT_BOUND (TI-991, FA-10 (4)): the most cycles direction
+  /// 0's credit wait may last; past it the run fails (0: no check).
+  unsigned mig_wait_bound = 0;
   // Knobs (fet-impl.md section 4): model only, out of reported runs.
   /// CCV_FET_PERFECT (F17 (2)): no I-cache or ITLB miss, no port loss. A
   /// line-buffer miss reads its line from here (the kernel's code image by
@@ -264,6 +267,8 @@ public:
   int credits(unsigned slot) const { return slot_[slot].credits; }
   uint32_t ckptLive(unsigned slot) const;
   uint64_t stalls(Stall s) const { return stall_count_[unsigned(s)]; }
+  /// The same, counted only while the slot's warp is warm (F17 (8)).
+  uint64_t stallsWarm(Stall s) const { return stall_warm_[unsigned(s)]; }
   unsigned epoch(unsigned warp) const { return epoch_[warp % cfg_.warps]; }
   /// The lane PCs and live lanes of the warp in a slot (for the wrapper's
   /// per-lane checks, and the tests).
@@ -288,6 +293,7 @@ public:
 private:
   const Cfg cfg_;
   uint64_t now_ = 0;
+  bool pen_warm_ = false;   ///< the last redirect's warmth, for its penalty
 
   struct Ckpt {
     bool live = false;
@@ -397,7 +403,13 @@ private:
   /// a miss, a credit, a hold: then it is binned, not checked), and the
   /// path its first chunk took (1 the line buffer, 2 the I-cache).
   enum class LatK : uint8_t { None, Redirect, Launch, Restore, Jump, Switch };
-  struct LatW { LatK k = LatK::None; bool held = false; uint8_t path = 0; uint64_t t0 = 0; };
+  /// pen_*: a redirect's penalty (FI-26 (8), FA rev 212 (8)): from its
+  /// arrival at FET to the corrected path's first issue at D, split into
+  /// F6's fixed stages, the cycles D waited on B (bp_late) and the rest.
+  struct LatW {
+    LatK k = LatK::None; bool held = false; uint8_t path = 0; uint64_t t0 = 0;
+    bool pen_warm = false; uint32_t pen_bp = 0;
+  };
   /// fet_ic's data lead to a slot (F16 (3)): at c4 the slot loads its line
   /// buffer, and its queue if it has room.
   struct Lead { bool on = false; uint64_t at = 0, lb_at = 0, va = 0; std::vector<uint8_t> data; };
@@ -568,6 +580,7 @@ private:
   std::vector<bool> pending_link_;     ///< this cycle's link credits
   uint64_t free_in_ = 0;
   std::array<uint64_t, unsigned(Stall::kN)> stall_count_{};
+  std::array<uint64_t, unsigned(Stall::kN)> stall_warm_{};
   // F18's shared arrays, and their write queues a bank (F18 (6), (13) ports).
   bp::Dir dir_;
   bp::Btb btb_;
@@ -584,6 +597,10 @@ private:
   void binW(const char *n, bool warm) const {
     bin(n);
     if (warm) bin((std::string(n) + "_warm").c_str());
+  }
+  void binWv(const char *n, bool warm, uint64_t v) const {
+    bin(n, v);
+    if (warm) bin((std::string(n) + "_warm").c_str(), v);
   }
   bool brk(const char *n) const { return cfg_.brk == n; }
   unsigned setOf(uint64_t pa_line) const;
