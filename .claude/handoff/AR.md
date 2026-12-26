@@ -640,6 +640,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA-47 (FA rev 252): corrected price, FET 8,700 + OOE 3,200 (RAT ckpts
   184b + branch records 212b, 4->6 a slot) = ~11,900 flops; gain same.
   OA/OI asked to confirm. ASKED Daniel whether DA rev 172 stands at 11,900.
+- OA 792 (FYI, notice only): OOE confirms 24 ckpts; OOE ~3,450 with ptgt
+  table, ~12,150 in all. Daniel's question now at ~12,150.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

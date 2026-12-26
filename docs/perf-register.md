@@ -3311,7 +3311,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   FA-47 corrects the price: OOE's RAT checkpoints and branch records grow
   from 4 to 6 a slot too (about 3,200 flops; jump ids stay untracked in
   OOE), so about 11,900 flops in all; the gain is unchanged. OA and OI to
-  confirm OOE's three small changes. Brought back to Daniel.
+  confirm OOE's three small changes. Brought back to Daniel. OA confirms
+  (OA 792): OOE about 3,450 flops with the ptgt table, about 12,150 in all.
 - **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
   inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
   exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
