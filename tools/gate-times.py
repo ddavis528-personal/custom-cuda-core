@@ -209,6 +209,27 @@ def _git(repo, *a):
                           text=True).stdout
 
 
+_SESS = {}    # commit -> its Claude-Session trailer
+_HEADS = {}   # commit -> the remote branches that carry it
+
+
+def _commit_facts(repo, commit):
+    """A commit's session trailer and the remote branches that carry it,
+    each asked of git once per run: the per-agent caches below share them
+    (the report took over 40 minutes on 107 records asking them again)."""
+    if commit not in _SESS:
+        _SESS[commit] = _git(repo, "log", "-1",
+                             "--format=%(trailers:key=Claude-Session,valueonly)",
+                             commit).strip()
+    return _SESS[commit]
+
+
+def _heads(repo, commit):
+    if commit not in _HEADS:
+        _HEADS[commit] = _git(repo, "branch", "-r", "--contains", commit).split()
+    return _HEADS[commit]
+
+
 def peer_gated(repo, commit, own, mine, cache):
     """True when the commit is another agent's and its branch carries it.
 
@@ -220,17 +241,24 @@ def peer_gated(repo, commit, own, mine, cache):
     commits too."""
     if commit in cache:
         return cache[commit]
-    sess = _git(repo, "log", "-1", "--format=%(trailers:key=Claude-Session,valueonly)",
-                commit).strip()
+    sess = _commit_facts(repo, commit)
     ok = False
     if sess and not any(m in sess for m in mine):
-        heads = _git(repo, "branch", "-r", "--contains", commit).split()
         ok = any(h.startswith("origin/") and h not in own
                  and not h.startswith("origin/gate-scratch/")
                  and h not in ("origin/release", "origin/HEAD", "->")
-                 for h in heads)
+                 for h in _heads(repo, commit))
     cache[commit] = ok
     return ok
+
+
+def file_commits(repo, base, commit, f):
+    """The non-merge commits in base..commit that explain f's change: a
+    path-limited log, whose history simplification drops a side branch's
+    commit to f that a merge then discarded (a whole-range log keeps it, and
+    read 0.3 points less re-gated on 107 records)."""
+    return _git(repo, "log", "--format=%H", "--no-merges",
+                "%s..%s" % (base, commit), "--", f).split()
 
 
 def regated(recs, repo, own, mine, out=sys.stdout):
@@ -246,8 +274,7 @@ def regated(recs, repo, own, mine, out=sys.stdout):
         base = r["bases"][0]
         peer_file = {}
         for f in r["files"]:
-            cs = _git(repo, "log", "--format=%H", "--no-merges",
-                      "%s..%s" % (base, r["commit"]), "--", f).split()
+            cs = file_commits(repo, base, r["commit"], f)
             peer_file[f] = bool(cs) and all(peer_gated(repo, c, r_own, r_mine, cache)
                                             for c in cs)
         st = sum(r["sections"].values())

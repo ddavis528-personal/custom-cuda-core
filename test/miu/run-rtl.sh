@@ -241,6 +241,14 @@ control miu_pass xorder
 control miu_pass xmask
 control miu_pass overpass
 control miu_pass overfirst
+control miu_pass pairgate
+control miu_pass pairroom
+control miu_pass pairmiss
+control miu_pass pairdrop
+control miu_pass slotfree
+control miu_pass qroom
+control miu_pass rrfixed
+control miu_pass csmap
 # pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
 # candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
 # module's a1_fp assertion must fire.
@@ -255,6 +263,7 @@ control miu_lead used
 control miu_lead scale
 control miu_lead lowest
 control miu_lead passused
+control miu_lead slotsel
 # The credit count (MI-91 (5), MA rev 324): with ge1/ge2 from an exact count
 # and passes taken by miu_pass's gate, no bank's count goes below 0; rev 235's
 # pass gate (control passrule) must take one below.
@@ -287,6 +296,8 @@ control miu_rec ldkeep
 control miu_rec presel
 control miu_rec freelag
 control miu_rec dnfe
+control miu_rec nopage
+control miu_rec nobypass
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0

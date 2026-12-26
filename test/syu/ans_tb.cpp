@@ -115,6 +115,7 @@ struct Bench {
     d.c2hit = 0, d.c2id = d.c2par = d.c2first = d.c2final = 0;
     d.kmask = 0, d.kep = 0;
     d.twhit = d.mwhit = 0;
+    d.twl = d.mwl = 0;
     d.xr = d.mt = 0;
     d.frsv = d.fhold = d.bhold = 0;
     d.credit = d.stall = 0;
@@ -233,6 +234,9 @@ void replay(Bench &b, const std::vector<TraceRec> &recs, const std::string &name
     d.bhold = state.stage_hold || hold_left;   // the control "hold": bar holds the kill two cycles
     if (hold_left) --hold_left;
     d.kv = N && N->kill;
+    // The wake hits' leads (SI-37): ccv_syu's stage 1, the cycle before.
+    d.twl = N && N->tw_v ? 1u << N->tw_id : 0u;
+    d.mwl = N && N->mw_v ? 1u << N->mw_id : 0u;
     d.bv = b.rnd(), d.ov = b.rnd(), d.fbusy = b.rnd(), d.bbusy = b.rnd();
     b.half(0);
     // qsc after this cycle (S19), from its terms as the cycle starts.

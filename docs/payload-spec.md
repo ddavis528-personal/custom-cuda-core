@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 70 channels
+# Payload specification — all 71 channels
 
-Every payload field has a width, so **every one of the 70
+Every payload field has a width, so **every one of the 71
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -44,9 +44,9 @@ since a struct is only as settled as its least-decided field.
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
 | All decided | 29 | 67 |
-| ⚠️ Some provisional | 27 | 151 |
+| ⚠️ Some provisional | 28 | 155 |
 | ⛔ Some preliminary | 14 | 181 |
-| **Total** | **70** | **399** |
+| **Total** | **71** | **403** |
 
 ## What still has to be decided
 
@@ -710,6 +710,20 @@ ooe → fet · rate 1 · instruction
 |---|---|---|---|
 | `free_mask` | `CCV_TIER1_WARPS*CCV_P_BR_CKPTS` | 16 ⚠️ | CCV_TIER1_WARPS (arch); CCV_P_BR_CKPTS (provisional) |
 | **total** | | **16** | ⚠️ 16 provisional |
+
+### `ccv_fet_ooe_ptgt`
+
+FET's predicted target for a ret or a register jump, to be checked at resolution (AR 604 (4); OA 776, OA 778, FA's rows re:OA-776 and re:OA-777, option (C)). FET sends one message at U, from U's flops, in the same cycle the ret or register jump leaves on ccv_fet_dec_instr, once for each such predicted instruction, on the slot of its tier-1 stream. OOE writes target into a table indexed by (tier-1 stream, checkpoint_id), CCV_P_BR_CKPTS entries a stream with a sequence bit, one write port each. At resolution it compares the resolved target with the entry and redirects on a difference. It asserts that a resolving ret's entry was written after its checkpoint's last allocation (OA 777 (c)). target is the code-window offset, as aux carries it, at CCV_W_PC_WINDOW so a narrower window narrows it (FA rev 189 (4)); its bit 0 is always 0. ORDERING: the message's crossing from U is shorter than the instruction's path from U through ccv_fet_dec_instr, DEC, the decode queue, ccv_dec_ooe_uop and rename, so the entry is written before the instruction renames. CCV_LAT_PTGT_SLACK states it on the two crossings alone, and its require fails the params if a repeater stage breaks it. The receiver never stalls (fixed_latency), so FET's schedule fixes the arrival. The FET stub never sends, and OOE treats a ret or register jump with no entry as unpredicted and redirects as today; that keeps both stub hosts unchanged until FET's model sends (OA 778 (6)).
+
+fet → ooe · rate 4 · instruction
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `tier1_id` | `CCV_W_TIER1_ID` | 2 | CCV_W_TIER1_ID (arch) |
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `checkpoint_id` | `CCV_P_W_CKPT_ID` | 2 ⚠️ | CCV_P_W_CKPT_ID (provisional) |
+| `target` | `CCV_W_PC_WINDOW` | 32 | CCV_W_PC_WINDOW (arch) |
+| **total** | | **41** | ⚠️ 2 provisional |
 
 ### `ccv_spm_miu_rsp`
 

@@ -129,6 +129,27 @@ module ccv_fet (
   assign ooe_fet_redirect_stall = '0;
   assign ooe_fet_ckpt_free_credit = '0;
   assign ooe_fet_ckpt_free_stall = '0;
+  assign fet_ooe_ptgt_s0_valid = '0;
+  assign fet_ooe_ptgt_s0_payload = '0;
+  assign fet_ooe_ptgt_s1_valid = '0;
+  assign fet_ooe_ptgt_s1_payload = '0;
+  assign fet_ooe_ptgt_s2_valid = '0;
+  assign fet_ooe_ptgt_s2_payload = '0;
+  assign fet_ooe_ptgt_s3_valid = '0;
+  assign fet_ooe_ptgt_s3_payload = '0;
+  assign fet_ooe_ptgt_wake = '0;
+`ifdef CCV_TRACE
+  assign fet_ooe_ptgt_s0_tid = '0;
+`endif
+`ifdef CCV_TRACE
+  assign fet_ooe_ptgt_s1_tid = '0;
+`endif
+`ifdef CCV_TRACE
+  assign fet_ooe_ptgt_s2_tid = '0;
+`endif
+`ifdef CCV_TRACE
+  assign fet_ooe_ptgt_s3_tid = '0;
+`endif
   assign fet_mlc_ifill_valid = '0;
   assign fet_mlc_ifill_payload = '0;
   assign fet_mlc_ifill_wake = '0;

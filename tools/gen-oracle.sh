@@ -111,6 +111,11 @@ for k in "${kdirs[@]}"; do
   # it, and a warp that exits on one fails (Oracle::partial).
   partial=$(sed -n 's/^PARTIAL=//p' "$k/kernel.cfg")
   ooecfg=$(sed -n 's/^OOE_CONFIG=//p' "$k/kernel.cfg")
+  # A performance workload's warm boundary (FET F17 (8); FA re:AR-608, AR
+  # 608 (4)): an oracle address, moved by every pin as ENTRY is. When the
+  # pinned launch.txt names one (CP's "warm <address>"), kernel.cfg must say
+  # the same; either way the run must reach it, checked below.
+  warm=$(sed -n 's/^WARM_PC=//p' "$k/kernel.cfg")
   out=$O/$name
   rm -rf "$out" && mkdir -p "$out"
   # The launch entry, for the skeleton's RAU (Kernel::loadOracles).
@@ -120,6 +125,7 @@ for k in "${kdirs[@]}"; do
   [ -n "$lshared" ] && echo "$lshared" > "$out/shared"
   [ -n "$lbar" ] && echo "$lbar" > "$out/barriers"
   [ -n "$ooecfg" ] && echo "$ooecfg" > "$out/ooe_config"
+  [ -n "$warm" ] && echo "$warm" > "$out/warm_pc"
   ok=1
   python3 "$C/tools/ccv-as.py" "$C/build/generated/CCV.json" "$srcpath" \
     "$out/kernel.bin" >/dev/null || ok=0
@@ -191,6 +197,26 @@ for k in "${kdirs[@]}"; do
   # A -cta run writes a file per warp of the CTA: WARPS of them, a CTA.
   if [ $ok = 1 ] && [ -n "$warps" ]; then
     [ "$(ls "$out"/oracle*.jsonl | wc -l)" = "$(( warps * ${ctas:-1} ))" ] || ok=0
+  fi
+  # WARM_PC: the pinned launch.txt's warm line if it has one, and a record
+  # at that pc in some warp's run, or the boundary is stale (a pin moved it)
+  # and every resolution would count as cold.
+  if [ $ok = 1 ] && [ -n "$warm" ]; then
+    lwarm=$(sed -n 's/^warm //p' "$(dirname "$srcpath")/launch.txt" 2>/dev/null)
+    if [ -n "$lwarm" ] && [ $(( warm )) -ne $(( lwarm )) ]; then
+      printf '  %-46s FAIL (WARM_PC %s, but the pinned launch.txt says %s)\n' \
+        "oracle $name from the pinned ccv-sim" "$warm" "$lwarm"
+      rm -rf "${O:?}/$name"; rc=1; continue
+    fi
+    if ! python3 -c '
+import re, sys
+p = re.compile(r"\"pc\":%d(?![0-9])" % int(sys.argv[1], 0))
+sys.exit(0 if any(p.search(l) for f in sys.argv[2:] for l in open(f)) else 1)
+' "$warm" "$out"/oracle*.jsonl; then
+      printf '  %-46s FAIL (WARM_PC %s: no record at that pc; a stale boundary)\n' \
+        "oracle $name from the pinned ccv-sim" "$warm"
+      rm -rf "${O:?}/$name"; rc=1; continue
+    fi
   fi
   if [ $ok = 1 ]; then
     printf '  %-46s %s\n' "oracle $name from the pinned ccv-sim" \
