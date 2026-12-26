@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Lane_and_memory_paths rev=21 exported=2026-12-17 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Lane and memory paths*, at revision 21 on 2026-12-17 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Lane_and_memory_paths rev=22 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Lane_and_memory_paths*, at revision 22 on 2026-12-26 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Lane and memory paths
 
@@ -29,11 +29,18 @@ Every per-section field is written for every section the op owns, not only its l
 
 ## Bypass tracker
 
-A lane consumer issued in A reads the PRF in A+1. A lane producer issued in A\_p lands in A\_p + `CCV_LAT_LANE` − 1. So the lanes must forward exactly when the age a = A − A\_p satisfies `CCV_LAT_LANE_BYP` ≤ a ≤ `CCV_LAT_LANE` − 2 (4 to 5 at `CCV_LAT_LANE` 7, RA rev 95); at a ≥ 6 the PRF read has the value. The tracker:
+A lane consumer issued in A reads the PRF in A+1, and LANE’s bypass mux, in the receive stage, runs in its A+2. A lane producer of class c issued in A\_p lands in A\_p + L\_c − 1, where L\_c is its write-back latency: `CCV_LAT_LANE` (7) for integer and FP, `CCV_LAT_LANE_DP2` (8) for dp2. So the lanes forward exactly when the age a = A − A\_p satisfies F\_c ≤ a ≤ L\_c − 2, where F\_c is the class’s forward point: `CCV_LAT_LANE_INT_BYP` (3) for integer, `CCV_LAT_LANE_BYP` (4) for FP and every other lane op, `CCV_LAT_LANE_DP2_BYP` (5) for dp2 (AR 636, RA 284). From a = L\_c − 1 the PRF read has the value. Per-class tracker: RA 288 and RA 289, with Daniel; it replaces RA rev 95’s single window.
 
-- **History:** a shift register, depth `CCV_LAT_LANE` − 2, of per-section entries pushed in A for every lane-class op that writes a GPR: {valid, dst row, dst pos}; the producer's lead section is implicit in the entry's position. Copies are not pushed. An SFU result reaches the PRF at A\_p + 11 and has no lane-local bypass; SFU ops are not pushed: the history takes lane ops that write a GPR only (RA rev 146).
-- **Compare (stage I):** for each owner o, operand port i (0-3), the source's (row, pos) on the wire against every history entry at ages `CCV_LAT_LANE_BYP` to `CCV_LAT_LANE` − 2 (8 entries: two ages of four sections; the 2-bit age field covers them): a 10-bit equality. At most one matches (single assignment; asserted).
-- **Select:** on a match, `operand_byp`\[k\]\[i\] = {age − `CCV_LAT_LANE_BYP` (2 bits), producer's lead section (2), forward = 1}, LSB first; else 0. Written for every k o owns. Flopped at A's edge (`byp_a`), moved into the payload at A+1's edge.
+| Class | Forward ages | PRF read from age | Slots |
+| --- | --- | --- | --- |
+| Integer (`bypass_group` 0) | 3, 4, 5 | 6 | 0, 1, 2 |
+| FP and every other lane op | 4, 5 | 6 | 1, 2 |
+| dp2 | 5, 6 | 7 | 1, 2 |
+
+- **History:** a shift register, depth `CCV_LAT_LANE_DP2` − 2 (6), of per-section entries pushed in A for every lane-class op that writes a GPR: {valid, dst row, dst pos, class (integer, FP or dp2)}; the producer's lead section is implicit in the entry's position. Copies are not pushed. An SFU result reaches the PRF at A\_p + 11 and has no lane-local bypass; SFU ops are not pushed: the history takes lane ops that write a GPR only (RA rev 146).
+- **Compare (stage I):** for each owner o, operand port i (0-3), the source's (row, pos) on the wire against every history entry at ages 3 to 6 (16 entries: four ages of four sections): a 10-bit equality, qualified by the entry's forwardable bit. That bit is set when the entry's class window covers its age; it is decoded from the entry's class and its place in the shift register, from flops, off the compare’s path. At most one qualified entry matches (single assignment; asserted). The RTL has 12 (ages 3 to 5; RI-143); dp2’s age 6 adds 4 with RI-141.
+- **Select:** on a match, `operand_byp`\[k\]\[i\] = {slot (2 bits), producer's lead section (2), forward = 1}, LSB first; else 0. **The slot is a − `CCV_LAT_LANE_INT_BYP` − (L\_c − `CCV_LAT_LANE`)**: a − 3 for integer and FP, a − 4 for dp2. Each slot names one LANE flop for every class: 0 the E2/E3 cut flops (integer’s result, in its producer's E3), 1 the result flop’s forward copy, 2 the flop loaded from it a cycle later. LANE’s mux needs no class. Written for every k o owns. Flopped at A's edge (`byp_a`), moved into the payload at A+1's edge.
+- **One producer per flop:** a dp2 issued at t and a non-dp2 issued at t+1 would both load the result flop at t+7; dp2’s issue rule already blocks that pair (OA 790, AR 629). Every other pair is a cycle apart in the result flop and its copy, so a slot never names two results.
 
 ## Lane write-back
 

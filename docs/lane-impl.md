@@ -212,9 +212,14 @@ code. The tab's timing table is authoritative. At L = `CCV_LAT_LANE`:
 - **SFU:** none in the lane (AR 550). The sfu block's pass p gives
   `sfu_valid` at A+10+p and `sfu_result` at A+11+p (RA 244), with one done
   per op at the last pass (RA 249).
-- **Forwarding:** the lane holds results of ages 4 to L−2 and forwards them
-  before the swizzle. The bypass history and its compares are RCU's, and
-  `operand_byp` says which age and lead.
+- **Forwarding:** the bypass mux is in A+2's receive stage, before the
+  swizzle, and takes one of three flops into a port's section. The select's
+  slot names the flop, the same for every class (RA 288, RA 289): 0 the
+  E2/E3 cut flops (integer's result, age 3), 1 the result flop's forward
+  copy, 2 the flop loaded from it a cycle later. Integer forwards at ages 3
+  to 5, FP at 4 to 5, dp2 at 5 to 6 (slots 1 and 2, the same flops as FP a
+  cycle later), so the mux decodes no class. The bypass history and its 16
+  compares are RCU's, and `operand_byp` says which slot and lead.
 
 **What it computes.** Each op is computed once, at E1, from the captured
 operands, using ccv-sim's functions, never a lookup of the oracle's answer

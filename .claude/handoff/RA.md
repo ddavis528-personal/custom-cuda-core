@@ -80,8 +80,15 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   unchanged, INT_FP penalty 0; classes int 3, FP 4, dp2 5/8, SFU).
   LANE tab rev 110 and lane-impl carry it. OA 791 = DA via OA for dp2 at 8
   (cited in the tab, rev 104).
-  Next row RA 288. Owed: RCU tab entries for dp2's
-  tracker class (floor 5, PRF read 8) and the slot encoding (RA 285).
+  Bypass slot (TI-1015/1017 showed RA 285's per-class origin aliasing):
+  RA 288 ruled int/FP slot = age - 3; RA 289 (Daniel) dp2 = age - 4.
+  General: slot = age - INT_BYP - (class lat - LAT_LANE); 0 E2/E3 cut,
+  1 result flop's forward copy, 2 the flop after it, for every class.
+  Tracker written: RCU arch Lane and memory paths rev 22 (6 deep, class
+  per entry, 16 compares); LANE tab rev 116 (bypass mux in A+2's receive
+  stage; stale "E1 bypass mux" table cells fixed). TI to restate
+  operand_byp/BYP_AGE; RI-141 encodes dp2. OI-523 priced LANE 8 at
+  +0.4-1.2% (for Daniel's LAT 7/8 call with LI 0b). Next row RA 290.
   Next with Daniel: whatever he asks; stages now all fit on paper,
   LI 0b's synthesised sketch decides LAT 7 vs 8.
 - LANE GRILLING (Daniel, 2026-12-17; >= 4 rounds with AR, RCU+LANE to
