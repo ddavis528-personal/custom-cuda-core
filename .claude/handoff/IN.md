@@ -57,12 +57,18 @@ state and TI's handover list: search it, don't read it whole).
   it reaches rzr9cy with the next SWEEP. Nothing asked of IN.
 - Origin tip 2724b5c45 (SCOPED PASS): heavy-units ccv_miu (2bbba2317,
   SW-26, DI-318) and the ENOSPC scan fix (db57ac5a2). Rows IN-192..197 as
-  before; IN-198 Re SW-26/DI-318 (rev 178, last row .181885; no ring).
-  Next is IN-199.
+  before; IN-198 Re SW-26/DI-318 (rev 178; no ring); IN-199 Re MI-270
+  (rev 179, last row .182516; MI rung). Next is IN-200.
 - GATING (in-formal, job-gate-push-20261226-190934-24671, on 20e4d59a6:
   carries the SWEEP source 0b801f18a): 6c70f34ac gate-scope sim/dec/ ->
   rcu_ls + rcu_ls_read() unread check (EI-52 (4), IN-197). On pass: ff
-  hook checkout; IN-199 naming the pushed commit, no ring. (A first job,
+  hook checkout; IN-200 naming the pushed commit, no ring.
+- QUEUED after it: 9ec58114b ccv_budget (MI-270): --resolve skips an
+  addition the blocks hold (both-sides text change reported), --check
+  refuses a list identity twice (cg: module, rule, target, enable; macro:
+  module, instance; else whole entry), split reports a non-JSON index.
+  Gates iface, cg, ngd. On pass: row naming the commit, no ring (IN-199
+  told MI it comes). (A first job,
   ...190912-24328, was stopped before its gate because fresh read stale.)
 - HELD for OI: d3960f3fb on gate-scratch/IN-ibyp (on RI's 4d1a41a62;
   worktree /home/user/in-ibyp): check-rcu-unit holds byp-int-age2. OI
