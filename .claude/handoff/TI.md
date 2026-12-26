@@ -18,39 +18,42 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
   SWEEP-n source before pushing.
 
 ## Runs in flight (2026-12-26)
-- Tip of ccr-183cc441-doowtf: d28c10bb0, the 885d950 pin push (TI-1020,
-  rev 1007; rang CP FA FI AR DI OI RA IN).
-- GATING: worktree /home/user/ti-ptgt branch ti-pin78 2e938262e = pin 78adcee
-  (AR 635: FA/CP fast-forward releases are pinned on the same rule, after a
-  check that each is a fast-forward of the pin) + gate-scratch/TI-rbud
-  f75435230 (IN-189 receive_budget). Job
-  /root/ccv-logs/job-gate-push-20261226-104407-3592.log. On land: row re
-  AR 635/CP-131/IN-189, ring FA CP AR IN FI; FA rebases its perf-register
-  pathtrace floors on 78adcee (AR 633). Then cherry-pick this handoff commit
-  (main checkout, branch ti-sw4) into the next push.
-- Bypass (AR 636, DA rev 174: integer forwards at 3): RA-288 ruled ONE slot
-  origin, slot = age - CCV_LAT_LANE_INT_BYP for int and FP (dp2's origin is
-  Daniel's). TI's whole side is gate-scratch/TI-ibyp-one 63a89047f (params
-  29932e1f2 + docs 093b7d179 + stub single origin); it lands in OI's
-  oi-ibyp with RI's gate-scratch/RI-ibyp-one cd5ecda99, NOT in a TI push
-  (TI-1018/1019: the pair is clean on 8 kernels; lat_lane_byp=3 refuses
-  lnorm1 11, rope 12). When oi-ibyp is up: replace check-kernel's
-  early-bypass control (~4436, "CCV_LAT_LANE_BYP is 4") with lnorm1
-  lat_lane_byp=3 refused and byp lat_lane_byp_int=3 passing (OI-522 knobs).
-- CCV_LAT_BYP_PEN_INT_FP 2 -> 0: one commit with rendep-params.py's CT
-  literal in ooe_rename.sv and ooe_rendep.sv, on gate-scratch, handed to OI
-  once OI says af729b43d has landed (OI-511/521).
-- gate-scratch/TI-ckpt 5e670c921 (FA-47 ckpts, FA-48 12 KB predictor): OI
-  merges it into its push after wt-drain (OI-515/516); name the landing
-  commit to FI.
-- dp2 ops rows once O-44 is in a pinned release.
-- Worktree ti-f18 holds local test branches (ti-ibyp*, ti-ckpt, ti-rbud).
-  After a branch switch, rerun every tools/gen-*.py and rm build/skel,
-  build/portdump before check-skel (sim/generated is gitignored).
-- The main checkout (this one, ti-sw4) is what the compaction hook prints:
-  keep it fast-forwarded to the pushed tip.
-- Register: TI tab's last row TI-1020 at rev 1007. Next TI-1021.
-- Older in-flight notes (to 2026-12-21): TI/history.md.
+- Tip of ccr-183cc441-doowtf: d28c10bb0, the 885d950 pin push (TI-1020).
+- GATING: worktree /home/user/ti-ptgt branch ti-pin78 = pin 78adcee (AR 635;
+  verify each FA/CP release is a fast-forward of the pin) + IN-189
+  receive_budget + FMIN ops row (FI-36) + check-kernel retunes a9741df6d
+  (TI-1025: ropediv bins, lnorm1 kept as 885d950's core kernel with its
+  launch.txt, transp4 held-wait 874, cm128 discard wait >16/ctl 16 by
+  OA 795). The first gate failed only check-kernel (code shape). On land:
+  row re AR 635/CP-131/IN-189/FI-36, ring FA CP AR IN FI; FA rebases
+  perf-register floors on 78adcee (AR 633).
+- Streaming oracle (TI-1024, FA rev 257, FI rev 96), next after the pin:
+  worktree ti-f18 branch ti-orcstream. Measured pathtrace-prod 1 warp:
+  load 1.31 GB (1.70M recs, ~770 B/rec); 3M-cycle run peak 3.05 GB, so run
+  state grows ~1.75 GB too. Plan: per-record index + parsed window dropped
+  past every consumer; per-register snapshot at the window front for
+  laneValue; trim per-seq run state. CCV_ORACLE_WINDOW=all equivalence and
+  a drop control; FI's flat-RSS check cm128priv N=1 vs N=2.
+- DEC model default (EI-52, TI-1027): FA rev 259 confirmed M0; waits on
+  EI's remTwo microtest and FA's answer on EI-53 (which DEC form). Shape
+  of 024b0215a + gate-scope sim/dec -> rcu_ls (name IN). Gate after pin.
+- OI open: TI-1022/1023/MI-268 pathtrace-prod stale P1 (OI's); TI-1025's
+  parked resume_pc 10ac vs 1088 under 78adcee layernorm at demote 352.
+- Bypass (AR 636; RA-288; RA 289 Daniel: slot = age - INT_BYP - (class
+  lat - LAT_LANE), dp2 age-4): TI's side gate-scratch/TI-ibyp-one 4e911fbc8,
+  lands in OI's oi-ibyp with RI's b9e97359a (TI-1026). Then check-kernel:
+  lnorm1 lat_lane_byp=3 refused, byp lat_lane_byp_int=3 passing.
+- dp2 ops rows once O-44 is in a pinned release, with laneSlotOrigin's dp2
+  branch and a dp2 bypass_group code named to RI (RI-147).
+- CCV_LAT_BYP_PEN_INT_FP 2 -> 0 with the rendep CT literal, once OI says
+  af729b43d landed (OI-511/521). gate-scratch/TI-ckpt 5e670c921 rides OI's
+  push (OI-515/516); name its landing commit to FI.
+- After a branch switch in a worktree, rerun every tools/gen-*.py and rm
+  build/skel, build/portdump before check-skel (sim/generated is ignored).
+- The main checkout (ti-sw4) is what the compaction hook prints: keep it
+  fast-forwarded to the pushed tip.
+- Register: TI tab's last row TI-1027 at rev 1014. Next TI-1028.
+- Older in-flight notes: TI/history.md.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
