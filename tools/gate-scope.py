@@ -139,6 +139,17 @@ SCHEMA_READERS = {
 }
 SCHEMA_GENS = ["tools/gen-interfaces.py", "tools/gen-payload-spec.py", "tools/gen-skel.py",
                "tools/gen-trust-report.py"]
+# TI's link reader (the scope report's map gap, 2026-12-26), the same way:
+# the checks and generators that import tools/ccv_links.py.
+LINKS_READERS = {
+    "tools/check-links.sh": ["links"],
+    "tools/check-top-wiring.py": ["top", "links"],
+    "tools/check-ngd.py": ["ngd"],
+    "tools/check-cg.py": ["cg", "ngd"],
+    "test/dcu/gen-interim-top.py": ["dcu_rtl", "cg", "ngd"],
+}
+LINKS_GENS = ["tools/gen-interfaces.py", "tools/gen-params.py", "tools/gen-skel.py",
+              "tools/gen-top.py"]
 
 
 def gen_scope(gen, seen=()):
@@ -406,6 +417,8 @@ MAP = [
     (".gitignore", []),
     ("tools/ccv_schema.py", sorted({j for js in SCHEMA_READERS.values() for j in js}
                                    | {j for g in SCHEMA_GENS for j in gen_scope(g)})),
+    ("tools/ccv_links.py", sorted({j for js in LINKS_READERS.values() for j in js}
+                                  | {j for g in LINKS_GENS for j in gen_scope(g)})),
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
@@ -580,21 +593,23 @@ def jobs():
     return m.group(1).split()
 
 
-def schema_readers(root=ROOT):
-    """Files under tools/, test/, sim/ that name ccv_schema on a line that is
-    not a comment (an import, or a shell line that runs it)."""
+def schema_readers(root=ROOT, mod="ccv_schema"):
+    """Files under tools/, test/, sim/ that name `mod` (ccv_schema, or
+    ccv_links) on a line that is not a comment (an import, or a shell line
+    that runs it)."""
     import glob
     out = set()
     for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", "sim/**/*.sh", "sim/**/*.py"):
         for f in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(f, root)
-            if not os.path.isfile(f) or rel in ("tools/ccv_schema.py", "tools/gate-scope.py"):
+            if (not os.path.isfile(f) or rel in ("tools/%s.py" % mod, "tools/gate-scope.py")
+                    or rel.endswith((".json", ".md", ".txt"))):
                 continue
             try:
                 text = open(f, errors="replace").read()
             except OSError:
                 continue
-            if any(re.search(r"\bccv_schema\b", l) and not l.lstrip().startswith("#")
+            if any(re.search(r"\b%s\b" % mod, l) and not l.lstrip().startswith("#")
                    for l in text.splitlines()):
                 out.add(rel)
     return sorted(out)
@@ -1479,6 +1494,19 @@ def selftest():
     for g in SCHEMA_GENS:
         expect(s != ALL and set(gen_scope(g)) <= set(s),
                "a ccv_schema.py change skips a section that reads %s: %s" % (g, s))
+    # tools/ccv_links.py (2026-12-26), the same way.
+    found = set(schema_readers(mod="ccv_links"))
+    expect(found == set(LINKS_READERS) | set(LINKS_GENS),
+           "ccv_links.py is read by %s; LINKS_READERS/LINKS_GENS list %s: map the difference"
+           % (sorted(found), sorted(set(LINKS_READERS) | set(LINKS_GENS))))
+    s, _ = scope(["tools/ccv_links.py"])
+    expect(s != ALL, "ccv_links.py fell to the catch-all")
+    for x in LINKS_READERS:
+        expect(s != ALL and set(scope_of(x)) <= set(s),
+               "a ccv_links.py change skips a section that runs %s: %s" % (x, s))
+    for g in LINKS_GENS:
+        expect(s != ALL and set(gen_scope(g)) <= set(s),
+               "a ccv_links.py change skips a section that reads %s: %s" % (g, s))
     # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
     for x, js in PCA_READERS.items():
         expect(set(js) <= set(PCA_RTL),
