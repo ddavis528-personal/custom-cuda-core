@@ -20,5 +20,56 @@
     "override).",
     "Owned by TI (params/); a block's architect asks for its rows."
   ],
-  "blocks": {}
+  "blocks": {
+    "syu": [
+      {
+        "name": "bist_g1_en",
+        "width": 1
+      },
+      {
+        "name": "bist_g1_re",
+        "width": 1
+      },
+      {
+        "name": "bist_g1_raddr",
+        "width": 5
+      },
+      {
+        "name": "bist_g1_we",
+        "width": 1
+      },
+      {
+        "name": "bist_g1_waddr",
+        "width": 5
+      },
+      {
+        "name": "bist_g1_wdata",
+        "width": 256
+      },
+      {
+        "name": "rep_bar_rf0_row_en",
+        "width": 1
+      },
+      {
+        "name": "rep_bar_rf0_row",
+        "width": 5
+      },
+      {
+        "name": "rep_bar_rf1_row_en",
+        "width": 1
+      },
+      {
+        "name": "rep_bar_rf1_row",
+        "width": 5
+      },
+      {
+        "name": "scan_en",
+        "width": 1
+      },
+      {
+        "name": "test_en",
+        "width": 1
+      }
+    ]
+  }
 }

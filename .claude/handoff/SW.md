@@ -22,11 +22,17 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- Next: the daily task's SWEEP-20. It takes MI ccr-58815650-0ch1hh and DI
-  ccr-5e4d6c70-n6402z (MA 702 lifted the hold), SA's moved tip, IN's
-  c000244e1 and PI's 023ecba55 (SW-19). TI, SI and the default branch stay
-  skipped while they carry b94fe229e's SYU overage (SW-18) until the fix
-  lands (SA-35, SI-37); pre-check check-cg on block syu before taking them.
+- CI on release d29a212d6 (SWEEP-20): DONE, attempt 2 green 10:27 UTC, cache published (SW rev 84). Was: run 51660163016 CANCELLED at GitHub's
+  6 h cap (no failure; ngd+cg serialized, ~15% headroom before). No cache.
+  SW-21 to IN (rev 82), SWEEP-20 row CI text at rev 83; re-run on Daniel's go (12-25): attempt 2 asked 02:40, job started 05:12 UTC (6 h cap 11:12);
+  ci-watch relaunched in 105-min legs (rc=3 means relaunch).
+  IN-179 (IN rev 160): CI split into two halves + join pushed as 3fc9a5c84,
+  measured on dispatch run 51710336318; SWEEP-21 should carry it to release.
+- Next: the daily task's SWEEP-21. It takes SI 9b960d1b3 (SI-38 says it
+  settles SW-18's cg-waivers hunk), MI 221dc9311 (SW-20's fix), DI bf0a3b868
+  (DI-314: merged SWEEP-20 and MI's fix; SW-20 at rev 81, closes on release), TI 2765f5b60 (TI-989: CCV_RST_LAT = 2,
+  carries SI-37, PI ff770e49a and SWEEP-20's source; verified), and the default
+  branch if it carries the settled hunk; pre-check check-cg on block syu first.
 
 ## Open work
 
@@ -64,7 +70,15 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (under `revs`); route state in
   `/home/user/sw-route.json`.
-- **Last: SWEEP-19** (12-23, regular, attempt 3): release d36e2d27e from
+- **Last: SWEEP-20** (12-24, regular, attempt 2): release d29a212d6 from
+  40eaa31b4; merged SA, IN, PI, MA; MI and DI skipped (SW-20), TI, SI and
+  default skipped (SW-18); row at SW rev 78, SW-20 at rev 80; CI running.
+  Route 13 rang nobody (TI WI-136 dropped on the ring check; 74 waiting;
+  bookmarks as of route 13). Detail in SW/history.md.
+  CI run 51660163016 cancelled at 6 h (SW-21); re-run attempt 2 GREEN
+  (12-25 05:12 to 10:27 UTC), synth cache published; complete (SW rev 84,
+  SW-21 note rev 85).
+- SWEEP-19 (12-23, regular, attempt 3): release d36e2d27e from
   874a769e3, 11 merged, MI/DI/TI/SI/default skipped (SW-18, SW-19, MA 700),
   SA moved; row at SW rev 73; CI green (run 51429767464, 12-23 20:22 to 12-24 01:30
   UTC), synth cache published, CI text at SW rev 74; complete. Route 12 rang MI (MA 691).

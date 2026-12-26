@@ -21,6 +21,10 @@
   // ccv_ooe_fet_ckpt_free, receiving end (ooe -> fet)
   localparam bit CR_OOE_FET_CKPT_FREE_FLOPPED = 1'b0;
   localparam int CR_OOE_FET_CKPT_FREE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_fet_ooe_ptgt, sending end (fet -> ooe)
+  localparam bit CR_FET_OOE_PTGT_FLOPPED = 1'b0;
+  localparam int CR_FET_OOE_PTGT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_FET_OOE_PTGT_AVAIL = "REG_LATE";
   // ccv_fet_mlc_ifill, sending end (fet -> mlc)
   localparam bit CR_FET_MLC_IFILL_FLOPPED = 1'b0;
   localparam int CR_FET_MLC_IFILL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
@@ -50,7 +54,7 @@
   localparam int CR_RAU_FET_MIG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   // ccv_syu_fet_rel, receiving end (syu -> fet)
   localparam bit CR_SYU_FET_REL_FLOPPED = 1'b0;
-  localparam int CR_SYU_FET_REL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam int CR_SYU_FET_REL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 1;
   // ccv_cru_fet_inval, receiving end (cru -> fet)
   localparam bit CR_CRU_FET_INVAL_FLOPPED = 1'b0;
   localparam int CR_CRU_FET_INVAL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

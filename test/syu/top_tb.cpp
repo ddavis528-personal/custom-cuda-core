@@ -111,6 +111,8 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> tfp;
   uint64_t t = 0, cycles = 0, checked = 0, fails = 0;
   std::string where;
+  unsigned ep_last = 0;   // the last kill's epoch at the port, across traces
+  bool ep_any = false;    // a kill has been driven since the bench began
   explicit Bench(const char *vcd) {
     ctx->commandArgs(g_argc, g_argv);
     m.reset(new Vsyu_top_tb(ctx.get()));
@@ -278,6 +280,9 @@ Trace loadPair(const std::string &syft) {
 
 unsigned g_stopped = 0;
 const bool g_ctl_late = false;
+// CCV_TB_CONTROL=epoch-norot: no epoch rotation, so a trace's first kill
+// repeats the last trace's epoch and the seam check must catch it (SI-37).
+bool g_epoch_norot = false;
 
 // One trace in one clock mode. sleep: CG_CTRL = both thresholds 1, override
 // 0 (the gate closes whenever it can); else the override open.
@@ -289,6 +294,9 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
   b.m->rst_n = 0;
   for (int i = 0; i != 4; ++i) b.tick();
   b.m->rst_n = 1;
+  // Reset leaves every endpoint at cycle 2: the block's stage, then each
+  // child's own flop (AR 598, CCV_RST_LAT 2).
+  b.tick();
   b.tick();
   // CG_CTRL, then idle until SYU sleeps, then STATUS asleep.
   const uint32_t cg = sleep ? (1u << 16 | 1u << 8) : (1u | 8u << 8 | 16u << 16);
@@ -326,6 +334,17 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
   Owed vowed[4], powed[4][2];
   unsigned epoch = 0;
   bool ack = false;
+  // kill_epoch's contract: each kill's epoch differs from the last one's
+  // (RAU's count), and RAU is not reset between kernels. The traces are
+  // the model's tests, each from its own reset, so most of them start at
+  // epoch 1. The bench rotates each trace's epochs by one offset, so the
+  // trace's first kill follows the last trace's, and checks kill_ack_epoch
+  // through the same offset. Only the epoch's value changes, never when a
+  // kill lands (SI-37; CG-3's scenarios are checked traffic).
+  unsigned ep_off = 0;
+  for (size_t i = 0; i != tr.n; ++i)
+    if (tr.f[i].kill) { ep_off = (b.ep_last + 1u - tr.f[i].kill_epoch) & 3u; break; }
+  if (g_epoch_norot) ep_off = 0;
   std::vector<uint8_t> wk[4], vl[4];   // the outbound wakes and valids, a cycle each
   int64_t qsc_rose = -1000;
   bool qsc_last = false;
@@ -346,7 +365,11 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
     b.m->kill_valid = R1 && R1->kill;
     if (R && R->kill) {
       b.m->kill_warp_mask = R->kill_mask;
-      b.m->kill_epoch = R->kill_epoch;
+      b.m->kill_epoch = (R->kill_epoch + ep_off) & 3u;
+      // The contract, across the traces' seams as within one (SA, re:SI-37).
+      if (b.ep_any && b.m->kill_epoch == b.ep_last)
+        b.fail(t, "a kill at epoch %u, the last kill's epoch", b.m->kill_epoch);
+      b.ep_last = b.m->kill_epoch, b.ep_any = true;
     }
     if (T2 && T2->tw_v) b.m->cru_twake_valid = 1, b.m->cru_twake_id = T2->tw_id;
     if (T2 && T2->mw_v) b.m->dcu_mwake_valid = 1, b.m->dcu_mwake_id = T2->mw_id;
@@ -393,7 +416,7 @@ void replay(Bench &b, const Trace &tr, bool sleep, unsigned idle_x = 0) {
       prel_b = R ? R->bar_rel : 0;
       prel_o = R ? R->op_rel : 0;
     }
-    if (T && T->kill) epoch = T->kill_epoch;
+    if (T && T->kill) epoch = (T->kill_epoch + ep_off) & 3u;
     for (unsigned ch = 0; ch != 4; ++ch) {
       const bool v = ch == 0 ? b.m->syu_ooe_rel_valid : ch == 1 ? b.m->syu_fet_rel_valid
                      : ch == 2 ? b.m->syu_rau_ready_valid : b.m->syu_cru_wait_valid;
@@ -487,6 +510,7 @@ std::vector<std::string> listTraces(const std::string &dir) {
 int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
+  if (const char *c = std::getenv("CCV_TB_CONTROL")) g_epoch_norot = !std::strcmp(c, "epoch-norot");
   const char *vcd = nullptr, *scen = nullptr;
   int a = 1;
   if (a + 1 < argc && !std::strcmp(argv[a], "--vcd")) vcd = argv[a + 1], a += 2;
@@ -527,6 +551,7 @@ int main(int argc, char **argv) {
     b.m->rst_n = 0;
     for (int i = 0; i != 4; ++i) b.tick();
     b.m->rst_n = 1;
+    b.tick();
     b.tick();
     const uint64_t wr = b.csr(1, 1u << 16 | 1u << 8, true);
     if (wr == ~0ull || (wr >> 32 & 1u)) b.fail(-1, "CG_CTRL's write: no answer or err (%llx)", (unsigned long long)wr);

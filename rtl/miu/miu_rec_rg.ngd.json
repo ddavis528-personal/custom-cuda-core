@@ -42,6 +42,24 @@
       "by": "MA",
       "date": "2026-12-16",
       "why": "miu_rec's each slot's preselection valid, this group's own (* keep *) copy flop in miu_rec (g_psg) with no logic after it (MA rev 574, ruling MI-207: (d'), each group flops its own targets from these; signed on that condition). Group NGD 22.5-23.2 measured at 80; at the default 13, pv reached a flop 12.7 to 13.2 later."
+    },
+    "mt_cm02h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-20",
+      "why": "MA 670 (4), re:MI-242: as ml_cm02h, the mark's record straight from miu_snd's mt_q_cm02h flop, arrival 2.0 as MA signed for ml at rev 572; cap 2's second mark (MA 627) rides the same flops."
+    },
+    "mt1_cm02h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-20",
+      "why": "MA 670 (4), re:MI-242: as ml_cm02h, the mark's record straight from miu_snd's mt1_q_cm02h flop, arrival 2.0 as MA signed for ml at rev 572; cap 2's second mark (MA 627) rides the same flops."
+    },
+    "ml1_cm02h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-20",
+      "why": "MA 670 (4), re:MI-242: as ml_cm02h, the mark's lanes straight from miu_snd's ml1_q_cm02h flop, arrival 2.0 as MA signed for ml at rev 572; cap 2's second mark (MA 627) rides the same flops."
     }
   }
 }

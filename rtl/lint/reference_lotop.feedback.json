@@ -1,0 +1,25 @@
+{
+  "_comment": "bad_conn15.sv's reference_lotop: the sender's id leaves on the address, not the id (refused).",
+  "reads": {
+    "u_rd.q_cy02h": {
+      "from": "u_cap.rid_cy06h",
+      "ahead": 4,
+      "loop": [
+        "u_rd",
+        "u_snd",
+        "reference_lgblk",
+        "u_cap"
+      ],
+      "outside": {
+        "through": "reference_lgblk",
+        "out": "lq_payload.id",
+        "back": "lb_payload.id"
+      },
+      "assert": "conn_leg_fresh",
+      "control": "conn-leg-dup",
+      "by": "OA",
+      "date": "2026-12-25",
+      "why": "an id that rides the request out and the response back (MI-262, MA 707)"
+    }
+  }
+}

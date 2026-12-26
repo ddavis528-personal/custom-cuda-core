@@ -48,7 +48,6 @@
         "dcu",
         "mlc",
         "rau",
-        "syu",
         "cru",
         "exb"
       ],
@@ -69,6 +68,16 @@
         "rcu_pca_mig"
       ],
       "why": "Every RCU end but miu_rcu_data, named, since \"all\" is refused once ccv_rcu's top is RTL (RI-22). That one stays flopped under Option 1 (AR's rev 301): RCU puts logic before its first register on it, so it takes the boundary flop in its wrapper and its crossing counts bnd_rx = 1 (AR's rev 300). lane_rcu_res was a second until RA's rev 95 made its end zero-cycle under DA 114 (LANE 8 to 7, SFU 13 to 12), and ooe_rcu_issue a third until RA-43 (RA's rev 113, DA 115; AR's rev 329) made its end zero-cycle too (CCV_LAT_RCU_KILL_DRAIN 16 to 15, CCV_LAT_L1_CMPL 19 to 18), with lead copies of the payload at A-1 so RCU's logic before its first register reads flops: both on the conditions that the block-level read at RCU's assembly holds the end to 12 NGD (no_flop_port_budget), or it goes to Daniel, and that the link takes no repeater stage. Every other end named here is taken or driven by a register at 0 NGD, as a DPI host's posedge block is (AR's rev 287 (1))."
+    },
+    {
+      "block": "syu",
+      "channels": [
+        "syu_cru_wait",
+        "syu_fet_rel",
+        "syu_ooe_rel",
+        "syu_rau_ready"
+      ],
+      "why": "SYU's four sending ends, named, since \"all\" is refused once ccv_syu's top is RTL (SA-31, TI-954): ans's cr_cnt registers drive them at 0 NGD. Its two receiving ends, ooe_syu_bar and rau_syu_alloc, take the boundary flop in ccv_syu_w's repeater (BOUNDARY 1), which is stage R's input; front keeps no flop of its own on those ports (SA-31 (1)), and each crossing counts bnd_rx = 1."
     },
     {
       "block": "pca",
