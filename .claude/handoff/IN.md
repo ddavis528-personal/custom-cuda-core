@@ -52,21 +52,16 @@ state and TI's handover list: search it, don't read it whole).
   with the two receive_budget faults (budget/ path; arrival vs 25 -
   arrival). AR not rung (nothing asked). The check is inert until TI's
   73e1dba01 (links.json "port": "out") reaches the branch.
-- Origin tip cd9bcc594 (MI-267 pushed, SCOPED PASS). IN-192 Re MI-267
-  (rev 173, row .178004; MI rung). IN-193 Re SW-26 (rev 174, row
-  .178648; SW, MI rung). IN-194 Re DI-318 (same ask; rev 175, row
-  .179253; DI rung): next IN row is IN-195.
-- QUEUED right after the gating push: 2bbba2317 heavy-units lists ccv_miu
-  (SW-26: check-cg 2559 MiB in SWEEP-22). Merge in-handoff into in-formal,
-  gate-push, then a row Re SW-26 and DI-318 naming the pushed commit (no ring: SW
-  merges at its next sweep; MI may have cherry-picked it).
-- GATING (in-formal, job-gate-push-20261226-120748-8557, merge ac4c506e7
-  of in-handoff): 95e735b7d SW-25 (--resolve pre-writes every conflicted
-  index), d8ed877a3 FI-35 (need ignores failed runs; gate-push mv's red
-  logs; gate-summary ENOSPC in the log = OUT OF DISK), 86ee70765
-  gate-scope maps tools/ccv_links.py (daily map gap on TI's branch).
-  On pass: ff the hook checkout; rows Re SW-25 (no ring: SW closes at
-  SWEEP), Re FI-35 (no ring), no row for the map gap.
+- Origin tip 3e6041b9b (SW-25, FI-35, ccv_links map pushed, SCOPED PASS).
+  Rows: IN-192 Re MI-267 (rev 173), IN-193 Re SW-26 (rev 174; SW, MI
+  rung), IN-194 Re DI-318 (same ask; rev 175; DI rung), IN-195 Re SW-25
+  and IN-196 Re FI-35 (rev 176, last row .180183; no ring). Next is IN-197.
+- GATING (in-formal, job-gate-push-20261226-154218-1719, tip db57ac5a2):
+  2bbba2317 heavy-units ccv_miu (SW-26, DI-318) and db57ac5a2 ENOSPC
+  scan counts only the OS's error form (3e6041b9b's summary read OUT OF
+  DISK from its own claim name; 2 controls, 2 mutants). On pass: ff hook
+  checkout; IN-197 Re SW-26/DI-318 naming the commit (no ring: SW merges
+  at its sweep; MI, DI were told they may cherry-pick 2bbba2317).
 - HELD for OI: d3960f3fb on gate-scratch/IN-ibyp (on RI's 4d1a41a62;
   worktree /home/user/in-ibyp): check-rcu-unit holds byp-int-age2. OI
   merges it into oi-ibyp (IN-191, OI rung). Never merge it into rzr9cy
