@@ -119,7 +119,7 @@ uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
   if (orc >= orcs.size()) return 0;
   LaneCursor &c = laneCursor(orc);
   const auto &recs = orcs[orc].recs;
-  LaneUop u;
+  LaneUopId u;
   u.orc = orc;
   u.mask = mask;
   u.pos = c.pos;
@@ -147,6 +147,13 @@ uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
     if (prim < 0) prim = int32_t(ri);
   }
   if (prim < 0) return 0;
+  // An identity is kLaneSeqBase plus the uop's place in fetch order, under
+  // kSeqWarpLsb bits: past that it would read as another warp's.
+  if (lane_uops.size() >= (1u << kSeqWarpLsb) - kLaneSeqBase) {
+    fail("fet: %zu uops named; a lane uop's identity holds %u (task 64)", lane_uops.size(),
+         (1u << kSeqWarpLsb) - kLaneSeqBase);
+    return 0;
+  }
   const Record &p = recs[uint32_t(prim)];
   // (b): every lane's record at this PC holds the same word, so any one
   // decodes the uop. fet-merge-word, the control: the uop's highest lane's
@@ -169,8 +176,8 @@ uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
   else c.whole_next = uint32_t(prim) + 1;
   // (c): the uop's record, each lane's from its own record. A lane off the
   // mask keeps what its own run holds before its next record.
-  Record &x = u.rec;
-  x = p;
+  Record built = p;
+  Record &x = built;
   x.mask = mask;
   x.taken = 0;
   x.mem.clear();
@@ -233,7 +240,29 @@ uint64_t Kernel::laneIdentify(unsigned orc, uint64_t pc, uint32_t mask) {
   };
   lanes(x.uses, false);
   lanes(x.defs, true);
-  lane_uops.push_back(std::move(u));
+  // Where the built record is ccv-sim's own, the uop names that instead of
+  // holding a copy of it.
+  auto same_vals = [](const std::vector<RegVal> &a, const std::vector<RegVal> &b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i != a.size(); ++i)
+      if (a[i].pred != b[i].pred || a[i].idx != b[i].idx || a[i].v != b[i].v || a[i].p != b[i].p) return false;
+    return true;
+  };
+  auto same_mem = [](const std::vector<MemAcc> &a, const std::vector<MemAcc> &b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i != a.size(); ++i)
+      if (a[i].lane != b[i].lane || a[i].shared != b[i].shared || a[i].write != b[i].write ||
+          a[i].addr != b[i].addr || a[i].bytes != b[i].bytes || a[i].val != b[i].val)
+        return false;
+    return true;
+  };
+  const bool alias = x.mask == p.mask && x.taken == p.taken &&
+                     x.target == p.target && p.stalls_before.empty() && same_mem(x.mem, p.mem) &&
+                     same_vals(x.uses, p.uses) && same_vals(x.defs, p.defs);
+  if (alias) hit("lane_uop_alias");
+  std::unique_ptr<Record> own = alias ? nullptr : std::make_unique<Record>(std::move(built));
+  const Record &rec = alias ? p : *own;
+  lane_uops.emplace_back(u, std::move(own), rec);
   return instrUid(warpSeq(orc, kLaneSeqBase + uint32_t(lane_uops.size() - 1)));
 }
 
@@ -408,10 +437,27 @@ void Kernel::flushHeld() {
   // A per-lane identity (TI-881) is past what its warp retired when it has
   // not retired: identities count in fetch order, not by record.
   std::set<uint32_t> lane_ret;
+  // Each lane's records its warp retired, under whichever identity: a uop a
+  // demotion or redirect squashed is fetched again under a new identity
+  // (laneIdentify), so its replay never meets the check held under the old.
+  std::set<std::tuple<unsigned, int32_t, unsigned>> lane_rec_ret;
   for (uint64_t s : retire_order)
-    if (laneUop(uint32_t(s))) lane_ret.insert(uint32_t(s));
+    if (const LaneUop *u = laneUop(uint32_t(s))) {
+      lane_ret.insert(uint32_t(s));
+      for (unsigned l = 0; l != kLanes; ++l)
+        if (u->ridx[l] >= 0) lane_rec_ret.insert({u->orc, u->ridx[l], l});
+    }
   for (const auto &h : held) {
     const uint32_t seq0 = uidSeq(h.first.second);
+    // An unretired uop whose every lane retired its record under a later
+    // identity: squashed and run again, so the earlier execution is moot,
+    // as executing() makes a replay under one identity.
+    if (const LaneUop *u = laneUop(seq0); u && !lane_ret.count(seq0)) {
+      bool rerun = true;
+      for (unsigned l = 0; l != kLanes && rerun; ++l)
+        if (u->ridx[l] >= 0 && !lane_rec_ret.count({u->orc, u->ridx[l], l})) rerun = false;
+      if (rerun) continue;
+    }
     const uint32_t seq = laneUop(seq0) ? warpSeq(seqWarp(seq0), lane_ret.count(seq0) ? 0u : ~0u) : seq0;
     if (parkedNow(seqWarp(seq)) && seqIndex(seq) >= nret[seqWarp(seq)]) continue;
     // Likewise for a run cut at its cycle cap (cut_short): an unretired
@@ -9848,6 +9894,11 @@ std::vector<unsigned> &Kernel::pratOf(unsigned w, bool preds) {
 std::string Kernel::loadOracles(const std::string &path) {
   orcs.assign(1, Oracle());
   if (std::string e = orcs[0].load(path); !e.empty()) return e;
+  // A record's identity is its index below kLaneSeqBase, where FET's lane
+  // uops' begin (task 64).
+  if (orcs[0].recs.size() >= kLaneSeqBase)
+    return path + ": " + std::to_string(orcs[0].recs.size()) + " records; an identity holds " +
+           std::to_string(kLaneSeqBase);
   // The launch entry, from the file gen-oracle writes beside the records:
   // every warp of the kernel starts there.
   {

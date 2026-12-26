@@ -488,14 +488,202 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   AR 621 (.1005330, rev 637; CP, FA notified): order provisional; reconcile
   the 4 traversal branches (37.5% of tracer misses) as a push/pop
   restructure before ranking if-conv; warp-cooperative traversal only as a
-  second export, bench of record unchanged without Daniel. STILL ASKED
-  DANIEL: decide the predictor size on the six benches' cycles (S1 blind)?
+  second export, bench of record unchanged without Daniel.
 - FA rev 227 (re:AR 621): all three taken. Stall breakdown under way (FI,
   OI). The 4 traversal branches' bound: prod 63.1% -> 69.3% predict-correct
   (37.6% of misses); CP asked for an export so FI prices cycles. FYI.
 - FA-42 (FA rev 228): front end, tracer, pathtrace-prod(-mw) don't run in
   the skeleton yet (mem_mismatch, faults); TI asked to fix. AR 620's cycles
-  cover cm32/cm128 only until then; the size figure for Daniel waits on TI.
+  cover cm32/cm128 only until then.
+- DANIEL 12-25 (DA .168121, rev 171): "We can decide based on the benches
+  that run now and then revisit when we have more to judge". AR 622
+  (.1007112, rev 638; FA notified): FA reports cm32/cm128 cycles at both
+  rungs vs BTFN, penalty, predsim rates on all six, and a recommendation,
+  without waiting on FA-42. WHEN FA ANSWERS: take the size to Daniel;
+  revisit when the other four benches run. (Answers AR's S1-blind question.)
+- FA rev 233 (interim .253320, FA-43 .252298): predsim, 12 KB within 0.08
+  pt on 5 benches, -0.38 on prod-mw (62.98, under its 63.1 floor). FA recs
+  12 KB + 24 ckpts (1,128 flops, OA's ckpt_id), pending FI cycles (FA-43;
+  >0.5% gap reverses). CHECK AT DECISION: FA proposes prod-mw floor 62.9 at
+  12 KB, but rate - 0.3 gives 62.7; and 24 ckpts are OA/TI's param, not
+  FA's. Take to Daniel when FI's cm32/cm128 cycles land.
+- TI-993 (TI rev 980, re:FA-42): benches faulted on 19 opcodes missing
+  from ops.json + a folded-source order bug; fixed, frontend, pathtrace,
+  pathtrace-prod run clean; rides TI's next push with pin 885d950. prod-mw
+  not named. When it lands, FA's other-bench cycles follow (AR 622 revisit).
+- CP-124 (CP rev 200): PF-73 (1) released f8e394b; issue groups -0.3..-15%,
+  but prod +3.7%, prod-mw +10.4%: divergent kernels are layout noise under
+  min-PC. AR 623 (.1007948, rev 639; CP, FA notified): layout-for-
+  reconvergence first (IPDOM above region in PC; per-kernel check), then
+  traversal, then (2); coremark (4) before (3); sel off; f8e394b pinned
+  only after FI cycles show gain. WATCH: FA on whether a HW reconvergence
+  hint is needed (-> new PF item, Daniel).
+- FA rev 234 (re:CP-124): f8e394b's layout alone moves pathtrace-prod by
+  2.2 pts, more than the 12 KB rung's 0.08-0.38 loss; strengthens 12 KB;
+  divergent floors re-base per pin (already AR 619 (3)). FYI.
+- FA rev 235 (re:AR 623, FA-44): no HW reconvergence hint needed (min-PC
+  on time at all 7,799 invariant-keeping splits, fairness off); 55% of
+  prod's splits break it (loop-body ipdom=header -> latch at top PC; blocks
+  past join). FAIR_N 48 re-swept after layout. (6) f8e394b cycles: FA-44 to
+  FI, TI. In PF-73.
+- CP-125 (CP rev 201, .281400): layout for reconvergence released 548a464
+  (includes f8e394b); zero invariant violations; issue groups vs base prod
+  -56.9%, prod-mw -58.1%, pathtrace -22.9%, cm-pl -21.8%, none worse; sel
+  back on. WHEN FA's cycles show an S1 gain, ask TI to pin (AR 623 (6)).
+- FA rev 239 (.260230) / FA-45: prod 7.58 lanes from 3.34; FAIR_N 48->1024
+  (-20.8% prod, -12.1% tracer). AR 624 (.1009964, rev 640; FA, TI notified):
+  agreed if FI's sweep N 48-4096 in cycles over S1 + benches confirms; best
+  N by the S1 bar; never off; forward-progress kernel. FA rev 241: spinwait
+  ends at every N; worst case 32xN picks; both floor forms reported.
+- Floor basis: Daniel answered in FA's session (FA-46, FA rev 243): floors
+  count splits, DA 162 stands (no DA row; quoted in PF-71). AR's question
+  withdrawn. FA-46: prod on 548a464 ceiling 59.19 < floor 62.8 (40.81%
+  splits); no PF-72 rung beats base (best lowest-n 47.54 vs 48.51); perfect
+  split predictor 89.4. ASKED DANIEL: (a) re-base prod's floor on 548a464
+  (rule: 48.58-0.3 = 48.3) once FI's cycles show the layout's gain, keeping
+  PF-72 as a study (AR + FA recommend), or (b) divergent prediction as a v1
+  rung? On answer: DA row, AR 625 to FA (FI, CP FYI), PF-71/72.
+- FA rev 244 (AR 622 final, on FI's FA-43): 12 KB +0.02% cm32, +0.45% cold
+  cm128 vs 24.7 KB; FA picks 12 KB. 24 ckpts -5.2% cm32, ~8,700 flops,
+  ckpt_id 2->3 bits (ccv_fet_dec_instr; FA's CCV_FET_CKPTS, TI row on yes;
+  OA's side must take it). ASKED DANIEL: 12 KB + 24 ckpts? OOE back-pressure
+  74-88% of D's empty issue (OA/OI FYI). On answer: DA row, AR 625 to FA,
+  TI, OA.
+- CP-126 (CP rev 202; FYI, FA decides the default): b2e75a3 (source
+  df0a06c, -ccv-merge-latches) vs 548a464: pathtrace -15.3%, prod +1.5%
+  (while-while fused), prod-mw +1.9%; none worse than base. TI to pin
+  b2e75a3 instead of 548a464 when FA's cycles allow. The prod floor re-base
+  asked of Daniel is on whichever release TI pins. Next: CP separates nested
+  loops before the merge, then the traversal study.
+- RA 279 (RA rev 258; Daniel asked RA whether integer bypasses sooner than
+  FP): AR 625 (.1011800, rev 641; RA, OI, OA notified): measure first (OI
+  upper bound a/b/c over S1, cm32, cm128); per-class latency OK at top
+  level; issue-side reservation (1 bit/section) over a 2nd PRF write port;
+  RA asked if integer forward point can be 3. PF-74 opened. WATCH RA, OI, OA.
+- OA 784 (OA rev 784, crossed AR 625; no new row needed, AR 625 (3) already
+  rules per-class latency OK): agrees; prefers int forward 3 + write-back
+  unchanged; mask per pipe off select's block path; OI knob, RH runs. Gain
+  or loss >0.2% S1 goes to Daniel through AR.
+- RA 280 (RA rev 259): narrowed to int bypass 3, WB unchanged; asked AR if
+  per-class LAT_LANE_BYP OK. AR 626 (.1014205, rev 642; RA notified): yes;
+  derived-value fallout listed (age width, SFU penalty require, coverage
+  control); RA to confirm INT_FP penalty from 3. WATCH OI/RH figures.
+- RA 281 (RA rev 260; FYI, no row): INT_FP 2 holds from 3; LANE's mux needs
+  no penalty, so RA suggests the runs also price INT_FP 0. In PF-74.
+- OA 785 (FYI, no row): reservation not needed while write-back stays at
+  LAT_LANE; INT_FP 0 measured too. Consistent with AR 625/626.
+- CP-127 (CP rev 203; FYI, no row): nested-loop separation released 33c866c;
+  prod regains CP-126's loss, pathtrace keeps -15%. The release TI pins is
+  now likely 33c866c (prod floor re-base follows it). CP on traversal study.
+- FA rev 247 (FI re:FA-44 partial): S1 flat across N (13,814); FA proposed
+  fewest summed cycles over multi-warp benches. AR 627 (.1015704, rev 643;
+  FA, TI notified): geomean of per-bench ratios to N=48 over divergent
+  benches, guards (no bench >0.2% worse, S1 within 0.2%), never off. cm32
+  +1.03% on 548a464 vs base from ckpt_full (+12% stalls); FI asked for 24
+  ckpts on 33c866c + base twin (feeds Daniel's ckpt question). No FI cycles
+  yet for divergent benches on the layout; FAIR_N sweep >63 waits TI-1000.
+- FA rev 248 (re CP-128; no row, AR agrees): 24-ckpt question to Daniel ON
+  HOLD until FI's no-jump-checkpoint runs (cm32, switch on, 16/24 ckpts,
+  33c866c + base). CP rotates loops first ((b), compiler only); (a)
+  no-jump checkpoint needs OOE to take branch=0 jumps (OA 702), PF row by FA
+  with OA if it pays. Still with Daniel: 12 KB rung; prod floor (a)/(b).
+- OA 787 (FYI, no row; AR agrees): AR 626's 0.2% bar applies to the
+  int-at-3 build only; the INT<->FP penalty param follows LANE's statement
+  (0.000% measured). WATCH the int-at-3 figures.
+- CP-129 (CP rev 205): predicated traversal twin (f61e5d6, -DPT_PRED;
+  controls -42%, issue groups -1.0%). AR 628 (.1017258, rev 644; CP, FA
+  notified): stays a twin, floors on natural source; FA's cycles on it
+  price if-conversion; >0.2% -> CP estimates the pass.
+- RA 284 (RA rev 263; Daniel decided in RA's session, LANE tab rev 81, no
+  DA row): dp2 E2a, latency 8, fwd 5, dp2@t blocks non-dp2@t+1. AR 629
+  (.1018548, rev 645; RA, OA, TI notified): accepted; per pipe; TI params
+  CCV_LAT_LANE_DP2 = LAT_LANE+1 + fwd, max-latency sizing; synthesised NGD
+  still owed (AR 572), E2a out if it fits; OI prices, >0.2% to Daniel.
+- OA 790 (FYI, notice only, row not read): OOE signs RA 284's dp2 issue
+  rule, dp2 its own latency class (8, fwd 5), AR 625 reservation form.
+- TI-1004 (TI rev 991; notice only, row not read): AR 629 done. dp2
+  params derived; CCV_P_W_LANE_BYP_AGE sized by max(LAT_LANE, LAT_LANE_DP2)
+  (still 2 bits); code-side counts are RI's, OI's and TI's lane stub.
+- RA 285 (RA rev 264; notice only, row not read): synthesised NGD still
+  owed, RA reports if dp2 fits 50. Age field stays 2 bits even with
+  int-at-3 (select names age less class fwd point). No ask of AR.
+- RA 286 (RA rev 265; LANE tab rev 96): E3 merge moved after the result
+  flop (Daniel, in RA's session), 3.0 NGD on LANE's sending end of
+  lane_rcu_res. AR 630 (.1020237, rev 646; RA, TI, IN notified): accepted,
+  amends AR's rev 326 (sender was 0): second-kind sender may be budgeted,
+  sum <= 24; LANE out 4, RCU in 12. TI: ccv_links.py; IN: check-ngd and
+  rtl-coding-style.md text. WATCH LI's synthesis (>4 returns to AR).
+- TI-1006 (TI rev 993; notice only, row not read): AR 630 TI part done
+  (73e1dba01): ccv_links accepts an "out" budget at a second-kind sender
+  only, sum <= 24; lane_rcu_res@lane 4; 7 refusal + 1 drop control. IN's
+  check-ngd and doc text still open.
+- FA rev 250 (FI rev 89; FA revs 249/250 read): 24 ckpts (6/slot) + jumps on
+  2 spare ids, no storage: cm32 -6.68% on 33c866c (-5.46% base twin); 24
+  alone -6.14%; jumps alone -1.87%. ~8,700 flops, id 2->3 bits. ASKED
+  Daniel. On yes: DA row, AR 631 to FA (FA raises TI rows,
+  CCV_FET_CKPTS 6 / IDS 8, F15 (5)), CP FYI.
+- RA 287 (RA rev 266): LANE E2 walked ~30.6 vs 25 (E1-E3 ~80 vs 75); LI
+  0b synthesises E2 first. AR 631 (.1022190, rev 647; RA, OI notified):
+  over 25 -> AR takes LAT 8 to Daniel (OI-428: S1 +0.84%, cm32 +2.06%),
+  with dp2 E2a removal in the same question. OI re-prices on 33c866c,
+  with/without int-at-3. WATCH LI's E2 synthesis and OI's price.
+- CP-130 (CP rev 206; notice only, row not read): loop rotation does not
+  apply to these benches; merged conditions left to FI's cycles; no
+  release; next PF-73 (2) unless FA asks for twins.
+- DANIEL 12-26 (DA rev 172, .168555): "Approve 24 checkpoints with jumps on
+  the spare ids. We'll wait on adding the cycle in LANE until we have real
+  synthesis results to confirm the gate counts". AR 632 (.1023353, rev
+  648; FA, RA notified). WATCH FA's TI rows; LI's E1-E3 synthesis -> Daniel
+  with OI's price. Still open with Daniel: 12 KB rung; prod floor (a)/(b).
+- OA 791 (FYI, notice only, row not read): Daniel confirmed dp2 at
+  latency 8 in OA's session (DA via OA 791). Consistent with AR 629/632.
+- FA-47 (FA rev 252): corrected price, FET 8,700 + OOE 3,200 (RAT ckpts
+  184b + branch records 212b, 4->6 a slot) = ~11,900 flops; gain same.
+  OA/OI asked to confirm. ASKED Daniel whether DA rev 172 stands at 11,900.
+- OA 792 (FYI, notice only): OOE confirms 24 ckpts; OOE ~3,450 with ptgt
+  table, ~12,150 in all. Daniel's question now at ~12,150.
+- DANIEL 12-26 (DA rev 173, .168863): "Yes, 24 checkpoints still approved
+  at 12,150 flops. And use the 12kB predictor. And yes you can rebase the
+  floor for pathtrace". AR 633 (.1024433, rev 649; FA, TI notified). No
+  open questions to Daniel. WATCH FA's re-based prod floor (record in
+  PF-71/72), FA's F18 amendment and TI size rows.
+- FA-48 (FA rev 253; notice only): AR 633 applied; FET rev 248 12 KB;
+  re-base covers prod and prod-mw (-mw 62.98 < 63.1 at 12 KB); provisional
+  prod floor 48.3 (predsim 48.61). WATCH FA's final floors from FI cycles.
+- OA 793 / OI-517: int-at-3 (A) S1 +0.011%, cm128 +0.154%, cm32 -1.223%.
+  AR 634 (.1025564, rev 650; OA notified): AR 625's bar (S1 + coremarks)
+  holds, AR 626 (2) was too narrow. ASKED Daniel whether to adopt A.
+- CP-131 (CP rev 207; notice only): PF-73 (2) released 78adcee (gemv
+  -15.6..16.6% issue groups, pathtrace -0.75..2.14%); next (4). TI's pin
+  may move past 33c866c: floors re-base on the pinned release.
+- FA rev 254 (read): FA asks TI to pin 78adcee; provisional floors prod
+  48.8, prod-mw 49.1 (12 KB, splits counted). -pred twins 55.58/56.21,
+  mispredicts -46%, split 36-37%. FI's cycles on 78adcee pending.
+- TI-1012 -> AR 635 (.1026482, rev 651; TI notified): pin 78adcee after
+  the 885d950 push; later fast-forward releases asked by FA/CP, same rule.
+- DANIEL 12-26 (DA rev 174, .169177): "Yes, adopt the integer bypass at 3".
+  AR 636 (.1026919, rev 652; OA, OI, RA, RI, TI, IN notified). WATCH OI's
+  owed totals in (OI-520: none >0.2%, worst cm128 +0.154%); A default
+  waits on TI rows.
+- RI-142 (RI rev 194; notice only, row not read): int bypass at 3 joins
+  dp2 (RI-141) as one per-class tracker change; waits on TI's per-class
+  CCV_LAT_LANE_BYP split and RA's RCU-tab entry.
+- TI-1013 (notice only): int forward-point row + requires built
+  (29932e1f2); INT_FP 0 with OOE's literal; flip in one push with OI, RI.
+  AR 637 (.1028311, rev 653; IN notified): (5) control is check-kernel's,
+  TI's not IN's.
+- RI-143 (RI rev 195; notice only, row not read): RCU per-class bypass
+  encode done 4d1a41a62 (gate-scratch/RI-ibyp, for OI's oi-ibyp), 12
+  compares; asks IN for byp-int-age2 in check-rcu-unit.sh; RA's RCU-tab
+  entry still unwritten.
+- TI-1020 (TI rev 1007; notice only, row not read): 885d950 pin push
+  landed d28c10bb0 with AR 630's sending-end budget and the dp2 rows;
+  78adcee is TI's next push.
+- OI-523 (OI rev 712; read): LAT 8 re-price for AR 631. With A, 7->8:
+  S1 +0.82%, cm128 +0.05%, cm32 +1.04%; A-Z at 8: S1 -0.26%, cm128 -0.91%,
+  cm32 -1.18%; SFU confound negligible. Recorded in PF-74. Goes to Daniel
+  with LI's E1-E3 synthesis (still WATCH).
+  No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
