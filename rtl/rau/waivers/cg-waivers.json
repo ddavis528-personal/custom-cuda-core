@@ -1,0 +1,525 @@
+{
+  "_comment": "rtl/cg-waivers.json's entries for rtl/rau/ (Daniel, 2026-12-25): the rules are in rtl/cg-waivers.json's _comment and tools/ccv_budget.py",
+  "waivers": [
+    {
+      "module": "rau_kill",
+      "rule": "CG-3",
+      "target": "kv_q_ca02h",
+      "enable": "st_en_ca02h",
+      "floor_pct": {
+        "medium": 2,
+        "high": 4
+      },
+      "measured_pct": {
+        "medium": 4,
+        "high": 6
+      },
+      "why": "The start's flops (kv, hk0, fl, pf, the kind, and their output copies, 14): enabled while a start is possible (a cfg, status or mig_done capture, a pending fault or host kill, a running kill) or to fall back. Measured 4% (medium) and 6% (high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_kill",
+      "rule": "CG-3",
+      "target": "ph_q_ca02h",
+      "enable": "ph_en_ca02h",
+      "floor_pct": {
+        "medium": 1,
+        "high": 1
+      },
+      "measured_pct": {
+        "medium": 3,
+        "high": 3
+      },
+      "why": "The pending host kills and their output copy (18): enabled by every cfg capture, a kill's take of a nonzero set, a captured free of a pending entry (fpv_q; WA's Q-a of re:WI-48), and the staged grid's end. Measured 3% (medium, high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_kill",
+      "rule": "CG-3",
+      "target": "slm_q_ca02h",
+      "enable": "slm_en_ca02h",
+      "floor_pct": {
+        "medium": 0,
+        "high": 0
+      },
+      "measured_pct": {
+        "medium": 1,
+        "high": 1
+      },
+      "why": "The host kill's 8-bit slot mask, registered in the start's cycle (the RAU tab's Kill flow: t to t + 1): enabled by every cfg capture and a nonzero pending set, when a host kill can start. Measured 1% (medium, high); idle enables none. Floor 0. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_admit",
+      "rule": "CG-3",
+      "target": "cf1_q_ca02h",
+      "enable": "c1_en_ca02h",
+      "floor_pct": {
+        "medium": 54,
+        "high": 31
+      },
+      "measured_pct": {
+        "medium": 56,
+        "high": 33
+      },
+      "why": "C1's free-context word and the grid counts (cf1, gc; 48 flops): enabled out of a search on a dirty flop, but the source is rau_ctx's cfree, an input, so no own flop says it moved without moving the start. Measured 56% (medium), 33% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_admit",
+      "rule": "CG-3",
+      "target": "fbo_q_ca02h",
+      "enable": "fbo_en_ca02h",
+      "floor_pct": {
+        "medium": 22,
+        "high": 41
+      },
+      "measured_pct": {
+        "medium": 28,
+        "high": 43
+      },
+      "why": "The first-fit barrier words (fbo; 64 flops): enabled on a dirty flop set by any bf, ibv, frm or shape write; a source write rarely moves the first fit. Measured 28% (medium; its floor kept at 22), 43% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_admit",
+      "rule": "CG-3",
+      "target": "cne_q_ca02h",
+      "enable": "cne_en_ca02h",
+      "floor_pct": {
+        "medium": 45,
+        "high": 68
+      },
+      "measured_pct": {
+        "medium": 47,
+        "high": 70
+      },
+      "why": "The SPM candidate's end (cne; 12 flops): enabled at a search step or on the candidate's dirty flop (search, shape, admission). Measured 47% (medium), 70% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_admit",
+      "rule": "CG-3",
+      "target": "fsl_q_ca02h",
+      "enable": "fsl_en_ca02h",
+      "floor_pct": {
+        "medium": 60,
+        "high": 69
+      },
+      "measured_pct": {
+        "medium": 62,
+        "high": 71
+      },
+      "why": "The SPM first-fit base and limit (fsb, fsl; 21 flops): enabled at a search step without a fit, or on the candidate's dirty flop. Measured 62% (medium), 71% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_admit",
+      "rule": "CG-3",
+      "target": "exh_q_ca02h",
+      "enable": "exh_en_ca02h",
+      "floor_pct": {
+        "high": 71
+      },
+      "measured_pct": {
+        "high": 73
+      },
+      "why": "The exhausted bits and their output copies (exh, exho; 16 flops): aldc & |exh enables on any accept while any exh is set, since the accepted entry is the input acc_e (CG-5); narrowing needs the entry index on acc_ld, widening the one internal lead. Measured 73% (high); medium passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-05"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "acs_ca02h",
+      "floor_pct": {
+        "medium": 60
+      },
+      "measured_pct": {
+        "medium": 62
+      },
+      "why": "Context row 29's flops (26): written at each event on row 29; the row copies hold one context, so few cycles (13 in medium) and a change on most. Measured 62% (medium); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 60 (medium)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "row_en_ca02h[29]"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "cnt_q_ca02h",
+      "floor_pct": {
+        "medium": 27,
+        "high": 24
+      },
+      "measured_pct": {
+        "medium": 29,
+        "high": 26
+      },
+      "why": "Counter 8 and its output copy (64): enabled on the flopped counted decision (eaov & (haca & !hacd | hpka)); counts on a subset. Measured 29% (medium), 26% (high); floors 2 under. WA tab rev 216 (re:WI-90) grants it (floors 27 (medium), 24 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "g_cnt[8].cn_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "cnt_q_ca02h",
+      "floor_pct": {
+        "medium": 0,
+        "high": 48
+      },
+      "measured_pct": {
+        "medium": 0,
+        "high": 50
+      },
+      "why": "Counters 3 and 4 (31 each; after counter 8's waiver, which names its enable): per-event counts whose exact enable reads inputs; few enabled cycles (2-12). Floors from the lower of the two. Measured 0% (medium), 50% (high); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 0 (medium), 48 (high)).",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "t1h_q_ca02h",
+      "floor_pct": {
+        "medium": 71
+      },
+      "measured_pct": {
+        "medium": 73
+      },
+      "why": "Tier-1 slot 0's held mask (32): its exact enable reads inputs; 52 enabled cycles in medium, high passes. Measured 73% (medium); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 71 (medium)).",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "dclr_q_ca02h",
+      "floor_pct": {
+        "medium": 26,
+        "high": 52
+      },
+      "measured_pct": {
+        "medium": 28,
+        "high": 54
+      },
+      "why": "The DCU clears (32): enabled on any free or kill that can clear; the clear set moves on a subset. Measured 28% (medium), 54% (high); floors 2 under. WA tab rev 216 (re:WI-90) grants it (floors 26 (medium), 52 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "dclr_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "dcq_q_ca02h",
+      "floor_pct": {
+        "medium": 7,
+        "high": 5
+      },
+      "measured_pct": {
+        "medium": 9,
+        "high": 7
+      },
+      "why": "The decline counts, the fallback's registered decline cause (dcfq, step 173, WA re:WI-99 P2) and edmf (11): enabled on any decision cycle; nonzero only on a decline. Measured 9% (medium), 7% (high); floors 2 under. WA tab rev 216 (re:WI-90) grants it (floors 7 (medium), 5 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "dc_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "esad_q_ca02h",
+      "floor_pct": {
+        "medium": 30,
+        "high": 38
+      },
+      "measured_pct": {
+        "medium": 32,
+        "high": 40
+      },
+      "why": "The sync stage (21): enabled by dm_en, ssf and cap together; each moves on its own source. Measured 32% (medium), 40% (high); floors 2 under. WA tab rev 216 (re:WI-90) grants it (floors 30 (medium), 38 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sy_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "hdm_ca02h",
+      "floor_pct": {
+        "medium": 25,
+        "high": 31
+      },
+      "measured_pct": {
+        "medium": 27,
+        "high": 33
+      },
+      "why": "The demote held set with edmw/edmv/hacd/hdmw and u_dm's payload (45, step 162): the exact enable reads inputs or exceeds CG-2. Measured 27% (medium), 33% (high); floors 2 under. WA tab rev 220 (re:WI-93) grants it (floors 25 (medium), 31 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "hdm_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "hpk_ca02h",
+      "floor_pct": {
+        "medium": 8,
+        "high": 11
+      },
+      "measured_pct": {
+        "medium": 10,
+        "high": 13
+      },
+      "why": "The pick held set with hpka, ifv3, tslq, tsoh (40): the exact enable reads inputs or exceeds CG-2. Measured 10% (medium), 13% (high); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 7 (medium), 9 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "hpk_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "hts_ca02h",
+      "floor_pct": {
+        "medium": 23,
+        "high": 30
+      },
+      "measured_pct": {
+        "medium": 25,
+        "high": 32
+      },
+      "why": "The take held set (33): the exact enable reads inputs or exceeds CG-2. Measured 25% (medium), 32% (high); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 23 (medium), 30 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "hts_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "scp_q_ca02h",
+      "floor_pct": {
+        "high": 33
+      },
+      "measured_pct": {
+        "high": 35
+      },
+      "why": "Slot copies scp/scs (16): too few enabled cycles (23 in high). Measured 35% (high); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 33 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "slc_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "sen_q_ca02h",
+      "floor_pct": {
+        "idle": 0,
+        "medium": 15,
+        "high": 15
+      },
+      "measured_pct": {
+        "idle": 0,
+        "medium": 17,
+        "high": 17
+      },
+      "why": "The senior set (32): enabled on a change of ready or issue state; the set moves on a subset. Measured 0% (idle), 17% (medium), 17% (high); floors 2 under. WA tab rev 215 (re:WI-89) grants it (floors 0 (idle), 15 (medium), 15 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sen_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "eqb_dv_ca02h",
+      "floor_pct": {
+        "idle": 0,
+        "medium": 0,
+        "high": 1
+      },
+      "measured_pct": {
+        "idle": 0,
+        "medium": 1,
+        "high": 3
+      },
+      "why": "eqb's decision copy (32). Measured 0% (idle), 1% (medium), 3% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 0 (idle), 0 (medium), 1 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "eqbdv_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "sag_v_dv_ca02h",
+      "floor_pct": {
+        "medium": 7,
+        "high": 2
+      },
+      "measured_pct": {
+        "medium": 9,
+        "high": 4
+      },
+      "why": "Slot grids' decision copy (16), as sag. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sag_vdv_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "sfc_dv_ca02h",
+      "floor_pct": {
+        "medium": 22,
+        "high": 26
+      },
+      "measured_pct": {
+        "medium": 24,
+        "high": 28
+      },
+      "why": "sfc's decision copy (8). Measured 24% (medium), 28% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 22 (medium), 26 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sfcdv_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "srt_q_ca02h",
+      "floor_pct": {
+        "medium": 35,
+        "high": 40
+      },
+      "measured_pct": {
+        "medium": 37,
+        "high": 42
+      },
+      "why": "Slot rows srt/ssf (16): change only on rtf, rtk, sfr/mcd or adms. Measured 37% (medium), 42% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 35 (medium), 40 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "slr_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "srt_v_dv_ca02h",
+      "floor_pct": {
+        "medium": 35,
+        "high": 40
+      },
+      "measured_pct": {
+        "medium": 37,
+        "high": 42
+      },
+      "why": "srt/ssf's decision copy (16), as srt. Measured 37% (medium), 42% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 35 (medium), 40 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "srtvdv_en_ca02h"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-4",
+      "target": "count_q",
+      "max_flops": 3,
+      "measured_flops": 3,
+      "credit": true,
+      "why": "Each instance's count_q (3 flops): the credit flops of the cr_src credit counters: written every cycle, since a credit's return is an input and no enable can come from the module's own flops (CG-5); the loop is CCV_RT_ABUT + CCV_CREDIT_TURNAROUND = 4 (formally full rate at 4, not at 3), so the counter cannot be widened into a gate. WA tab rev 220 (re:WI-93) grants them as credit (miu_out cn_cm14h precedent), 33 flops in all (24 count + three thr_q of 3), charged to RAU's 2%.",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-4",
+      "target": "thr_q",
+      "max_flops": 3,
+      "measured_flops": 3,
+      "credit": true,
+      "why": "Each instance's thr_q (3 flops): the credit flops of the cr_src credit counters: written every cycle, since a credit's return is an input and no enable can come from the module's own flops (CG-5); the loop is CCV_RT_ABUT + CCV_CREDIT_TURNAROUND = 4 (formally full rate at 4, not at 3), so the counter cannot be widened into a gate. WA tab rev 220 (re:WI-93) grants them as credit (miu_out cn_cm14h precedent), 33 flops in all (24 count + three thr_q of 3), charged to RAU's 2%.",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-4",
+      "target": "pay_o",
+      "max_flops": 6,
+      "measured_flops": 6,
+      "credit": true,
+      "why": "u_dm.pay_o (5) and u_rm.pay_o (6): gated by cr_src's valid flop and changing on 98-100% of enabled cycles; short groups only by payload width. WA tab rev 220 (re:WI-93) grants them as credit, 11 flops, charged to RAU's 2%.",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-5",
+      "target": "cco_q_ca02h",
+      "ports": [
+        "cclr_v_ca01h"
+      ],
+      "enable_ngd": 0.0,
+      "why": "cco (10 flops) counts the clears rau_kill sends; its enable cci_en_ca01h is cclr_v_ca01h itself (cone 0.0 NGD, check-cg), a same-cycle count contract (re:WI-93 (b), WA rev 220). The port is rau_kill's flop ccv_q_ca02h by wire: cclr_v_ca01h arrival 0.0 (rau_ctx.ngd.json) and cclr_v_ca02h required 0.0 (rau_kill.ngd.json), both WA rev 222 (re:WI-96), so the enable is 0.0 NGD of CG-2's 8. IN-135 (IN rev 119): a sibling's flop is not the module's own, hence this waiver.",
+      "by": "WI",
+      "date": "2026-12-20"
+    },
+    {
+      "module": "rau_kill",
+      "rule": "CG-1",
+      "target": "stc_ca01h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "lead": true,
+      "why": "status's lead capture (1 flop, D the wire's valid, as cfgc, mdc and csrc are): written every cycle, since an enable from the input valid would break CG-5. rau_kill (491 flops) has 9.8 allowed and 12 findings after WA re:WI-117 (3a) (WA rev 252): the second reset stage folded to one copy, pf_q given its own enable; the allowance fell with kmask_a's 47 flops (8d969bcd0, WA rev 245) and the quiesce (WA rev 244) added kmay_q, qbusy_q and qsc_q. WA rev 252 grants the residue (DA 218).",
+      "by": "WI",
+      "date": "2026-12-21"
+    },
+    {
+      "module": "rau_kill",
+      "rule": "CG-1",
+      "target": "sendc_ca01h",
+      "max_flops": 1,
+      "measured_flops": 1,
+      "lead": true,
+      "why": "stend's lead capture (1 flop, D the wire's stend): written every cycle, since an enable from the input would break CG-5. rau_kill (491 flops) has 9.8 allowed and 12 findings after WA re:WI-117 (3a) (WA rev 252): the second reset stage folded to one copy, pf_q given its own enable; the allowance fell with kmask_a's 47 flops (8d969bcd0, WA rev 245) and the quiesce (WA rev 244) added kmay_q, qbusy_q and qsc_q. WA rev 252 grants the residue (DA 218).",
+      "by": "WI",
+      "date": "2026-12-21"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "fselo_q_ca02h",
+      "enable": "fs_en_ca02h",
+      "floor_pct": {
+        "medium": 68,
+        "high": 64
+      },
+      "measured_pct": {
+        "medium": 70,
+        "high": 66
+      },
+      "why": "The kept copy of the fetch select (fselo; 8 flops), split from fsel_q (which now loads only at a launch, in the fl_en gate): enabled at a launch or a restore pick (fnv | d1v_q), since rau_intake's fsq reads it at both kinds of pick, and a restore pick often re-selects the same warp. Measured 70% (medium, 198 enabled cycles), 66% (high, 238). It cannot gate on restore picks alone: rau_ctx's fth reads fsel at launches (WI-118). WA's re:WI-117 (3c) (WA rev 252) grants floors high 64, medium 68; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+      "by": "WI",
+      "date": "2026-12-21"
+    },
+    {
+      "module": "rau_ctx",
+      "rule": "CG-3",
+      "target": "sag_q_ca02h",
+      "floor_pct": {
+        "medium": 7,
+        "high": 2
+      },
+      "measured_pct": {
+        "medium": 9,
+        "high": 4
+      },
+      "why": "Slot grids (16, with sago_q, its copy for crl (NGD-7), 32 in one gate): change only on a slot's last live member freed (from this cycle's free), a kill or an admission. Measured 9% (medium), 4% (high); floors 2 under. WA tab rev 217 (re:WI-91) grants it (floors 7 (medium), 2 (high)).",
+      "by": "WI",
+      "date": "2026-12-20",
+      "enable": "sa_en_ca02h"
+    }
+  ]
+}

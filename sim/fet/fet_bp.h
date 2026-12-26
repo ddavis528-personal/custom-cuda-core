@@ -11,8 +11,8 @@
 // The BTB's set index and tag, and which control slot a third control of a
 // window replaces, are not in (13): FI's reading, raised in the FI tab.
 //
-// Sizes are named as F18 (10)'s params will be (TI, FI-27 (1)); the model
-// takes them from ccv::prov when they land.
+// Sizes are F18 (10)'s params (TI-997): fet_block.cpp holds each constant
+// here to its param with a static_assert.
 //===----------------------------------------------------------------------===//
 #ifndef CCV_FET_BP_H
 #define CCV_FET_BP_H

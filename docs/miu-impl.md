@@ -158,7 +158,7 @@ until they exist (the docs check holds every code path to the tree).
   local clock gating (CG-5, RST-1, DCGE ≥ 75%), stage tags, the Yosys shim,
   sizes as module parameters defaulting to `ccv_params_pkg`, reduced units for
   loops, and heavy units listed in `tools/heavy-units.json`.
-  - Port budgets: MA's numbers, transcribed into `rtl/miu/<module>.ngd.json`
+  - Port budgets: MA's numbers, transcribed into `rtl/miu/budget/<module>.ngd.json`
     with `"by": "MA"` and a `why` citing the tab and its revision. A port
     that needs a budget the table lacks is an `MI-n` row with MA in Needs.
     Never pick a number yourself.

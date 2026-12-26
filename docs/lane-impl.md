@@ -139,15 +139,35 @@ code, until they exist.
 - **RTL: none yet.** RA's Phase 2 gives the module partition and port
   budgets. Three things will bind first:
   - **E1:** at LAT 7 (RA 260), Booth select and three 4:2 levels of the
-    shared 32×32 array's tree, about 24 NGD with no slack, after the front
-    end (bypass, swizzle, extension, Booth recode) has moved into A+2.
-    dp2's Pb shift there is about 26 and is the second risk.
+    shared 32×32 array's tree (16 → 8 → 4 → 2 under the spec's 16-bit
+    column rule: no column ever holds more than 16 bits; everything else
+    rides the addend port of E2's 3:2), about 24.6 NGD on the spec's E1
+    walk, after the front end (bypass, swizzle, extension, Booth recode)
+    has moved into A+2 (about 19.3 of 22 on the spec's A+2 walk; the
+    receive budget is about 18.5 on paper, Daniel's to set from this
+    sketch). The partition kill's enables are decoded in A+2 and captured
+    (about 94 flops a lane). The FMA's exponent difference is captured in
+    carry-save form in A+2 and resolved in E1 under the alignment shift.
+    Integer bypasses at 3 (Daniel, DA rev 174; AR 636): integer's own
+    copy of E2's 3:2 and its own carry-propagate adder put its result in
+    the E2/E3 cut flops (about 21.8 NGD for 32 bits, 23.8 for 64, with the
+    field select and merge), which are one more bypass input in A+2.
+    Write-back stays at `CCV_LAT_LANE`, and the int/FP bypass penalty is
+    0. LANE's bypass classes: integer 3, FP 4, dp2 5 (latency 8), SFU.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
-    carry-save in E2, then a compound add-round, specials and merge in E3.
+    carry-save in E2, with the subnormal stop bit. **Synthesise E2 first**
+    (RA 287): the spec's "E2, walked" puts it at about 30.6 against 25,
+    and your E1 to E3 figures go to AR, which takes them to Daniel with
+    OI's price; LANE stays at LAT 7, and dp2's E2a stands, until then
+    (DA rev 172, AR 632). Then
+    a compound add-round and specials in E3 (about 24.6, the spec's
+    E3 walk, with the negative-sum complement). The merge with `merge_data` and the destination routing sit
+    after the result flop, on the lane's out-side (about 3.0 against a 4 NGD sender budget; RA 286,
+    AR 630, TI-1006).
     At LAT 8 (if Daniel declines RA 260) it is add and LZA in E3, then
     normalise, round, saturate and merge in E4.
   - **The result flop's two copies,** port and forward ages, each
-    `(* keep *)`.
+    `(* keep *)`, each with its own copy of the merge.
 
   Report each one's depth from the model's structure as soon as you have
   it.
@@ -161,9 +181,14 @@ code, until they exist.
   `CCV_SFU_IMPL=stub` keeping TI's stub selectable. It returns
   `sfu_result` right-aligned (RA 258) and passes an inactive lane's operand,
   old_dst's element, back unchanged (RA 257).
-- **dp2's E2** is 24 NGD on RA's estimate (RA 250): both products leave at
-  the 16×16 tap, Pb shifts in a radix-4 shifter, and the merge is split.
-  Measure it first; there is no fallback by default (AR 555).
+- **dp2 takes a dp2-only stage, E2a, at latency 8** (the spec's "dp2,
+  walked"; Daniel, in session; RA 284, accepted in AR 629, OA 790, TI-1003
+  and OI-512). E1 holds two of each product's shift levels (about 23.7);
+  E2a the last level and the 5-to-2 reduction into dp2-only flops; E2
+  takes the dp2 pair by AOI22 gating ahead of its 3:2 (E3, walked). A
+  dp2 granted at t blocks a non-dp2 LANE op at t+1 on that LANE issue
+  pipe; dp2 to dp2 runs at full rate. Its latency is
+  `CCV_LAT_LANE_DP2` (8) and its bypass `CCV_LAT_LANE_DP2_BYP` (5).
 
 ## 5. The model, and how the RTL is verified against it
 
@@ -204,7 +229,11 @@ internal opcode of 9 bits.
   window's.
 - dp4 sums exactly in fixed point (39 bits for E4M3, 67 for E5M2) and
   rounds once.
-- Integer dp4.s8 wraps at 32 bits.
+- Integer dp4.* (4×INT8) and dp8.* (8×INT4) sum with the addend and wrap
+  at 32 bits; .ss, .su, .us and .uu give each operand's signedness (ISA v1.9
+  points 48-51, 56-59). The array's Booth encoding, partition modes and
+  column-aligned dot products are in the spec tab's "Booth encoding and the
+  partitioned array"; .uu is open there (B1).
 - mul.hi uses the whole 32×32 product.
 
 **What it writes.**

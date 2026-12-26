@@ -130,7 +130,7 @@ so this is a build artifact rather than something to remember.
 | `sim/dec/dec_core.h` | — | — |
 | `sim/dec/dec_test.cpp` | — | `CCV_DEC_KILL_ACK_BOUND` |
 | `sim/fet/fet_block.cpp` | — | `CCV_FAIR_N`, `CCV_FET_ICACHE_SETS` |
-| `sim/fet/fet_core.cpp` | — | `CCV_FET_KILL_ACK_BOUND` |
+| `sim/fet/fet_core.cpp` | — | `CCV_FET_KILL_ACK_BOUND`, `CCV_FET_MIG_WAIT_BOUND` |
 | `sim/fet/fet_test.cpp` | — | — |
 | `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
