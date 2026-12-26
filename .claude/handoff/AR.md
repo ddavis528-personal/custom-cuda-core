@@ -622,6 +622,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   alone -6.14%; jumps alone -1.87%. ~8,700 flops, id 2->3 bits. ASKED
   Daniel. On yes: DA row, AR 631 to FA (FA raises TI rows,
   CCV_FET_CKPTS 6 / IDS 8, F15 (5)), CP FYI.
+- RA 287 (RA rev 266): LANE E2 walked ~30.6 vs 25 (E1-E3 ~80 vs 75); LI
+  0b synthesises E2 first. AR 631 (.1022190, rev 647; RA, OI notified):
+  over 25 -> AR takes LAT 8 to Daniel (OI-428: S1 +0.84%, cm32 +2.06%),
+  with dp2 E2a removal in the same question. OI re-prices on 33c866c,
+  with/without int-at-3. WATCH LI's E2 synthesis and OI's price.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
