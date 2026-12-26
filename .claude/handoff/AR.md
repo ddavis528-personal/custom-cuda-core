@@ -647,6 +647,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   floor for pathtrace". AR 633 (.1024433, rev 649; FA, TI notified). No
   open questions to Daniel. WATCH FA's re-based prod floor (record in
   PF-71/72), FA's F18 amendment and TI size rows.
+- FA-48 (FA rev 253; notice only): AR 633 applied; FET rev 248 12 KB;
+  re-base covers prod and prod-mw (-mw 62.98 < 63.1 at 12 KB); provisional
+  prod floor 48.3 (predsim 48.61). WATCH FA's final floors from FI cycles.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

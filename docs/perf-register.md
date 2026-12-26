@@ -3136,6 +3136,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   and 24 checkpoints, with splits counted (DA 162), once FI's cycles
   confirm the layout's gain. FA states it, and it is recorded here.
   Divergent prediction (PF-72) stays a study, not a v1 requirement.
+  FA applies it (FA-48; FET rev 248 names 12 KB): the re-base covers
+  pathtrace-prod and pathtrace-prod-mw, since -mw also misses its floor at
+  12 KB (62.98 against 63.1). Provisional prod floor 48.3 (predsim 48.61 at
+  12 KB on 33c866c); FA states the final figures from FI's cycles.
 
 ### PF-72 Prediction across the warp: a predicted taken mask
 
