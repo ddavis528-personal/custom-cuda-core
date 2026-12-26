@@ -64,7 +64,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 
 ## Jobs in flight
 - OI-508 DONE (OI recorded it as OI-517, rev 706): 243 KERNEL lines clean. Z S1 171,222, A +19, C +12; cm128 Z 11,522,892, A +17,794, C = A; cm32 Z 4,196,185, A -51,337, C = A. contend +570 is MIU back-pressure (memop_rec_full 18.7k->42.0k). Only runs.log, {Z,A,C}/contend.full and skel (LANE 7, 330173d31) are left in /root/ccv-logs/oi508; OI's hold covers them.
-- OA 793 DONE 18:05Z, sent to OI+OA: C8 = A8 exactly on cm128 (11,546,567) and cm32 (4,187,756), S1 172,624 (A8 -13); all clean. Asked OI whether to keep /root/ccv-logs/oa793 (small) and whether rh-byp3 (3.5 GB, 330173d31, the X8/C8 oracles) can go.
+- OA 793 DONE 18:05Z, sent to OI+OA (OI-525; OA closed it in OA 796): C8 = A8 exactly on cm128 (11,546,567) and cm32 (4,187,756), S1 172,624 (A8 -13); all clean. rh-byp3 and /root/ccv-logs/oa793 deleted 18:07Z (OI OK). Disk 13 GB free; the gate-push is ~5 GB short. OI will raise dropping the oi503 oracles with FA.
 - OI-513: OI-518 answered (c) 08:18Z: holds released, Z8/A8/C8 cm run as planned; report must state X8 SFU cells 0.3/1.3/3.0/3.1=4 (3 at L7), AGE 3, SEL 6 (SFU-count line sent: lnorm1+transp4 only; rh-jobs/sfucount.py).
 - OI-513 DONE and cleaned 18:0xZ: worktree rh-oi513 and /root/ccv-logs/oi513 deleted (OI OK); 324 KERNEL lines kept in /root/ccv-logs/oi513-kernel-lines.txt. Numbers in OI-523 rev 712.
 - OI-507 DONE, sent (OI-510): defaults vs byp.0.1=0,byp.1.0=0 is 0 on cm32/cm128 and +0.000% S1 (rope +3, ropediv -3). Worktree and logs deleted (OI's OK).
