@@ -2290,18 +2290,18 @@
     },
     {
       "name": "CCV_FET_TAGE_ENTRIES",
-      "value": 2048,
+      "value": 1024,
       "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
+      "source": "FA-40 (FET F18 (6)); 2048 to 1024 for the 12 KB predictor, DA rev 173, AR 633, FA-48",
       "decided_at": "FET and DEC architecture session",
       "require": "2 ** clog2(CCV_FET_TAGE_ENTRIES) == CCV_FET_TAGE_ENTRIES",
       "doc": "Entries per TAGE tagged table."
     },
     {
       "name": "CCV_FET_TAGE_TAG_BITS",
-      "value": 10,
+      "value": 9,
       "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
+      "source": "FA-40 (FET F18 (6)); 10 to 9 for the 12 KB predictor, DA rev 173, AR 633, FA-48",
       "decided_at": "FET and DEC architecture session",
       "doc": "TAGE tag width, in bits."
     },
@@ -2348,9 +2348,9 @@
     },
     {
       "name": "CCV_FET_LHT_ENTRIES",
-      "value": 256,
+      "value": 128,
       "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
+      "source": "FA-40 (FET F18 (6)); 256 to 128 for the 12 KB predictor, DA rev 173, AR 633, FA-48",
       "decided_at": "FET and DEC architecture session",
       "require": "2 ** clog2(CCV_FET_LHT_ENTRIES) == CCV_FET_LHT_ENTRIES",
       "doc": "Local history table entries per slot."
@@ -2365,9 +2365,9 @@
     },
     {
       "name": "CCV_FET_LPHT_ENTRIES",
-      "value": 8192,
+      "value": 4096,
       "status": "arch",
-      "source": "FA-40 (FET F18 (6))",
+      "source": "FA-40 (FET F18 (6)); 8192 to 4096 for the 12 KB predictor, DA rev 173, AR 633, FA-48",
       "decided_at": "FET and DEC architecture session",
       "require": "2 ** clog2(CCV_FET_LPHT_ENTRIES) == CCV_FET_LPHT_ENTRIES",
       "doc": "Local pattern table entries."
@@ -2410,7 +2410,7 @@
     },
     {
       "name": "CCV_FET_CKPT_PRED_BITS",
-      "value": 141,
+      "value": 140,
       "status": "arch",
       "source": "FA-40 (FET F18 (6)), FA re:FI-28 (9), (10)",
       "decided_at": "FET and DEC architecture session",

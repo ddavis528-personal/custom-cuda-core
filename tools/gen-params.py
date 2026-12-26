@@ -406,7 +406,9 @@ def selftest(d):
              ("CCV_P_REN_SLACK", "value", 0, "CCV_P_REN_CEIL"),
              ("CCV_P_PRED_REN_SLACK", "value", 30, "CCV_P_PRED_REN_CEIL"),
              ("CCV_P_ROB_DEPTH", "value", 128, "CCV_P_W_ROB_IDX"),
-             ("CCV_P_BR_CKPTS", "value", 8, "CCV_P_W_CKPT_ID"),
+             ("CCV_P_BR_CKPT_IDS", "value", 16, "CCV_P_W_CKPT_ID"),
+             # FA-47: the id count must exceed the storage count.
+             ("CCV_P_BR_CKPTS", "value", 8, "CCV_P_BR_CKPT_IDS"),
              ("CCV_P_W_CKPT_ID", "status", "arch", "CCV_P_W_CKPT_ID"),
              ("link_n('rcu_lane_ops')", "links", 2, "CCV_LAT_LANE"),
              ("link_n('dcu_miu_rsp')", "links", 1, "CCV_LAT_L1_HIT"),
