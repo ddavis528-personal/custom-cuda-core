@@ -3425,3 +3425,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   forward, RCU's compares from 8 to 12, one input on OOE's wake countdown
   mux. Owed by OI: the totals and run counts, and why S1 and coremark128
   slow. The LAT 8 arms are kept for if LAT 8 is taken.
+- **Adopted** (DA rev 174, Daniel in AR's session; AR 636): A, integer
+  forward at 3, write-back unchanged, `CCV_LAT_BYP_PEN_INT_FP` 0. Lane
+  classes: integer 3, FP 4, dp2 5 (write-back 8), SFU. TI's parameter
+  rows; LANE spec (RA, LI); OOE's fastOf and wake mux, the model default
+  (OA, OI); RCU's compares 8 to 12 (RI); the gate's "bypassing at 3"
+  control is reworded per class (IN). OI's owed totals still come here.
