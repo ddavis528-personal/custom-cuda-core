@@ -453,7 +453,9 @@ MAP = [
     # benches under test/dec/ reach only its unit tests. rtl/dec/ joins
     # lint, cg, ngd, stage and formal with FA's RTL partition.
     # dec_rtl too: EI's RTL benches check the RTL against the model (FA-33).
-    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl"]),
+    # rcu_ls too since DEC's model became the skeleton's default (TI-1027,
+    # the makeDec flip): what DEC issues sets what the RCU's ports see.
+    ("sim/dec/", ["skel", "kernel", "svh", "links", "top", "dec_unit", "dec_rtl", "rcu_ls"]),
     # LANE's and SFU's models (lane-impl.md sections 4 and 7; IN-90, RA 272):
     # the skeleton, kernels and SV-hosted run once makeLane/makeSfu take them
     # (TI-870); lane_unit joins with LI's first test commit.
