@@ -29,6 +29,13 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   notified). No re-run asked (it fails the same). SWEEP-22 with IN's fix
   is the check; on green+cache close SW-24 and SW-21. Tell Daniel at once
   if SWEEP-22 lacks the fix.
+- IN fixed SW-24 (IN-187, IN rev 167): a84ed99af on rzr9cy, tip 249a5989b;
+  SWEEP-22 must carry it; join red again -> ring IN. IN-186 (fea4ba0e7):
+  budgets/waivers moved to rtl/<blk>/budget/ and rtl/<blk>/waivers/; a branch
+  still on the old rtl/<name>.json layout conflicts in the merge. IN offers
+  `tools/ccv_budget.py --resolve` / `--split` then `--check`; that is
+  resolving others' conflicts, so ask Daniel before using it, else drop the
+  branch to its owner as usual. IN tab bookmark: rev 167.
 - Next: the daily task's SWEEP-22. MI's ccr-58815650-0ch1hh waits on SW-22
   (its check-kernel.sh conflict with TI); OI's waits on SW-23 (TI-992: OI
   re-measures DRAIN_FIXED under RST_LAT=2; the param stays 18). Skip OI
