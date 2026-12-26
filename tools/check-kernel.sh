@@ -681,7 +681,7 @@ dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:4:dcu=model
-miu=model held-wait demote=890
+miu=model held-wait demote=874
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=685
@@ -1241,7 +1241,7 @@ addrhigh addr_fault=1 fault=1 kill=1
 addrneg addr_fault=1 fault=1 kill=1
 addrlimit addr_fault=0 fault=0
 barinitf fault=1 kill=1 addr_fault=0
-ropediv local_form=30 frame_lookups=0 split=2 groups_peak=2
+ropediv local_form=22 frame_lookups=0 split=3 groups_peak=2
 narrowadd narrow_arith>0 partial_line>0 chw_converged=7 chw_diverged=0
 sized partial_line>0
 divchw fault=1 kill=1 split=1 chw_converged=2 chw_diverged=1
@@ -2482,7 +2482,9 @@ fi
 # with the MIU model and a warm MLC (RH's arm, where it was found: about 445
 # in the whole run, OI-485), 50,000 cycles of the partial oracle: under
 # 1,024 and reached, no discard late. Move the pin only by a register row
-# (OA 766). Control: the store-less bound at 64 (CCV_OOE_CONFIG) must fire.
+# (OA 766). Control: the store-less bound at 16 (CCV_OOE_CONFIG) must fire:
+# on 78adcee's coremark the longest wait is 26 (84 on 885d950), so the floor
+# is over 16 (OA 795, TI-1025; a later pin may take both to 8 citing OA 795).
 if [ ! -f "$ecco" ]; then
   bad "coremark128: store-less discard wait (OA 766)" "no partial oracle ($ecco)"
 else
@@ -2493,14 +2495,14 @@ else
   why=""
   [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
   [ "${dl:-x}" = 0 ] || why="$why discard_wait_late=${dl:-none}"
-  [ "${dw:-0}" -gt 64 ] || why="$why discard_wait_free_max=${dw:-none} (want >64: the bound unexercised)"
+  [ "${dw:-0}" -gt 16 ] || why="$why discard_wait_free_max=${dw:-none} (want >16: the bound unexercised; OA 795)"
   [ "${dw:-0}" -lt 1024 ] || why="$why discard_wait_free_max=$dw (want <1024)"
   C="$B/kernel_cm128_dwait_ctl.log"
-  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_OOE_CONFIG=discard_wait_free_max=64 CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$C" 2>"$C.stderr"
+  env -u CCV_RAU_DEMOTE -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX CCV_OOE_CONFIG=discard_wait_free_max=16 CCV_MIU_IMPL=model CCV_MLC_WARM=1 "$SKEL" --kernel "$ecco" --cycles 50000 >"$C" 2>"$C.stderr"
   cl=$(cover "$C" discard_wait_late)
-  if [ "${cl:-0}" -gt 0 ] && grep -aqF "(discard_wait_free)" "$C.stderr"; then :; else why="$why control-at-64-not-caught(discard_wait_late=${cl:-none})"; fi
+  if [ "${cl:-0}" -gt 0 ] && grep -aqF "(discard_wait_free)" "$C.stderr"; then :; else why="$why control-at-16-not-caught(discard_wait_late=${cl:-none})"; fi
   if [ -z "$why" ]; then
-    say "coremark128: store-less discard wait (OA 766)" "PASS (50000 cycles, longest store-less wait $dw, pinned under 1024, none late; control at 64: $cl late)"
+    say "coremark128: store-less discard wait (OA 766)" "PASS (50000 cycles, longest store-less wait $dw, pinned under 1024, none late; control at 16: $cl late)"
   else
     bad "coremark128: store-less discard wait (OA 766)" "failed:$why"
   fi
