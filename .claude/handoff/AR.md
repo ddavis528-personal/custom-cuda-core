@@ -683,6 +683,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   S1 +0.82%, cm128 +0.05%, cm32 +1.04%; A-Z at 8: S1 -0.26%, cm128 -0.91%,
   cm32 -1.18%; SFU confound negligible. Recorded in PF-74. Goes to Daniel
   with LI's E1-E3 synthesis (still WATCH).
+- TI-1028 (TI rev 1015; notice only, row not read): pin 78adcee landed
+  d2b046700 (SCOPED PASS) with IN-189, FI-36 FMIN, TI-1025/OA 795 retunes.
+  WATCH FA's re-based floors (AR 633) -> PF-71/72.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
