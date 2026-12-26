@@ -601,6 +601,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   still owed (AR 572), E2a out if it fits; OI prices, >0.2% to Daniel.
 - OA 790 (FYI, notice only, row not read): OOE signs RA 284's dp2 issue
   rule, dp2 its own latency class (8, fwd 5), AR 625 reservation form.
+- TI-1004 (TI rev 991; notice only, row not read): AR 629 done. dp2
+  params derived; CCV_P_W_LANE_BYP_AGE sized by max(LAT_LANE, LAT_LANE_DP2)
+  (still 2 bits); code-side counts are RI's, OI's and TI's lane stub.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
