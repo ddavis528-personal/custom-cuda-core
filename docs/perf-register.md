@@ -3430,6 +3430,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   classes: integer 3, FP 4, dp2 5 (write-back 8), SFU. TI's parameter
   rows; LANE spec (RA, LI); OOE's fastOf and wake mux, the model default
   (OA, OI); RCU's compares 8 to 12 (RI); the gate's "bypassing at 3"
-  control is reworded per class (TI's check-kernel; AR 637). OI's owed totals are in (OI-518,
-  OI-519; OI-520): no arm loses over 0.2%, worst coremark128 +0.154%. A
-  becomes the model default once TI's integer forward-point rows land.
+  control is reworded per class (TI's check-kernel; AR 637). OI's owed
+  totals are in (OI-518, OI-519; OI-520): no arm loses over 0.2%, worst
+  coremark128 +0.154%. A becomes the model default once TI's integer
+  forward-point rows land.
+- **LAT_LANE 8 re-priced** (OI-523, for AR 631; Daniel holds LAT 7 until
+  LI's synthesis, DA rev 172). With A, 7 to 8 costs S1 +0.82%, coremark128
+  +0.05%, coremark32 +1.04% (Z: +1.09%, +1.12%, +0.99%; b4cf5a580 without
+  the bypass change: +0.61%, +0.36%, +1.15%). The earlier price was S1
+  +0.84%, coremark32 +2.06% (OI-428). A's gain over Z at LANE 8: S1 -0.26%,
+  coremark128 -0.91%, coremark32 -1.18%. The SFU confound is negligible
+  (2 of 79 S1 kernels). Every run finished clean. This price goes to Daniel
+  with LI's E1-E3 synthesis.

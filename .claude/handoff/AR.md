@@ -679,6 +679,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - TI-1020 (TI rev 1007; notice only, row not read): 885d950 pin push
   landed d28c10bb0 with AR 630's sending-end budget and the dp2 rows;
   78adcee is TI's next push.
+- OI-523 (OI rev 712; read): LAT 8 re-price for AR 631. With A, 7->8:
+  S1 +0.82%, cm128 +0.05%, cm32 +1.04%; A-Z at 8: S1 -0.26%, cm128 -0.91%,
+  cm32 -1.18%; SFU confound negligible. Recorded in PF-74. Goes to Daniel
+  with LI's E1-E3 synthesis (still WATCH).
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
