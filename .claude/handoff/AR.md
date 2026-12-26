@@ -568,6 +568,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   per-class LAT_LANE_BYP OK. AR 626 (.1014205, rev 642; RA notified): yes;
   derived-value fallout listed (age width, SFU penalty require, coverage
   control); RA to confirm INT_FP penalty from 3. WATCH OI/RH figures.
+- RA 281 (RA rev 260; FYI, no row): INT_FP 2 holds from 3; LANE's mux needs
+  no penalty, so RA suggests the runs also price INT_FP 0. In PF-74.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

@@ -3339,3 +3339,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   one fastest point: `CCV_P_W_LANE_BYP_AGE` (3 bits at `CCV_LAT_LANE` 8),
   `CCV_LAT_BYP_PEN_SFU`'s require, and the gate's "bypassing at 3"
   negative control.
+- **Penalties** (RA 281): the integer-to-FP penalty of 2 holds measured
+  from 3 (FP consumer at 5, inside the window). LANE's shared bypass mux
+  needs no penalty at all, so the runs also price `CCV_LAT_BYP_PEN_INT_FP`
+  0.
