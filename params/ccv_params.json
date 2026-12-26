@@ -1530,6 +1530,25 @@
       "require": "CCV_LAT_LANE_BYP < CCV_LAT_LANE"
     },
     {
+      "name": "CCV_LAT_LANE_DP2",
+      "value": 8,
+      "status": "provisional",
+      "decided_at": "LANE per-block session",
+      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3)",
+      "derive": "CCV_LAT_LANE + 1",
+      "doc": "Contracted latency of a lane dp2 (dp2.bf16, dp2.f16): CCV_LAT_LANE plus the dp2-only stage E2a, so it follows the lane's links as CCV_LAT_LANE does. OOE's wake gives dp2 its own lat_class with this as its full latency, and RCU's tracker reads the PRF for a dp2 producer at it (OA 790 (3))."
+    },
+    {
+      "name": "CCV_LAT_LANE_DP2_BYP",
+      "value": 5,
+      "status": "provisional",
+      "decided_at": "LANE per-block session",
+      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3)",
+      "derive": "CCV_LAT_LANE_BYP + 1",
+      "doc": "A lane dp2's fastest bypass point, issue to dependent issue: CCV_LAT_LANE_BYP plus the dp2-only stage E2a. Its bypass group is FP, so the pair penalties add to it as for an FP producer (OA 790 (3)), and RCU's bypass window opens at it for a dp2 producer.",
+      "require": "CCV_LAT_LANE_DP2_BYP < CCV_LAT_LANE_DP2"
+    },
+    {
       "name": "CCV_P_W_LANE_BYP_AGE",
       "value": 2,
       "status": "tunable",
