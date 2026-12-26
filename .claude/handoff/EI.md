@@ -23,6 +23,53 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 ## Now (DEC RTL, worktree /home/user/ei-rtl, branch ei-dec-emit at 192f0a613, scratch; backed up to gate-scratch/EI)
 - CURRENT (newest first; the older bullets below are history):
+  - DEFAULT SWITCH (EI-52, EI rev 85): TI-1027 (TI rev 1014) switches in
+    024b0215a's shape (+ gate-scope sim/dec -> rcu_ls) once FA confirms;
+    FA rev 259: the M0 bar is met but for item 2's remTwo microtest in both
+    hosts, "EI lands it, with its negative control, in check-sv-hosted,
+    and TI's flip follows in the next push". EI-53 (EI rev 86, FA, TI FYI)
+    asks which form becomes the default: the model's Config is c1 = 0 /
+    parts 7, the RTL c1 = 1 / parts 15; EI recommends c1 = 1 / 15 with a
+    79-kernel rerun. FA rev 260 (DEC rev 101): (a). Default c1 = 1 /
+    parts 15 IN THE SAME PUSH as the microtest; c1 = 0 never a default or
+    a reported figure. Rerun 79 kernels + check-sv-hosted; report S1 and
+    total vs the stub beside EI-49's c1 = 0 figures. Bar: S1 within 0.2%
+    of the stub, total within 0.2% of EI-26/27's accepted (+0.68% on 74;
+    S1 1364 -> 1365). Past it: back to FA before TI flips. Microtest plan
+    accepted; CCV_DEC_LANES never in reported runs. The c1_rem2 "bin":
+    DEC's bins are not in TI's kCoverBins, so the atEnd check holds it.
+  - DEFAULT DONE in worktree: dec_core.h c1 = 1 / parts 15; dec_test.cpp
+    walkBase() (c1 0 / parts 7) for the walk-timed tests (21 tests, 25
+    controls). 79 kernels ($S/m0c1.sh -> m0c1.tsv), all 237 runs clean:
+    S1 stub 1363 / c1=0 1366 / default 1367 (+0.29%, PAST FA's 0.2%);
+    total 171,910 / 174,389 / 175,495 (default over c1=0 +0.63%, in bar).
+    Cause traced: the stub's take-to-send is 0 (kernel.cpp 5585-5598), the
+    model's 3 / 4; vadd's trace = the stub's +4 from cycle 1076. EI-54 (rev
+    87) and EI-55 (rev 88) to FA, TI FYI: FA decides before TI flips. The
+    push goes either way.
+  - FA rev 261: (c1)'s cost accepted, PUSH default + microtest; flip held
+    until the stub-gap move since EI-49 is explained. FA misread EI-49's
+    -0.388% (old vs new pointer rule) as a stub gap. EI-56 (rev 89):
+    192f0a613 stub 171,869 / model c1=0 173,972 (+1.224%), now +1.442%;
+    S1 +3 on both; sim/dec unchanged; move = contend +485, stream -103.
+    contend gap -575 / +654 (d3c71ed2d) / -90 (9df429085). vadd bins all
+    0 at c1=0. FA rev 262: trace accepted, drift withdrawn, bisect stopped
+    (worktree ei-49 removed). NEXT: check-sv-hosted (after the cap gate),
+    commit, merge, gate-push; landing row EI-57 (with the cap answer):
+    TI flips after it.
+  - remTwo microtest + default: committed 9e0d3d0b4 on ei-dec-emit:
+    test/kernels/remtwo (SRD, MOVI48, 4 SETP, ST_PRED_G 15, CHWIDTH_MULTI
+    65535, LD_PRED_G 15, ST_PRED_G 15, C_EXIT); dec_block.cpp
+    CCV_DEC_LANES=L (lanes >= L uncredited), atEnd check (placements 3
+    apart, non-last fill L, span 3k-2, c1_rem2 = sum k-1; refuses without
+    c1=1 + parts bit 8; "no crack ran" when finished), CCV_DEC_BREAK=c1-rem1
+    (control by env: main.cpp's --break list is TI's); dec_core.h config().
+    check-sv-hosted section "DEC remainder at 3k - 2" (L 6, 3, both
+    controls). Skeleton: L=6 c1_rem2 2 clean, L=3 10 clean (0x1020/0x1024
+    decoded twice: the chwidth's refetch); controls fail 2k-1. DEC model
+    tests pass. NEXT: check-kernel (running), SV host build + the section
+    once the gate is done (-j 0 build: not beside a gate), commit, merge
+    into ccr, gate-push, row to FA + TI (EI-56, with the cap answer).
   - IN-178 (IN rev 159) answered EI-50: INTERIM_BASELINE['dec_slot']
     {'NGD-3 sl_sm_cd02h': 25.15} only, c2551ab4d (pushed 9ca35bf39 on
     IN's ccr-3b6f25a5-rzr9cy); IN verified key+entry pass on ae6d80bfb,
