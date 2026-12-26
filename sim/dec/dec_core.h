@@ -109,6 +109,10 @@ struct In {
   std::optional<Kill> kill;           ///< the mask's cycle (kill_valid's + 1)
   std::vector<Arrival> arrivals;      ///< taken this cycle, in slot order
   std::array<unsigned, kOut> cred{};  ///< each dec_ooe slot's credits at the cycle's start
+  /// (c1), from a host that keeps its own conservative view (the RTL
+  /// bench: dec_emit's cc): each output slot credited for the next cycle's
+  /// selection. Without it the core makes it from cred (D14 (3)).
+  std::optional<std::array<bool, kOut>> cv1;
 };
 
 /// A uop going out: uop `uop` of `n` of the instruction `tag`.
@@ -138,6 +142,34 @@ struct Config {
   unsigned arrive_lat = ccv::kLatHop;
   unsigned ack_bound = ccv::prov::kDecKillAckBound;  ///< provisional: CCV_DEC_KILL_ACK_BOUND, from kill_valid
   unsigned warp_max = ccv::prov::kDecqWarpMax;  ///< provisional: D11 (6), when FET has not borrowed
+  /// The instructions each tier-1 slot offers a cycle: its first `heads`
+  /// unselected at the cycle's start, the bypass's counted (a flagged pair
+  /// that goes is one). Two by D14 (1) (the RTL's DEC_NHS, dec_sel.svh);
+  /// CCV_DEC_HEADS is an experiment knob (six offers every one the output
+  /// slots could take).
+  unsigned heads = 2;
+  /// The selection's form (D14 (3)): 0, X2's walk on this cycle's view
+  /// (D13); 1, (c1): each slot's maps made a cycle early, so a bypass
+  /// instruction is offered the cycle after its write (take to send 4), a
+  /// crack's remainder waits a cycle after a part placement, and a lane
+  /// counts as credited only if its counter covers a send this cycle too;
+  /// 2, (c1) with the remainder's relief (offered when its slot holds the
+  /// pointer). CCV_DEC_C1 = 0, 1 or relief. The default is the RTL's form,
+  /// (c1) with fix (2) (c1 = 1, c1_parts = 15; DEC rev 101, FA rev 260 on
+  /// EI-53): c1 = 0 is an experiment setting only, never a reported figure.
+  unsigned c1 = 1;
+  /// (c1)'s rules apart, for measurement: 1 the conservative credit, 2 the
+  /// remainder's wait, 4 the bypass's; all three by default. 8: the
+  /// remainder waits two cycles (the head state a cycle late), with 2.
+  unsigned c1_parts = 15;
+  /// The walk's reach (D15 rev 76, EI-30): 0, the full walk (p to p+3);
+  /// 2 (b2), the slot three after the pointer is offered only when the
+  /// other three offer nothing, from the walk's start; 1 (b1), it is never
+  /// offered (measured only, to price b2); 3 (beta, DEC rev 80 (4)), the
+  /// walk is capped at two slots a cycle: the slots two and three after the
+  /// pointer are never walked (a flagged pair still goes before the walk).
+  /// Round-robin only. CCV_DEC_WALK = b1, b2 or beta.
+  unsigned walk = 0;
 };
 
 /// Coverage bins and the counts the tests read.
@@ -158,6 +190,13 @@ struct Stats {
   unsigned max_warp_uops = 0;     ///< the largest per-warp held uop count seen
   uint64_t warp_borrow = 0;       ///< cycles a warp held past the share on a borrow
   unsigned max_ack = 0;           ///< the longest kill_valid to ack
+  uint64_t c1_bypass_defer = 0;   ///< (c1): an instruction a head would have offered at its write
+  uint64_t c1_rem_defer = 0;      ///< (c1): a crack's remainder deferred a cycle
+  uint64_t p3_lane0 = 0;          ///< b2: p+3 sends, the other three empty, from lane 0
+  uint64_t p3_withheld = 0;       ///< b2: p+3 withheld while another slot offers and lanes stay credited
+  uint64_t beta_withheld = 0;     ///< beta: p+2 or p+3 had a head, unwalked, with lanes credited
+  uint64_t c1_rem2 = 0;           ///< (c1) bit 8: a remainder offered at its first cycle, three after its part placement (EI-27 (2))
+  uint64_t c1_cred_held = 0;      ///< (c1): a lane the view credits that the conservative form withholds
 };
 
 class Core {
@@ -169,6 +208,7 @@ public:
   /// Failures of the model's own assertions, as text; empty while it holds.
   const std::vector<std::string> &failures() const { return fails_; }
   const Stats &stats() const { return st_; }
+  const Config &config() const { return cfg_; }
   unsigned pointer() const { return ptr_; }
   /// Nothing held: receiver, buffers and E empty.
   bool idle() const;
@@ -186,6 +226,7 @@ private:
     unsigned sent = 0;    ///< uops gone out of E
     uint64_t landed = 0;
     uint64_t decoded = 0;
+    uint64_t part = ~uint64_t(0);  ///< (c1): the cycle of its last part placement
   };
 
   void fail(const char *fmt, ...);
@@ -205,6 +246,9 @@ private:
   std::array<unsigned, kIn> occ_{};             ///< each fet_dec slot's credits out
   std::array<unsigned, kTier1> warp_{};           ///< each tier-1 slot's warp
   unsigned ptr_ = 0;
+  /// (c1)'s bypass rule is on: an instruction is offered the cycle after its write.
+  bool c1Bypass() const { return cfg_.c1 && (cfg_.c1_parts & 4) && brk != "c1-bypass"; }
+  std::array<unsigned, kOut> cv1_{};   ///< (c1): last cycle's view, its counters less its sends
   /// The pair-wait flag on each tier-1 slot (D12 (5)): its pair, and since when.
   struct Flag { bool on = false; uint64_t tag = 0, since = 0; };
   std::array<Flag, kTier1> flag_{};

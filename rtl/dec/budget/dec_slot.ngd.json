@@ -1,0 +1,77 @@
+{
+  "module": "dec_slot",
+  "ports": {
+    "hd_cd02h": {
+      "required": 20.0,
+      "by": "EI (FA's D15 (1), DEC tab rev 72)",
+      "date": "2026-12-19",
+      "why": "D15 (1): each offered head's entry leaves at X2 for dec_emit's head flop, and a head not yet in the queue is X1's, built by dec_x from X1's register: dec_x alone measures 14.2 NGD and through the heads' mux 15.2 (ABC, no fanout term; 17.4 in the unit with it), so it leaves by 20. dec_emit takes it straight into a flop (hd_cd03h, 0.0), so the connection is within 20 of the 25."
+    },
+    "hw_cd02h": {
+      "required": 11.0,
+      "by": "EI (FA's D15 (3), DEC tab rev 72)",
+      "date": "2026-12-19",
+      "why": "D15 (3): each offered head's warp_id alone, for dec_emit's kill marking, apart from hd's 20: the queue's entry at rdi or X1's warp through the heads' mux, 9.7 NGD in the unit, so it leaves by 11; dec_emit looks the mask up by it into the killed bit (12.0), 23 in all."
+    },
+    "sl_cc_cd01h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the credit view (D11 (7), (c1)): dec_emit's flops (cc_cd01h, 0.0 out; dec_emit.ngd.json), and each dec_slot's candidates and composition read it (24.6 NGD measured), 24.6 in all, so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_ptr_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the selection's pointer: dec_emit's flop (0.0 out), into each dec_slot's copy of the selection (19.0 measured), so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_flag_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the flags: dec_emit's flops (0.0 out), into each dec_slot's copy of the selection (16.9 measured), so the connection is within the 25 from dec_emit's flop."
+    },
+    "sl_older_cd02h": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-20",
+      "why": "D13 (6): the flags' ages: dec_emit's flops (0.0 out), into each dec_slot's copy of the selection (16.3 measured), so the connection is within the 25 from dec_emit's flop."
+    },
+    "sm_cd02h": {
+      "required": 0.0,
+      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "date": "2026-12-20",
+      "why": "DEC rev 77 (i): the four candidate maps leave straight from their flops (cmp), so each receiver (the other dec_slots, dec_emit) may spend the 25 from the port selecting one with its own copies of this slot's pop and flag."
+    },
+    "smn_cd02h": {
+      "required": 0.0,
+      "by": "EI (FA's DEC rev 80 (3), EI-35)",
+      "date": "2026-12-20",
+      "why": "DEC rev 80 (3): whether this slot offers none, DEC_NSN kept copies, each its own flop (smf, loaded with ptp's and the clear's next value), straight out; each receiver applies one copy to a quarter of the map it selects, so it may spend the 25 from the port."
+    },
+    "sl_sm_cd02h": {
+      "arrival": 0.0,
+      "by": "EI (FA's DEC rev 77 (i), EI-33)",
+      "date": "2026-12-20",
+      "why": "DEC rev 77 (i): each other slot's four candidate maps, straight from that dec_slot's flops (0.0 out), selected here by this module's own copies of its pop and flag, then this module's selection copy, so the connection is within the 25 from the sender's flops."
+    },
+    "sl_smn_cd02h": {
+      "arrival": 0.0,
+      "by": "EI (FA's DEC rev 80 (3), EI-35)",
+      "date": "2026-12-20",
+      "why": "DEC rev 80 (3): each other slot's none, its DEC_NSN copies straight from that dec_slot's flops (0.0 out), each over a quarter of the map selected here, so the connection is within the 25 from the sender's flops."
+    },
+    "kvq": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-21",
+      "why": "DEC rev 92 (2) (FA rev 178, re:EI-44): ccv_dec's kill_valid flop, kv_q, written every cycle, a kept copy for each child: a flop (0.0 out) and a wire, so this module's own flop of it (kc) and the kill terms of its other flops' D take the 25."
+    },
+    "kmq": {
+      "arrival": 0.0,
+      "by": "EI",
+      "date": "2026-12-21",
+      "why": "DEC rev 92 (2): ccv_dec's kill mask flop, loaded under kv_q and held to the next kill, a kept copy for each child: a flop (0.0 out) and a wire, data for the held mask and the kill marking."
+    }
+  }
+}

@@ -87,10 +87,12 @@ void Core::emit(uint64_t t, Out &out, std::array<unsigned, kOut> &sent_now) {
       continue;
     }
     if (it->sent == 0) {
-      if (t < it->landed + kTakeToSend)
+      // (c1)'s bypass rule offers an instruction the cycle after its write.
+      const unsigned tts = kTakeToSend + (c1Bypass() ? 1 : 0);
+      if (t < it->landed + tts)
         fail("dec: instruction %llu goes out %llu cycles after landing (D13 (12): %u)",
-             (unsigned long long)s.tag, (unsigned long long)(t - it->landed), kTakeToSend);
-      if (t == it->landed + kTakeToSend) ++st_.bypass;
+             (unsigned long long)s.tag, (unsigned long long)(t - it->landed), tts);
+      if (t == it->landed + tts) ++st_.bypass;
     }
     ++it->sent;
     out.sends.push_back(s);
@@ -144,6 +146,15 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   for (unsigned s = 0; s != kOut; ++s) {
     const unsigned spent = brk == "no-credit-view" ? 0 : sent_now[s];
     cred[s] = in.cred[s] > spent;
+    if (cfg_.c1 && (cfg_.c1_parts & 1) && brk != "c1-cred") {
+      // (c1): the maps were made a cycle ago, from that cycle's view, and
+      // a lane counts only if its counter also covers a send this cycle; a
+      // credit is never assumed to return (D14 (3)).
+      const bool c = cv1_[s] >= 2;
+      st_.c1_cred_held += cred[s] && !c;
+      cred[s] = c;
+    }
+    cv1_[s] = in.cv1 ? ((*in.cv1)[s] ? 2u : 0u) : in.cred[s] > spent ? in.cred[s] - spent : 0;
     ncred += cred[s];
   }
   const unsigned ncred0 = ncred;
@@ -167,8 +178,23 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
       return ha->landed < hb->landed;
     });
 
-  std::array<bool, kTier1> head{}, sent{};
-  for (unsigned k = 0; k != kTier1; ++k) head[k] = headOf(k) != nullptr;
+  std::array<bool, kTier1> head{}, sent{}, rem{};
+  for (unsigned k = 0; k != kTier1; ++k) {
+    const Entry *h = headOf(k);
+    head[k] = h != nullptr;
+    // (c1): a crack's remainder waits the cycle after a part placement,
+    // unless (the relief) its slot holds the pointer; with c1_parts bit 8
+    // (the head state a cycle late), two cycles.
+    const bool late = (cfg_.c1_parts & 8) && brk != "c1-rem1";
+    if (h && cfg_.c1 && (cfg_.c1_parts & 2) && brk != "c1-rem" && h->sel > 0 &&
+        (h->part + 1 == t || (late && h->part + 2 == t)) && !(cfg_.c1 == 2 && k == ptr_)) {
+      rem[k] = true;
+      head[k] = false;
+      ++st_.c1_rem_defer;
+    } else if (h && cfg_.c1 && (cfg_.c1_parts & 8) && h->sel > 0 && h->part + 3 == t) {
+      ++st_.c1_rem2;   // EI-27 (2)'s bin: offered once its two cycles' wait is over
+    }
+  }
   unsigned pos = 0;
   auto nextCred = [&](unsigned from) -> int {
     for (unsigned s = from; s < kOut; ++s)
@@ -218,6 +244,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
   std::stable_sort(flagged.begin(), flagged.end(),
                    [&](unsigned a, unsigned b) { return flag_[a].since < flag_[b].since; });
   bool hold = false;
+  std::array<const Entry *, kTier1> fpair{};   // the flagged pair that went
   for (unsigned k : flagged) {
     const int a = nextPair(pos);
     if (a < 0) { hold = true; break; }
@@ -225,6 +252,7 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
     place(*e, unsigned(a));
     place(*e, unsigned(a) + 1);
     sent[k] = true;
+    fpair[k] = e;
     flag_[k].on = false;
   }
   if (hold) {
@@ -233,9 +261,32 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
       if (head[k] && !flag_[k].on) { ++st_.singles_held; break; }
   }
 
-  for (unsigned k : order) {
+  // The walk's reach (D15 rev 76, EI-30): under b2 the slot three after
+  // the pointer is offered only when the other three offer nothing (their
+  // maps the identity), from the walk's start: lane 0, or past the flagged
+  // pairs that went; under b1 never. Breaks: b2-p3 offers it always,
+  // b2-never withholds it always (b1 under b2's name).
+  const bool reach = cfg_.walk && cfg_.sel == Sel::RR && kTier1 == 4;
+  const bool others = head[order[0]] || head[order[1]] || head[order[2]];
+  std::array<bool, kTier1> walked{};   // the walk placed a uop of order[i]
+  for (unsigned i = 0; i != kTier1; ++i) {
+    const unsigned k = order[i];
     if (hold) break;
+    if (rem[k]) continue;
+    if (reach && cfg_.walk == 3 && i >= 2 && brk != "beta-p2") {
+      if (head[k] && ncred > 0) ++st_.beta_withheld;
+      continue;
+    }
+    if (reach && i == 3 && head[k] && (cfg_.walk == 1 || others || brk == "b2-never") &&
+        brk != "b2-p3") {
+      if (others && ncred > 0) ++st_.p3_withheld;
+      continue;
+    }
+    const size_t walk0 = e_.size();
+    unsigned offered = 0;           // the slot's heads at the cycle's start, so far
     for (Entry &e : buf_[k]) {
+      if (e.sel == e.sh.n && &e != fpair[k]) continue;
+      if (offered++ == cfg_.heads) break;
       if (e.sel == e.sh.n) continue;
       if (e.sh.pair && e.sel == 0 && brk != "split-pair") {
         // A pair that is not offered first waits for its turn without a flag.
@@ -259,12 +310,27 @@ void Core::select(uint64_t t, const In &in, const std::array<unsigned, kOut> &se
         sent[k] = true;
       }
       if (e.sel < e.sh.n) {
+        if (e.sel > before) e.part = t;
         if (e.sel > before && before == 0) ++st_.crack_split;
         break;
       }
     }
+    walked[i] = e_.size() > walk0;
   }
 
+  // beta's assertion: the walk places nothing from p+2 or p+3.
+  if (reach && cfg_.walk == 3 && (walked[2] || walked[3]))
+    fail("dec: tier-1 slot %u (two or three after the pointer) walked under beta (DEC rev 80 (4))",
+         walked[2] ? order[2] : order[3]);
+  // b2's assertion: p+3 sends only when the other three send nothing.
+  if (reach && cfg_.walk != 3 && walked[3]) {
+    if (sent[order[0]] || sent[order[1]] || sent[order[2]])
+      fail("dec: tier-1 slot %u (three after the pointer) sends beside another slot (D15 rev 76, b%u)",
+           order[3], cfg_.walk);
+    else if (!others && pos > 0 && !fpair[order[0]] && !fpair[order[1]] && !fpair[order[2]] &&
+             !fpair[order[3]])
+      ++st_.p3_lane0;
+  }
   bool any = false;
   for (unsigned k = 0; k != kTier1; ++k) any |= sent[k];
   for (unsigned k = 0; k != kTier1; ++k) {
@@ -327,6 +393,12 @@ void Core::receive(uint64_t t, const In &in, Out &out) {
 Out Core::cycle(uint64_t t, const In &in) {
   Out out;
   ++st_.cycles;
+  // The pointer's step (D11 (5) as DEC rev 98 amends it): one tier-1 slot
+  // on a cycle some tier-1 slot's buffer holds an entry at the cycle's
+  // start (dec_slot's held count, ne), held otherwise. DEC's clock sleeps
+  // only when none does, so the RTL's pointer stays this one through it.
+  bool occupied = false;
+  for (const auto &b : buf_) occupied |= !b.empty();
 
   for (const Arrival &a : late_) release(a, out);
   late_.clear();
@@ -356,7 +428,7 @@ Out Core::cycle(uint64_t t, const In &in) {
   std::array<unsigned, kOut> sent_now{};
   emit(t, out, sent_now);
   decode(t);
-  if (brk == "no-bypass") {
+  if (brk == "no-bypass" || c1Bypass()) {
     // X selects only from what the buffer held at the cycle's start: the
     // new entries wait a cycle.
     std::array<std::deque<Entry>, kTier1> fresh;
@@ -365,6 +437,12 @@ Out Core::cycle(uint64_t t, const In &in) {
         fresh[k].push_front(buf_[k].back());
         buf_[k].pop_back();
       }
+    for (unsigned k = 0; k != kTier1; ++k) {
+      // An instruction its slot's heads would have offered at its write.
+      unsigned left = 0;
+      for (const Entry &e : buf_[k]) left += e.sel < e.sh.n;
+      for (std::size_t i = 0; i < fresh[k].size() && left + i < cfg_.heads; ++i) ++st_.c1_bypass_defer;
+    }
     select(t, in, sent_now);
     for (unsigned k = 0; k != kTier1; ++k)
       for (Entry &e : fresh[k]) buf_[k].push_back(e);
@@ -409,7 +487,7 @@ Out Core::cycle(uint64_t t, const In &in) {
     }
   }
 
-  ptr_ = (ptr_ + 1) % kTier1;
+  if (occupied || brk == "free-pointer") ptr_ = (ptr_ + 1) % kTier1;
   return out;
 }
 

@@ -1,0 +1,8 @@
+{
+  "_comment": "rtl/ngd-ratchet.json's entries for rtl/dec/ (Daniel, 2026-12-25): the rules are in rtl/ngd-ratchet.json's _comment and tools/ccv_budget.py",
+  "interim": {
+    "dec_slot": {
+      "NGD-3 sl_sm_cd02h": 25.05
+    }
+  }
+}

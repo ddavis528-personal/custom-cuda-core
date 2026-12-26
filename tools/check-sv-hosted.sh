@@ -257,6 +257,33 @@ else
   bad "slot_guar level hold: the same KERNEL line" "differ, unclean or uncaught:$diffs"
 fi
 
+# -- DEC's remainder two cycles on, both hosts (FA rev 259 on EI-52) ---------
+# DEC's model (CCV_DEC_IMPL=model) in its RTL's form, (c1) with the head
+# state a cycle late (CCV_DEC_C1=1, CCV_DEC_C1_PARTS=15; D15 rev 75,
+# EI-27 (2)), with lanes L and up uncredited (CCV_DEC_LANES, EI-28's
+# withheld credits). remtwo's chwidth.multi of 16 and its pred memops of 4
+# crack wider than L = 6 and L = 3, and DEC's end-of-run check (atEnd,
+# sim/dec/dec_block.cpp) holds each to k = ceil(n/L) placements three cycles
+# apart, each but the last filling L lanes, 3k - 2 cycles first to last,
+# and c1_rem2 to the k - 1 remainders. Both hosts must give the same
+# KERNEL line, clean; the control CCV_DEC_BREAK=c1-rem1 (the one-cycle
+# wait, 2k - 1) must fail on both, with the same line. EI's section.
+diffs=""
+for spec in 6 3 6:c1-rem1 3:c1-rem1; do
+  IFS=: read -r L brk <<<"$spec"
+  a=$(CCV_DEC_IMPL=model CCV_DEC_C1=1 CCV_DEC_C1_PARTS=15 CCV_DEC_LANES=$L CCV_DEC_BREAK=$brk cpp remtwo | grep -E '^(KERNEL|COVER) ')
+  s=$(CCV_DEC_IMPL=model CCV_DEC_C1=1 CCV_DEC_C1_PARTS=15 CCV_DEC_LANES=$L CCV_DEC_BREAK=$brk svh remtwo | grep -E '^(KERNEL|COVER) ')
+  cf=$(grep '^KERNEL' <<<"$s" | tr ' ' '\n' | sed -n 's/^check_failures=//p')
+  clean=$(grep '^KERNEL' <<<"$s" | grep -c ' finished=1 .* gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 .*violations=0$')
+  if [ -n "$brk" ]; then ok=$([ "${cf:-0}" -gt 0 ] && echo 1); else ok=$([ "${cf:-1}" = 0 ] && [ "$clean" = 1 ] && echo 1); fi
+  [ -n "$a" ] && [ "$a" = "$s" ] && [ "$ok" = 1 ] || diffs="$diffs L=$spec"
+done
+if [ -z "$diffs" ]; then
+  say "DEC remainder at 3k - 2: the same KERNEL line" "PASS (remtwo at L = 6, 3 clean; c1-rem1 fails on both)"
+else
+  bad "DEC remainder at 3k - 2: the same KERNEL line" "differ, unclean or uncaught:$diffs"
+fi
+
 # -- the machine check, both hosts (AR 370) -----------------------------------
 # DCU's injected uncorrectable errors (CCV_DCU_UE_INJECT=1): swap recovers a
 # clean line under every MIU and DCU (MI-14; vadd recovers none under the MIU

@@ -63,6 +63,59 @@ function automatic logic [3:0] dec_nth_bit(input logic [15:0] m, input logic [3:
   dec_nth_bit = b;
 endfunction
 
+// The sorted index list (D15 (2)), made across X1 and X2. X1 registers
+// dec_lst_c of the raw mask field beside ccv_op_dec: the set bits of the
+// nibbles below nibbles 1, 2 and 3 (nibble 0's [2:0], 0-1's [6:3], 0-2's
+// [10:7]), the sums made at X1 so X2 adds no counts. X2 finishes the list
+// with dec_lst beside dec_x: a set bit i's rank is the set bits of the
+// nibbles below its own plus those below it in its nibble, and the list's
+// entry at that rank is i. m is CHWIDTH_MULTI's register mask field, p a
+// predicate transfer's mask field; cw (attr.chw == 2) says which the
+// entry's mask is. An entry of another kind carries a list E never reads.
+function automatic logic [10:0] dec_lst_c(input logic [15:0] m);
+  logic [2:0] n0, n1, n2;
+  n0 = 3'($countones(m[3:0]));
+  n1 = 3'($countones(m[7:4]));
+  n2 = 3'($countones(m[11:8]));
+  dec_lst_c = {4'(n0) + 4'(n1) + 4'(n2), 4'(n0) + 4'(n1), n0};
+endfunction
+
+function automatic logic [63:0] dec_lst(input logic [15:0] m, input logic [3:0] p,
+                                        input logic [10:0] c, input logic cw);
+  logic [63:0] lm, lp;
+  logic [3:0] b, rk;
+  logic [1:0] lo;
+  lm = '0;
+  lp = '0;
+  for (int i = 0; i < 16; i++) begin
+    b = (i < 4) ? 4'd0 : (i < 8) ? {1'b0, c[2:0]} : (i < 12) ? c[6:3] : c[10:7];
+    lo = '0;
+    for (int j = (i / 4) * 4; j < i; j++) lo = lo + 2'(m[j]);
+    rk = b + 4'(lo);
+    for (int k = 0; k < 16; k++)
+      if (m[i] && rk == 4'(k)) lm[4*k +: 4] = lm[4*k +: 4] | 4'(i);
+  end
+  for (int i = 0; i < 4; i++) begin
+    lo = '0;
+    for (int j = 0; j < i; j++) lo = lo + 2'(p[j]);
+    for (int k = 0; k < 4; k++)
+      if (p[i] && lo == 2'(k)) lp[4*k +: 4] = lp[4*k +: 4] | 4'(i);
+  end
+  dec_lst = cw ? lm : lp;
+endfunction
+
+// The list against the mask, for the assertions only: entry k is the k-th
+// set bit for every k below the mask's popcount.
+function automatic logic dec_lst_ok(input dec_entry_t e);
+  logic ok;
+  ok = 1'b1;
+  if (e.kind == DEC_DK_CHWM || e.kind == DEC_DK_PX)
+    for (int k = 0; k < 16; k++)
+      if (5'(k) < 5'($countones(e.mask)) && e.lst[4*k +: 4] != dec_nth_bit(e.mask, 4'(k)))
+        ok = 1'b0;
+  dec_lst_ok = ok;
+endfunction
+
 // An entry's n against its crack, for the assertion only: the uops a
 // legal word's crack makes (buildUops), which X1's ccv_op_slots count must
 // equal (D13 (12) rev 68). A fault's n is FET's charge, unchecked here.
@@ -229,9 +282,10 @@ function automatic ccv_dec_ooe_uop_t dec_uop_of(input dec_entry_t e, input logic
   ccv_dec_ooe_uop_t v;
   logic [$bits(v.sched_attr)-1:0] sa;
   logic [3:0] r;
+  logic [4:0] lo;
   v = e.u;
   sa = e.u.sched_attr;
-  r = dec_nth_bit(e.mask, k);
+  r = e.lst[4*k +: 4];                     // the k-th set bit (D15 (2))
   case (e.kind)
     DEC_DK_CHWM: begin
       // A chwidth per register, ascending; the hold on the last only.
@@ -272,7 +326,10 @@ function automatic ccv_dec_ooe_uop_t dec_uop_of(input dec_entry_t e, input logic
     end
     DEC_DK_PX: begin
       // A uop per predicate of the mask, ascending, at disp + 4p (TI-36).
-      v.imm = e.u.imm + 32'({r, 2'b00});
+      // p < 4, so the add is split (D15 (2)): imm[3:0] + 4p, whose carry
+      // picks imm[31:4] or its increment, made beside the list's mux.
+      lo = {1'b0, e.u.imm[3:0]} + {1'b0, r[1:0], 2'b00};
+      v.imm = {lo[4] ? e.u.imm[31:4] + 28'd1 : e.u.imm[31:4], lo[3:0]};
       if (e.mask == '0) begin
         v.pred_we = 1'b0;
         v.pred_use = '0;

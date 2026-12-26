@@ -42,6 +42,7 @@ typedef struct packed {
   ccv_dec_ooe_uop_t u;     // the uop every sibling shares
   logic [2:0] kind;        // DEC_DK_*
   logic [DEC_W_N-1:0] n;       // uops
+  logic [63:0] lst;        // CHWM and PX: the mask's set bits' indices, ascending, k at [4k +: 4] (D15 (2))
   logic [15:0] mask;       // CHWM: the register mask; PX: the predicate mask, [3:0]
   logic [3:0] gs3;         // CAS: rs_swap, the second's src_arch[3:0]
 } dec_entry_t;

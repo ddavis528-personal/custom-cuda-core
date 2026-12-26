@@ -18,8 +18,8 @@
 #        sim/dec/run-tests.sh --decode <test>   the same for one decoder test
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-DEC_MIN_TESTS=14
-DEC_MIN_CONTROLS=14
+DEC_MIN_TESTS=15
+DEC_MIN_CONTROLS=16
 DEC_MIN_DECODE_TESTS=4
 DEC_MIN_DECODE_CONTROLS=5
 out="${CCV_BUILD:-build}/dec"
