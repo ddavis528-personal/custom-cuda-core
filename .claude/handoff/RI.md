@@ -68,7 +68,11 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   encode on gate-scratch/RI-ibyp before oi-ibyp lands (model: age - kBypInt; RTL: drop hint mux in the select,
   keep hint for the young floor; lanes_tb expected slot + bypclass control to match). TI-1014 answered by RI-143.
   RA 287 may retire dp2's own latency at LAT 8: RI-141 holds.
-- Next row RI-145; RI tab rev 196.
+- RI-145 (rev 197), WAITING on RA: single-origin encode READY at cd5ecda99 on gate-scratch/RI-ibyp-one (local
+  branch ri-ibyp-one in /home/user/ri-ibyp, over 4d1a41a62); matches TI's d361ad4a7 (gate-scratch/TI-ibyp-one).
+  TI-1017: the per-class origin fails lnorm1 and rope (ambiguous selects). All RCU checks pass; rcu_lanes 24297 cells.
+  If RA rules single origin, OI merges cd5ecda99 in place of 4d1a41a62. Notified RA, TI, OI.
+- Next row RI-146; RI tab rev 197.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
