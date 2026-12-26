@@ -630,6 +630,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - CP-130 (CP rev 206; notice only, row not read): loop rotation does not
   apply to these benches; merged conditions left to FI's cycles; no
   release; next PF-73 (2) unless FA asks for twins.
+- DANIEL 12-26 (DA rev 172, .168555): "Approve 24 checkpoints with jumps on
+  the spare ids. We'll wait on adding the cycle in LANE until we have real
+  synthesis results to confirm the gate counts". AR 632 (.1023353, rev
+  648; FA, RA notified). WATCH FA's TI rows; LI's E1-E3 synthesis -> Daniel
+  with OI's price. Still open with Daniel: 12 KB rung; prod floor (a)/(b).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

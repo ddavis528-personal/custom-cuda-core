@@ -3305,6 +3305,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   For Daniel. CP finds loop rotation does not apply to these benches
   (CP-130), so fix (b) drops out; merged branch conditions, which trade
   controls for issue groups, are left to FI's cycle weight.
+- **24 checkpoints approved** (DA rev 172, Daniel in AR's session; AR
+  632): 6 a slot, jumps on the 2 spare ids with no storage. FA raises the
+  TI rows and amends F15 (5); FI makes it the model's default.
 - **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
   inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
   exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
