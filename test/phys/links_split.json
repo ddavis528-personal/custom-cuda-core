@@ -4,9 +4,9 @@
   ],
   "hard_reuse": ["lane"],
   "no_flop": [
-    {"block": ["fet", "dec", "ooe", "lane", "miu", "spm", "dcu", "mlc", "rau", "syu", "cru", "exb"],
+    {"block": ["fet", "dec", "ooe", "lane", "miu", "spm", "dcu", "mlc", "rau", "cru", "exb"],
      "channels": "all",
-     "why": "The design's own list (params/links.json): every block but rcu is a DPI host or stub, so its ends are no-flop and the split's stages alone are repeated, as in the design."},
+     "why": "The design's own list (params/links.json): every block but rcu, pca and syu is a DPI host or stub, so its ends are no-flop and the split's stages alone are repeated, as in the design."},
     {"block": "pca",
      "channels": ["fet_pca_mig", "pca_cru_err", "pca_fet_mig", "pca_rau_mig_done", "pca_rcu_mig",
                   "rau_pca_mig", "rcu_pca_mig"],
@@ -14,7 +14,10 @@
     {"block": "rcu",
      "channels": ["lane_rcu_res", "ooe_rcu_issue", "ooe_rcu_map", "pca_rcu_mig", "rau_rcu_mig",
                   "rcu_lane_ops", "rcu_miu_addr", "rcu_ooe_done", "rcu_pca_mig"],
-     "why": "The design's own rcu entry (params/links.json): ccv_rcu's top is RTL since RI-33, so \"all\" is refused (tools/ccv_links.py) and its no-flop ends are named; miu_rcu_data takes the boundary flop, as in the design."}
+     "why": "The design's own rcu entry (params/links.json): ccv_rcu's top is RTL since RI-33, so \"all\" is refused (tools/ccv_links.py) and its no-flop ends are named; miu_rcu_data takes the boundary flop, as in the design."},
+    {"block": "syu",
+     "channels": ["syu_cru_wait", "syu_fet_rel", "syu_ooe_rel", "syu_rau_ready"],
+     "why": "The design's own syu entry (params/links.json): ccv_syu's top is RTL (SA-31), so \"all\" is refused; its four sending ends are named and its two receiving ends, ooe_syu_bar and rau_syu_alloc, take the boundary flop, as in the design."}
   ],
   "links": [
     {"channel": "fet_dec_instr", "route": "src:1 > dst:1", "why": "split between both ends"},

@@ -472,9 +472,21 @@ module syu_front #(
   logic m_cfcr_cb00h;
   assign m_cfcr_cb00h = cfcr_cb00h;
 `endif
+`ifdef CCV_MUT_FRONT_CFCRHOLD
+  // mutant: the landed credit held a cycle too long, so the cycle after it
+  // lands it is counted again on top of cfree's own count, an over-count
+  // (the cfcr loop's control; SA, re:SI-35)
+  logic m_cfcrd_cb01h, m_cfcrd_en_cb00h;
+  assign m_cfcrd_en_cb00h = 1'b1;
+  always_ff @(posedge syu_core_clk) if (m_cfcrd_en_cb00h) m_cfcrd_cb01h <= cfcr_cb00h;
+  assign cfok_cb01h = !cfree_cb00h[FW-1] &&
+                      (((m_cfcr_cb00h || m_cfcrd_cb01h) && !cfr_cb01h) ||
+                       ((cfr_cb01h && !(m_cfcr_cb00h || m_cfcrd_cb01h)) ? (|cfree_cb00h[FW-2:1]) : (|cfree_cb00h[FW-2:0])));
+`else
   assign cfok_cb01h = !cfree_cb00h[FW-1] &&
                       ((m_cfcr_cb00h && !cfr_cb01h) ||
                        ((cfr_cb01h && !m_cfcr_cb00h) ? (|cfree_cb00h[FW-2:1]) : (|cfree_cb00h[FW-2:0])));
+`endif
 
   // Each report's tests: cruNeeds, the check hold (P7), the drop, the
   // look-ahead an exit or n = 0 init sets, the kinds that change a context,

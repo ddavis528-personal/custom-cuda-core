@@ -61,17 +61,17 @@
 # rows decided in K and K+1 depends on PCA's restore timing (under PI's
 # option A the model's finds none, the stub's does; before it, the
 # reverse), so the pair keeps the control live across that change (PI-17).
-# Under RAU's A' + B2d timing neither does, so atomkill_at1320 places a
+# Under RAU's A' + B2d timing neither does, so atomkill_at280 places a
 # demotion that does (WI-135); the two natural runs stay for the dead-row check.
 # A kill's pairing credits (the dm1530 finding): the same kill with a
-# demotion of the killed warp placed by CCV_RAU_DEMOTE. atomkill_at1528 has
-# the pair's map queued at the kill (dropped at K+1, mq_kd), atomkill_at1530
+# demotion of the killed warp placed by CCV_RAU_DEMOTE. atomkill_at488 has
+# the pair's map queued at the kill (dropped at K+1, mq_kd), atomkill_at490
 # lands the map after it (dropped a cycle on, mq_ld): each drop is counted
 # (mkc) and released a cycle later; control kd-early (the model owes them a
-# cycle early, as it did) must diverge. atomkill_at1556 has the pair picked
+# cycle early, as it did) must diverge. atomkill_at516 has the pair picked
 # before the kill, so it launches in K (dlp) and returns its credits as a
 # launch; control kpick-drop (the kill drops the pick in K) must diverge.
-# It runs under MIU's stub, where at:1556 is tuned (1554 before WI-135): the MIU model (the
+# It runs under MIU's stub, where at:516 is tuned (514 before WI-135): the MIU model (the
 # default since the makeMiu flip, MA-75) moves the UE and the kill, so the
 # pair is no longer picked at K and the control went uncaught there.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
@@ -128,17 +128,20 @@ raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=
   atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
   atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub
   # kill-k-stop placed (WI-135, RI-135): RAU's A' + B2d timing moved the natural
-  # kill off rows decided in K and K+1 in both runs above; a demotion at 1320
-  # puts them there under PCA's model (its stub's twin at 1320 does not).
-  atomkill_at1320:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1320
+  # kill off rows decided in K and K+1 in both runs above; a demotion at 280
+  # puts them there under PCA's model (its stub's twin at 280 does not).
+  # CCV_RAU_DEMOTE=at: counts from the first launch (cycle 1040 under RAU's
+  # model; WI-138, re:PI-38), as the stub's does: these five were 1320, 1484,
+  # 1528, 1530 and 1556 when the model counted from reset.
+  atomkill_at280:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:280
   # kpick-drop under MIU's model, the default since the makeMiu flip (SW-16,
   # RI-121): the kill lands at 1577 with a restore pair picked before it,
-  # which launches in K; atomkill_at1556 finds no pick there (1482 and 1554
+  # which launches in K; atomkill_at516 finds no pick there (442 and 514
   # before RAU's A' + B2d timing, WI-135).
-  atomkill_at1484:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1484
-  atomkill_at1528:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1528
-  atomkill_at1530:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:1530
-  atomkill_at1556:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_MIU_IMPL=stub,CCV_RAU_DEMOTE=at:1556
+  atomkill_at444:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:444
+  atomkill_at488:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:488
+  atomkill_at490:atomkill:kd-early:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_RAU_DEMOTE=at:490
+  atomkill_at516:atomkill:kpick-drop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_MIU_IMPL=stub,CCV_RAU_DEMOTE=at:516
 
   wait_aux:wait:wait-aux-zero: wait_bm:wait:wait-bm-zero:)
 if [ $# -eq 0 ]; then

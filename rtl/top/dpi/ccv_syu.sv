@@ -20,6 +20,7 @@
 /* verilator lint_off UNUSEDSIGNAL */
 module ccv_syu (
   `include "ccv_syu_ports.svh"
+  `include "ccv_syu_bist_ports.svh"
 );
   // The block's clock gate: ctech ICG, sleep policy, wake path. Tied
   // never to close -- cg_override -- until the block has idle logic;

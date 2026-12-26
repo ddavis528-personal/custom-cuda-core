@@ -1,0 +1,87 @@
+# FET F17 (7) prediction counters, per kernel (FI, re:AR-603)
+
+FI's model at 53bdfc442 plus the bins commit, CCV_FET_IMPL=model CCV_FET_BINS=1, C++ host, defaults (CCV_FET_PRED_BTFN=1, 128 I-cache sets, MIU model); 79 kernels, oracles from the pinned compiler. A kernel is clean when it finishes with no check failure and no violation. The 9 that are not clean are FI-15's order kernels; their figures wait for TI-881 before they weigh.
+
+| kernel | clean | cycles | branch_resolved | jump_resolved | mispredict_fwd | mispredict_bwd | mispredict_div | ckpt_full | ckpt_full_jump |
+|---|---|---|---|---|---|---|---|---|---|
+| addrhigh | yes | 1268 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| addrlimit | yes | 1279 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| addrneg | yes | 1266 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| atom | yes | 10050 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| atomf | yes | 5860 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| atomhold | yes | 3363 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| atomkill | yes | 12392 | 419 | 0 | 1 | 2 | 0 | 1231 | 0 |
+| bankgrp | yes | 1319 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| banklose8 | yes | 1409 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| barinitf | yes | 1270 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| borrow | yes | 1287 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| brs | yes | 1288 | 6 | 0 | 1 | 0 | 0 | 19 | 0 |
+| byp | yes | 1314 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| callret | no | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| cas | yes | 8228 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| chains | yes | 1279 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| coll | yes | 1262 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| contend | yes | 6887 | 256 | 0 | 0 | 16 | 0 | 0 | 0 |
+| div | no | 0 | 34 | 0 | 2 | 31 | 32 | 152 | 0 |
+| divchw | yes | 1304 | 1 | 0 | 1 | 0 | 1 | 0 | 0 |
+| divtail | no | 1925 | 22 | 0 | 2 | 20 | 19 | 102 | 0 |
+| divtail2 | no | 0 | 88 | 0 | 3 | 51 | 51 | 363 | 0 |
+| fence | yes | 1269 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| gather | yes | 1472 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| hit | yes | 1424 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| lanectx | yes | 1256 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| lanectx2 | yes | 1383 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| late | yes | 1374 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ldpar | yes | 1359 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| lnorm1 | no | 1790 | 14 | 5 | 3 | 5 | 3 | 8 | 0 |
+| localsp | yes | 1535 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| loop | yes | 1959 | 100 | 0 | 0 | 1 | 0 | 304 | 0 |
+| merge | yes | 1254 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| missrun | yes | 1316 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mload | yes | 1306 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mlp | yes | 1322 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| mwmiss | yes | 1699 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| narrowadd | yes | 1434 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pgcross | yes | 1367 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pguard | yes | 1274 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| plog | yes | 1254 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pmovdiv | no | 0 | 2 | 0 | 2 | 0 | 1 | 0 | 0 |
+| predkill | yes | 2433 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| predlane | yes | 2119 | 1 | 0 | 1 | 0 | 1 | 0 | 0 |
+| predmerge | yes | 2132 | 1 | 0 | 1 | 0 | 1 | 0 | 0 |
+| predspill | yes | 2160 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| predswap | yes | 2393 | 8 | 0 | 0 | 1 | 0 | 0 | 0 |
+| privwin | yes | 1388 | 2 | 0 | 1 | 0 | 1 | 0 | 0 |
+| provswap | yes | 2524 | 229 | 0 | 0 | 12 | 0 | 648 | 0 |
+| retmiss | no | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| roconst | yes | 1261 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rogated | yes | 1285 | 1 | 0 | 1 | 0 | 1 | 0 | 0 |
+| rokill | yes | 1684 | 14 | 0 | 1 | 0 | 0 | 81 | 0 |
+| rokilllane | yes | 2167 | 113 | 0 | 1 | 1 | 0 | 194 | 0 |
+| rolaunch | yes | 1259 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rolimit | yes | 1261 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| roload | yes | 1299 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| rope | yes | 2141 | 22 | 10 | 4 | 12 | 0 | 423 | 6 |
+| ropediv | no | 1960 | 9 | 1 | 1 | 1 | 1 | 150 | 0 |
+| sel | yes | 1263 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| sized | yes | 2131 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| slotform | yes | 1613 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| spinwait | no | 0 | 50 | 0 | 7 | 19 | 2 | 1029 | 0 |
+| spmbank | yes | 1369 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| spmlast | yes | 1393 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| spmrmw | yes | 1344 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| srd | yes | 1256 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| stall | yes | 1752 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| stream | yes | 4432 | 64 | 0 | 0 | 4 | 0 | 0 | 0 |
+| swap | yes | 2008 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| transp4 | yes | 2356 | 72 | 0 | 0 | 8 | 0 | 0 | 0 |
+| unal | yes | 1351 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| vadd | yes | 1371 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| vadd4 | yes | 1759 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| vadd6 | yes | 2015 | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
+| vaddslow | yes | 1746 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| wait | yes | 1326 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| waypred | yes | 1426 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| winbank | yes | 1319 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Totals: all 79: branch_resolved 1540, jump_resolved 21, mispredict_fwd 33, mispredict_bwd 184, mispredict_div 114, ckpt_full 4704, ckpt_full_jump 6. The 70 clean: 1321, 10, 13, 57, 5, 2900, 6.
