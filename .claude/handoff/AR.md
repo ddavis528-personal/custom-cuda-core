@@ -617,6 +617,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (73e1dba01): ccv_links accepts an "out" budget at a second-kind sender
   only, sum <= 24; lane_rcu_res@lane 4; 7 refusal + 1 drop control. IN's
   check-ngd and doc text still open.
+- FA rev 250 (FI rev 89; FA revs 249/250 read): 24 ckpts (6/slot) + jumps on
+  2 spare ids, no storage: cm32 -6.68% on 33c866c (-5.46% base twin); 24
+  alone -6.14%; jumps alone -1.87%. ~8,700 flops, id 2->3 bits. ASKED
+  Daniel. On yes: DA row, AR 631 to FA (FA raises TI rows,
+  CCV_FET_CKPTS 6 / IDS 8, F15 (5)), CP FYI.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

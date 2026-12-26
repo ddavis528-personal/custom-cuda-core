@@ -3292,6 +3292,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   checkpoints on 33c866c and its base twin. The 24-checkpoint question
   waits for those runs: if dropping jump checkpoints recovers most of the
   5.2%, the extra 8,700 flops may not be needed.
+- **The runs answer it: both, and 24 is most of it** (FI rev 89; FA rev
+  250). coremark32 cycles against the same build's 16 checkpoints with
+  jumps holding storage: jumps without storage alone, -0.37% on the base
+  twin and -1.87% on 33c866c; 24 checkpoints alone, -5.18% and -6.14%;
+  both, -5.46% and -6.68%. With both, 33c866c beats the base twin, so the
+  layout's +1.07% is recovered. FA recommends 6 checkpoints a slot (24 in
+  all), a 3-bit id with the 2 spare ids a slot for jumps (no storage; OOE
+  still frees by id, so OA 702's objection does not arise): about 8,700
+  flops, checkpoint_id 2 to 3 bits, ckpt_free 4 to 8 bits a slot. S1 moves
+  0.1% (FI-30). Loop rotation then gains little and ranks after PF-73 (2).
+  For Daniel.
 - **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
   inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
   exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
