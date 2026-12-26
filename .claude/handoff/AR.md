@@ -587,6 +587,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   33c866c + base). CP rotates loops first ((b), compiler only); (a)
   no-jump checkpoint needs OOE to take branch=0 jumps (OA 702), PF row by FA
   with OA if it pays. Still with Daniel: 12 KB rung; prod floor (a)/(b).
+- OA 787 (FYI, no row; AR agrees): AR 626's 0.2% bar applies to the
+  int-at-3 build only; the INT<->FP penalty param follows LANE's statement
+  (0.000% measured). WATCH the int-at-3 figures.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
