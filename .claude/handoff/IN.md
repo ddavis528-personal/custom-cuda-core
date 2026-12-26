@@ -45,14 +45,27 @@ state and TI's handover list: search it, don't read it whole).
   06245bab4 merged; its 6 new cg-waivers placed by ccv_budget --resolve,
   cross-checked) + in-handoff's budget/ commits and the waivers/ rework.
   The first gate (job ...212325-7656) was stopped unpushed when the user
-  asked for waivers/ apart from budget/. Next: merge into in-formal,
-  `ccv_budget.py --split` for the SWEEP's strays, gate-push once. On pass:
+  asked for waivers/ apart from budget/. in-formal fea4ba0e7 (951644903
+  merged; the SWEEP's rtl/syu/ccv_syu.feedback.json moved by --split);
+  job /root/ccv-logs/job-gate-push-20261225-222511-8966.log (wait task
+  bo4jjr82q). On pass:
   ff the hook checkout; IN row (IN-186) announcing rtl/<blk>/budget/
   (*.ngd.json) and rtl/<blk>/waivers/ (every override and feedback
   declaration), the index stubs, `--resolve` for a merge that conflicts
   in rtl/<name>.json and `--split` for a file beside the RTL; Needs the
   block owners (DI, MI, SI, WI, PI, OI, RI, EI, FI, LI) to merge rzr9cy
   before their next override edit; ring them; SW FYI. Then report.
+- SW-21 (task 89): CI run 51840097468 on the split workflow: gate (ngd)
+  1h39m, gate (cg) 1h45m, gate (rest) 2h47m all green; the combine job
+  failed: `parts/gate-rest/verify has no synth-cache beside it` (the rest
+  half synthesises nothing). Fixed in in-handoff (gate-combine: a cache is
+  needed only from a half that ran cg or ngd; 21 controls, 3 mutants).
+  SW-24 (SW tab rev 96) reports the same join failure on SWEEP-21's
+  release run 51841623509 (rest 4h17m there, cg 3h09m, ngd 2h39m); no
+  cache published for b4cf5a580; SW's fix (2) is the one built. Push it
+  with the gate after task 92's (merge a84ed99af into in-formal), then IN
+  row Re SW-24/SW-21 (the fix commit, rest's 4h17m headroom note), ring
+  SW; SWEEP-22's release run is the check. Optional: dispatch on rzr9cy.
 - Origin tip cef6227cf: SI-36 (CCV-L22 reads a core_clk block as its own
   statement, passes a reset stage by name; 140d237b2; RESUMED SCOPED PASS
   40/40). IN-171 written (rev 151), SI rung. Before it f0aabf5a7 (RST-2
