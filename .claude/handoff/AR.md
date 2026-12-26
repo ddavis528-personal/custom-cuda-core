@@ -594,6 +594,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   controls -42%, issue groups -1.0%). AR 628 (.1017258, rev 644; CP, FA
   notified): stays a twin, floors on natural source; FA's cycles on it
   price if-conversion; >0.2% -> CP estimates the pass.
+- RA 284 (RA rev 263; Daniel decided in RA's session, LANE tab rev 81, no
+  DA row): dp2 E2a, latency 8, fwd 5, dp2@t blocks non-dp2@t+1. AR 629
+  (.1018548, rev 645; RA, OA, TI notified): accepted; per pipe; TI params
+  CCV_LAT_LANE_DP2 = LAT_LANE+1 + fwd, max-latency sizing; synthesised NGD
+  still owed (AR 572), E2a out if it fits; OI prices, >0.2% to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
