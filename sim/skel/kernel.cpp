@@ -3921,7 +3921,8 @@ constexpr unsigned kBypOperands = ccv::prelim::kOperandsPerLane + 1;
 constexpr unsigned kBypMerge = ccv::prelim::kOperandsPerLane;
 constexpr unsigned clog2c(unsigned x) { return x <= 1 ? 0 : 1 + clog2c((x + 1) / 2); }
 /// The lane-local bypass select (A-59, TI-8): LSB first, forward, the
-/// producer's lead section, and its age less CCV_LAT_LANE_BYP.
+/// producer's lead section, and its slot: its age less its class's forward
+/// point (laneFwdPoint; RA-285).
 constexpr unsigned kBypSecBits = clog2c(kSecs);
 static_assert(ccv::prov::kWLaneBypSel == 1 + kBypSecBits + ccv::prov::kWLaneBypAge,
               "operand_byp's layout is forward, lead section, age");
@@ -3948,8 +3949,8 @@ private:
   /// channel add to CCV_LAT_LANE, not here: the slot builds them.
   static constexpr unsigned kPipe = ccv::prov::kLatLaneBase - 1 - 2 * kLatHop;
   static_assert(ccv::prov::kLatLaneBase >= 1 + 2 * kLatHop, "no room for the lane pipeline");
-  static_assert(ccv::prov::kLatLaneByp >= kPipe,
-                "a dependant at CCV_LAT_LANE_BYP would arrive before its producer's result");
+  static_assert(ccv::prov::kLatLaneByp >= kPipe && ccv::prov::kLatLaneIntByp >= kPipe,
+                "a dependant at a forward point would arrive before its producer's result");
   /// An SFU op's pipeline: CCV_LAT_SFU - CCV_LAT_LANE cycles longer, the
   /// link terms the same on both (RA's rev 95: LANE 7, SFU 12).
   static constexpr unsigned kPipeSfu = kPipe + ccv::prov::kLatSfu - ccv::prov::kLatLane;
@@ -3959,7 +3960,7 @@ private:
   /// This lane's results by arrival cycle, with the lead section of the op
   /// that held each section (-1: none): what its bypass mux can forward,
   /// kept until RCU's register file holds them (A-59).
-  struct Res { uint64_t at; std::array<int, kSecs> lead; uint32_t v; };
+  struct Res { uint64_t at; std::array<int, kSecs> lead; uint32_t v; unsigned origin; };
 
   unsigned lane_;
   std::deque<Out> q_;
@@ -3980,14 +3981,22 @@ private:
                                   ccv::prov::kWLaneBypSel);
       if (!(sel & 1u)) continue;
       const unsigned lead = (sel >> 1) & ((1u << kBypSecBits) - 1);
-      const unsigned age = (sel >> (1 + kBypSecBits)) + ccv::prov::kLatLaneByp;
+      // The slot is the age less the producer's own forward point, so each
+      // result in the history answers it at its own age.
+      const unsigned slot = sel >> (1 + kBypSecBits);
       const Res *h = nullptr;
+      unsigned named = 0;
       for (const Res &r : hist_)
-        if (r.at + age == now_ && r.lead[k] == int(lead)) h = &r;
+        if (r.at + slot + r.origin == now_ && r.lead[k] == int(lead)) h = &r, ++named;
+      if (named > 1) {
+        k_.fail("lane %u: seq %llu operand %u section %u's select (lead %u, slot %u) names "
+                "%u results", lane_, (unsigned long long)seq, i, k, lead, slot, named);
+        continue;
+      }
       if (!h) {
         k_.fail("lane %u: seq %llu operand %u section %u forwards the op led by section %u "
-                "from %u cycles back, where nothing arrived",
-                lane_, (unsigned long long)seq, i, k, lead, age);
+                "from slot %u, where nothing arrived",
+                lane_, (unsigned long long)seq, i, k, lead, slot);
         continue;
       }
       const uint32_t byte = 0xffu << (8 * k);
@@ -4004,7 +4013,7 @@ private:
       Bits r = msgOf(c.lane_rcu);
       const unsigned en = unsigned(get(m.payload, c.rcu_lane, "section_en"));
       const unsigned own = unsigned(get(m.payload, c.rcu_lane, "sec_owner"));
-      Res h{now_, {}, 0};
+      Res h{now_, {}, 0, ccv::prov::kLatLaneByp};
       h.lead.fill(-1);
       if (en != kAllSecs || own != 0) {
         k_.fail("lane %u: sections %x owned %02x; only a full-width op is modelled in the S1 "
@@ -4018,6 +4027,7 @@ private:
       }
       const unsigned opc = getSec(m.payload, c.rcu_lane, "sec_opcode", 0, ccv::prelim::kWOpcode);
       const OpInfo *op = opByCode(opc);
+      h.origin = laneSlotOrigin(op);
       // An SFU op (lat_class 4; OI-145 (3), RI-51): its value rides out as
       // sfu_result, with sfu_valid, at CCV_LAT_SFU - 1 after RCU took the
       // issue, never as a lane result: no sec_valid, no lane bypass from it
@@ -4415,7 +4425,7 @@ private:
   /// CCV_LAT_LANE_BYP reads a register named here, before the write: RCU
   /// names the producer's lead section and age in operand_byp and the lane
   /// forwards its own result (A-59, TI-8). RCU needs the destinations only.
-  struct Writer { uint64_t serial; unsigned lead; uint64_t sent = ~0ull; };
+  struct Writer { uint64_t serial; unsigned lead; const OpInfo *op; uint64_t sent = ~0ull; };
 
   std::deque<LaneOp> lane_q_;   ///< accepted, not yet sent to the lanes
   std::deque<Alu> alu_;         ///< sent to the lanes, in the order they answer
@@ -4871,13 +4881,14 @@ private:
         continue;
       }
       const uint64_t age = now_ - w->second.sent;
-      if (age < ccv::prov::kLatLaneByp) {
+      const unsigned floor = laneFwdPoint(w->second.op);
+      const unsigned origin = laneSlotOrigin(w->second.op);
+      if (age < floor) {
         k_.fail("rcu: seq %llu reads operand %u %llu cycles after its lane producer; "
-                "CCV_LAT_LANE_BYP is %u", seq, i, (unsigned long long)age,
-                ccv::prov::kLatLaneByp);
+                "its forward point is %u", seq, i, (unsigned long long)age, floor);
         continue;
       }
-      if (age - ccv::prov::kLatLaneByp >= (1u << ccv::prov::kWLaneBypAge)) {
+      if (age - origin >= (1u << ccv::prov::kWLaneBypAge)) {
         k_.fail("rcu: seq %llu operand %u's producer is %llu cycles ahead, past the "
                 "bypass window", seq, i, (unsigned long long)age);
         continue;
@@ -4886,7 +4897,7 @@ private:
       // Every section of the port: the consumer is full width, and so is
       // its producer, whose lead section names it.
       const unsigned sel = 1u | w->second.lead << 1 |
-                           unsigned(age - ccv::prov::kLatLaneByp) << (1 + kBypSecBits);
+                           unsigned(age - origin) << (1 + kBypSecBits);
       for (unsigned l = 0; l != kLanes; ++l)
         for (unsigned k = 0; k != kSecs; ++k)
           if ((lo.alu.foot >> k) & 1u)
@@ -4909,7 +4920,7 @@ private:
       lo.from_reg[i] = reads[i];
       lo.from[i] = w->second.serial;
     }
-    if (writes >= 0) wr_[unsigned(writes)] = {lo.alu.serial, lead};
+    if (writes >= 0) wr_[unsigned(writes)] = {lo.alu.serial, lead, lo.alu.op};
   }
 
   /// The lane message's control for a full-width op: every section holds
