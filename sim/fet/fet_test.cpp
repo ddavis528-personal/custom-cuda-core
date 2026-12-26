@@ -117,6 +117,50 @@ struct Harness {
   uint64_t fill_free_at = 0;   // the toy MLC spaces fills two cycles apart
   std::deque<uint64_t> fill_land;   // when set, the next fills land at these cycles instead
   uint64_t bounds = 0xffffffff00000000ull;   // code_bounds: first VPN [31:0], last [63:32] (all code)
+  /// A toy OOE that resolves guarded branches (F18's tests): outcome(pc, n)
+  /// says whether the n-th right-path execution of the branch at pc takes
+  /// (every lane of its group). A right prediction frees its checkpoint
+  /// resolve_lat cycles after it is sent; a wrong one redirects to the
+  /// other side with a new epoch. Jumps free; a ret redirects to ret_to(pc).
+  /// A resolution whose epoch has moved on (a wrong path's) is dropped.
+  std::function<bool(uint64_t pc, uint64_t n)> outcome;
+  std::function<uint64_t(uint64_t pc)> ret_to;
+  unsigned resolve_lat = 6;
+  unsigned epoch_ctr = 0;
+  std::map<uint64_t, uint64_t> execs;          // right-path resolutions by PC
+  std::map<std::pair<unsigned, uint64_t>, uint64_t> execw;   // ... by warp and PC: outcome's n
+  std::vector<uint64_t> trace;                 // right-path PCs of resolved controls, in order
+  std::deque<std::pair<uint64_t, InstrOut>> pend;   // sent controls, to resolve in order
+  /// The toy OOE's resolutions due now, in order; one redirect a cycle.
+  void resolve(In &in) {
+    while (!pend.empty() && pend.front().first <= now && !in.redirect) {
+      const InstrOut io = pend.front().second;
+      pend.pop_front();
+      if (io.epoch != core.epoch(io.warp) || !(core.ckptLive(io.tier1) >> io.ckpt & 1u)) continue;
+      const Pre p = predecode(io.instr);
+      const uint64_t next = io.pc + p.bytes, tgt = next + uint64_t(2 * p.off);
+      trace.push_back(io.pc);
+      ++execs[io.pc];
+      const uint64_t n = execw[{io.warp, io.pc}]++;
+      auto redir = [&](uint64_t target, uint32_t taken) {
+        epoch_ctr = (epoch_ctr + 1) % 8;
+        RedirectIn r;
+        r.warp = io.warp; r.tier1 = io.tier1; r.ckpt = io.ckpt; r.taken = taken; r.target = target;
+        r.epoch = epoch_ctr;
+        in.redirect = r;
+        // The warp's younger controls are on the wrong path: OOE flushes
+        // them now. The epoch check alone would let one resolve next cycle,
+        // before FET applies the redirect (seen once L0 issues a control a
+        // cycle).
+        for (auto it = pend.begin(); it != pend.end();)
+          it = it->second.warp == io.warp ? pend.erase(it) : it + 1;
+      };
+      if (io.kind == Kind::Ret) { redir(ret_to ? ret_to(io.pc) : next, io.group); continue; }
+      const bool tk = io.kind == Kind::Jump || outcome(io.pc, n);
+      if (tk == io.pred_taken) in.ckpt_free = in.ckpt_free.value_or(0) | uint64_t(1) << (io.tier1 * cfg.ckpts + io.ckpt);
+      else redir(tgt, tk ? io.group : 0u);
+    }
+  }
   std::set<uint64_t> noexec;                 // virtual pages the toy MIU refills without execute
 
   /// Every harness's bins, summed for --pairs (M0 item 4's report).
@@ -214,6 +258,7 @@ struct Harness {
     for (auto it = r.first; it != r.second; ++it) fs.push_back(std::move(it->second));
     sched.erase(r.first, r.second);
     for (auto &f : fs) f(in);
+    resolve(in);
     Out out;
     core.step(now, in, out);
     if (out.pca_mig) pca.push_back({now, *out.pca_mig});
@@ -223,6 +268,8 @@ struct Harness {
     for (const InstrOut &i : out.instrs) {
       sent.push_back({now, i});
       if (auto_credits) credit(now + credit_lat, i.tier1, i.slots);
+      if (outcome && (i.kind == Kind::Branch || i.kind == Kind::Jump || i.kind == Kind::Ret))
+        pend.push_back({now + resolve_lat, i});
       if (free_jumps >= 0 && i.kind == Kind::Jump) {
         // A redirect may have freed it first (a wrong-path jump): no free then.
         const unsigned t1 = i.tier1, ck = i.ckpt;
@@ -823,6 +870,95 @@ void tBtfn(Ctx &c) {
   }
 }
 
+/// F17 (7)'s counters (model only, AR 603): a checkpoint counts at its
+/// resolution, a free or a redirect to it, as branch_resolved or
+/// jump_resolved by its kind; a branch redirect is mispredict_bwd or
+/// mispredict_fwd by the offset's sign, and mispredict_div when its
+/// taken_mask is neither empty nor the saved group; a ckpt_full cycle with a
+/// jump's checkpoint live is ckpt_full_jump. Arm 0: the backward branch
+/// mispredicts on part of its group; arm 1: the forward one on all of it.
+/// Controls: bin-sign-swap, bin-kind-swap, div-any.
+void tPredBins(Ctx &c) {
+  using ull = unsigned long long;
+  for (int arm = 0; arm != 2 && c.ok; ++arm) {
+    Cfg cfg = c.cfg();
+    cfg.pred_btfn = false;   // every guarded branch fetched not taken
+    // F17 (8): in arm 0 the backward branch's checkpoint 0 is outside the
+    // warm region; arm 1 has no boundary, so every twin equals its bin.
+    if (arm == 0) cfg.ck_warm = [](unsigned, unsigned ck) { return ck != 0; };
+    Harness h(cfg);
+    Asm a(0xb0000);
+    a.alu(1);
+    const uint64_t top = a.alu(2);
+    const uint64_t bb = a.braPred(top);       // backward: checkpoint 0
+    const uint64_t fb = a.braPred(0xb0400);   // forward: checkpoint 1
+    const uint64_t jp = a.bra(a.pc() + 8);    // a jump: checkpoint 2
+    a.alu(3);
+    a.alu(4);
+    for (unsigned k = 0; k != 6; ++k) a.alu(10 + k);
+    a.exit();
+    a.padTo(0xb0400);
+    a.alu(99);
+    a.exit();
+    h.load(a);
+    h.free_jumps = -1;
+    h.launch(0, 0, 0, a.base);
+    h.run(300);
+    const Sent *sb = h.firstAt(bb), *sf = h.firstAt(fb), *sj = h.firstAt(jp);
+    c.expect(sb && sf && sj && sb->i.ckpt == 0 && sf->i.ckpt == 1 && sj->i.ckpt == 2 && sj->i.kind == Kind::Jump,
+             "the branches and the jump took checkpoints 0, 1, 2");
+    if (!c.ok) return;
+    c.expect(h.bins["branch_resolved"] + h.bins["jump_resolved"] == 0, "counted at D, not at resolution");
+    h.freeCk(h.now, 0, 2);   // the jump resolves taken
+    h.run(3);
+    if (arm == 0) {
+      h.freeCk(h.now, 0, 1);   // the forward branch resolves right
+      h.run(3);
+      h.redirect(h.now, 0, 0, 0, top, 3, sb->i.group & (0u - sb->i.group));   // one lane of the group takes
+    } else {
+      h.redirect(h.now, 0, 0, 1, 0xb0400, 3, sf->i.group);   // every lane takes
+      h.run(3);
+      h.freeCk(h.now, 0, 0);
+    }
+    h.run(30);
+    c.clean(h);
+    auto b = [&](const char *n) { return (ull)h.bins[n]; };
+    c.expect(b("jump_resolved") == 1 && b("branch_resolved") == 2, "arm %d: jump_resolved %llu (1), branch_resolved %llu (2)",
+             arm, b("jump_resolved"), b("branch_resolved"));
+    c.expect(b("mispredict_bwd") == (arm == 0) && b("mispredict_fwd") == (arm == 1),
+             "arm %d: mispredict_bwd %llu, mispredict_fwd %llu", arm, b("mispredict_bwd"), b("mispredict_fwd"));
+    c.expect(b("mispredict_div") == (arm == 0), "arm %d: mispredict_div %llu", arm, b("mispredict_div"));
+    // The _warm twins (F17 (8)).
+    c.expect(b("jump_resolved_warm") == 1 && b("branch_resolved_warm") == (arm == 0 ? 1u : 2u),
+             "arm %d: jump_resolved_warm %llu (1), branch_resolved_warm %llu (%u)", arm, b("jump_resolved_warm"),
+             b("branch_resolved_warm"), arm == 0 ? 1u : 2u);
+    c.expect(b("mispredict_bwd_warm") == 0 && b("mispredict_div_warm") == 0 && b("mispredict_fwd_warm") == (arm == 1),
+             "arm %d: mispredict_fwd_warm %llu, mispredict_bwd_warm %llu, mispredict_div_warm %llu", arm,
+             b("mispredict_fwd_warm"), b("mispredict_bwd_warm"), b("mispredict_div_warm"));
+  }
+  // ckpt_full_jump: four checkpoints live and a fifth branch held, with and
+  // without a jump among the four.
+  for (int jump = 0; jump != 2 && c.ok; ++jump) {
+    Cfg cfg = c.cfg();
+    if (jump) cfg.warp_warm = [](unsigned) { return false; };   // the warp never reaches its boundary
+    Harness h(cfg);
+    h.free_jumps = -1;
+    Asm a(0xb8000);
+    if (jump) a.bra(a.pc() + 4);
+    for (unsigned k = 0; k != (jump ? 4u : 5u); ++k) { a.alu(k); a.braPred(0xb8400); }
+    a.alu(50);
+    a.exit();
+    h.load(a);
+    h.launch(0, 0, 0, a.base);
+    h.run(300);
+    const unsigned long long full = h.bins["ckpt_full"], fj = h.bins["ckpt_full_jump"];
+    c.expect(full > 0 && fj == (jump ? full : 0), "jump %d: ckpt_full %llu, ckpt_full_jump %llu", jump, full, fj);
+    const unsigned long long fw = h.bins["ckpt_full_warm"], fjw = h.bins["ckpt_full_jump_warm"];
+    c.expect(fw == (jump ? 0 : full) && fjw == 0, "jump %d: ckpt_full_warm %llu, ckpt_full_jump_warm %llu", jump, fw, fjw);
+    c.expect(h.fails.empty(), "core: %s", h.fails.empty() ? "" : h.fails[0].c_str());
+  }
+}
+
 void tRedirect(Ctx &c) {
   for (int far = 0; far != 2 && c.ok; ++far) {
     Harness h(c.cfg());
@@ -1315,6 +1451,8 @@ void tRetStop(Ctx &c) {
   h.load(a);
   const uint64_t t = splitAt(c, h, a, br, B);
   if (!t) return;
+  // The warm-up run before the split resolved its own ret: count from here.
+  const uint64_t ind0 = h.bins["ind_resolved"], mis0 = h.bins["mispredict_ind"], jmp0 = h.bins["jump_resolved"];
   const Sent *sr = h.runUntil(rt, t + 2);
   c.expect(sr && sr->i.kind == Kind::Ret && sr->i.group == 0x1u, "lane 0's ret was not fetched");
   if (!c.ok) return;
@@ -1333,6 +1471,12 @@ void tRetStop(Ctx &c) {
   const Sent *sc = h.firstAt(C, tr + 2);
   c.expect(sc && sc->i.group == 0x1u, "lane 0 did not resume at the return address");
   c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+  // F17 (7), FET rev 152: the ret's resolution is ind_resolved and, with no
+  // predicted target, mispredict_ind; neither jump nor branch counts it.
+  const unsigned long long di = h.bins["ind_resolved"] - ind0, dm = h.bins["mispredict_ind"] - mis0,
+                           dj = h.bins["jump_resolved"] - jmp0;
+  c.expect(di == 1 && dm == 1 && dj == 0, "ind_resolved +%llu (1), mispredict_ind +%llu (1), jump_resolved +%llu (0)",
+           di, dm, dj);
 }
 
 /// A diverged barrier wait parks its group (F8), unmarked; a SYU release
@@ -2120,11 +2264,468 @@ void tFaultWrongPath(Ctx &c) {
   c.expect(h.bins["f_fetch_noexec"] == 1, "%llu noexec faults", (unsigned long long)h.bins["f_fetch_noexec"]);
 }
 
+
+/// F18 end to end (FA-41): a nested loop under CCV_FET_PRED=f18, resolved
+/// by the toy OOE. The right path resolves every control in program order;
+/// the predictor learns the inner loop's exit by its history, so the
+/// mispredicts fall to a few once warm; every byte sent is the image's.
+void tF18Loop(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  cfg.l0 = 0;   // BP_LOOP's own pace: L0 (f18_l0) hides it
+  Harness h(cfg);
+  Asm a(0xc0000);
+  a.alu(1);
+  const uint64_t outer = a.alu(2);
+  const uint64_t inner = a.alu(3);
+  a.alu(4);
+  const uint64_t ib = a.braPred(inner);
+  a.alu(5);
+  const uint64_t ob = a.braPred(outer);
+  a.alu(6);
+  a.exit();
+  h.load(a);
+  const unsigned kIn = 4, kOut = 60;
+  h.outcome = [&](uint64_t pc, uint64_t n) { return pc == ib ? n % kIn != kIn - 1 : pc == ob ? n != kOut - 1 : false; };
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.sent.clear();
+  h.trace.clear();
+  h.execs.clear();
+  h.bins.clear();
+  h.launch(t0, 1, 2, a.base);
+  h.run(6000);
+  c.clean(h);
+  c.expect(h.execs[ib] == kIn * kOut && h.execs[ob] == kOut, "resolved inner %llu (%u), outer %llu (%u)",
+           (ull)h.execs[ib], kIn * kOut, (ull)h.execs[ob], kOut);
+  c.expect(h.core.liveMask(2) == 0, "the warp did not exit");
+  const ull mis = h.bins["mispredict_bwd"] + h.bins["mispredict_fwd"];
+  c.expect(mis < 25, "mispredicts %llu of %llu branches", mis, (ull)h.bins["branch_resolved"]);
+  // warm() ran under f18 too: the BTB lists both branches from the start.
+  c.expect(h.bins["btb_hit"] >= h.bins["branch"] && h.bins["bp_lookup"] > 0, "btb_hit %llu of %llu, bp_lookup %llu",
+           (ull)h.bins["btb_hit"], (ull)h.bins["branch"], (ull)h.bins["bp_lookup"]);
+  // F18 (2): one warp's B looks up a block per BP_LOOP cycles, so a
+  // one-block loop issues its top no faster than that (the taken bubble).
+  std::map<uint64_t, unsigned> gaps;
+  uint64_t last = 0;
+  for (const Sent &s : h.sent)
+    if (s.i.pc == inner) {
+      if (last) ++gaps[s.i.d_cycle - last];
+      last = s.i.d_cycle;
+    }
+  // Until the BTB lists the branch, D's BTFN restart paces it instead.
+  uint64_t mode = 0;
+  for (const auto &g : gaps)
+    if (!mode || g.second > gaps[mode]) mode = g.first;
+  c.expect(mode == cfg.bp_loop, "the inner loop's usual iteration is %llu cycles, BP_LOOP %u", (ull)mode, cfg.bp_loop);
+  if (getenv("FET_F18_DUMP")) {
+    for (const auto &b : h.bins) std::printf("  %s %llu\n", b.first.c_str(), (ull)b.second);
+    for (const auto &g : gaps) std::printf("  gap %llu x%u\n", (ull)g.first, g.second);
+  }
+}
+
+
+/// F18 microtest 1 (F18 (2), (14); FI-29): a two-instruction loop, one
+/// short block, under L0. L0 gives the block at B0, so the loop issues an
+/// iteration a cycle, not one per BP_LOOP; each hit's paired lookup
+/// confirms it, or (at the exit, where D has issued the taken end before
+/// B3 says not taken) L0's prediction stands. Controls l0-off (the loop
+/// paces at BP_LOOP) and l0-override-off (B3 never overrides: the exit
+/// test below, run on a block L0 gets wrong before D reaches it).
+void tF18L0(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0x1d0000);
+  a.alu(1);
+  const uint64_t top = a.alu(2);
+  const uint64_t lb = a.braPred(top);
+  a.alu(3);
+  a.exit();
+  h.load(a);
+  const uint64_t kN = 200;
+  h.outcome = [=](uint64_t pc, uint64_t n) { return pc == lb ? n < kN - 1 : false; };
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.sent.clear();
+  h.execs.clear();
+  h.bins.clear();
+  h.launch(t0, 1, 2, a.base);
+  h.run(3000);
+  c.clean(h);
+  c.expect(h.execs[lb] == kN, "the loop resolved %llu times (%llu)", (ull)h.execs[lb], (ull)kN);
+  c.expect(h.core.liveMask(2) == 0, "the warp did not exit");
+  std::map<uint64_t, unsigned> gaps;
+  uint64_t last = 0;
+  for (const Sent &s : h.sent)
+    if (s.i.pc == top) {
+      if (last) ++gaps[s.i.d_cycle - last];
+      last = s.i.d_cycle;
+    }
+  uint64_t mode = 0;
+  for (const auto &g : gaps)
+    if (!mode || g.second > gaps[mode]) mode = g.first;
+  c.expect(mode == 1, "the loop's usual iteration is %llu cycles under L0 (1; BP_LOOP %u)", (ull)mode, cfg.bp_loop);
+  const ull hit = h.bins["l0_hit"], conf = h.bins["l0_confirm"], st = h.bins["l0_stand"], ov = h.bins["l0_override"];
+  c.expect(hit + 10 >= kN && conf + 10 >= kN, "l0_hit %llu, l0_confirm %llu of %llu iterations", hit, conf, (ull)kN);
+  const ull mis = h.bins["mispredict_bwd"] + h.bins["mispredict_fwd"];
+  c.expect(mis <= 2, "%llu mispredicts", mis);
+  if (getenv("FET_F18_DUMP"))
+    std::printf("  l0: hit %llu confirm %llu stand %llu override %llu mis %llu ckpt_full %llu ftq_full %llu lookups %llu\n", hit, conf, st, ov, mis, (ull)h.bins["ckpt_full"], (ull)h.bins["ftq_full"],
+                (ull)h.bins["bp_lookup"]);
+  for (const auto &g : gaps)
+    if (getenv("FET_F18_DUMP")) std::printf("  gap %llu x%u\n", (ull)g.first, g.second);
+}
+
+/// F18 microtest 1, the override (F18 (14), FI-29 (2)): a block whose end
+/// alternates (a branch after six ALUs, taken every other iteration). TAGE
+/// learns it; L0, holding the last B3 result, is wrong every time, and D
+/// cannot reach the branch before B3 (two issues a cycle), so B3 overrides
+/// and the mispredicts stay few. Control l0-override-off: L0 stands.
+void tF18L0Over(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0x1e0000);
+  const uint64_t top = a.alu(1);
+  for (unsigned k = 2; k != 7; ++k) a.alu(k);
+  const uint64_t xb = a.braPred(0x1e001c);
+  const uint64_t lb = a.braPred(top);
+  a.exit();
+  h.load(a);
+  const uint64_t kN = 120;
+  h.outcome = [=](uint64_t pc, uint64_t n) { return pc == xb ? n % 2 == 0 : pc == lb ? n < kN - 1 : false; };
+  const uint64_t t0 = warm(h, a.base, a.pc());
+  h.sent.clear();
+  h.execs.clear();
+  h.bins.clear();
+  h.launch(t0, 1, 2, top);
+  h.run(8000);
+  c.clean(h);
+  c.expect(h.execs[lb] == kN && h.execs[xb] == kN, "resolved xb %llu, lb %llu (%llu)", (ull)h.execs[xb],
+           (ull)h.execs[lb], (ull)kN);
+  c.expect(h.core.liveMask(2) == 0, "the warp did not exit");
+  const ull ov = h.bins["l0_override"], st = h.bins["l0_stand"];
+  const ull mis = h.bins["mispredict_bwd"] + h.bins["mispredict_fwd"];
+  c.expect(ov * 2 >= kN, "l0_override %llu of %llu iterations", ov, (ull)kN);
+  c.expect(mis * 4 <= kN, "%llu mispredicts in %llu iterations", mis, (ull)kN);
+  if (getenv("FET_F18_DUMP"))
+    std::printf("  l0 over: hit %llu confirm %llu stand %llu override %llu mis %llu cycles %llu\n",
+                (ull)h.bins["l0_hit"], (ull)h.bins["l0_confirm"], st, ov, mis, (ull)h.now);
+}
+
+/// F18 microtest 2 (F18 (4)): a call chain deeper than the RAS, twice. Each
+/// call pushes (D for an unlisted one, B once the BTB lists it), the two
+/// oldest drop (ras_overflow), and the two outermost rets find the RAS
+/// empty. Rets keep F5's stop until OOE's ptgt compare lands, so each ret's
+/// target is checked at its redirect: the first pass's two outermost are
+/// unlisted and wrong, the second pass's come from the BTB's held target
+/// (AR 618). Controls ras-empty and ret-btb-plant (a wrong held target).
+void tF18Ras(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  const unsigned kDepth = 10;
+  Asm a(0xd0000);
+  std::map<uint64_t, uint64_t> ret_to;
+  a.alu(1);
+  const uint64_t top = a.alu(2);
+  auto fn = [](unsigned k) { return 0xd0100 + 0x40 * uint64_t(k); };
+  a.call(fn(1));
+  uint64_t back = a.pc();   // where f1's ret returns
+  const uint64_t lb = a.braPred(top);
+  a.alu(3);
+  a.exit();
+  for (unsigned k = 1; k <= kDepth; ++k) {
+    a.padTo(fn(k));
+    a.alu(100 + k);
+    uint64_t inner = 0;
+    if (k < kDepth) { a.call(fn(k + 1)); inner = a.pc(); }
+    ret_to[a.ret()] = back;
+    back = inner;
+  }
+  h.load(a);
+  h.outcome = [&](uint64_t pc, uint64_t n) { return pc == lb ? n == 0 : false; };
+  h.ret_to = [&](uint64_t pc) { return ret_to.count(pc) ? ret_to[pc] : 0; };
+  h.launch(0, 1, 0, a.base);
+  h.run(4000);
+  c.clean(h);
+  c.expect(h.execs[lb] == 2 && h.core.liveMask(0) == 0, "the chain ran %llu times (2) and exited: live %x",
+           (ull)h.execs[lb], h.core.liveMask(0));
+  // The first pass's two outermost rets find the RAS empty and are not
+  // listed yet: D's fall-through, wrong. The second pass's are listed, and
+  // the BTB's target (the first pass's) is right (ret_btb).
+  c.expect(h.bins["ret_ras_ok"] == 2 * (kDepth - 2) && h.bins["ret_btb_ok"] == 2 && h.bins["ret_btb"] >= 2,
+           "ret_ras_ok %llu (%u), ret_btb_ok %llu (2: the BTB's held targets), ret_btb %llu (2 or more: B's lookups)",
+           (ull)h.bins["ret_ras_ok"], 2 * (kDepth - 2), (ull)h.bins["ret_btb_ok"], (ull)h.bins["ret_btb"]);
+  c.expect(h.bins["ras_overflow"] == 4, "ras_overflow %llu (4)", (ull)h.bins["ras_overflow"]);
+}
+
+/// F18 microtest 4 (F18 (4)): a BTB false hit after the code changes. The
+/// BTB lists a jump; the jump becomes a plain instruction (the image
+/// rewritten, the I-cache invalidated); a new warp's block still predicts
+/// it taken, D finds no jump there, invalidates the control slot and goes
+/// on at the fall-through. Control false-skip: D trusts the block.
+void tF18False(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0xe0000);
+  a.alu(1);
+  a.alu(2);
+  const uint64_t j = a.bra(0xe0080);
+  const uint64_t ft = a.alu(3);
+  a.alu(4);
+  a.exit();
+  a.padTo(0xe0080);
+  a.alu(9);
+  a.exit();
+  h.load(a);
+  h.outcome = [](uint64_t, uint64_t) { return true; };
+  h.launch(0, 1, 0, a.base);
+  h.run(300);
+  c.expect(h.firstAt(0xe0080) != nullptr, "the first warp did not jump");
+  Asm b(j);
+  b.alu(7);
+  h.load(b);
+  h.inval(h.now);
+  h.run(20);
+  h.sent.clear();
+  h.bins.clear();
+  h.launch(h.now, 2, 1, a.base);
+  h.run(300);
+  c.clean(h);
+  const Sent *sj = h.firstAt(j), *sf = h.firstAt(ft);
+  c.expect(sj && sj->i.kind == Kind::None && sf && !h.firstAt(0xe0080), "the second warp: %s at the old jump, %s the fall-through, %s the old target",
+           sj ? kindName(sj->i.kind) : "nothing", sf ? "sent" : "not", h.firstAt(0xe0080) ? "sent" : "not");
+  c.expect(h.bins["btb_false"] == 1 && h.bins["btb_inval"] == 1, "btb_false %llu, btb_inval %llu (1 each)",
+           (ull)h.bins["btb_false"], (ull)h.bins["btb_inval"]);
+}
+
+/// F18 microtest 5 (F18 (6)): the local history's repair. B writes each
+/// lookup's predicted direction into the branch's local-history entry, and
+/// runs ahead of the loop's exit predicting it taken; the exit's redirect
+/// writes the entry back as the history its checkpoint read, shifted by
+/// not taken. Control repair-off: the speculative taken bits stay.
+void tF18Repair(Ctx &c) {
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0xf0000);
+  a.alu(1);
+  const uint64_t top = a.alu(2);
+  const uint64_t br = a.braPred(top);
+  a.alu(3);
+  a.exit();
+  h.load(a);
+  h.outcome = [br](uint64_t pc, uint64_t n) { return pc == br && n < 6; };
+  h.launch(0, 1, 0, a.base);
+  h.run(600);
+  c.clean(h);
+  c.expect(h.bins["mispredict_bwd"] == 1 && h.core.liveMask(0) == 0, "mispredict_bwd %llu (1, the exit), live %x",
+           (unsigned long long)h.bins["mispredict_bwd"], h.core.liveMask(0));
+  const uint16_t e = h.core.localHist(0, br, 0);
+  // Listed from its second run: taken five times, then not.
+  c.expect((e & 0x3f) == 0x3e, "the local history is %04x, expected ...111110", e);
+}
+
+/// F18 microtest 6 (F18 (6), (13)): four warps in step on the same code
+/// train the same entries with the same (PC, history, outcome); the
+/// duplicate filter drops the repeats, so about 3 of 4 TAGE updates. One
+/// warp alone repeats none: its history is random. Control filter-off.
+void tF18Filter(Ctx &c) {
+  using ull = unsigned long long;
+  for (int four = 0; four != 2 && c.ok; ++four) {
+    Cfg cfg = c.cfg();
+    cfg.f18 = true;
+    Harness h(cfg);
+    Asm a(0xa0000);
+    // A tight loop in one bank: B would read it every cycle, and a full
+    // update queue takes the read port from B (upd_steal; FI-28 (11)).
+    a.alu(1);
+    const uint64_t top = a.alu(2);
+    const uint64_t rb = a.braPred(0xa0100);
+    a.alu(3);
+    const uint64_t lb = a.braPred(top);
+    a.alu(4);
+    a.exit();
+    a.padTo(0xa0100);
+    a.alu(5);
+    a.bra(lb);
+    h.load(a);
+    const uint64_t kN = 80;
+    h.outcome = [=](uint64_t pc, uint64_t n) {
+      return pc == rb ? ((n + 1) * 0x9e3779b97f4a7c15ull) >> 63 != 0 : pc == lb ? n < kN - 1 : false;
+    };
+    for (unsigned w = 0; w != (four ? 4u : 1u); ++w) h.launch(w, w, w, a.base);
+    h.run(12000);
+    c.clean(h);
+    const ull tr = h.bins["bp_train"], fl = h.bins["bp_filtered"];
+    c.expect(h.execs[lb] == kN * (four ? 4 : 1), "%s: the loop resolved %llu times", four ? "four" : "one", (ull)h.execs[lb]);
+    // At enqueue a duplicate never reaches the queue: fl of fl + tr.
+    // Under L0 the warps drift out of step, so fewer updates repeat (FI
+    // rev 80: 47% filtered, against 76% without L0).
+    if (four) c.expect(tr && fl * 2 >= tr, "four warps: %llu of %llu updates filtered (a third or more)", fl, fl + tr);
+    else c.expect(tr && fl * 4 <= tr, "one warp: %llu of %llu updates filtered (a fifth or fewer)", fl, fl + tr);
+    // upd_steal keeps training going; under L0, four warps resolve faster
+    // than one read a cycle drains, and a few arrivals drop (FI-29 (4)).
+    c.expect(h.bins["upd_drop"] * 20 <= fl + tr, "%s: upd_drop %llu of %llu", four ? "four" : "one",
+             (ull)h.bins["upd_drop"], fl + tr);
+    if (four) c.expect(h.bins["upd_steal"] > 0, "four warps on one bank: no upd_steal");
+    // A sibling allocates a longer entry between a lookup and its training
+    // (FI-28 (10)): the same-tag rule trains it instead of re-allocating.
+    if (four) c.expect(h.bins["tage_sametag"] > 0, "four warps in step: the same-tag rule never fired");
+    // Four warps in step look up the same windows: the later waits (F18 (2)).
+    if (four) c.expect(h.bins["bank_conflict"] > 0, "four warps in step: no bank_conflict");
+    if (getenv("FET_F18_DUMP"))
+      std::printf("  filter %d: train %llu filtered %llu drop %llu steal %llu sametag %llu conflict %llu l0 hit %llu "
+                  "confirm %llu override %llu stand %llu lookup %llu mis %llu cycles %llu\n", four, tr, fl,
+                  (ull)h.bins["upd_drop"], (ull)h.bins["upd_steal"], (ull)h.bins["tage_sametag"], (ull)h.bins["bank_conflict"],
+                  (ull)h.bins["l0_hit"], (ull)h.bins["l0_confirm"], (ull)h.bins["l0_override"], (ull)h.bins["l0_stand"],
+                  (ull)h.bins["bp_lookup"], (ull)(h.bins["mispredict_bwd"] + h.bins["mispredict_fwd"]), (ull)h.now);
+  }
+}
+
+
+/// F18 (6): a lane split trains nothing. The guarded branch is listed by
+/// the warm-up run; its redirect splits lanes 0 and 1, and no update
+/// reaches the tables. Control train-split.
+void tF18Split(Ctx &c) {
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  h.free_jumps = 4;
+  Asm a(0x1b0000);
+  a.alu(1);
+  const uint64_t br = a.braPred(0x1b0010);
+  a.alu(10);
+  a.bra(0x1b0020);
+  const uint64_t T = a.alu(20);
+  a.alu(21);
+  a.exit();
+  a.padTo(0x1b0020);
+  a.alu(30);
+  a.exit();
+  h.load(a);
+  const uint64_t t = splitAt(c, h, a, br, T);
+  if (!t) return;
+  h.run(120);
+  c.clean(h);
+  c.expect(h.bins["btb_hit"] >= 1, "the branch was not listed (btb_hit %llu)", (unsigned long long)h.bins["btb_hit"]);
+  c.expect(h.bins["bp_train"] == 0, "a split trained: bp_train %llu", (unsigned long long)h.bins["bp_train"]);
+  c.expect(h.sent.back().i.final_exit, "the warp did not finish");
+}
+
+
+/// F18 (3), (14), rev 227: a window lists its four lowest-offset controls
+/// in up to two ways of its set. Five not-taken branches in one window, run
+/// in a loop: the first four are listed from the second pass, the fifth is
+/// never listed, and each of its encounters is a btb_miss. Control
+/// btb-keep-any (the fifth displaces one).
+void tF18Btb5(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0x1c0000);
+  a.alu(1);
+  a.padTo(0x1c0020);
+  const uint64_t top = a.pc();
+  uint64_t b4 = 0;
+  for (unsigned k = 0; k != 5; ++k) b4 = a.braPred(0x1c0040);
+  a.padTo(0x1c0040);
+  const uint64_t lb = a.braPred(top);
+  a.alu(2);
+  a.exit();
+  h.load(a);
+  const unsigned kN = 8;
+  h.outcome = [=](uint64_t pc, uint64_t n) { return pc == lb ? n < kN - 1 : false; };
+  h.launch(0, 1, 0, a.base);
+  h.run(3000);
+  c.clean(h);
+  c.expect(h.execs[b4] == kN && h.core.liveMask(0) == 0, "the fifth branch resolved %llu times (%u)", (ull)h.execs[b4], kN);
+  // Misses: the four and lb once each, and the fifth every pass (and once
+  // more if the wrong path after the loop's exit reaches it).
+  const ull un = h.bins["btb_unlisted"];
+  c.expect((un == kN || un == kN + 1) && h.bins["btb_miss"] == 5 + un, "btb_miss %llu (5 + unlisted), btb_unlisted %llu (%u)",
+           (ull)h.bins["btb_miss"], un, kN);
+}
+
+/// Rev 235 (FI-31): an L0 entry written while the BTB listed none of its
+/// block's branches has an empty history record. B3, finding them listed,
+/// confirms the block but overrides the histories: the block stands, L0
+/// takes B3's record, and later hits carry it. Two not-taken branches in a
+/// window, then the loop branch. Control l0-stale-keep (the confirm keeps
+/// the stale record: every hit is stale).
+void tF18L0Stale(Ctx &c) {
+  using ull = unsigned long long;
+  Cfg cfg = c.cfg();
+  cfg.f18 = true;
+  Harness h(cfg);
+  Asm a(0x1b0000);
+  a.alu(1);
+  a.padTo(0x1b0020);
+  const uint64_t top = a.pc();
+  a.braPred(0x1b0040);
+  a.braPred(0x1b0040);
+  a.padTo(0x1b0040);
+  const uint64_t lb = a.braPred(top);
+  a.alu(2);
+  a.exit();
+  h.load(a);
+  const unsigned kN = 40;
+  h.outcome = [=](uint64_t pc, uint64_t n) { return pc == lb ? n < kN - 1 : false; };
+  h.launch(0, 1, 0, a.base);
+  h.run(6000);
+  c.clean(h);
+  c.expect(h.core.liveMask(0) == 0, "the warp did not finish");
+  const ull st = h.bins["l0_rec_stale"], ho = h.bins["l0_hist_override"] + h.bins["l0_rec_stale_late"], hit = h.bins["l0_hit"];
+  if (getenv("FET_F18_DUMP")) fprintf(stderr, "l0_stale: hit %llu stale %llu hist %llu late %llu write %llu over %llu stand %llu mis %llu\n", hit, st, (ull)h.bins["l0_hist_override"], (ull)h.bins["l0_rec_stale_late"], (ull)h.bins["l0_write"], (ull)h.bins["l0_override"], (ull)h.bins["l0_stand"], (ull)(h.bins["mispredict_fwd"] + h.bins["mispredict_bwd"]));
+  // The stale record's histories mislead the lookups after it until L0 is
+  // rewritten: kept, they cost overrides and a mispredict (the control).
+  const ull mis = h.bins["mispredict_fwd"] + h.bins["mispredict_bwd"], ov = h.bins["l0_override"];
+  c.expect(hit >= kN && st >= 1 && st <= 2 && ho >= 1, "l0_hit %llu, l0_rec_stale %llu (1 or 2), history overrides %llu (1 or more)", hit, st, ho);
+  c.expect(mis <= 1 && ov <= 1, "%llu mispredicts and %llu L0 overrides (1 each: the loop's exit)", mis, ov);
+}
+
+/// The BTB's two halves directly (rev 227): controls allocated out of
+/// order are listed in offset order; a fifth above four is refused; a new
+/// lower one moves the highest out; a window that loses half 0 keeps half
+/// 1's controls. Control btb-keep-any.
+void tBtbHalves(Ctx &c) {
+  using K = bp::Btb::K;
+  const bool any = c.brk.find("btb-keep-any") != std::string::npos;
+  bp::Btb b;
+  const uint64_t base = 0x1f0000, win = base >> 5;
+  auto offs = [&] {
+    std::string s;
+    const bp::Btb::List l = b.list(win, false);
+    for (unsigned i = 0; i != l.n; ++i) s += std::to_string(l.c[i].off) + (i + 1 != l.n ? "," : "");
+    return s;
+  };
+  auto alloc = [&](unsigned off) { return b.allocate(base + 2 * off, K::Branch, base, 4, nullptr, !any); };
+  for (unsigned off : {6u, 2u, 4u, 1u}) alloc(off);
+  c.expect(offs() == "1,2,4,6", "listed %s, expected 1,2,4,6", offs().c_str());
+  const int r = alloc(7);
+  c.expect(r < 0 && offs() == "1,2,4,6", "a fifth above four: %d, listed %s", r, offs().c_str());
+  alloc(0);
+  c.expect(offs() == "0,1,2,4", "a new lowest: listed %s, expected 0,1,2,4", offs().c_str());
+  b.evictHalf(win, 0);
+  c.expect(offs() == "2,4", "half 0 lost: listed %s, expected 2,4", offs().c_str());
+  alloc(1);
+  c.expect(offs() == "1,2,4", "after it: listed %s, expected 1,2,4", offs().c_str());
+}
+
 struct Test { const char *name; void (*fn)(Ctx &); };
 const Test kTests[] = {
     {"predecode", tPredecode},       {"cold_launch", tColdLaunch}, {"launch_warm", tLaunchWarm},
     {"port_rate", tPortRate},       {"jump_wait", tJumpWait},       {"fill_drop", tFillDrop},       {"straight", tStraight},         {"jump", tJump},              {"live", tLive},              {"jump_forms", tJumpForms},
-    {"redirect", tRedirect},         {"btfn", tBtfn},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
+    {"redirect", tRedirect},         {"btfn", tBtfn},         {"f18_loop", tF18Loop}, {"f18_l0", tF18L0}, {"f18_l0_over", tF18L0Over},
+    {"f18_ras", tF18Ras},          {"f18_false", tF18False},     {"f18_repair", tF18Repair},  {"f18_filter", tF18Filter},
+    {"f18_split", tF18Split},     {"f18_btb5", tF18Btb5}, {"f18_l0_stale", tF18L0Stale}, {"btb_halves", tBtbHalves},         {"pred_bins", tPredBins},         {"credits", tCredits},        {"ckpt_full", tCkptFull},
     {"age_matrix", tAgeMatrix},      {"hold_at_branch", tHoldAtBranch}, {"row_hold", tRowHold},
     {"stale_gen", tStaleGen},        {"shared_fill", tSharedFill}, {"one_walk", tOneWalk},
     {"gen_wrap", tGenWrap},          {"kill_late", tKillLate},
@@ -2141,7 +2742,7 @@ const Test kTests[] = {
 
 /// The negative controls (Cfg::brk), each with the test that must catch it.
 const char *const kControls[] = {
-    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
+    "predecode-len", "predecode-format", "lat-skew", "btfn-fwd", "bin-sign-swap", "bin-kind-swap", "div-any", "warm-flip", "ind-as-jump", "ind-pred-hit", "redirect-early", "jump-free", "lb-miss-free", "credit-over",
     "ckpt-over",     "stale-gen-load", "fill-dup", "early-off",   "epoch-early",   "hold-skip",     "wp-row-skip",
     // Slice 2.
     "switch-early",  "merge-free",     "fair-late", "fair-off",     "ret-nostop",    "stale-pick",
@@ -2157,6 +2758,9 @@ const char *const kControls[] = {
     // M0's assertions (F13).
     "credit-leak",   "credit-after-kill", "redirect-after-kill", "beat-after-kill", "mig-twice",
     "kill-eats-notice", "kill-eats-fill",  "end-skip",
+    // F18 (FA-41).
+    "btb-off", "dir-nt", "ras-empty", "false-skip", "btb-match-off", "repair-off", "filter-off", "bp-late-skip",
+    "cut-off", "bank-free", "bp-loop-1", "train-split", "ret-btb-plant", "steal-off", "sametag-off", "btb-keep-any", "l0-off", "l0-override-off", "l0-rec-off", "l0-rec-nopath", "l0-stale-keep",
 };
 
 bool runAll(const std::string &brk, bool quiet, std::string *caught) {

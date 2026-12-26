@@ -16,7 +16,8 @@
 // group 0..7, 192 rows, FULL_ROW 1), rcu_pred, rcu_r (rcu_xbar inside),
 // rcu_lanes and rcu_mem (32 copies), rcu_mig, rcu_kill, ccv_common_csr_hdr
 // (the CSR slot, on the ungated clock) and ccv_common_clk,
-// whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1).
+// whose rcu_core_clk clocks them all. Every module flops rst_n itself (RST-1),
+// after the block's own reset stage (AR 598, CCV_RST_LAT 2).
 //
 // Ties, each for a reason:
 //   - every _stall output 0: RCU never stalls an inbound channel;
@@ -63,13 +64,28 @@ module ccv_rcu (
   localparam int NM = ccv_params_pkg::CCV_MIU_PIPES;          // MIU slots, 4
   localparam int NWAKE = 1 + N + 1 + 1 + 1 + 1 + 1;          // issue, lane_res, MIU, map, rau, pca, kill
 
+  // ---- The block's reset stage (AR 598: CCV_RST_LAT = 2, Q-37) -------------
+  // One flop of rst_n ahead of every child, which flops it again before any
+  // use (RST-1), so reset reaches every endpoint at cycle 2 (RST-2). Three
+  // kept copies, each a group of children: the slices of sections 0-1, those
+  // of 2-3, and the rest. On core_clk, the ungated clock, so the stage runs
+  // whatever the block's gate does. Not gated: the module's allowance.
+  (* keep *) logic sa_rst_r01h_n;   // slices, K 0 and 1
+  (* keep *) logic sb_rst_r01h_n;   // slices, K 2 and 3
+  (* keep *) logic co_rst_r01h_n;   // gate, pred, r, lanes, mem, mig, kill, csr header
+  always_ff @(posedge core_clk) begin
+    sa_rst_r01h_n <= rst_n;
+    sb_rst_r01h_n <= rst_n;
+    co_rst_r01h_n <= rst_n;
+  end
+
   // ---- The block's clock gate -------------------------------------------
   logic rcu_core_clk, cg_gated_cr02h, idle_cr01h;
   logic [NWAKE-1:0] wake_cr01h;
   localparam int CG_HW = ccv_prov_pkg::CCV_CG_HYST_W;
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .quiesced    (idle_cr01h),
     .stalled     (1'b0),
     .hyst_quiesce(CG_HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE)),
@@ -826,7 +842,7 @@ module ccv_rcu (
       assign wlm_cr02h = {4'hf, 4'hf, l_lwlm_cr08h[K*N + 4*J +: 4]};
       rcu_bank_slice #(.FULL_ROW(FULL_ROW)) u_slice (
         .rcu_core_clk(rcu_core_clk),
-        .rst_n       (rst_n),
+        .rst_n       (K < 2 ? sa_rst_r01h_n : sb_rst_r01h_n),
         .ksec_cr00h  (4'(1 << K)),   // the strap: byte section K, one-hot
         .sv_cr00h    (i_iv_cr00h[0 +: NK]),
         .scont_cr01h (i_cont_cr01h[0 +: NK]),
@@ -888,7 +904,7 @@ module ccv_rcu (
   // PG 9-12 (restore's row 16).
   rcu_pred u_pred (
     .rcu_core_clk(rcu_core_clk),
-    .rst_n      (rst_n),
+    .rst_n      (co_rst_r01h_n),
     .iv_cr01h   (i_iv_cr00h),
     .lgu_cr01h  (i_lgu_cr01h),
     .lgp_cr01h  (i_lgp_cr01h),
@@ -928,7 +944,7 @@ module ccv_rcu (
   // ---- rcu_r: the R pipe -------------------------------------------------------
   rcu_r u_r (
     .rcu_core_clk(rcu_core_clk),
-    .rst_n        (rst_n),
+    .rst_n        (co_rst_r01h_n),
     .iv_cr01h     (i_iv_cr00h[8]),
     .ocl_cr02h    (i_cls_cr02h[8*CW +: CW]),
     .tag_cr02h    (i_tag_cr02h[8*WT +: WT]),
@@ -984,7 +1000,7 @@ module ccv_rcu (
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
   rcu_lanes #(.COPIES(N), .FULL_ROW(FULL_ROW)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .iw_cr01h    (wake_detect_iw_cr01h),
     .iv_cr01h    (i_iv_cr00h[0 +: NK]),
     .lsec_cr01h  (i_lsec_cr00h[0 +: NK*NK]),
@@ -1055,7 +1071,7 @@ module ccv_rcu (
   // ---- rcu_mem: P slots' operands to MIU ---------------------------------------
   rcu_mem #(.COPIES(N)) u_mem (
     .rcu_core_clk(rcu_core_clk),
-    .rst_n      (rst_n),
+    .rst_n      (co_rst_r01h_n),
     .iw_cr01h   (wake_detect_iw_cr01h),
     .iv_cr01h   (i_iv_cr00h[NK +: NK]),
     .lsrc_cr01h (i_lsrc_cr01h[NK*3 +: NK*3]),
@@ -1083,7 +1099,7 @@ module ccv_rcu (
   // ---- rcu_mig: migration --------------------------------------------------------
   rcu_mig u_mig (
     .rcu_core_clk(rcu_core_clk),
-    .rst_n      (rst_n),
+    .rst_n      (co_rst_r01h_n),
     .mv_cr00h   (ooe_rcu_map_valid),
     .mw_cr01h   (ooe_rcu_map_payload.warp_id),
     .md_cr01h   (ooe_rcu_map_payload.direction),
@@ -1182,7 +1198,7 @@ module ccv_rcu (
   // ---- rcu_kill: kill, the inbound credits, done's wake and the block's idle ---
   rcu_kill u_kill (
     .rcu_core_clk  (rcu_core_clk),
-    .rst_n         (rst_n),
+    .rst_n         (co_rst_r01h_n),
     .kv_cr01h      (kill_detect_v_cr01h),
     .kep_cr02h     (kill_detect_ep_cr02h),
     .mq_cr01h      (g_quiet_cr02h),
@@ -1217,7 +1233,7 @@ module ccv_rcu (
     .OWN     (1'b0)
   ) u_csr_hdr (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (co_rst_r01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),

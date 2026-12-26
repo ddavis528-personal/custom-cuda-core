@@ -81,6 +81,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/rcu/rcu_mig.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG` |
 | `rtl/rcu/rcu_pred.sv` | — | `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED` |
 | `rtl/rcu/rcu_r.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_PRED_ZERO`, `CCV_P_W_ROB_TAG` |
+| `rtl/syu/ccv_syu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W`, `CCV_P_W_CTA_SLOT` |
 | `rtl/syu/syu_ans.sv` | `CCV_MWAIT_BOUND` | — |
 | `rtl/syu/syu_bar.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `rtl/syu/syu_bar_cnt.sv` | — | `CCV_P_W_CTA_SLOT` |
@@ -216,13 +217,12 @@ so this is a build artifact rather than something to remember.
 | `test/syu/syu_front_tb.sv` | — | `CCV_P_W_CTA_SLOT` |
 | `test/syu/tb_cg_syu_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/syu/tb_cg_syu_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
-| `test/syu/top/ccv_syu.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W`, `CCV_P_W_CTA_SLOT` |
 
 ## Reach a source scan cannot see
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **14 of 70 channels** carry at least one
+appear above. **14 of 71 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |

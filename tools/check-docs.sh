@@ -134,11 +134,15 @@ local = ("docs/", "tools/", "rtl/", "sim/", "test/", "spike/", "schema/",
 # absent from a fresh clone until the generators run. Checking it would make
 # this script depend on having been run after them, and a check whose result
 # depends on build order is a check nobody trusts. The generators verify their
-# own outputs (--check), which is the right place for it.
+# own outputs (--check), which is the right place for it. The directory itself
+# (`rtl/generated`, no slash) is skipped too: a branch's fresh clone has none,
+# though a release tree carries it, so only CI's weekly and dispatched runs on
+# a branch saw it fail (SW-21's run 51710336318, the weekly of 2026-12-21).
 for f, t in text.items():
     for m in re.finditer(r"`([\w./-]+)`", t):
         pth = m.group(1)
-        if not pth.startswith(local) or "*" in pth or "generated/" in pth:
+        if (not pth.startswith(local) or "*" in pth
+                or "generated" in pth.rstrip("/").split("/")):
             continue
         if not os.path.exists(pth):
             problems.append("%s refers to %s, which does not exist" % (f, pth))

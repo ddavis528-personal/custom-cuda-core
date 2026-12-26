@@ -105,6 +105,7 @@ BANK = "ccv_common_chk_bank"
 SCHEMA = os.path.join(ROOT, "schema", "interfaces.json")
 NS = set()      # no_stall channels, without ccv_ (AR 586); set in main()
 LV = set()      # level channels, without ccv_ (schema level; TI-962 (b))
+BIST = {}       # {block: {port}}, from params/bist.json; set in main()
 NS_PORT = re.compile(r"^(?P<base>.+?)(?:_c\d\d)?(?:_s\d+)?_(?P<sig>stall|credit)$")
 
 
@@ -273,6 +274,14 @@ def check(where, mname, modules, allowed, params):
             if mname == "ccv_top" and dr == "input" and ns_stall(pname) and \
                     all(b == "0" for b in bits):
                 continue        # R2's no_stall exception (AR 586): the sender sees no stall
+            wmod = base(mname)
+            if wmod.endswith("_w") and dr == "input" and \
+                    base(c["type"]) == wmod[:-2] and \
+                    pname in BIST.get(wmod[len("ccv_"):-2], ()) and \
+                    all(b == "0" for b in bits):
+                continue        # R2's BIST exception: a block's BIST, repair and DFT
+                                # ports, tied to 0 in its own wrapper until insertion
+                                # (params/bist.json; TI-474 to TI-476)
             if any(isinstance(b, str) for b in bits):
                 bad.append(("R2", "%s: %s.%s is tied to a constant" % (where, name, pname)))
             for b in bits:
@@ -452,6 +461,8 @@ WRAP_FET = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_fet_w.sv")
 RPT_UNITS = os.path.join(ROOT, "rtl", "top", "rpt-units.json")
 WRAP_LANE = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_lane_w.sv")
 WRAP_RCU = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_rcu_w.sv")
+WRAP_SYU = os.path.join(ROOT, "rtl", "top", "wrap", "ccv_syu_w.sv")
+BIST_JSON = os.path.join(ROOT, "params", "bist.json")
 STUB_FET = os.path.join(ROOT, "rtl", "top", "stubs", "ccv_fet.sv")
 def decl(t, text):
     """`t` with `text` (a mutant's own declarations) first in the module's
@@ -507,6 +518,11 @@ MUTATIONS = {
         ".ooe_rau_status_stall(ooe_rau_status_stall)", ".ooe_rau_status_stall(1'b0)", 1)),
     "nstieone": ("R2", TOP, lambda t: t.replace(
         ".rau_fet_launch_stall(1'b0)", ".rau_fet_launch_stall(1'b1)", 1)),
+    # The BIST exception (params/bist.json) is a tie to 0 of a listed port,
+    # in the block's own wrapper only.
+    "bisttieone": ("R2", WRAP_SYU, lambda t: t.replace(
+        ".bist_g1_en('0),", ".bist_g1_en(1'b1),", 1)),
+    "bistunlisted": ("R2", BIST_JSON, lambda t: t.replace('"bist_g1_en"', '"bist_g1_xx"', 1)),
     "nsfree": ("R4", SCHEMA, lambda t: ns_drop(t, "ccv_rau_fet_launch")),
     "rptunits": ("R8", RPT_UNITS, lambda t: t.replace(
         '"units": [', '"units": [{"name": "fx", "params": {"STAGES": 3, "SLOTS": 1, '
@@ -612,6 +628,10 @@ def main():
         chans = json.load(open(override.get(SCHEMA, SCHEMA)))["channels"]
         NS.update(c["name"][4:] for c in chans if c.get("no_stall"))
         LV.update(c["name"][4:] for c in chans if c.get("level"))
+        BIST.clear()
+        with open(override.get(BIST_JSON, BIST_JSON)) as f:
+            for blk, ps in json.load(f)["blocks"].items():
+                BIST[blk] = {p["name"] if isinstance(p, dict) else p[0] for p in ps}
         fails = []
         for label, defs in (("synthesis view", []),
                             ("checking view", ["CCV_CHECK", "CCV_TRACE"])):

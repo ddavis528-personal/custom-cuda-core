@@ -861,6 +861,27 @@ shrinks. `tools/check-1d.sh` holds it: `reference_top.sv` (with
 that does not close, missing assertion and unnamed control are refused, and the ratchet
 excuses, and refuses a stale or an unlisted entry.
 
+A loop that closes through another block (MA 707 on MI-262: MIU's
+`ids.qid` goes out on the request's `req_id`, DCU answers with it, and
+`rcap` brings it back) adds the leg it runs outside the parent:
+`"outside": {"through": "<block top>", "out": "<port>.<field>"` or a list
+of them, `"back": "<port>.<field>"}`, with `loop` listing the block top,
+once, between the instance whose output leaves on `out` and the one
+`back` reaches (`{i}` in a field only in a loop written per writer). The
+lint refuses it unless `by` also holds that block's architect; each port
+is the parent's output and the block's input (or the reverse for `back`),
+of one channel type, with the field in it; an output of the instance
+before reaches `out`'s field; `back`'s field reaches an input of the
+instance after; and, in the block, through its children, `back`'s field
+depends on `out`'s. A channel port is read by field (`port.field`) and
+assigned whole from one element per field, which is how the lint tells
+the fields apart. The leg is checked by structure, not by cycles: the
+other block's latency may vary, so `ahead` stays the stages the net
+lies past the reader's input in the parent. `tools/check-1d.sh` holds
+it: `reference_lgtop.sv` (with `reference_lgblk.sv`) passes;
+`bad_conn15.sv`'s eight are refused, and a leg through a DCU-placed block
+signed by OA alone is refused.
+
 ### CCV-L22 — a block runs on its own gated clock
 
 No `always_ff @(posedge core_clk)` inside a block, except the wake detector
@@ -1255,8 +1276,13 @@ breaks them fails in any bench, not only the one that knew the rule.
     **The block's 2% always includes every flop outside the rules**
     (Daniel, 2026-12-23): the flops the module budgets take, the repeaters'
     control pulses, the flops of every waiver, marked or not, and the flops
-    of a ratchet entry. No waiver takes a flop out of it. A block over its
-    2% goes to Daniel, who is very unlikely to approve it. So do the flops
+    of a ratchet entry. No waiver takes a flop out of it. The block's reset
+    flop stages count too (Daniel, 2026-12-24), though CCV-L22 lets them
+    run on the ungated clock. A block over its 2% first reviews its ungated
+    flops for any it can move under a clock gate (its reset stages cannot
+    be, but the rest are worth the review); only when no way remains to
+    bring it under does it go to Daniel, for a provisional waiver, which
+    he is very unlikely to approve (Daniel, 2026-12-23, 2026-12-24). So do the flops
     of a lead waiver (`"lead": true`, any rule): a module
     may waive the flops that hold an interface lead signal, on the condition
     that they fit its block's 2% at final construction (Daniel's ruling on

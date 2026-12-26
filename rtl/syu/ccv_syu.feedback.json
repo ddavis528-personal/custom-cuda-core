@@ -1,0 +1,44 @@
+{
+ "_comment": "ccv_syu's cross-child loops (CCV-L23, OA 481 (3)): each child input read from a sibling's register on a later stage, with the assertion that holds the stale read safe and the bench control that breaks it. Each entry is SA's signature (SA tab, re:SI-29): u_front.killed_cb00h (rev 73) and u_front.cfree_cb00h (rev 77), u_front.cfcr_cb00h (rev 91); cfree's assert syu_top_cru_rsv (rev 94).",
+ "reads": {
+  "u_front.killed_cb00h": {
+   "from": "u_ctx.killed_o_cb03h",
+   "ahead": 3,
+   "loop": [
+    "u_front",
+    "u_ctx"
+   ],
+   "assert": "syu_top_killed_lag",
+   "control": "NOKILLED",
+   "by": "SA",
+   "date": "2026-12-20",
+   "why": "S17: D's drop reads each slice's killed flop, which a kill sets the cycle after it acts; in the cycle it acts front voids by the mask itself (kvd, kq). syu_top_killed_lag: every context the kill takes (valid, no op 1 that cycle) shows killed the cycle after it acts. Control: syu_ctx's CCV_MUT_NOKILLED (the kill never sets killed). The loop's claim is exactness, held by the compare; the assert is the overflow backstop (SA tab rev 93)."
+  },
+  "u_front.cfree_cb00h": {
+   "from": "u_ans.cfree_o_cb03h",
+   "ahead": 3,
+   "loop": [
+    "u_front",
+    "u_ans"
+   ],
+   "assert": "syu_top_cru_rsv",
+   "control": "ANS_NOFRSV",
+   "by": "SA",
+   "date": "2026-12-22",
+   "why": "S16/S17: front's cru test reads ans's cfree, which counts D's reservation a cycle late, and subtracts its own (frsv) for that cycle. syu_top_cru_rsv: cfree plus the credit ans landed last cycle (cfcr) never exceeds CCV_CREDIT_DEPTH, which an uncounted reservation breaks; its lower bound is not a claim (a cancel's 0 and a count can be pushed against one reservation, so cfree reaches -1 by design). Control: syu_ans's CCV_MUT_ANS_NOFRSV (cfree leaves out frsv), which trips it (cfree + cfcr reaches 12); syu_front's CCV_MUT_FRONT_NOFRSV (the cru test leaves out its own) stays within -1..4 and is caught by the compare on ends-cru-room. syu_top_cru_room (the FIFO never holds more than 2 x CCV_CREDIT_DEPTH) stays beside it. SA accepted, re:SI-35 (SA tab rev 94). The loop's claim is exactness, held by the compare; the assert is the overflow backstop (SA tab rev 93)."
+  },
+  "u_front.cfcr_cb00h": {
+   "from": "u_ans.cfcr_o_cb03h",
+   "ahead": 3,
+   "loop": [
+    "u_front",
+    "u_ans"
+   ],
+   "assert": "syu_top_cru_room",
+   "control": "FRONT_CFCRHOLD",
+   "by": "SA",
+   "date": "2026-12-22",
+   "why": "P15 (SYU tab rev 171-172): front's cru test adds the cru_wait credit ans landed last cycle (ans's crq copy, cfcr), as cfree counts it a cycle late. syu_top_cru_room: ans's cru FIFO never holds more than 2 x CCV_CREDIT_DEPTH (cqn_o_cb03h). Control: syu_front's CCV_MUT_FRONT_CFCRHOLD (the landed credit held a cycle too long, an over-count), caught on ends-cru-drip (credits returned one at a time), as FRONT_NOFRSV and ANS_NOFRSV are on ends-cru-room, by the compare. CCV_MUT_FRONT_NOCFCR (the landed credit left out, an under-issue) is the exactness control. SA signed, re:SI-35 (SA tab rev 91). The loop's claim is exactness, held by the compare; the assert is the overflow backstop (SA tab rev 93)."
+  }
+ }
+}

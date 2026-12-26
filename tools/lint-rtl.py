@@ -3015,7 +3015,7 @@ def check_connections(src, rel, add, signers, fbdir):
                            " combinationally" if comb else "", deficit, child, parent, key))
         for key, d in sorted(xdecl.items()):
             name = key if key not in kind_of else "%s (as %s)" % (kind_of[key], key)
-            why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir)
+            why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir, parent)
             if why:
                 add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, name, why))
             elif key not in used:
@@ -3378,7 +3378,259 @@ def instances(pbody, local, idx, fbdir=None):
     return out
 
 
-def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
+# CCV-L23's outside leg (MA 707 on MI-262; IN-180, IN-181): a cross-module
+# loop whose back edge closes through another block, the read's id riding a
+# channel out and back. The parent's declaration names the leg, "outside":
+# {"through": <block top>, "out": "<port>.<field>" or a list of them,
+# "back": "<port>.<field>"}, and lists the block's name once in "loop" where
+# the leg lies. The leg is verified field by field and through the other
+# block's own RTL, so the exemption is no wider than the loop: the parent's
+# hop into "out" (some output of the instance before it reaches that field),
+# the hop out of "back" (that field reaches some input of the instance after
+# it), each port the parent's and the block's both, in opposite directions
+# and of one struct type (the generated port headers, from the schema), and
+# in the block, "back" depending on some "out" field through its nets and
+# every child's paths, registers and all. The block's latency is not summed:
+# a late answer makes it variable, and "ahead" stays the parent's tags'.
+# The block's architect signs as well as the parent's (DA-135).
+_leg = {"reach": {}, "text": {}}
+
+
+def struct_fields(tname, fbdir=None):
+    """A packed struct's field names, most significant first, from the
+    generated interfaces header, or a lint fixture beside fbdir."""
+    paths = [os.path.join(ROOT, "rtl", "generated", "ccv_interfaces.svh")]
+    if fbdir and os.path.isdir(fbdir):
+        paths += [os.path.join(fbdir, f) for f in sorted(os.listdir(fbdir))
+                  if f.endswith((".sv", ".svh"))]
+    for p in paths:
+        if not os.path.exists(p):
+            continue
+        t = strip_comments(open(p).read())
+        m = re.search(r"typedef\s+struct\s+packed\s*\{([^}]*)\}\s*%s\s*;" % re.escape(tname), t)
+        if m:
+            out = []
+            for s in m.group(1).split(";"):
+                n = re.search(r"([a-z]\w*)\s*$", s.strip())
+                if n:
+                    out.append(n.group(1))
+            return out
+    return None
+
+
+def module_text(name, idx, fbdir=None):
+    """The comment-stripped text of the file that defines module name."""
+    if name in _leg["text"]:
+        return _leg["text"][name]
+    cands = []
+    if name in idx and idx[name][0]:
+        cands.append(os.path.join(ROOT, idx[name][0]))
+    if fbdir and os.path.isdir(fbdir):
+        cands += [os.path.join(fbdir, f) for f in sorted(os.listdir(fbdir)) if f.endswith(".sv")]
+    for p in cands:
+        t = strip_comments(open(p).read())
+        if re.search(r"\bmodule\s+%s\b" % re.escape(name), t):
+            _leg["text"][name] = t
+            return t
+    return ""
+
+
+def port_type(mod, port, text):
+    """The struct type of a module's port: its own text, then its generated
+    port headers."""
+    texts = [text] + [strip_comments(open(q).read())
+                      for q in (port_header(mod + s) for s in PORT_HEADERS) if q]
+    for t in texts:
+        m = re.search(r"\b(?:input|output)\s+(?:wire\s+|var\s+)?([a-z]\w*_t)\s+%s\b"
+                      % re.escape(port), t)
+        if m:
+            return m.group(1)
+    return None
+
+
+def split_top(inner):
+    """A concatenation's elements, split at its own commas only."""
+    out, depth, cur = [], 0, ""
+    for ch in inner:
+        if ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def field_rewrite(body, pf):
+    """body with each struct port's fields as nets of their own, <port>__<field>:
+    a member read or write "<port>.<field>", and an assignment of the whole
+    port from a concatenation of one element per field, most significant
+    first. Returns (body, {port: why}) for a whole-port assignment that is
+    not one element per field."""
+    bad = {}
+    for p, fields in pf.items():
+        m = re.search(r"\bassign\s+%s\s*=\s*\{" % re.escape(p), body)
+        if m:
+            depth, i = 0, m.end() - 1
+            while i < len(body):
+                if body[i] == "{":
+                    depth += 1
+                elif body[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            els = split_top(body[m.end():i])
+            k = body.find(";", i)
+            if len(els) == len(fields) and k >= 0:
+                body = body[:m.start()] + " ".join(
+                    "assign %s__%s = %s;" % (p, f, e) for f, e in zip(fields, els)) + body[k + 1:]
+            else:
+                bad[p] = ("%s is assigned whole from %d element(s), not one per field (%d)"
+                          % (p, len(els), len(fields)))
+        body = re.sub(r"\b%s\s*\.\s*([a-z]\w*)" % re.escape(p),
+                      lambda x, p=p: "%s__%s" % (p, x.group(1)), body)
+    return body, bad
+
+
+def reach_back(deps, start):
+    """Every name the nets in start depend on, transitively."""
+    seen, todo = set(), list(start)
+    while todo:
+        n = todo.pop()
+        for x in deps.get(n, ()):
+            if x not in seen:
+                seen.add(x)
+                todo.append(x)
+    return seen
+
+
+def joined_deps(body, mods, depth=0):
+    """dep_graph(body) with every child's in-to-out paths, registers and
+    all (full_reach), joined as the body's own."""
+    deps, _ = dep_graph(body)
+    deps = {k: set(v) for k, v in deps.items()}
+    for iname, (child, cports, cbody, conns) in instances(body, mods, {}).items():
+        for o, ins in full_reach(child, mods, depth + 1).items():
+            srcs = set()
+            for i in ins:
+                srcs.update(conn_ids(conns.get(i, "")))
+            for on in conn_ids(conns.get(o, "")):
+                deps.setdefault(on, set()).update(srcs)
+    return deps
+
+
+def full_reach(name, mods, depth=0):
+    """{output: {inputs}} of module name, through its nets, registers and
+    every child, recursively."""
+    if name in _leg["reach"]:
+        return _leg["reach"][name]
+    if name not in mods or depth > 16:
+        return {}
+    _leg["reach"][name] = {}
+    ports, body = mods[name]
+    deps = joined_deps(body, mods, depth)
+    ins = {p for p, dr in ports.items() if dr == "input"}
+    out = {o: reach_back(deps, [o]) & ins for o, dr in ports.items() if dr == "output"}
+    _leg["reach"][name] = out
+    return out
+
+
+def leg_fields(leg, n):
+    """(out fields, back field) of an outside leg for writer number n."""
+    outs = leg.get("out")
+    outs = [str(x) for x in (outs if isinstance(outs, list) else [outs])]
+    back = str(leg.get("back"))
+    if n is not None:
+        outs = [x.replace("{i}", n) for x in outs]
+        back = back.replace("{i}", n)
+    return outs, back
+
+
+def leg_shape(leg, loop, insts, per_writer):
+    """Why an outside leg's declaration is malformed, or None."""
+    if not isinstance(leg, dict) or not isinstance(leg.get("through"), str) or \
+            not leg.get("out") or not isinstance(leg.get("back"), str):
+        return ("\"outside\" is {\"through\": <block top>, \"out\": \"<port>.<field>\" "
+                "or a list of them, \"back\": \"<port>.<field>\"}")
+    th = leg["through"]
+    if th in insts:
+        return "outside leg: %s is an instance here, not another block" % th
+    pos = [k for k, x in enumerate(loop) if x == th]
+    if len(pos) != 1 or pos[0] in (0, len(loop) - 1):
+        return ("outside leg: \"loop\" lists %s once, between the instance whose output "
+                "leaves on \"out\" and the one \"back\" reaches" % th)
+    outs, back = leg_fields(leg, None)
+    for f in outs + [back]:
+        if not re.fullmatch(r"[a-z][\w{}]*\.[a-z]\w*", f):
+            return "outside leg: %s is not \"<port>.<field>\"" % f
+        if "{i}" in f and not per_writer:
+            return "outside leg: %s reads {i}, but the loop is not written per writer" % f
+    return None
+
+
+def verify_leg(leg, a, b, n, pname, pbody, src, local, idx, fbdir):
+    """Why an outside leg, a -> through -> b, for writer number n, does not
+    hold, or None."""
+    th = leg["through"]
+    mods = known_modules(fbdir)
+    if pname not in local:
+        return "outside leg: the parent module is not found"
+    if th not in mods:
+        return "outside leg: %s is no module the lint knows" % th
+    pports = local[pname][0]
+    tports, tbody = mods[th]
+    ttext = module_text(th, idx, fbdir)
+    outs, back = leg_fields(leg, n)
+    pf = {}
+    for f, mine, theirs in [(x, "output", "input") for x in outs] + [(back, "input", "output")]:
+        p, fld = f.split(".", 1)
+        if pports.get(p) != mine:
+            return "outside leg: %s is no %s of %s" % (p, mine, pname)
+        if tports.get(p) != theirs:
+            return "outside leg: %s is no %s of %s" % (p, theirs, th)
+        ty, ty2 = port_type(pname, p, src), port_type(th, p, ttext)
+        if not ty or ty != ty2:
+            return "outside leg: %s is of type %s in %s but %s in %s" % (p, ty, pname, ty2, th)
+        fields = struct_fields(ty, fbdir)
+        if not fields or fld not in fields:
+            return "outside leg: %s has no field %s" % (ty, fld)
+        pf[p] = fields
+    onodes = ["%s__%s" % tuple(f.split(".", 1)) for f in outs]
+    bnode = "%s__%s" % tuple(back.split(".", 1))
+    rbody, bad = field_rewrite(pbody, pf)
+    rdeps, _ = dep_graph(rbody)
+    rinsts = instances(rbody, local, idx, fbdir)
+    if a not in rinsts or b not in rinsts:
+        return "outside leg: %s or %s is no instance of this module" % (a, b)
+    aout = set()
+    for o, dr in rinsts[a][1].items():
+        if dr == "output":
+            aout |= set(conn_ids(rinsts[a][3].get(o, "")))
+    if not any(o in aout or reach_back(rdeps, [o]) & aout for o in onodes):
+        p = outs[0].split(".", 1)[0]
+        return "outside leg: no output of %s reaches %s%s" % (
+            a, " or ".join(outs), (" (%s)" % bad[p]) if p in bad else "")
+    bin_ = set()
+    for i, dr in rinsts[b][1].items():
+        if dr == "input":
+            bin_ |= set(conn_ids(rinsts[b][3].get(i, "")))
+    if bnode not in bin_ and bnode not in reach_back(rdeps, bin_):
+        return "outside leg: %s reaches no input of %s" % (back, b)
+    tb, tbad = field_rewrite(tbody, pf)
+    if not set(onodes) & reach_back(joined_deps(tb, mods), [bnode]):
+        p = back.split(".", 1)[0]
+        return "outside leg: in %s, %s depends on none of %s%s" % (
+            th, back, ", ".join(outs), (" (%s)" % tbad[p]) if p in tbad else "")
+    return None
+
+
+def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None, pname=None):
     """A cross-module loop (OA 481 (3)): {"<inst>.<input>": {"from":
     "<inst>.<output>", "ahead": N, "loop": [<inst>, ...], "assert": <label>,
     "control": <name>, "by", "date", "why"}}. by an architect; ahead the
@@ -3408,6 +3660,12 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
             who = module_block_arch(ch, crel)
             if who:
                 need.add(who)
+    th = d.get("outside").get("through") if isinstance(d.get("outside"), dict) else None
+    if isinstance(th, str) and th not in insts:
+        crel = idx[th][0] if th in idx and idx[th][0] else fbrel
+        who = module_block_arch(th, crel)
+        if who:
+            need.add(who)
     signers = tuple(sorted(need))
     if not signed(d.get("by"), signers):
         return "not its block architect's (by %r; it needs %s)" % (
@@ -3466,6 +3724,11 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
     elif not loop or loop[0] != ri or loop[-1] not in writers:
         return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (
             ri, " or ".join(writers))
+    leg = d.get("outside")
+    if leg is not None:
+        why = leg_shape(leg, loop, insts, per_writer)
+        if why:
+            return why
     deps, _ = dep_graph(pbody)
     def feeds(a, b):
         # Some output of instance a reaches some input of instance b, through
@@ -3490,8 +3753,17 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
     # With several writers (OA-630), the loop closes through each: its last
     # hop reaches every writer, not only the one it names; with {i}, every
     # hop of each writer's own loop.
-    for lw in (lws if per_writer else [loop[:-1] + [w] for w in writers]):
+    wnums = [re.search(r"(\d+)$", w).group(1) for w in writers] if per_writer else [None] * len(writers)
+    for lw, n in zip(lws if per_writer else [loop[:-1] + [w] for w in writers], wnums):
         for a, b in zip(lw, lw[1:]):
+            if leg is not None and leg["through"] in (a, b):
+                if b == leg["through"]:
+                    continue
+                why = verify_leg(leg, lw[lw.index(a) - 1], b, n, pname, pbody, src,
+                                 local, idx, fbdir)
+                if why:
+                    return why
+                continue
             if a not in insts or b not in insts or not feeds(a, b):
                 return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
     if not port_paths(insts[ri][2], insts[ri][1]) or \

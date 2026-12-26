@@ -491,6 +491,7 @@ private:
   bool mc_end_obs_ = false;             ///< re:WI-125 (2): kend of a machine check this cycle
   uint32_t freed_prev_ = 0;             ///< dcu-clr-late: the cycle before's record
   uint32_t at_set_ = 0;                 ///< CCV_RAU_DEMOTE=at: warps still to demote
+  uint64_t t_open_ = ~uint64_t(0);      ///< the first launch's cycle (CCV_RAU_DEMOTE=at:)
   uint32_t latched_stale_ = 0;          ///< latch-stale-ready (a negative control)
   /// MIU readies owed to a context for its provisional restores: MIU sends
   /// exactly one ready per demotion, and a warp restored before it arrives
