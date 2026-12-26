@@ -82,6 +82,8 @@ module miu_rec_rg #(
   input  logic [NE-1:0]      mv_cm01h,
   input  logic [NE*TW-1:0]   mt_cm02h,      // {record, L}, zero where no mark stands
   input  logic [NE*NL-1:0]   ml_cm02h,      // its lanes, zero likewise
+  input  logic [NE*TW-1:0]   mt1_cm02h,     // a pick's second line (cap 2, MA 627): its {record, L}
+  input  logic [NE*NL-1:0]   ml1_cm02h,     //   and lanes, zero likewise
   // ---- outcomes, by tag: each valid leads its tag by a cycle ---------------
   input  logic [NF-1:0]      fv_cm00h,
   input  logic [NF*TW-1:0]   ft_cm01h,
@@ -270,13 +272,18 @@ module miu_rec_rg #(
   logic [NRG-1:0] mq_cm02h;
   always_comb
     for (int i = 0; i < NRG; i++) mq_cm02h[i] = mqv_q_cm02h && mqr_q_cm02h == RW'(i);
-  logic [LW-1:0]  mll_cm02h;           // the mark's L
-  logic [NL-1:0]  mm_cm02h;            //   and its lanes
+  // A pick marks up to two lines (cap 2, MA 627), each its own L and lanes;
+  // the lines differ, so no lane is in both (mark_disjoint), and neither
+  // mark's select defers to the other.
+  logic [LW-1:0]  mll_cm02h, mll1_cm02h;   // the marks' L
+  logic [NL-1:0]  mm_cm02h, mm1_cm02h;     //   and their lanes
   always_comb begin
-    mll_cm02h = '0; mm_cm02h = '0;
+    mll_cm02h = '0; mm_cm02h = '0; mll1_cm02h = '0; mm1_cm02h = '0;
     for (int e = 0; e < NE; e++) begin
-      mll_cm02h |= mt_cm02h[e*TW +: LW];
-      mm_cm02h |= ml_cm02h[e*NL +: NL];
+      mll_cm02h  |= mt_cm02h[e*TW +: LW];
+      mm_cm02h   |= ml_cm02h[e*NL +: NL];
+      mll1_cm02h |= mt1_cm02h[e*TW +: LW];
+      mm1_cm02h  |= ml1_cm02h[e*NL +: NL];
     end
   end
 
@@ -385,7 +392,8 @@ module miu_rec_rg #(
           ld_q_cm02h[(i*NL + l)*LW +: LW] <=
               ({LW{lc_cm02h}} & LW'(l)) |
               ({LW{!lc_cm02h && mm_cm02h[l]}} & mll_cm02h) |
-              ({LW{!lc_cm02h && !mm_cm02h[l]}} & ld_q_cm02h[(i*NL + l)*LW +: LW]);
+              ({LW{!lc_cm02h && mm1_cm02h[l]}} & mll1_cm02h) |   // disjoint (mark_disjoint)
+              ({LW{!lc_cm02h && !mm_cm02h[l] && !mm1_cm02h[l]}} & ld_q_cm02h[(i*NL + l)*LW +: LW]);
     end
     // Back and complete, under the record's one gate.
     logic bk_en_cm02h;
@@ -481,6 +489,7 @@ module miu_rec_rg #(
 
   // ---- Checks --------------------------------------------------------------------
   `CCV_ASSERT(mv_one, rst_r01h || $countones(mv_cm01h) <= 1)
+  `CCV_ASSERT(mark_disjoint, rst_r01h || (mm_cm02h & mm1_cm02h) == '0)
 
 endmodule
 `undef CCV_CLK

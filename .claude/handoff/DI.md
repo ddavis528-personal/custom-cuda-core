@@ -42,7 +42,33 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-NOW (newest): DI-307 (rev 356, TI notified): TI's script changes for the DCU model (heldrw at:760 -> 695;
+NOW (newest): TI-989: merged TI's 2765f5b60 (CCV_RST_LAT 2 with every block's reset stages, carrying DI's
+   bef8fcb81 reset stage and 4a12170d7 CG unit; DI-310 done) as 4c1df440b. kill-cmpl conflict took TI's/MI's
+   1160 (trips both controls pf on or off). Under RST_LAT 2 the dcu=model,miu=model lnorm1-straggler window moved
+   to 399-404: pinned 401. Full DCU-model check-kernel green. 831f5248e SCOPED PASS 40/40, pushed; DI-315 (rev 364), TI and SW notified.
+Before that: DI-314 (rev 363) done: bf0a3b868 pushed (SCOPED PASS 31/40) with MI's 221dc9311 and SWEEP-20
+   source 40eaa31b4 merged; re-pins stream l1_hit 408, pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2; kill-cmpl
+   stays 1930 (pf off). MA 702 (DA) lifted the MA 700 hold; SW notified that SWEEP-21 can take the branch.
+   Waiting: IN on the 6 reset-stage flops (IN-173), TI on 4a12170d7 (DI-310).
+Before that: MI-258 (MI rev 277, re MA 700): SW holds DI from b59bb7404 (cap-2 flip) out of sweeps until DA rules. DI-313: SW may take e8e546083 + 4a12170d7 (no flip); keep new sweepable work off the flip; on the fallback revert, merge it and re-measure our dcu=model pins. Before that: IN-173 (IN rev 153): block 2% counts every flop outside the rules incl. waivers; dcu 2929/3010, 81 headroom. DI-312 acked (MA, IN noticed): cite flop count + block total in every row adding flops; ccv_dcu reset stage (6) pending. Earlier: idle on DI-311 (closed DI-306, rev 360): MI's cap-2 flip 85ddd45d5 merged as b59bb7404,
+   pushed f6449728f (SCOPED PASS 30/40; DI-main moved). Pins: gather@IDS=8 hit_under_miss 17 (needs
+   check-kernel's RAU env, line 329; 10 without it), stream l1_hit 411; movi 283, kill-cmpl 1930 hold.
+   MI and TI notified. Waiting: IN's merge rerun and TI taking 4a12170d7 (DI-310).
+PREVIOUS (12): MI-256 (MI tab rev 275) rang DI-306; done above.
+PREVIOUS (11): DI-310 (rev 359, row m8yvbw8rqgz.555664; IN, TI notified) answers IN-168 (3): 4a12170d7 on
+   gate-scratch/DI-rst (di-rst in $S/rst, on bef8fcb81): unit ccv_dcu in test/dcu/cg-units.json (PCA's
+   ccv_pca form; 33 blackboxes from $S/dcu_hier.py), cg-build.sh case ccv_dcu, bench test/dcu/tb_cg_dcu.sv.
+   check-cg --unit ccv_dcu passes (6 flops, 7 allowed; $S/cgdcu/cg.txt). NGD needs no top unit. Waits on
+   IN's merge rerun and TI taking it into TI-rst2.
+   Main: PUSHED b299c081b (SCOPED PASS 12/40; DI-main too). DI-309 (rev 358, Closed) answered TI-971.
+PREVIOUS (10): DI-308 (rev 357; TI, IN notified): DCU's reset stage for CCV_RST_LAT 2 (TI-972, AR 598):
+   bef8fcb81 on gate-scratch/DI-rst (worktree $S/rst, branch di-rst, on 37ed77e27): six kept rst_n
+   copies in ccv_dcu (gen-interim-top.py), top nets stage-tagged (CCV-L29), lint 0. TI merges it into the
+   one RST_LAT gate; IN runs check-cg RST-2 on it + TI-rst2. Main: merged TI-971's 2312be1bf (DI-307's 3
+   fixed) as 1acaac5c2; stream re-pinned 407 -> 402 (MIU cap 1 default again, f9b3dc8ba/MA 681; cap 2
+   gives 407). Kernel ($S/ck-dcu3.txt): only gather (2 at cap 1, 1 at cap 2; pin 3) and movi (279) fail:
+   DI-306, waits on MI.
+PREVIOUS (9): DI-307 (rev 356, TI notified): TI's script changes for the DCU model (heldrw at:760 -> 695;
    stream host kill 2930 -> 2200; kill-cmpl controls with CCV_DCU_PF=0 at 1930). 4a16b1768: the model
    takes CCV_DCU_CE_SECOND_UE (transient: CE, UE, corrected; line kept) + unit test ce-second-ue, and
    DI's pair re-pins (ce_second_answer 93, lnorm1 398, held-wait 685, pca-kill 1428, stream l1_hit 407).
