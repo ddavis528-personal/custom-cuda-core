@@ -60,7 +60,10 @@ def first_error(text, limit=180):
     text = relpaths(text)
     for line in text.splitlines():
         s = line.strip()
-        if re.search(r"(error|Error|%Error|Unsupported|syntax)", s):
+        # Case-blind: Yosys 0.71 says "ERROR: encountered unsupported SVA
+        # feature", which a case-sensitive match missed, leaving SBY's first
+        # line ("Removing directory ...") as the note.
+        if re.search(r"(error|unsupported|syntax)", s, re.I):
             return s[:limit]
     for line in text.splitlines():
         s = line.strip()

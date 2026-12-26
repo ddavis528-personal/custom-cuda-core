@@ -71,10 +71,18 @@ def cell(prefix, tool):
     c = next((x for x in d["cases"] if x["file"].startswith(prefix)), None)
     return c["cells"][tool]["verdict"] if c else None
 
-if cell("31_", "sby") != "SILENT":
-    sys.exit("case 31: `bind` no longer silently dropped by Yosys. The "
-             "convention rejects bind BECAUSE of that silent drop -- if it "
-             "has been fixed, revisit the instantiation decision")
+# Case 31 was SILENT under Yosys 0.33: the silent drop is why the convention
+# rejected bind (F-9). Yosys 0.71 checks it; F-22 revisited the decision and
+# kept bind out because Icarus refuses it. The tripwire holds that reason now,
+# and still fires on any change to the recorded Yosys cell.
+if cell("31_", "iverilog") != "PARSE-FAIL":
+    sys.exit("case 31: Icarus now accepts `bind`. The convention keeps bind "
+             "out because Icarus refuses it (F-22) -- revisit the "
+             "instantiation decision")
+if cell("31_", "sby") != "CHECK":
+    sys.exit("case 31: Yosys no longer checks a bound checker (CHECK since "
+             "0.71, F-22; SILENT before, F-9) -- read F-9 again: a silent "
+             "drop is what made bind dangerous")
 if cell("32_", "sby") != "CHECK" or cell("32_", "iverilog") != "CHECK":
     sys.exit("case 32: checker instantiation no longer works in all three "
              "tools; the convention's whole connection strategy rests on it")
