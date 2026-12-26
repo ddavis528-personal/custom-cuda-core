@@ -663,7 +663,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   the 885d950 push; later fast-forward releases asked by FA/CP, same rule.
 - DANIEL 12-26 (DA rev 174, .169177): "Yes, adopt the integer bypass at 3".
   AR 636 (.1026919, rev 652; OA, OI, RA, RI, TI, IN notified). WATCH OI's
-  owed totals (a)/(b) (>0.2% loss returns); IN's control rewording.
+  owed totals in (OI-520: none >0.2%, worst cm128 +0.154%); A default
+  waits on TI rows. WATCH IN's control rewording.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers

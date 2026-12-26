@@ -3430,4 +3430,6 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   classes: integer 3, FP 4, dp2 5 (write-back 8), SFU. TI's parameter
   rows; LANE spec (RA, LI); OOE's fastOf and wake mux, the model default
   (OA, OI); RCU's compares 8 to 12 (RI); the gate's "bypassing at 3"
-  control is reworded per class (IN). OI's owed totals still come here.
+  control is reworded per class (IN). OI's owed totals are in (OI-518,
+  OI-519; OI-520): no arm loses over 0.2%, worst coremark128 +0.154%. A
+  becomes the model default once TI's integer forward-point rows land.
