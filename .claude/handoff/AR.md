@@ -627,6 +627,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   over 25 -> AR takes LAT 8 to Daniel (OI-428: S1 +0.84%, cm32 +2.06%),
   with dp2 E2a removal in the same question. OI re-prices on 33c866c,
   with/without int-at-3. WATCH LI's E2 synthesis and OI's price.
+- CP-130 (CP rev 206; notice only, row not read): loop rotation does not
+  apply to these benches; merged conditions left to FI's cycles; no
+  release; next PF-73 (2) unless FA asks for twins.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

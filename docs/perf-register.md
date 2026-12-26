@@ -3302,7 +3302,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   still frees by id, so OA 702's objection does not arise): about 8,700
   flops, checkpoint_id 2 to 3 bits, ckpt_free 4 to 8 bits a slot. S1 moves
   0.1% (FI-30). Loop rotation then gains little and ranks after PF-73 (2).
-  For Daniel.
+  For Daniel. CP finds loop rotation does not apply to these benches
+  (CP-130), so fix (b) drops out; merged branch conditions, which trade
+  controls for issue groups, are left to FI's cycle weight.
 - **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
   inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
   exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
