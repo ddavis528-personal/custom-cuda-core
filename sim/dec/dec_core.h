@@ -154,12 +154,14 @@ struct Config {
   /// crack's remainder waits a cycle after a part placement, and a lane
   /// counts as credited only if its counter covers a send this cycle too;
   /// 2, (c1) with the remainder's relief (offered when its slot holds the
-  /// pointer). CCV_DEC_C1 = 1 or relief.
-  unsigned c1 = 0;
+  /// pointer). CCV_DEC_C1 = 0, 1 or relief. The default is the RTL's form,
+  /// (c1) with fix (2) (c1 = 1, c1_parts = 15; DEC rev 101, FA rev 260 on
+  /// EI-53): c1 = 0 is an experiment setting only, never a reported figure.
+  unsigned c1 = 1;
   /// (c1)'s rules apart, for measurement: 1 the conservative credit, 2 the
   /// remainder's wait, 4 the bypass's; all three by default. 8: the
   /// remainder waits two cycles (the head state a cycle late), with 2.
-  unsigned c1_parts = 7;
+  unsigned c1_parts = 15;
   /// The walk's reach (D15 rev 76, EI-30): 0, the full walk (p to p+3);
   /// 2 (b2), the slot three after the pointer is offered only when the
   /// other three offer nothing, from the walk's start; 1 (b1), it is never
@@ -206,6 +208,7 @@ public:
   /// Failures of the model's own assertions, as text; empty while it holds.
   const std::vector<std::string> &failures() const { return fails_; }
   const Stats &stats() const { return st_; }
+  const Config &config() const { return cfg_; }
   unsigned pointer() const { return ptr_; }
   /// Nothing held: receiver, buffers and E empty.
   bool idle() const;

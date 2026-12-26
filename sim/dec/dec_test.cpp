@@ -27,6 +27,19 @@ namespace {
 
 struct Sent { uint64_t t; Send s; };
 
+// The form these tests were written for: D13's X2 walk on the current
+// cycle's view (c1 = 0, c1_parts 7), the model's default until DEC rev 101
+// (FA rev 260 on EI-53) made the RTL's form, (c1) with fix (2), the default.
+// Each test keeps the timing it was written to; the (c1) tests set c1 and
+// c1_parts themselves, and run-rtl, the kernels and the SV-hosted runs hold
+// the default form.
+static Config walkBase() {
+  Config c;
+  c.c1 = 0;
+  c.c1_parts = 7;
+  return c;
+}
+
 struct Bench {
   Core core;
   uint64_t t = 0;
@@ -49,7 +62,7 @@ struct Bench {
   Out out;                                   // the last cycle's
   std::vector<std::pair<uint64_t, Out>> outs;
 
-  explicit Bench(Config c = {}, const std::string &brk = "")
+  explicit Bench(Config c = walkBase(), const std::string &brk = "")
       : core(c, [this](const Arrival &a) { return shapes.at(a.tag); }) {
     core.brk = brk;
     ooe.fill(ccv::kCreditDepth);
@@ -145,7 +158,7 @@ struct Result { bool pass; std::string why; };
 
 // D13 (12): take at t, the first uop's send at t+3 (the bypass).
 Result takeToSend(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.run(5);
   const uint64_t a = b.land(0, 0);
   b.run(6);
@@ -161,7 +174,7 @@ Result takeToSend(const std::string &brk) {
 // A pair goes whole, on the first two adjacent credited slots after the
 // uops before it (D11 (4)).
 Result pairWhole(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe = {1, 0, 1, 0, 1, 1};
   b.ooe_hold = true;
   const uint64_t a = b.land(0, 0);
@@ -178,7 +191,7 @@ Result pairWhole(const std::string &brk) {
 // A crack goes across cycles with its cursor, as many uops as credits allow
 // (D10); a fault is FET's count of identical uops (D11 (9)).
 Result crackAcross(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe = {1, 1, 1, 0, 0, 0};
   b.ooe_lat = 3;
   b.run(3);                                 // X at 4, the pointer at 0
@@ -200,7 +213,7 @@ Result crackAcross(const std::string &brk) {
 // stage (E, X2 and X1, D13 (12)); the held mask drops arrivals until the ack
 // at 3 + 3 + lat.
 Result killAck(const std::string &brk) {
-  Config cfg;
+  Config cfg = walkBase();
   Bench b(cfg, brk);
   b.run(2);
   const uint64_t x = b.land(0, 0);          // t=2: X1 at 3, X2 at 4, in E at 5
@@ -240,14 +253,14 @@ Result killAck(const std::string &brk) {
 // The bound: an arrival latency that puts the ack past the param fails.
 Result killBound(const std::string &brk) {
   (void)brk;
-  Config cfg;
+  Config cfg = walkBase();
   cfg.arrive_lat = cfg.ack_bound - 2;      // ack at kv + bound + 1
   Bench b(cfg);
   b.step(true);
   b.step(false, Kill{1u, 1});
   b.run(cfg.ack_bound + 2);
   EXPECT(!b.core.failures().empty(), "an ack past the bound is a failure");
-  Config ok;
+  Config ok = walkBase();
   Bench c(ok);
   c.step(true);
   c.step(false, Kill{1u, 1});
@@ -259,7 +272,7 @@ Result killBound(const std::string &brk) {
 // Four warps share six output slots that OOE frees slowly: uops wait with
 // no send held and no order broken (D11 (5)).
 Result fullShare(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe_lat = 14;
   std::array<unsigned, kTier1> held{};      // FET's own per-warp count
   std::vector<uint64_t> tags;
@@ -287,7 +300,7 @@ Result fullShare(const std::string &brk) {
 // The pointer (D11 (5)): with two credited output slots, the pointer's
 // tier-1 slot with a head sends; the core asserts it every cycle.
 Result pointerSends(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe = {1, 1, 0, 0, 0, 0};
   b.ooe_lat = 1;
   for (unsigned c = 0; c != 40; ++c) {
@@ -309,7 +322,7 @@ Result pointerSends(const std::string &brk) {
 // holds otherwise, so DEC's RTL pointer, which sleeps with its clock, stays
 // the model's. Its control steps it every cycle (the old rule).
 Result pointerHolds(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.run(6);
   EXPECT(b.core.pointer() == 0, "empty cycles hold the pointer");
   b.ooe.fill(0);                            // no credits: the entry stays held
@@ -353,14 +366,14 @@ Result warpQueue(const std::string &brk) {
 // weaker bound (the largest instruction's uops).
 Result borrow(const std::string &brk) {
   const unsigned m = ccv::prov::kDecqWarpMax;
-  Bench ok({}, brk);
+  Bench ok(walkBase(), brk);
   ok.ooe.fill(0);
   ok.land(0, 0, m + 2);
   ok.run(4);
   CLEAN(ok);
   EXPECT(ok.core.heldUops(0) == m + 2, "the warp holds its borrowed instruction whole");
   EXPECT(ok.core.stats().warp_borrow > 0, "bin warp_borrow");
-  Bench two({}, brk);
+  Bench two(walkBase(), brk);
   two.ooe.fill(0);
   two.ooe[0] = two.ooe[1] = 1;
   two.ooe_hold = true;
@@ -378,7 +391,7 @@ Result borrow(const std::string &brk) {
 // D11 (7): each fet_dec slot's occupancy, landing to free, is at most d; the
 // credit returns the cycle the entry's last uop goes.
 Result occupancy(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe.fill(0);
   b.ooe_hold = true;
   std::vector<uint64_t> tags;
@@ -407,7 +420,7 @@ Result occupancy(const std::string &brk) {
 // CCV_DEC_SEL=oldest: the head that landed earliest goes first, whatever the
 // pointer (D11 (13)). Its control runs the same input under rr.
 Result oldest(const std::string &brk) {
-  Config c;
+  Config c = walkBase();
   c.sel = brk == "rr" ? Sel::RR : Sel::Oldest;
   Bench b(c);
   b.ooe.fill(0);
@@ -435,7 +448,7 @@ Result launchAndEpoch(const std::string &brk) {
   ok.land(0, 4);
   ok.run(4);
   CLEAN(ok);
-  Bench bad;
+  Bench bad(walkBase());
   bad.ooe.fill(0);
   bad.land(0, 0);
   bad.step();
@@ -461,7 +474,7 @@ Result launchAndEpoch(const std::string &brk) {
 // two adjacent credited slots are rare. The pair-wait flag makes every pair
 // go; each warp's order holds (the bench checks it).
 Result pairWait(const std::string &brk) {
-  Bench b({}, brk);
+  Bench b(walkBase(), brk);
   b.ooe.fill(1);
   b.ooe_lat = 3;
   b.lat_add = {0, 1, 0, 1, 0, 1};           // adjacent credits come back apart
@@ -492,7 +505,7 @@ Result pairWait(const std::string &brk) {
 // held behind it goes once the clear is done.
 Result killMid(const std::string &brk) {
   {
-    Bench b({}, brk);
+    Bench b(walkBase(), brk);
     b.ooe = {1, 1, 1, 0, 0, 0};
     b.ooe_lat = 8;                          // no credit back before the clear
     b.run(3);
@@ -509,7 +522,7 @@ Result killMid(const std::string &brk) {
     EXPECT(b.core.stats().kill_mid_crack == 1, "the kill-mid-crack bin");
   }
   {
-    Bench b({}, brk);
+    Bench b(walkBase(), brk);
     b.ooe = {1, 0, 1, 0, 1, 0};             // no two adjacent credits: a pair waits
     b.ooe_hold = true;
     b.run(3);
@@ -543,7 +556,7 @@ Result killMid(const std::string &brk) {
 Result remTwo(const std::string &brk) {
   struct Case { const char *what; unsigned n, lanes; };
   for (const Case &cs : {Case{"chwidth.multi 16", 16, 6}, Case{"ld.pred over 4", 4, 3}}) {
-    Config c;
+    Config c = walkBase();
     c.c1 = 1;
     c.c1_parts = 15;
     Bench b(c, brk);
@@ -577,7 +590,7 @@ Result remTwo(const std::string &brk) {
 // the walk to it), and every other arm leaves that bin empty.
 Result walkReach(const std::string &brk) {
   for (unsigned walk : {2u, 1u, 0u, 3u}) {
-    Config c;
+    Config c = walkBase();
     c.walk = walk;
     Bench b(c, brk);
     b.ooe_lat = 2;

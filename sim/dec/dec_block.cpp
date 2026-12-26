@@ -35,6 +35,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ccv {
@@ -76,7 +77,68 @@ public:
                  (unsigned long long)st.beta_withheld);
   }
 
+  /// The remtwo microtest's check (FA rev 259 on EI-52; DEC D15 rev 75,
+  /// EI-27 (2), EI-28), on when CCV_DEC_LANES=L withholds lanes L and up:
+  /// with the head state a cycle late ((c1), c1_parts bit 8) a crack of n
+  /// uops wider than L goes in k = ceil(n/L) placements exactly three cycles
+  /// apart, each but the last filling L lanes, 3k - 2 cycles first send to
+  /// last, and each remainder counts once in c1_rem2. dec_test.cpp's remTwo
+  /// holds the core to it alone; this holds it in both hosts, on a kernel.
+  void atEnd(bool finished) override {
+    if (!lanes_) return;
+    const D::Config &cf = core_.config();
+    if (!(cf.c1 == 1 && (cf.c1_parts & 8))) {
+      k_.fail("dec: CCV_DEC_LANES checks (c1) with the head state a cycle late: "
+              "set CCV_DEC_C1=1 and CCV_DEC_C1_PARTS with bit 8");
+      return;
+    }
+    uint64_t rems = 0;
+    unsigned checked = 0;
+    for (const auto &[tag, cr] : cracks_) {
+      const unsigned k = (cr.n + lanes_ - 1) / lanes_;
+      unsigned sent = 0;
+      for (const auto &p : cr.at) sent += p.second;
+      if (sent != cr.n) {
+        if (finished) k_.fail("dec remtwo: pc %#llx, a crack of %u uops sent %u by the end", cr.n, sent);
+        continue;
+      }
+      ++checked;
+      rems += k - 1;
+      const uint64_t span = cr.at.back().first - cr.at.front().first + 1;
+      if (cr.at.size() != k || span != 3 * k - 2)
+        k_.fail("dec remtwo: pc %#llx, a crack of %u uops on %u lanes went in %zu placements over %llu "
+                "cycles, not %u over 3k - 2 = %u",
+                (unsigned long long)cr.pc, cr.n, lanes_, cr.at.size(), (unsigned long long)span, k, 3 * k - 2);
+      for (size_t i = 0; i < cr.at.size(); ++i) {
+        if (i && cr.at[i].first - cr.at[i - 1].first != 3)
+          k_.fail("dec remtwo: pc %#llx, a crack of %u uops: placement %zu %llu cycles after the last, not 3",
+                  (unsigned long long)cr.pc, cr.n, i, (unsigned long long)(cr.at[i].first - cr.at[i - 1].first));
+        if (i + 1 < cr.at.size() && cr.at[i].second != lanes_)
+          k_.fail("dec remtwo: pc %#llx, a crack of %u uops: placement %zu filled %u lanes, not %u",
+                  (unsigned long long)cr.pc, cr.n, i, cr.at[i].second, lanes_);
+      }
+    }
+    if (finished && !checked)
+      k_.fail("dec remtwo: no crack wider than CCV_DEC_LANES=%u ran", lanes_);
+    if (core_.stats().c1_rem2 != rems)
+      k_.fail("dec remtwo: c1_rem2 is %llu, not the %llu remainders",
+              (unsigned long long)core_.stats().c1_rem2, (unsigned long long)rems);
+  }
+
 private:
+  /// A crack wider than CCV_DEC_LANES: its uop count and, per cycle it
+  /// sent in, how many (the remtwo check's record).
+  struct Crack {
+    unsigned n = 0;
+    uint64_t pc = 0;
+    std::vector<std::pair<uint64_t, unsigned>> at;
+  };
+
+  static unsigned lanesKnob() {
+    const char *v = std::getenv("CCV_DEC_LANES");
+    return v ? unsigned(std::strtoul(v, nullptr, 10)) : 0u;
+  }
+
   /// An instruction from its landing to its entry's free: what it landed
   /// with, and its uops once decoded.
   struct Held {
@@ -188,6 +250,12 @@ private:
     if (!armed_) {
       armed_ = true;
       creditAtRelease(c.fet_dec);   // D11 (7): the credit is the buffer entry
+      // The remtwo microtest's control (FA rev 259 on EI-52):
+      // CCV_DEC_BREAK=c1-rem1, the one-cycle wait, which its end-of-run
+      // check must catch in both hosts. Only this break of the core's
+      // reaches the skeleton, by DEC's own knob, not the skeleton's --break.
+      if (const char *v = std::getenv("CCV_DEC_BREAK"); v && std::string(v) == "c1-rem1")
+        core_.brk = "c1-rem1";
     }
     D::In in;
     in.kill_valid = member(fab("kill_valid")) && fabIn("kill_valid") != 0;
@@ -209,6 +277,7 @@ private:
       }
     for (unsigned s = 0; s != D::kOut; ++s) {
       in.cred[s] = credits(c.dec_ooe, s);
+      if (lanes_ && s >= lanes_) in.cred[s] = 0;   // CCV_DEC_LANES: withheld (EI-28)
       if (!in.cred[s] && !core_.idle()) ++zero_cred_[s];
     }
 
@@ -225,6 +294,13 @@ private:
       }
       const decw::Uop &u = h.uops.at(s.uop);
       send(c.dec_ooe, s.slot, u.bits, h.msg.tid | uint64_t(u.sub) << kUidSubLsb);
+      if (lanes_ && h.uops.size() > lanes_) {
+        Crack &k = cracks_[s.tag];
+        k.n = unsigned(h.uops.size());
+        k.pc = get(h.msg.payload, c.fet_dec, "pc");
+        if (k.at.empty() || k.at.back().first != now_) k.at.push_back({now_, 0u});
+        ++k.at.back().second;
+      }
     }
     for (unsigned k = 0; k != D::kIn; ++k)
       for (unsigned r = 0; r != out.release[k]; ++r) release(c.fet_dec, k);
@@ -261,6 +337,8 @@ private:
   size_t reported_ = 0;
   D::Stats seen_;
   std::array<uint64_t, D::kOut> zero_cred_{};
+  const unsigned lanes_ = lanesKnob();   ///< CCV_DEC_LANES; 0: every lane as credited
+  std::map<uint64_t, Crack> cracks_;
 };
 
 }  // namespace
