@@ -85,9 +85,13 @@ module ccv_dec (
 `else
   assign wake_cd00h = {kill_valid, fet_dec_instr_wake};
 `endif
+  // The reset's first stage (below, with the detector) feeds the gate and
+  // the CSR header, which flop it once more: they leave reset in the same
+  // cycle as every other flop here (RST-2).
+  logic kill_detect_rst_cd01h_n;
   ccv_common_clk #(.NWAKE(NWAKE)) u_cg (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (kill_detect_rst_cd01h_n),
     .quiesced    (qsc_cd04h),
     .stalled     (1'b0),
     .hyst_quiesce(hyst_q_cd01h),
@@ -116,7 +120,7 @@ module ccv_dec (
     .OWN     (1'b0)
   ) u_csr_hdr (
     .clk         (core_clk),
-    .rst_n       (rst_n),
+    .rst_n       (kill_detect_rst_cd01h_n),
     .csr_valid   (csr_valid),
     .csr_req     (csr_req),
     .csr_rsp     (csr_rsp),
@@ -135,8 +139,8 @@ module ccv_dec (
 
   // ---- The kill detector, the ack and the inbound wake (core_clk) ----------
   // The reset's two stages (RST-1) sit with the detector's valid: every
-  // flop here resets from the second, the same cycle as the children's.
-  logic kill_detect_rst_cd01h_n;
+  // flop here resets from the second, the same cycle as the children's
+  // (kill_detect_rst_cd01h_n is declared above u_cg, which reads it).
   (* keep *) logic kill_detect_rstd_cd02h_n;
   logic rst_r02h;
   assign rst_r02h = !kill_detect_rstd_cd02h_n;
