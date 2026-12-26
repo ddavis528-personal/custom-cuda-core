@@ -555,6 +555,11 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   b2e75a3 instead of 548a464 when FA's cycles allow. The prod floor re-base
   asked of Daniel is on whichever release TI pins. Next: CP separates nested
   loops before the merge, then the traversal study.
+- RA 279 (RA rev 258; Daniel asked RA whether integer bypasses sooner than
+  FP): AR 625 (.1011800, rev 641; RA, OI, OA notified): measure first (OI
+  upper bound a/b/c over S1, cm32, cm128); per-class latency OK at top
+  level; issue-side reservation (1 bit/section) over a 2nd PRF write port;
+  RA asked if integer forward point can be 3. PF-74 opened. WATCH RA, OI, OA.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

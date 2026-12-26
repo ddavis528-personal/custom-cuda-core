@@ -127,6 +127,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; each performance bench meets its own warm predict-correct floor, the best practical prediction reaches there (DA rev 168, replacing 97%; AR 613), and no fetch stall for want of a branch target (AR 604); gains past the floors are ordinary perf ideas |
 | PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each bench's floor; since DA rev 168 a rung past the floors, by the S1 bar (DA revs 160-162, 168; AR 606, 613) |
 | PF-73 | Compiler optimizations across every benchmark: machine if-conversion of short branches first, then what a production -O2/-O3 compiler applies that ours does not | compiler (CP), ISA, FET | open (Daniel, DA rev 169, 2026-12-25): survey and build in order of expected cycles; floors re-base on each pin (AR 619) |
+| PF-74 | Integer lane ops early: write-back at CCV_LAT_LANE - 1 and/or an integer forward point at 3, a latency per op class | LANE (RA), OOE (OA), RCU, TI | open (RA 279, Daniel's question in RA's session; AR 625): OI's upper bound first; under 0.2% S1 is dropped |
 
 ## Entries
 
@@ -3298,3 +3299,30 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   reach 89.4. The choice, Daniel's: (a) re-base the floor on 548a464 once
   FI's cycles show the layout's net gain (FA recommends), or (b) make
   divergent prediction a v1 rung.
+
+### PF-74 Integer lane ops earlier than FP
+
+- **Origin:** RA 279: Daniel asked in RA's session whether integer ops
+  should bypass sooner than FP. Integer shares LANE's multiplier array but
+  needs no normalise or round; with its own E2 adder it could write back
+  at `CCV_LAT_LANE` - 1 at no cost to FP's timing inside LANE.
+- **Now:** every lane op writes back at `CCV_LAT_LANE` (7); lane
+  dependants take the lane-local bypass at `CCV_LAT_LANE_BYP` (4); SFU
+  consumers wake at `CCV_LAT_LANE` - 1.
+- **What it buys:** early write-back shortens only the consumers that wake
+  at `CCV_LAT_LANE`: memory ops on address arithmetic (mad.lo into ld/st),
+  RCU-executed and cross-lane consumers, late-column dependants (A-62). A
+  lane-to-lane integer chain gains only from an integer forward point at
+  3, which RA is asked whether LANE allows.
+- **What it costs:** an integer op and an FP op picked a cycle earlier
+  collide on a section's result path. AR 625 prefers issue-side
+  reservation (one bit per section, FP picked last cycle, masking integer
+  candidates; four bits per lane issue port, a term in the pick's timing,
+  OA to price) to a second write port per section on RCU's register file
+  (the core's largest array). The scheduler and bypass need a latency per
+  op class: one more class value and a TI parameter, acceptable at top
+  level.
+- **Signal:** OI's upper bound with no write-back conflicts, in cycles
+  over S1, coremark32 and coremark128: (a) write-back at `CCV_LAT_LANE` -
+  1, (b) integer forward point at 3, (c) both. Under 0.2% on S1 and the
+  coremarks, dropped.
