@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=70 exported=2026-12-26 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 70 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=71 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 71 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -46,7 +46,7 @@ RI-108’s assumptions, which this tab adopts: valid and `sec_valid` are never c
 
 Lane-local bypass: `CCV_LAT_LANE_BYP` = 4, issue to the dependant's issue. Forwarding covers ages 4 to 5 (`CCV_LAT_LANE_BYP` to `CCV_LAT_LANE` - 2); from age 6 (`CCV_LAT_LANE` - 1) the dependant's PRF read has the value. RCU decides what is forwarded: its bypass tracker at stage I holds the 5-deep history and the 8 compares of 10 bits (RCU tab, Bypass tracker; AR 540). The lane holds only its two forwardable result ages, 4 and 5, as flops with no ECC (AR 536; parity is PF-48, deferred). It muxes one of them into a port’s section when that section’s `operand_byp` select has its forward bit set. `CCV_P_W_LANE_BYP_AGE` stays 2 bits.
 
-Wake (OI-401): a dependant wakes at `CCV_LAT_LANE_BYP` plus the bypass penalty of the producer-consumer pair (`CCV_LAT_BYP_PEN_*`, the cost of forwarding across bypass groups). The model reads only those totals. LANE itself imposes no penalty between integer and FP (RA 281): every class’s operands take the same bypass mux per port per section in A+2, before the swizzle, so a lane result forwards to a consumer of either class at the same age. The SFU is fully pipelined, one op a lane a cycle, with no iterative unit (OA 684). It has no bypass until PF-12, so an SFU producer wakes every consumer at `CCV_LAT_SFU`.
+Wake (OI-401): a dependant wakes at `CCV_LAT_LANE_BYP` plus the bypass penalty of the producer-consumer pair (`CCV_LAT_BYP_PEN_*`, the cost of forwarding across bypass groups). The model reads only those totals. LANE itself imposes no penalty between integer and FP (RA 281): every class’s operands take the same bypass mux per port per section in A+2, before the swizzle, so a lane result forwards to a consumer of either class at the same age. That holds from 4 today and from 3 for an integer producer if the integer bypass at 3 is built: an FP consumer takes an integer result at the integer producer’s own age, and an integer consumer takes an FP result at 4. So the int↔FP penalty LANE needs is 0 in both cases (OA 787, for TI’s CCV\_LAT\_BYP\_PEN\_INT\_FP). The SFU is fully pipelined, one op a lane a cycle, with no iterative unit (OA 684). It has no bypass until PF-12, so an SFU producer wakes every consumer at `CCV_LAT_SFU`.
 
 **Sidebands**
 
