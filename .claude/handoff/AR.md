@@ -590,6 +590,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - OA 787 (FYI, no row; AR agrees): AR 626's 0.2% bar applies to the
   int-at-3 build only; the INT<->FP penalty param follows LANE's statement
   (0.000% measured). WATCH the int-at-3 figures.
+- CP-129 (CP rev 205): predicated traversal twin (f61e5d6, -DPT_PRED;
+  controls -42%, issue groups -1.0%). AR 628 (.1017258, rev 644; CP, FA
+  notified): stays a twin, floors on natural source; FA's cycles on it
+  price if-conversion; >0.2% -> CP estimates the pass.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

@@ -3292,6 +3292,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   checkpoints on 33c866c and its base twin. The 24-checkpoint question
   waits for those runs: if dropping jump checkpoints recovers most of the
   5.2%, the extra 8,700 flops may not be needed.
+- **Predicated traversal twin** (CP-129; AR 628): pathtrace-prod's
+  inner-node step written as selects (`-DPT_PRED`, source f61e5d6;
+  exports pathtrace-prod-pred and -pred-mw). Warm control records -42%,
+  issue groups -1.0% (-0.5% on four warps). It stays a twin: the benches
+  of record keep their natural source, since the transform is a
+  compiler's. Its cycles price machine if-conversion (item (5)); past
+  0.2%, CP estimates the general pass and FA and CP reorder.
 - **Nested loops separated** (CP-127; release 33c866c): the layout now
   separates nested loops before merging latches. pathtrace-prod regains
   its CP-126 loss, and pathtrace keeps its -15%. CP moves on to the
