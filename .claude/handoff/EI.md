@@ -25,8 +25,13 @@ History and older register notes: .claude/handoff/EI/history.md.
 - CURRENT (newest first; the older bullets below are history):
   - LANDING IN GATE: SWEEP 06245bab4 carries IN's key (c2551ab4d).
     ccr-f0003c42-ae1cos = ei-dec-emit 9df429085 (merge of 06245bab4 +
-    ratchet entry 591c626c6 + copy_of entry). Lint clean. gate-push
-    running. NEXT on pass: landing row EI-51 (FA rev 185 (7) items, IN
+    ratchet entry 591c626c6 + copy_of entry). Lint clean. First gate
+    (dfd5ecddb, 4.3 h) failed cg on DEC only: RST-2 (u_cg/u_csr_hdr on raw
+    rst_n; now kill_detect_rst_cd01h_n) and three whole-DEC bench builds
+    OOM-killed side by side (cg-build.sh now builds once per input hash
+    in build/dec-cg-bench under flock at CCV_JOBS=2). Fix 12c597801:
+    check-cg passes all four units run together (9.2 GB min free),
+    run-rtl rc 0. Merged f2d60e4b3; gate-push rerun. NEXT on pass: landing row EI-51 (FA rev 185 (7) items, IN
     FYI), notify FA/IN. FA-47 / TI-1008 (checkpoint_id 3 bits, TI's
     gate-scratch/TI-ckpt 889dc56c4, lands with OOE): DEC passes it
     through (model copies by name; RTL widths from generated types);
