@@ -66,9 +66,13 @@ disk = [l.strip() for l in lines
 # The watcher samples every 2 s and a section's own log may be the write
 # that failed: a "No space left on device" anywhere in the gate's own log
 # is the disk's too (FI-35).
-nospc = sum("No space left on device" in l for l in lines)
+# Only the error as the OS prints it (after a colon, or Python's
+# "[Errno 28]"), never a line that quotes it: tools/disk-preflight.py's
+# ENOSPC_RE, the same pattern.
+ENOSPC_RE = re.compile(r"(?::|\[Errno 28\])\s*No space left on device")
+nospc = sum(bool(ENOSPC_RE.search(l)) for l in lines)
 if nospc and not any("OUT OF DISK" in l for l in disk):
-    disk.insert(0, f"disk: OUT OF DISK: 'No space left on device' {nospc} "
+    disk.insert(0, f"disk: OUT OF DISK: an ENOSPC error {nospc} "
                    f"time{'' if nospc == 1 else 's'} in this log")
 for l in disk:
     print("  " + l)

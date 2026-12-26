@@ -69,6 +69,11 @@ RECENT = 10
 OUT_OF_DISK_GB = 0.5
 LOW_GB = 2.0
 ENOSPC_TEXT = "No space left on device"
+# The error as the OS prints it: after a colon (perror, a shell, Yosys) or
+# after "[Errno 28]" (Python). A quoted mention, such as a selftest claim
+# that names the text, is not one (3e6041b9b's gate read OUT OF DISK with
+# 30.7 GB free from a claim name).
+ENOSPC_RE = re.compile(r"(?::|\[Errno 28\])\s*" + re.escape(ENOSPC_TEXT))
 # check-cg's note on a command that failed under 1 GB free (its DISK_LOW_TEXT).
 DISK_LOW_TEXT = "disk nearly full when it failed"
 SYNTH_SECTIONS = {"cg", "ngd"}
@@ -285,7 +290,7 @@ def summary(w, logs=None, failed=False):
                 t = p.read_text(errors="replace")
             except OSError:
                 continue
-            if ENOSPC_TEXT in t or DISK_LOW_TEXT in t:
+            if ENOSPC_RE.search(t) or DISK_LOW_TEXT in t:
                 hit.append(p.stem)
     out = w["low"] / GB < OUT_OF_DISK_GB or bool(hit)
     low = not out and failed and w["low"] / GB < LOW_GB
@@ -450,6 +455,9 @@ def selftest():
         (logs / "ngd.log").write_text(f"write failed: {ENOSPC_TEXT}\n")
         line, _, out = summary(w, logs)
         claim("a section that logged ENOSPC: OUT OF DISK, naming it", out and "ngd" in line)
+        (logs / "ngd.log").write_text("  PASS  gate-summary: '" + ENOSPC_TEXT + "' in a log is OUT OF DISK\n")
+        line, _, out = summary(w, logs)
+        claim("(control) a section log that only quotes the ENOSPC text: not out of disk", not out)
         line, _, out = summary({"start": 30 * GB, "low": int(0.2 * GB)})
         claim("a low point of 0.2 GB: OUT OF DISK", out and "OUT OF DISK" in line)
         # WI-84: check-cg's note, a failed run's low point, the scoped modes.
@@ -525,10 +533,22 @@ def selftest():
                         "== s ==\n  lint: compliant code is silent FAIL\n\n== result ==\n  FAIL\n"
                         "  disk: used 40.4 GB at peak, 2.3 GB free at the low point\n")
         r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
-        claim("gate-summary: 'No space left on device' in the gate's own log is OUT OF DISK (FI-35)",
+        claim("gate-summary: an ENOSPC error in the gate's own log is OUT OF DISK (FI-35)",
               r.stdout.splitlines()[1:2] == [
-                  "  disk: OUT OF DISK: 'No space left on device' 1 time in this log"]
+                  "  disk: OUT OF DISK: an ENOSPC error 1 time in this log"]
               and "the disk ran out" in r.stdout)
+        # A passed gate whose log only names the text (a selftest claim) is
+        # not out of disk.
+        vlog.write_text("== s ==\n  PASS  x: '" + ENOSPC_TEXT + "' in a log is OUT OF DISK\n"
+                        "\n== result ==\n  SCOPED PASS\n"
+                        "  disk: used 5.5 GB at peak, 30.7 GB free at the low point\n")
+        r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
+        claim("(control) gate-summary: a log that only quotes the ENOSPC text is not OUT OF DISK",
+              "OUT OF DISK" not in "\n".join(r.stdout.splitlines()[1:]))
+        vlog.write_text("== s ==\n  x: [Errno 28] " + ENOSPC_TEXT + ": 'build/x'\nFAIL\n")
+        r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
+        claim("gate-summary: Python's [Errno 28] form is OUT OF DISK",
+              "  disk: OUT OF DISK: an ENOSPC error 1 time in this log" in r.stdout)
         vlog.write_text("== result ==\n  FAIL\n  disk: LOW: used 15.0 GB at peak, 1.5 GB free at the low point; x\n")
         r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
         claim("gate-summary: a failed run's LOW line shows first",
