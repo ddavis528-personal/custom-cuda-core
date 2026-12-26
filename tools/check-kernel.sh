@@ -379,16 +379,22 @@ else
 fi
 
 # A warm boundary (WARM_PC, FET F17 (8); FA re:AR-608, AR 608 (4)) moves
-# with every pin as ENTRY does: gen-oracle refuses one the run never
-# reaches. The control is coremark1 with a boundary at an odd address, where no
-# instruction starts (ilen is a whole number of halfwords).
+# with every pin as ENTRY does, and gen-oracle refuses a stale one two ways.
+# Where the pinned launch.txt has a warm line, WARM_PC must be it: the control
+# is coremark1 with a boundary at an odd address, where no instruction starts
+# (ilen is a whole number of halfwords). Where there is no launch.txt (a core:
+# kernel) the run must reach it: the control is loop with that odd boundary.
 sw=$B/stale-warm; rm -rf "$sw"; mkdir -p "$sw"; cp -r test/bench/coremark1 "$sw/coremark1"
+cp -r test/kernels/loop "$sw/loop"
 echo 'WARM_PC=0x455f' >> "$sw/coremark1/kernel.cfg"
-if swo=$(CCV_ORACLE_DIR="$sw/o" tools/gen-oracle.sh "$sw/coremark1" 2>&1); [ $? = 1 ] &&
-   grep -q "no record at that pc" <<<"$swo" && [ ! -e "$sw/o/coremark1" ]; then
-  say "bench WARM_PC is reached by its oracle" "PASS ($(grep -l '^WARM_PC=' test/bench/*/kernel.cfg | wc -l) configs; a stale one refused)"
+echo 'WARM_PC=0x1001' >> "$sw/loop/kernel.cfg"
+swo=$(CCV_ORACLE_DIR="$sw/o" tools/gen-oracle.sh "$sw/coremark1" 2>&1); swr=$?
+swl=$(CCV_ORACLE_DIR="$sw/o" tools/gen-oracle.sh "$sw/loop" 2>&1); swlr=$?
+if [ $swr = 1 ] && grep -q "but the pinned launch.txt says" <<<"$swo" && [ ! -e "$sw/o/coremark1" ] &&
+   [ $swlr = 1 ] && grep -q "no record at that pc" <<<"$swl" && [ ! -e "$sw/o/loop" ]; then
+  say "bench WARM_PC is reached by its oracle" "PASS ($(grep -l '^WARM_PC=' test/bench/*/kernel.cfg | wc -l) configs; a stale one refused both ways)"
 else
-  bad "bench WARM_PC is reached by its oracle" "gen-oracle took coremark1 with an unreached WARM_PC"
+  bad "bench WARM_PC is reached by its oracle" "gen-oracle took a stale WARM_PC (coremark1 rc=$swr, loop rc=$swlr)"
 fi
 
 # -- the clean run -----------------------------------------------------------

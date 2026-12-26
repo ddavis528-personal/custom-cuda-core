@@ -2683,6 +2683,10 @@ void Core::fillWrite(unsigned id) {
     unhold(m.line);
     m.written = true;
     m.vdirty = false;
+    if (m.pf) {   // MA-70: a withheld prefetch is out of flight too (TI-998)
+      --pf_out_[bankOf(m.line)];
+      m.pf = false;
+    }
     for (Req r : m.relook) {
       r.ent_gone = true;
       bq_[bankOf(m.line)].push_back(Acc{Acc::Look, now_, now_, m.line, r, 0, {}});
@@ -2720,7 +2724,16 @@ void Core::fillWrite(unsigned id) {
   w.dirty = m.fdirty;
   w.rsv = -1;
   w.pf = m.pf;   // MA-70
-  if (m.pf) --pf_out_[bankOf(m.line)];
+  // The prefetch is no longer in flight once written: its count goes back
+  // and the entry stops being the bank's prefetch, even while it stays on
+  // as the dirty victim's writeback (TI-998: an Evict entry still marked pf
+  // was counted live on the victim's bank). dcu-pf-evict-keeps-pf, the
+  // control, leaves the mark.
+  if (m.pf) {
+    --pf_out_[bankOf(m.line)];
+    if (m.vdirty) h_.hit("dcu_pf_fill_dirty_victim");
+    if (c_.brk != "dcu-pf-evict-keeps-pf") m.pf = false;
+  }
   // Tag-stale marking (slice 2, part 1): a queued lookup whose tag result
   // named this way would read the fill's line under its old tag.
   for (Acc &x : bq_[bankOf(m.line)])
