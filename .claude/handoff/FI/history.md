@@ -254,3 +254,7 @@ Closed in the FI tab: FI-19 (rev 40, applied in 004828371). At rev 37: FI-7 (all
    ckpts, over S1 and the benches; each N needs its own oracles
    (gen-oracle reads CCV_FAIR_N). 48 first; the rest after TI's 95b466d8b
    (CCV_W_FAIR_CNT widening, TI-1000) lands with the pin move.
+
+## Moved from FI.md item 1a (FA re:CP-131, superseded)
+
+Pushed a2851f7f5 (SWEEP 06245bab4 merged); answered TI-1008/1010 (FI rev 90); FA re:CP-131 (FA rev 254) asked for the tracers on compiler 78adcee at 12 KB, 24 ckpts. IN row raised as FI-35 (disk-use counts other writers; the .d job-log dir is never made; no OUT OF DISK line).
