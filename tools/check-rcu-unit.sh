@@ -14,14 +14,14 @@ else
   say "RCU unit tests" "FAIL (see $log)"; tail -20 "$log" | sed 's/^/    /'; exit 1
 fi
 # RI's named controls (RI-8; addr-union-lead and mem-operand-owned, RI-119,
-# OA 730): each must print that it was caught, so one that
+# OA 730; byp-int-age2, RI-143, AR 636): each must print that it was caught, so one that
 # stops firing fails here rather than passing quietly.
 missing=""
-for c in lane-missing lane-early byp-age3 guard-hazard v60 mig-row-order restore-zero addr-late addr-union-lead mem-operand-owned; do
+for c in lane-missing lane-early byp-age3 guard-hazard v60 mig-row-order restore-zero addr-late addr-union-lead mem-operand-owned byp-int-age2; do
   grep -qx "control $c caught" "$log" || missing="$missing $c"
 done
 if [ -z "$missing" ]; then
-  say "RCU unit-test controls caught" "PASS (10)"
+  say "RCU unit-test controls caught" "PASS (11)"
 else
   say "RCU unit-test controls caught" "FAIL (not caught:$missing)"; exit 1
 fi
