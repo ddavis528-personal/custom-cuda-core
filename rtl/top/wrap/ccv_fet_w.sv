@@ -382,7 +382,7 @@ module ccv_fet_w #(
 
   // ccv_fet_dec_instr, source end, no-flop (params/links.json no_flop)
   if (RPT_FET_DEC_INSTR > 0) begin : g_rpt_fet_dec_instr
-    ccv_common_rpt #(.STAGES(RPT_FET_DEC_INSTR), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(8), .PAYLOAD_W(162), .LEAD_MASK(162'h3e000000000000000000000000000000000000000)) u_rpt_fet_dec_instr (
+    ccv_common_rpt #(.STAGES(RPT_FET_DEC_INSTR), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(8), .PAYLOAD_W(163), .LEAD_MASK(163'h7c000000000000000000000000000000000000000)) u_rpt_fet_dec_instr (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_fet_dec_instr_s7_valid, b_fet_dec_instr_s6_valid, b_fet_dec_instr_s5_valid, b_fet_dec_instr_s4_valid, b_fet_dec_instr_s3_valid, b_fet_dec_instr_s2_valid, b_fet_dec_instr_s1_valid, b_fet_dec_instr_s0_valid}), .src_payload({b_fet_dec_instr_s7_payload, b_fet_dec_instr_s6_payload, b_fet_dec_instr_s5_payload, b_fet_dec_instr_s4_payload, b_fet_dec_instr_s3_payload, b_fet_dec_instr_s2_payload, b_fet_dec_instr_s1_payload, b_fet_dec_instr_s0_payload}),
       .src_wake(b_fet_dec_instr_wake), .src_credit({b_fet_dec_instr_s7_credit, b_fet_dec_instr_s6_credit, b_fet_dec_instr_s5_credit, b_fet_dec_instr_s4_credit, b_fet_dec_instr_s3_credit, b_fet_dec_instr_s2_credit, b_fet_dec_instr_s1_credit, b_fet_dec_instr_s0_credit}), .src_stall({b_fet_dec_instr_s7_stall, b_fet_dec_instr_s6_stall, b_fet_dec_instr_s5_stall, b_fet_dec_instr_s4_stall, b_fet_dec_instr_s3_stall, b_fet_dec_instr_s2_stall, b_fet_dec_instr_s1_stall, b_fet_dec_instr_s0_stall}),
@@ -426,7 +426,7 @@ module ccv_fet_w #(
   end
   // ccv_ooe_fet_redirect, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_FET_REDIRECT > 0) begin : g_rpt_ooe_fet_redirect
-    ccv_common_rpt #(.STAGES(RPT_OOE_FET_REDIRECT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(114)) u_rpt_ooe_fet_redirect (
+    ccv_common_rpt #(.STAGES(RPT_OOE_FET_REDIRECT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(115)) u_rpt_ooe_fet_redirect (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({ooe_fet_redirect_valid}), .src_payload({ooe_fet_redirect_payload}),
       .src_wake(ooe_fet_redirect_wake), .src_credit({ooe_fet_redirect_credit}), .src_stall({ooe_fet_redirect_stall}),
@@ -448,7 +448,7 @@ module ccv_fet_w #(
   end
   // ccv_ooe_fet_ckpt_free, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_FET_CKPT_FREE > 0) begin : g_rpt_ooe_fet_ckpt_free
-    ccv_common_rpt #(.STAGES(RPT_OOE_FET_CKPT_FREE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(16)) u_rpt_ooe_fet_ckpt_free (
+    ccv_common_rpt #(.STAGES(RPT_OOE_FET_CKPT_FREE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(32)) u_rpt_ooe_fet_ckpt_free (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({ooe_fet_ckpt_free_valid}), .src_payload({ooe_fet_ckpt_free_payload}),
       .src_wake(ooe_fet_ckpt_free_wake), .src_credit({ooe_fet_ckpt_free_credit}), .src_stall({ooe_fet_ckpt_free_stall}),
@@ -470,7 +470,7 @@ module ccv_fet_w #(
   end
   // ccv_fet_ooe_ptgt, source end, no-flop (params/links.json no_flop)
   if (RPT_FET_OOE_PTGT > 0) begin : g_rpt_fet_ooe_ptgt
-    ccv_common_rpt #(.STAGES(RPT_FET_OOE_PTGT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(41)) u_rpt_fet_ooe_ptgt (
+    ccv_common_rpt #(.STAGES(RPT_FET_OOE_PTGT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(42)) u_rpt_fet_ooe_ptgt (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_fet_ooe_ptgt_s3_valid, b_fet_ooe_ptgt_s2_valid, b_fet_ooe_ptgt_s1_valid, b_fet_ooe_ptgt_s0_valid}), .src_payload({b_fet_ooe_ptgt_s3_payload, b_fet_ooe_ptgt_s2_payload, b_fet_ooe_ptgt_s1_payload, b_fet_ooe_ptgt_s0_payload}),
       .src_wake(b_fet_ooe_ptgt_wake), .src_credit({b_fet_ooe_ptgt_s3_credit, b_fet_ooe_ptgt_s2_credit, b_fet_ooe_ptgt_s1_credit, b_fet_ooe_ptgt_s0_credit}), .src_stall({b_fet_ooe_ptgt_s3_stall, b_fet_ooe_ptgt_s2_stall, b_fet_ooe_ptgt_s1_stall, b_fet_ooe_ptgt_s0_stall}),

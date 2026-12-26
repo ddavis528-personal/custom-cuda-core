@@ -1348,20 +1348,29 @@
     },
     {
       "name": "CCV_P_BR_CKPTS",
-      "value": 4,
+      "value": 6,
       "status": "provisional",
       "decided_at": "FET per-block session",
-      "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "doc": "Branch checkpoints per warp, held in FET: PC-group state saved at each unresolved branch, restored from checkpoint_id plus taken_mask on a mispredict. Fetch stalls a warp when all are in use."
+      "source": "OOE Stage 4 session (2026-10-02), interface change set; 4 to 6 by DA rev 172, AR 632 and FA-47",
+      "doc": "Branch checkpoints with storage per warp (tier-1 slot): PC-group state FET saves at each unresolved branch, restored from checkpoint_id plus taken_mask on a mispredict, and OOE's RAT checkpoint and branch record for it. Ids 0 to CCV_P_BR_CKPTS - 1 are storage ids; the ids above, to CCV_P_BR_CKPT_IDS - 1, are jump ids, which hold no storage (FA-47). Fetch stalls a warp when all are in use."
+    },
+    {
+      "name": "CCV_P_BR_CKPT_IDS",
+      "value": 8,
+      "status": "provisional",
+      "decided_at": "FET per-block session, with CCV_P_BR_CKPTS",
+      "source": "DA rev 172, AR 632, FA-47",
+      "doc": "Checkpoint ids per warp (tier-1 slot): the CCV_P_BR_CKPTS storage ids, then jump ids up to this. A jump id is never restored and never named by a redirect: OOE keeps no RAT checkpoint or branch record for it, and frees it by ccv_ooe_fet_ckpt_free when the jump resolves (FA-47 (5)).",
+      "require": "CCV_P_BR_CKPT_IDS > CCV_P_BR_CKPTS"
     },
     {
       "name": "CCV_P_W_CKPT_ID",
-      "value": 2,
+      "value": 3,
       "status": "provisional",
-      "decided_at": "FET per-block session, with CCV_P_BR_CKPTS",
-      "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "derive": "clog2(CCV_P_BR_CKPTS)",
-      "doc": "checkpoint_id, on ccv_fet_dec_instr, ccv_dec_ooe_uop and ccv_ooe_fet_redirect. Provisional rather than settled because it follows CCV_P_BR_CKPTS, and a derived width is never more settled than its inputs (tools/gen-params.py refuses it)."
+      "decided_at": "FET per-block session, with CCV_P_BR_CKPT_IDS",
+      "source": "OOE Stage 4 session (2026-10-02), interface change set; from the id count by FA-47 (3)",
+      "derive": "clog2(CCV_P_BR_CKPT_IDS)",
+      "doc": "checkpoint_id, on ccv_fet_dec_instr, ccv_dec_ooe_uop, ccv_ooe_fet_redirect and ccv_fet_ooe_ptgt, wide enough for every checkpoint id, storage and jump (FA-47). Provisional rather than settled because it follows CCV_P_BR_CKPTS, and a derived width is never more settled than its inputs (tools/gen-params.py refuses it)."
     },
     {
       "name": "CCV_P_RS_RCU",

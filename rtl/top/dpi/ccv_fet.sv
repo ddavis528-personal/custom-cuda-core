@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (5532 bits,
+// At each edge of its clock: sample every channel signal (5561 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (2856 bits). Common-port outputs sit inactive, as in
+// what it drove (2868 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,12 +53,12 @@ module ccv_fet (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_fet(
     input int h, input longint cyc, input bit rst,
-    input bit [5531:0] sample, output bit [2855:0] drive);
+    input bit [5560:0] sample, output bit [2867:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [2855:0] drv, q, q2;
+  bit [2867:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register($sformatf("%m"));

@@ -191,9 +191,10 @@ private:
     }
   }
 
-  /// Bit tier1_id * CCV_P_BR_CKPTS + checkpoint_id, the slot from RAU (A-65).
+  /// Bit tier1_id * CCV_P_BR_CKPT_IDS + checkpoint_id, the slot from RAU
+  /// (A-65; the stride is every checkpoint id, jump ids included, FA-47).
   uint64_t free_mask_ = 0;
-  uint64_t freeBit(const E &e) const { return uint64_t(1) << (slot_[e.warp] * kCkpts + e.ckpt); }
+  uint64_t freeBit(const E &e) const { return uint64_t(1) << (slot_[e.warp] * ccv::prov::kBrCkptIds + e.ckpt); }
 
   /// RCU resolved a branch some lane takes: tell FET, which owns the PC.
   /// Group masks: the taken lanes, then the lanes that fall through.

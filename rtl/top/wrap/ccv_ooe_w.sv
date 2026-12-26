@@ -683,7 +683,7 @@ module ccv_ooe_w #(
   end
   // ccv_dec_ooe_uop, destination end, no-flop (params/links.json no_flop)
   if (RPT_DEC_OOE_UOP > 0) begin : g_rpt_dec_ooe_uop
-    ccv_common_rpt #(.STAGES(RPT_DEC_OOE_UOP), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(6), .PAYLOAD_W(237), .LEAD_MASK(237'h1f000000000000000000000000e000000000000000000000000000000000)) u_rpt_dec_ooe_uop (
+    ccv_common_rpt #(.STAGES(RPT_DEC_OOE_UOP), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(6), .PAYLOAD_W(238), .LEAD_MASK(238'h3e000000000000000000000001c000000000000000000000000000000000)) u_rpt_dec_ooe_uop (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({dec_ooe_uop_s5_valid, dec_ooe_uop_s4_valid, dec_ooe_uop_s3_valid, dec_ooe_uop_s2_valid, dec_ooe_uop_s1_valid, dec_ooe_uop_s0_valid}), .src_payload({dec_ooe_uop_s5_payload, dec_ooe_uop_s4_payload, dec_ooe_uop_s3_payload, dec_ooe_uop_s2_payload, dec_ooe_uop_s1_payload, dec_ooe_uop_s0_payload}),
       .src_wake(dec_ooe_uop_wake), .src_credit({dec_ooe_uop_s5_credit, dec_ooe_uop_s4_credit, dec_ooe_uop_s3_credit, dec_ooe_uop_s2_credit, dec_ooe_uop_s1_credit, dec_ooe_uop_s0_credit}), .src_stall({dec_ooe_uop_s5_stall, dec_ooe_uop_s4_stall, dec_ooe_uop_s3_stall, dec_ooe_uop_s2_stall, dec_ooe_uop_s1_stall, dec_ooe_uop_s0_stall}),
@@ -815,7 +815,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_fet_redirect, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_FET_REDIRECT > 0) begin : g_rpt_ooe_fet_redirect
-    ccv_common_rpt #(.STAGES(RPT_OOE_FET_REDIRECT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(114)) u_rpt_ooe_fet_redirect (
+    ccv_common_rpt #(.STAGES(RPT_OOE_FET_REDIRECT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(115)) u_rpt_ooe_fet_redirect (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_fet_redirect_valid}), .src_payload({b_ooe_fet_redirect_payload}),
       .src_wake(b_ooe_fet_redirect_wake), .src_credit({b_ooe_fet_redirect_credit}), .src_stall({b_ooe_fet_redirect_stall}),
@@ -837,7 +837,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_fet_ckpt_free, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_FET_CKPT_FREE > 0) begin : g_rpt_ooe_fet_ckpt_free
-    ccv_common_rpt #(.STAGES(RPT_OOE_FET_CKPT_FREE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(16)) u_rpt_ooe_fet_ckpt_free (
+    ccv_common_rpt #(.STAGES(RPT_OOE_FET_CKPT_FREE), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(1), .PAYLOAD_W(32)) u_rpt_ooe_fet_ckpt_free (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_fet_ckpt_free_valid}), .src_payload({b_ooe_fet_ckpt_free_payload}),
       .src_wake(b_ooe_fet_ckpt_free_wake), .src_credit({b_ooe_fet_ckpt_free_credit}), .src_stall({b_ooe_fet_ckpt_free_stall}),
@@ -859,7 +859,7 @@ module ccv_ooe_w #(
   end
   // ccv_fet_ooe_ptgt, destination end, no-flop (params/links.json no_flop)
   if (RPT_FET_OOE_PTGT > 0) begin : g_rpt_fet_ooe_ptgt
-    ccv_common_rpt #(.STAGES(RPT_FET_OOE_PTGT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(41)) u_rpt_fet_ooe_ptgt (
+    ccv_common_rpt #(.STAGES(RPT_FET_OOE_PTGT), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(42)) u_rpt_fet_ooe_ptgt (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({fet_ooe_ptgt_s3_valid, fet_ooe_ptgt_s2_valid, fet_ooe_ptgt_s1_valid, fet_ooe_ptgt_s0_valid}), .src_payload({fet_ooe_ptgt_s3_payload, fet_ooe_ptgt_s2_payload, fet_ooe_ptgt_s1_payload, fet_ooe_ptgt_s0_payload}),
       .src_wake(fet_ooe_ptgt_wake), .src_credit({fet_ooe_ptgt_s3_credit, fet_ooe_ptgt_s2_credit, fet_ooe_ptgt_s1_credit, fet_ooe_ptgt_s0_credit}), .src_stall({fet_ooe_ptgt_s3_stall, fet_ooe_ptgt_s2_stall, fet_ooe_ptgt_s1_stall, fet_ooe_ptgt_s0_stall}),

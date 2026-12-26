@@ -6696,7 +6696,9 @@ private:
       const uint64_t fm = get(m.payload, c.ooe_free, "free_mask");
       for (unsigned b = 0; b != kChans[c.ooe_free].bits; ++b) {
         if (!(fm >> b & 1)) continue;
-        const unsigned slot = b / kCkpts, ck = b % kCkpts;
+        // Bit tier1_id * CCV_P_BR_CKPT_IDS + checkpoint_id (FA-47). The stub
+        // takes storage ids only, so a free for a jump id is never live here.
+        const unsigned slot = b / ccv::prov::kBrCkptIds, ck = b % ccv::prov::kBrCkptIds;
         Warp *x = nullptr;
         for (auto &w : warps_)
           if (w.second.launched && w.second.tier1 == slot) x = &w.second;
