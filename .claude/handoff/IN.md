@@ -45,12 +45,18 @@ state and TI's handover list: search it, don't read it whole).
   written (rev 166, row .171732), Needs every implementer and architect
   plus SW; not rung one by one: SW's route rings them after the SWEEP
   that carries fea4ba0e7. Ring SW once, with the Re SW-24 row below.
-- IN FLIGHT (OI-509): f99537f91 raises five ooe_sched NGD baselines
-  (Daniel approved in this session when IN asked, 2026-12-26: "Approve all
-  five"; quoted in check-ngd.py). Gate-push job
-  /root/ccv-logs/job-gate-push-20261226-035100-5445.log (wait b...). On
-  pass: IN row Re OI-509 naming the pushed commit, ring OI.
-- Origin tip 249a5989b: the gate-combine fix (a84ed99af, SCOPED PASS
+- OI-509 DONE: f99537f91 pushed in e82be9948 (SCOPED PASS); IN-188
+  (rev 168, row .174433) written, OI rung.
+- IN FLIGHT (AR 630, TI-1006): 57253d1b8 check-ngd holds a budgeted
+  second-kind sending end (links.json "port": "out", read through TI's
+  ccv_links.no_flop_send_budget; empty until TI's 73e1dba01 lands).
+  Selftest 290 controls pass; mutant (no depth compare) killed by s2_zero,
+  s8. Gate-push job /root/ccv-logs/job-gate-push-20261226-054424-1063.log.
+  On pass: IN row Re AR 630 and TI-1006 (Needs AR, TI), ring both. Tell TI:
+  receive_budget reads rtl/<blk>/ccv_<blk>.ngd.json (now rtl/<blk>/budget/,
+  so it always defaults to 12) and takes the largest "arrival" as the
+  budget, where an input's budget is 25 - arrival.
+- Origin tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
   4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
   and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
   red SW rings IN; on green with the cache SW closes SW-24 and SW-21.
