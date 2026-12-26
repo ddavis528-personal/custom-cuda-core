@@ -3406,3 +3406,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   from 3 (FP consumer at 5, inside the window). LANE's shared bypass mux
   needs no penalty at all, so the runs also price `CCV_LAT_BYP_PEN_INT_FP`
   0.
+- **Priced** (OI-517; OA 793; AR 634): A, the integer bypass at 3 with
+  write-back unchanged at LAT_LANE 7, against Z (bypass at 4): S1 +0.011%,
+  coremark128 +0.154%, coremark32 -1.223% (+ is slower). C, with the
+  penalties at 0, adds nothing. The penalty goes to 0 anyway (OA 787 to
+  789). The bar is AR 625's, S1 and the coremarks, so coremark32's gain
+  goes to Daniel. OOE and OI recommend A. Cost: LANE's early integer
+  forward, RCU's compares from 8 to 12, one input on OOE's wake countdown
+  mux. Owed by OI: the totals and run counts, and why S1 and coremark128
+  slow. The LAT 8 arms are kept for if LAT 8 is taken.

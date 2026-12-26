@@ -650,6 +650,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - FA-48 (FA rev 253; notice only): AR 633 applied; FET rev 248 12 KB;
   re-base covers prod and prod-mw (-mw 62.98 < 63.1 at 12 KB); provisional
   prod floor 48.3 (predsim 48.61). WATCH FA's final floors from FI cycles.
+- OA 793 / OI-517: int-at-3 (A) S1 +0.011%, cm128 +0.154%, cm32 -1.223%.
+  AR 634 (.1025564, rev 650; OA notified): AR 625's bar (S1 + coremarks)
+  holds, AR 626 (2) was too narrow. ASKED Daniel whether to adopt A.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
