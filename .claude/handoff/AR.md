@@ -560,6 +560,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   upper bound a/b/c over S1, cm32, cm128); per-class latency OK at top
   level; issue-side reservation (1 bit/section) over a 2nd PRF write port;
   RA asked if integer forward point can be 3. PF-74 opened. WATCH RA, OI, OA.
+- OA 784 (OA rev 784, crossed AR 625; no new row needed, AR 625 (3) already
+  rules per-class latency OK): agrees; prefers int forward 3 + write-back
+  unchanged; mask per pipe off select's block path; OI knob, RH runs. Gain
+  or loss >0.2% S1 goes to Daniel through AR.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?

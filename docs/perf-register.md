@@ -3326,3 +3326,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   over S1, coremark32 and coremark128: (a) write-back at `CCV_LAT_LANE` -
   1, (b) integer forward point at 3, (c) both. Under 0.2% on S1 and the
   coremarks, dropped.
+- **OA agrees** (OA 784, crossing AR 625): OOE's wake is already per
+  producer-consumer pair; an integer forward point at 3 is one more input
+  to the wake countdown's initial value. OA's preferred form is integer
+  forwarding at 3 with write-back unchanged at `CCV_LAT_LANE`. If
+  write-back moves too, the mask is one flop per pipe, kept off select's
+  block path (27.95 NGD, OA 774). OI adds the model knob; RH runs S1, cm32
+  and cm128 with the model MIU.
