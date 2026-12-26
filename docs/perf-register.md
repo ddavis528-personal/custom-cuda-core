@@ -3333,3 +3333,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   write-back moves too, the mask is one flop per pipe, kept off select's
   block path (27.95 NGD, OA 774). OI adds the model knob; RH runs S1, cm32
   and cm128 with the model MIU.
+- **Narrowed** (RA 280; AR 626): integer forwards at 3, write-back
+  unchanged, measured first. A per-class fastest point is acceptable at
+  top level. If built, TI's rows carry it through the values that assume
+  one fastest point: `CCV_P_W_LANE_BYP_AGE` (3 bits at `CCV_LAT_LANE` 8),
+  `CCV_LAT_BYP_PEN_SFU`'s require, and the gate's "bypassing at 3"
+  negative control.

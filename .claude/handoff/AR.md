@@ -564,6 +564,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   rules per-class latency OK): agrees; prefers int forward 3 + write-back
   unchanged; mask per pipe off select's block path; OI knob, RH runs. Gain
   or loss >0.2% S1 goes to Daniel through AR.
+- RA 280 (RA rev 259): narrowed to int bypass 3, WB unchanged; asked AR if
+  per-class LAT_LANE_BYP OK. AR 626 (.1014205, rev 642; RA notified): yes;
+  derived-value fallout listed (age width, SFU penalty require, coverage
+  control); RA to confirm INT_FP penalty from 3. WATCH OI/RH figures.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
