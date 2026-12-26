@@ -665,6 +665,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   AR 636 (.1026919, rev 652; OA, OI, RA, RI, TI, IN notified). WATCH OI's
   owed totals in (OI-520: none >0.2%, worst cm128 +0.154%); A default
   waits on TI rows. WATCH IN's control rewording.
+- RI-142 (RI rev 194; notice only, row not read): int bypass at 3 joins
+  dp2 (RI-141) as one per-class tracker change; waits on TI's per-class
+  CCV_LAT_LANE_BYP split and RA's RCU-tab entry.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
