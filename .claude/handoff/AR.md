@@ -672,6 +672,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   (29932e1f2); INT_FP 0 with OOE's literal; flip in one push with OI, RI.
   AR 637 (.1028311, rev 653; IN notified): (5) control is check-kernel's,
   TI's not IN's.
+- RI-143 (RI rev 195; notice only, row not read): RCU per-class bypass
+  encode done 4d1a41a62 (gate-scratch/RI-ibyp, for OI's oi-ibyp), 12
+  compares; asks IN for byp-int-age2 in check-rcu-unit.sh; RA's RCU-tab
+  entry still unwritten.
   No open questions to Daniel.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
