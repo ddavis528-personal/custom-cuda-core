@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=96 exported=2026-12-26 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 96 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=102 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 102 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -132,9 +132,9 @@ NGD per stage, E1/E2/E3/E4: (i) is 19/26/20/19 and (ii) is 21/28/22/21. The 32×
 
   Forwarding keeps its ages. A dependant at BYP 4 reaches this mux at A\_p+6, while the producer’s result flop drives the port. Age 4 reads the result flop and age 5 one age flop, so a lane holds 32 fewer flops. The capture register holds the recoded multiplier, about 20 more flops a lane. The lead flops (A+2) gate it, so CG-5 holds.
 - **E1 (A+3): about 24.6 (E1, walked, below).** Booth select with its fanout and branch gate (6.0), and three 4:2 levels, 16 → 8 → 4 → 2 rows (18.6): about 24.6, with the partition kill riding the digit fanout and its enables decoded in A+2. The cut holds 2 rows, about 130 flops (the 16-bit column rule, under Booth encoding and the partitioned array).
-- **E2 (A+4): about 24.0 to 24.7 (E3, walked).** The port’s 3:2 comes first: about 3.84, since all three inputs come from flops and XOR3’s slow pin sets it (the 2.4 assumed a fast pin), behind dp2’s AOI22 gating on its inputs (1.64; dp2, walked, and E3, walked, below), with the subnormal stop bit on the LZA’s first level (0.5 to 1.2), so E2 is about 24.0 to 24.7; the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
-- **E3 (A+5): about 23.8, with the merge on the out-side (E3, walked, below). The re-vet’s count follows:** A compound adder gives sum and sum+1 at the round position (about 15 for 50 bits). Then the round select (2.5), the exponent adjust and specials (2.5), and the merge with `merge_data` and `sec_pred_out` (2).
-- **The result flop still drives the port at 0 NGD,** so RCU’s 10.4 in-side is untouched. The merge with \`merge\_data\` and the destination routing now sit on the lane’s out-side, about 3.0 of its 12 (E3, walked; RA 286).
+- **E2 (A+4): about 30.6, over 25 (E2, walked, below; RA 287). The re-vet’s count follows, superseded:** The port’s 3:2 comes first: about 3.84, since all three inputs come from flops and XOR3’s slow pin sets it (the 2.4 assumed a fast pin), behind dp2’s AOI22 gating on its inputs (1.64; dp2, walked, and E3, walked, below), with the subnormal stop bit on the LZA’s first level (0.5 to 1.2), so E2 is about 24.0 to 24.7; the addend aligns beside the tree, off the path. Then the LZA on the carry-save pair (about 14), and the normalising shift of both vectors, started from the LZA’s leading count bits (normalise-before-add, Lang and Bruguera; about 4 past the LZA).
+- **E3 (A+5): about 24.6, with the merge on the out-side and the negative-sum complement (E3, walked, and E2, walked, below). The re-vet’s count follows:** A compound adder gives sum and sum+1 at the round position (about 15 for 50 bits). Then the round select (2.5), the exponent adjust and specials (2.5), and the merge with `merge_data` and `sec_pred_out` (2).
+- **The result flop still drives the port at 0 NGD,** so RCU’s 10.4 in-side is untouched. The merge with \`merge\_data\` and the destination routing now sit on the lane’s out-side, about 3.0 against a 4 NGD sender budget, with RCU’s 12 unchanged (E3, walked; RA 286, AR 630, TI-1006).
 - **The integer multiply** is the tree in E1, its reduction in E2, and its 64-bit add on the back-end’s compound adder in E3, under Daniel’s rule for the final adder (Booth encoding and the partitioned array, below). It fits.
 
 Risks, to measure first: E1 has no slack. dp2 (RA 247) is re-placed in a dp2-only stage at latency 8, with the write-back conflict’s issue rule (dp2, walked, above; RA 284). E2 then carries the dp2 mux, about 24.4 of 25.
@@ -243,7 +243,7 @@ The integer pre-adder sits in E1 beside the tree and serves integer ops only. It
 
 - **E1:** the products and two of each product’s shift levels, 18.4 + 5.3, about 23.7.
 - **E2a, dp2 only:** the last shift level and the 5-to-2 reduction, about 12, into dp2-only flops: the 96-bit carry-save pair (192), the section’s exponent and flags (about 20), `merge_data` (32) and control (about 15), about 260 flops a lane. They are clock-gated on dp2. E2a reads the E1/E2 cut and writes only its own flops, so it shares no hardware with E2.
-- **E2, shared:** AOI22 gating on the 3:2’s inputs takes the dp2 pair in place of the cut’s pair and port, then the LZA and the normalise as for the FMA. Integer’s E2 adder, if the bypass at 3 is built, takes its own copy of the 3:2 (about 0.45k GE a lane), so integer’s E2 is about 21.8 for 32 bits and 23.8 for 64. The gating is on every op’s path: E2 is about 1.64 + 3.84 + 14 + 4, plus the subnormal stop bit (0.5 to 1.2), about 24.0 to 24.7 of 25 (E3, walked). It is LI’s measurement beside E1.
+- **E2, shared:** AOI22 gating on the 3:2’s inputs takes the dp2 pair in place of the cut’s pair and port, then the LZA and the normalise as for the FMA. Integer’s E2 adder, if the bypass at 3 is built, takes its own copy of the 3:2 (about 0.45k GE a lane), so integer’s E2 is about 21.8 for 32 bits and 23.8 for 64. The gating is on every op’s path: E2 is about 1.64 + 3.84 + 14 + 4, plus the subnormal stop bit (0.5 to 1.2), about 24.0 to 24.7 of 25 (E3, walked); walked at gate level it is about 30.6 (E2, walked; RA 287), and at LAT 8 dp2 returns to the uniform latency. It is LI’s measurement beside E1.
 - **E3 and the result flop** are unchanged. dp2’s result is at A+8, and it bypasses at 5.
 - **The issue rule is the write-back conflict’s, exactly.** E2 is busy in the slot where the write port would collide. A dp2 granted at t blocks a non-dp2 LANE op at t+1 on the same LANE issue pipe. OOE signs it as a per-pipe flop masking requests ahead of select (OA 790). AR accepts it (AR 629): if synthesis later fits dp2 in E1 and E2’s 50 NGD, E2a comes out with Daniel’s agreement. dp2 has its own lat\_class, with TI’s CCV\_LAT\_LANE\_DP2 = CCV\_LAT\_LANE + 1 and CCV\_LAT\_LANE\_DP2\_BYP = CCV\_LAT\_LANE\_BYP + 1 (TI-1003). RCU’s tracker window floor for a dp2 producer is 5 and its PRF read is at 8. The bypass select names the producer’s slot, its age less its class’s forward point (RA 285). A serial dp2 accumulate chain runs at 5 cycles a step, against 4 at a forward point of 4 (OI-512). dp2 → dp2 pipelines at full rate, and any op before a dp2 is free. RCU’s tracker carries dp2 as its own latency class, beside the integer bypass-at-3 class if that is built.
 - **Cost:** about 2k GE a lane over the earlier dp2 design (the flops and the mux; the 5-to-2 reduction and the shifters were already there), about 65k for 32 lanes. OI prices the issue rule on S1, cm32 and cm128 (RA 284). The lone-term path, the sticky handling and RA 254’s vectors are unchanged, and E4’s 21 → 23 from LAT 8 becomes E3’s, inside its slack (to confirm in the A+2 to E3 walk).
@@ -288,7 +288,35 @@ The re-vet’s 22 left out the round select’s fanout, the leading-one case and
 - **Narrow formats:** the adder partitions, each section rounds at its own position, and the saturating conversions are mux inputs. Their paths are shallower.
 - **Subnormal results, upstream in E2.** Subnormals are kept (CP-99), so the normalising shift stops at the minimum exponent, and E3 never shifts right. A stop bit enters the LZA’s indicator string at the position where the exponent reaches the minimum. Its position is decoded in E2 from the flopped exponent (about 4, off the path), and it adds about 0.5 to 1.2 on the LZA’s first level. With dp2’s mux after the 3:2 that puts E2 at about 24.9 to 25.6. So **dp2’s mux moves in front of the 3:2 as AOI22 gating** (1.64 instead of 2.6), and E2 is about 24.0 to 24.7. Integer’s adder, if the bypass at 3 is built, takes its own copy of the 3:2 (about 0.45k GE a lane) and stays at 21.8 and 23.8.
 
-**Where the stages stand on paper:** A+2 about 19.3 of 22, E1 about 24.6, E2 about 24.0 to 24.7, E3 about 23.8. Every stage fits, and E1 and E2 are within about 1 NGD against ±30%. LI’s synthesised sketch decides LAT 7 against LAT 8, which stays the fallback.
+**Where the stages stand on paper:** superseded by E2, walked, below: E2 is about 30.6 and E3 about 24.6, so LAT 7 does not fit on paper, and LI’s phase 0b synthesises E2 first (RA 287).
+
+**E2, walked (RA, with Daniel; RA 287).** The same delays, ±30%, from flops: the E1/E2 cut, dp2’s E2a pair and the exponent fields. This walk replaces the re-vet’s “LZA 14, normalise 4 past it”, which was never walked; E2 is about 30.6, not 24.0 to 24.7.
+
+| Step | NGD | Running |
+| --- | --- | --- |
+| dp2’s AOI22 gating; its select drives 288 inputs, so 18 replicated select flops drive 16 each (0.68) | 2.32 | 2.32 |
+| 3:2, XOR3’s slow pin (the three inputs arrive together) | 3.84 | 6.16 |
+| LZA pre-encode: t on XOR2’s fast pin (2.71), the g and z terms and the t-select as AOI22s, polarity 0.68 | 5.1 | 11.3 |
+| Subnormal stop bit: a NOR3 for the NOR2 in the leading-zero detector’s first OR level | 0.5 | 11.8 |
+| Radix-4 leading-zero detector, 96 → 24 → 6 → 2 → 1: count bit 64 at +7.2, the last at +10.6 | — | 19.0 to 22.4 |
+| Normalise by 64: select fanned to 192 muxes (2.04), AOI 1.64 | — | 22.7 |
+| By 0/16/32/48: one-hot select straight from the detector tree, 4:1 mux | 2.64 | 25.3 |
+| By 0/4/8/12: decoded count bits, 4:1 | 2.64 | 27.9 |
+| By 0 to 3: decoded count bits, 4:1 | 2.64 | 30.6 |
+
+The shifter’s four mux levels, each with a 192-load select, hide only about 1.3 under the detector.
+
+- **The stop bit costs about 0.5 on the path.** Lmax = e\_top − e\_min is computed in E1 beside the anchor exponent, the per-format constant folded into A+2’s 3:2 (ready by about 18 of 25), clamped to 0 to 95 and flopped (about 8 flops a lane). E2 decodes it to one-hot (about 4.7, against the pre-encode’s 11.3). Each narrow section has its own stop bit in its own LZA segment.
+- **Underflow to zero needs no right shift.** The 26-bit addend region above the product means that whenever Lmax < 0 the window’s top 25 bits are zero and the product is below half the smallest subnormal, so the stop clamped at 0 yields ±0 through E3’s ordinary encoding, with no flag. This holds for RNE, the only rounding the lane does.
+- **E3 forces the p candidate when the stop wins.** The flag is (shift count = Lmax), compared from flops in about 5.6, beside the adder. A cancelled result must not take the one-bit correction, or its exponent would fall below e\_min. The flag joins the position select, about +0.3 on E3.
+- **Integer’s shift-0 hold is a stop bit at position 0,** so it costs nothing beyond the stop bit (the re-vet’s “about 1 NGD” goes).
+- **A negative sum** (effective subtraction with |c| > |ab|) was left out of E3’s walk. The LZA is two-sided. E2 detects the sign off the path (a 96-bit carry prefix, about 20.6) and flops it. E3 complements by swapping G and K in its P/G stage (an AOI22 for the NAND2, +0.46), with the +2 folded into bit 1’s generate. **E3 is about 24.6.**
+
+**Where LAT 7 stands on paper:** A+2 about 19.3 of 22; E1 about 24.6, E2 about 30.6 and E3 about 24.6, each against 25. E1 to E3 total about 80 against 75, and no cut RA found fits E2: a split shift (coarse in E2, fine in E3) puts E2 at about 25.3 and E3 at about 33; moving E3’s result mux to the out-side puts A+2 at about 23.4 of 22; the 3:2 cannot go back into E1.
+
+**At LAT 8 it fits with margin:** E2 is the 3:2, the LZA and the coarse shift, about 23 with no gating; E3 the fine shift and the compound adder, about 23; E4 the round, select and merge, about 12. dp2 returns to the uniform latency (AR 572’s LAT 8 placement), and E2a, the dp2 issue rule, dp2’s lat\_class and TI-1003’s DP2 parameters retire.
+
+**Next (RA 287): LI’s phase 0b synthesises E2 first** (the gating, the 3:2, the LZA with the stop bit, the normaliser). If E2 comes in over 25, LANE takes LAT 8 (RA 230). The ±30% band (21 to 39) cannot settle it on paper, but E2 would have to beat this estimate by about 18% for LAT 7 to hold. No more LAT-7-only structure is built until 0b reports.
 
 Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
 

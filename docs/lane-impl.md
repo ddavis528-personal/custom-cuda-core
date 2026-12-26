@@ -151,10 +151,14 @@ code, until they exist.
     The integer multiply's 64-bit add is on the back-end's compound
     adder in E3 (Daniel's final-adder rule), not in E2.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
-    carry-save in E2 (with the subnormal stop bit; about 24.0 to 24.7),
-    then a compound add-round and specials in E3 (about 23.8, the spec's
-    E3 walk). The merge with `merge_data` and the destination routing sit
-    after the result flop, on the lane's out-side (about 3.0 of 12; RA 286).
+    carry-save in E2, with the subnormal stop bit. **Synthesise E2 first**
+    (RA 287): the spec's "E2, walked" puts it at about 30.6 against 25,
+    and over 25 LANE takes LAT 8 (RA 230), where dp2 returns to the
+    uniform latency. Build nothing LAT-7-only until E2 is measured. Then
+    a compound add-round and specials in E3 (about 24.6, the spec's
+    E3 walk, with the negative-sum complement). The merge with `merge_data` and the destination routing sit
+    after the result flop, on the lane's out-side (about 3.0 against a 4 NGD sender budget; RA 286,
+    AR 630, TI-1006).
     At LAT 8 (if Daniel declines RA 260) it is add and LZA in E3, then
     normalise, round, saturate and merge in E4.
   - **The result flop's two copies,** port and forward ages, each

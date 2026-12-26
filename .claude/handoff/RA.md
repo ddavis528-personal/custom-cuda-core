@@ -66,8 +66,13 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   budget ~18.5 on paper), E3 walked (26.8 as specced -> merge moved to the
   out-side, E3 23.8; subnormal stop bit in the LZA; dp2 AOI22 gating ahead
   of E2's 3:2, E2 24.0-24.7; integer's own 3:2 copy if bypass@3 built).
-  RA 286 (merge to the out-side of lane_rcu_res) -> AR (accept), RI (FYI),
-  rev 265, notified. Next row RA 287. Owed: RCU tab entries for dp2's
+  RA 286 (merge to the out-side of lane_rcu_res) -> AR 630 accepted (4 NGD
+  sender budget, RCU 12), TI-1006 put it in links.json. E2 walked (rev
+  102): about 30.6 > 25 (re-vet's LZA 14 + normalise 4 was never walked);
+  E3 24.6 with the negative-sum complement; E1-E3 ~80 vs 75, no LAT 7 cut;
+  LAT 8 fits ~23/23/12 and retires dp2's E2a. RA 287 (rev 266) -> AR
+  notified; LI (no session yet): 0b synthesises E2 first, over 25 = LAT 8.
+  Next row RA 288. Owed: RCU tab entries for dp2's
   tracker class (floor 5, PRF read 8) and the slot encoding (RA 285).
   Next with Daniel: whatever he asks; stages now all fit on paper,
   LI 0b's synthesised sketch decides LAT 7 vs 8.
