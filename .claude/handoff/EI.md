@@ -31,7 +31,12 @@ History and older register notes: .claude/handoff/EI/history.md.
     OOM-killed side by side (cg-build.sh now builds once per input hash in
     build/dec-cg-bench under flock at CCV_JOBS=2). EI-51 (EI rev 84, Needs
     FA, IN FYI) reports the landing with FA rev 185 (7)'s figures and
-    closes EI-50; FA and IN notified. NEXT: FA's answer to EI-51.
+    closes EI-50; FA and IN notified. FA rev 258 accepted it (FA-38
+    closes; block CG 246/13,410 = 1.83%, 22 flops spare: weigh any new
+    ungated flop against the block's 2%; DEC rev 100 has RST-2). FA asked
+    the 25.15 interim entry shrink or go: without it check-ngd still
+    reports sl_sm 25.0 over (raw in 25.005..25.05), so cap 25.05
+    (ei-dec-emit 9a22c4a06), gate-push. NEXT on pass: EI-52 to FA.
     FA-47 / TI-1008 (checkpoint_id 3 bits, TI's gate-scratch/TI-ckpt
     889dc56c4, lands with OOE): DEC passes it through (model copies by
     name; RTL widths from generated types); confirm on TI's landing
@@ -294,7 +299,7 @@ History and older register notes: .claude/handoff/EI/history.md.
   ei-xhl-oh 4a81c82e9, gate-scratch/EI-b2 = ei-b2-rtl 176f44291. Re-push
   there (same refspec) after new scratch commits; landing is only via
   gate-push to ccr-f0003c42-ae1cos.
-- Bookmarks: FA 252, AR 603, EI 84, IN 159, DEC 99, TI 995.
+- Bookmarks: FA 258, AR 603, EI 84, IN 159, DEC 100, TI 995.
 - gamma COMMITTED ba43dc7b3 on ei-dec-emit (scratch, not pushed; on
   f8bcbe706). EI-37 to FA (EI rev 70, notified): misses 25. dec_slot
   26.0 (loop and pt under 25; worst = candidate-map next state psc ->
