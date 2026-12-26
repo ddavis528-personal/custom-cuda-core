@@ -77,7 +77,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-21 | Dynamic per-warp RS and decode-queue limits | scheduler | deferred |
 | PF-22 | Retire wider than two per ROB | retire | deferred (sweep: not worth it now) |
 | PF-23 | Demotion abandons outstanding loads | demotion | deferred |
-| PF-24 | Divergent branch prediction | FET | deferred (doc) |
+| PF-24 | Divergent branch prediction | FET | deferred (doc); carried by PF-72 |
 | PF-25 | Predicate renaming in place of the fixed-window holds | rename | adopted (OI-3) |
 | PF-26 | Co-issue lane ops whose lane masks are disjoint | scheduler, RCU | deferred |
 | PF-27 | Fold section alignment into the producing op | rename, RCU, bypass | dropped (DA's revised OI-30) |
@@ -89,7 +89,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-33 | Fewer block crossings on the L1-hit path | MIU, DCU, RCU, partitioning | deferred (S1 traces; Q-18) |
 | PF-34 | Same-address combining for atomics, built from lane adds | LANE, RCU, MIU, ISA | deferred (IS-14; DA's response AR-21) |
 | PF-35 | A one-instruction warp reduction in RCU | ISA, RCU, compiler | deferred (IS-14) |
-| PF-36 | Return-address prediction for `ret` | FET | deferred (CP-9; AR-20) |
+| PF-36 | Return-address prediction for `ret` | FET | decided by DA rev 160 unless FA removes ret's stop otherwise: no fetch stall for want of a target (AR 604) |
 | PF-37 | Merge masked lanes at write-back in RCU | RCU, LANE, interfaces | deferred (OA's response IS-10) |
 | PF-38 | The aligned-half fallback pick | scheduler | deferred (over the select stage) |
 | PF-39 | An early MLC-miss notice for demotion | MLC, DCU, MIU, OOE, RAU | deferred (TI-24 (5)) |
@@ -124,6 +124,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-68 | CPU-style interrupts and traps: timer preemption and faults that trap to a handler, in place of kill and latch | OOE, RAU, FET, CRU, MLC, ISA | open, deferred (DA, 2026-12-15: on the register for general-purpose code) |
 | PF-69 | A second lane issue port: full-width lane ops of different bypass groups co-issue | OOE, RCU, LANE, params | open, deferred (Daniel, 2026-12-16: gains small without new LANE logic) |
 | PF-70 | MIU cap 2's slot binding: win back S1's +0.43% and the room's cm128 cost | MIU | open, high priority (Daniel, 2026-12-23): cap 2 taken at S1 +0.43% to move forward; fix with the other perf priorities once block construction is complete (MA 702) |
+| PF-71 | Dynamic branch prediction past BTFN: direction tables, history, a loop predictor and indirect targets | FET, OOE | decided (Daniel, DA rev 160, 2026-12-24): build; each performance bench meets its own warm predict-correct floor, the best practical prediction reaches there (DA rev 168, replacing 97%; AR 613), and no fetch stall for want of a branch target (AR 604); gains past the floors are ordinary perf ideas |
+| PF-72 | Prediction across the warp: a predicted taken mask, per lane or per lane group, in place of one direction per PC group | FET, DEC, OOE, schema | open (Daniel, 2026-12-24; carries PF-24): a lane split is a mispredict against each bench's floor; since DA rev 168 a rung past the floors, by the S1 bar (DA revs 160-162, 168; AR 606, 613) |
+| PF-73 | Compiler optimizations across every benchmark: machine if-conversion of short branches first, then what a production -O2/-O3 compiler applies that ours does not | compiler (CP), ISA, FET | open (Daniel, DA rev 169, 2026-12-25): survey and build in order of expected cycles; floors re-base on each pin (AR 619) |
 
 ## Entries
 
@@ -514,6 +517,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Alternative:** predict the taken mask (the doc's FET item).
 - **Signal:** mispredicts whose outcome was divergent (to add, in FET or
   from `branch_mask` here).
+- **Carried by PF-72** (2026-12-24), which opens it as a full entry.
 
 ### PF-25 Predicate renaming in place of the fixed-window holds
 
@@ -2859,3 +2863,332 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Signal:** pass_slot_hold, pass_room_hold and the way-1 sent and drop
   counts (CCV_MIU stats); S1 back within 0.2% of cap 1 and cm128 within
   0.5% of the room-off figure close it.
+
+### PF-71 Dynamic branch prediction past BTFN
+
+- **Decided (Daniel, DA rev 160, 2026-12-24; AR 604).** "We need to
+  target a much higher predict-correct rate: I would say 97 percent is a
+  minimum. We need to implement what's necessary to get there. We also
+  should not have any structural stalls related to branch target
+  generation - we need to fill the gap with prediction of needed". So:
+  (1) predict-correct is at least 97%, as 1 - mispredicts / resolutions
+  (FET F17 (7)'s branch_resolved, wrong path excluded), over guarded
+  branches, rets and register-target jumps, a divergent outcome counting
+  as a mispredict, aggregated over the clean S1 kernels, coremark32 and
+  coremark128 (AR's reading, open to Daniel's amendment). (2) No fetch
+  stall for want of a branch target: D's taken bubble, the stop behind a
+  ret (PF-36) and the wait on a register target go, by prediction where the
+  target is not known in time. FA specifies and sizes it on FI's model; the
+  S1 bar chooses only between designs that meet the floor. PF-72 is built
+  if divergent mispredicts keep the rate under 97%.
+- **The floor binds each kernel (Daniel, DA rev 161; AR 605).** "The 97
+  percent should be a floor that each kernel should meet - most of our
+  kernels are too easy for prediction and would unnaturally skew the ratio
+  if we averaged." This replaces the aggregate above. Exemptions (kernels
+  built to mispredict, kernels with too few resolutions) are Daniel's to
+  grant. FA's early figures (FA .179508): coremark32 cold, one iteration,
+  95.1% (TAGE), 96.2% (+local), 96.7% (large), and 97.7% warm. FA's
+  levers, a warmer measurement window and if-conversion by CP, are with
+  Daniel. New workloads proposed by Daniel and not yet decided: a
+  branch-heavy single-thread compiler run and a Cinebench-like
+  multithreaded middle case. CP is asked what porting each would take.
+- **A lane split is a mispredict (Daniel, DA rev 162; AR 606).** "And a
+  lane split should count as a mispredict (so long as we are always
+  predicting that they stay converged). If this becomes significant, we
+  will need to go after it with some level of per-lane prediction" (PF-72).
+- **Capacity is tuning, not a stall (Daniel, DA rev 163; AR 607).** "The
+  structural no-stall rule will not cover cases where the branch prediction
+  logic itself runs out of entries - we will cover structure sizing there
+  as normal performance tuning". ckpt_full (PF-17), return-stack depth and
+  table capacity are sized under the S1 bar.
+  "A miss in the btb is a sizing/tuning problem" (Daniel, DA rev 166; AR
+  611), and that includes a branch's first encounter.
+- **Workloads (CP-117).** A compiler run with chibicc or tcc is blocked by
+  the compiler as it is: no recursion (no stack pointer), no varargs, libc
+  or malloc, and calls reach only 128 KB. A cut-down front end written for
+  CCV would work. A smallpt-class BVH path tracer fits now, with float for
+  double, an LCG, an iterative path loop and a traversal stack, in a few
+  days' work; CP picks it.
+- **Performance workloads only, scored warm (Daniel, DA rev 164; AR 608).**
+  "Agree that the 97 percent rule should only apply to performance
+  workloads - this is one reason that we need to add a few beyond
+  coremark. We can measure against the warm region of the test". The floor
+  binds coremark32, coremark128 and each performance workload added; the
+  functional test kernels are reported, not held to it. coremark32 is
+  97.7% warm on FA's large rung. CP ports the BVH path tracer first and
+  sizes the cut-down compiler front end. PF-72 waits on a real divergent
+  workload.
+- **The compiler workload too (Daniel, DA rev 165; AR 609).** "Have CP
+  write the cut-down compiler front end too": a lexer, an iterative
+  expression parser and a symbol hash table over a fixed input, run
+  single-threaded with real calls and returns.
+- **The tracer is ported (CP-118, release 9648d59).** It is smallpt-class:
+  a 64-sphere BVH at 16x16, one thread per pixel, 17.2% SIMT efficiency on
+  32 lanes, and bit-exact with the host. Its warm region is samples 2-4
+  (2.26M of 3.0M issue groups). CoreMark's image already loops, so its warm
+  form is iterations 2..k. CP sizes the front end at 1,500-2,500 lines and
+  15-35 KB of code, 2-3x the tracer's effort.
+- **Realistic workloads across the space (Daniel, DA rev 167; AR 612).**
+  "The 97 percent should bind for realistic performance workloads across
+  the space". FA found the tracer as first ported (CP-118) at 62.5% warm on
+  the large rung, with 28% of resolutions splitting lanes; no PF-72 rung
+  helps, and a perfect split predictor caps it at 90.6%. FA proposed a
+  floor for scalar-class workloads only, and that is not adopted. CP brings
+  the tracer to production form: a branch-free box test, a production
+  traversal loop, if-conversion only where a production compiler would
+  apply it, and a multi-warp shape. FA then measures it against 97%, with
+  PF-72 back in play. If no design meets it, the figures go to Daniel.
+- **Floors reset per bench (Daniel, DA rev 168; AR 613).** "Ok we can
+  reset the floors to match the best that we think we can do with
+  prediction on these benches. We will move forward from there treating
+  prediction improvements along all other perf improvement ideas". This
+  came after FA measured the compiler front end (FA rev 202): 91.2% warm on
+  the large rung, flat with capacity, because the lexer's and the symbol
+  lookup's tests depend on the input text. The 97% floor is replaced. Each
+  bench's floor is the warm predict-correct rate of the best predictor FA
+  judges practical for it (lane splits still count as mispredicts). F18
+  meets every floor. Past them, predictor gains, PF-72 included, are perf
+  ideas under the S1 bar.
+- **The floors (FA rev 203, accepted by AR 614).** The design is TAGE 2K
+  plus local (256 local histories, an 8K local table): 23.2 KB of direction
+  predictor, at the knee. Each floor is its warm rate less 0.3 for the
+  model's tolerance. Lane splits count as mispredicts. Warm predict-correct
+  rates (%):
+
+  | Design | KB | coremark32 | coremark128 | front end | tracer (CP-118) |
+  |---|---|---|---|---|---|
+  | TAGE 1K | 9.8 | 95.39 | 96.12 | 90.51 | 63.06 |
+  | TAGE 1K+local | 12.0 | 96.83 | 97.42 | 89.94 | 62.64 |
+  | **TAGE 2K+local (chosen)** | 23.2 | 97.26 | 97.73 | 90.27 | 62.66 |
+  | TAGE 4K | 41.0 | 95.67 | 96.04 | 91.52 | 63.01 |
+  | TAGE 4K+local | 43.2 | 96.96 | 97.54 | 90.94 | 62.56 |
+  | TAGE 8K+local | 89.5 | 97.30 | 97.83 | 91.02 | 62.55 |
+  | TAGE 16K+local | 176.5 | 97.71 | 97.99 | 91.17 | 62.46 |
+  | **Floor** | | **96.9** | **96.0** | **89.9** | **62.2** |
+
+  The tracer's floor waits on FA's measurement of CP-121's production forms
+  (pathtrace-prod and pathtrace-prod-mw, compiler 885d950). The local
+  chooser costs the front end about 1.2 points; a confidence-gated chooser
+  is the first tuning rung. The base F18's S1 cost is asked of FA (AR 614).
+
+  Corrected by FA rev 204 (AR 615). In FET a table update lands at
+  resolution, about 28 cycles after fetch. FA reran the chosen design with
+  updates landing 0, 4 and 16 branches late:
+
+  | Delay | coremark32 | coremark128 | front end | tracer (CP-118) |
+  |---|---|---|---|---|
+  | 0 | 97.26 | 97.73 | 90.27 | 62.66 |
+  | 4 | 97.25 | 96.23 | 90.32 | 62.65 |
+  | 16 | 97.20 | 94.15 | 90.31 | 62.51 |
+
+  coremark128's four identical warps each mispredict, and each allocates,
+  before a sibling's update lands. With local histories kept per slot, the
+  design is 24.7 KB. AR 615 holds that identical warps are the normal GPU
+  case, so the base design remedies this, rather than the floor absorbing
+  it. FA prices an allocation filter and an early-training remedy (a
+  speculative update at predict, or a bypass of resolved outcomes) and then
+  sets coremark128's floor. FI's cycle model re-bases it after that.
+
+  FA rev 205 added a same-tag rule: an allocation that finds its own tag
+  already in the target entry trains that entry instead of allocating
+  again. It is free in a read-modify-write update and is now in the base
+  design. With it, coremark128 is 95.52 at delay 4 and 96.03 at delay 16,
+  so its provisional floor is 95.2. F18's first draft (FET rev 157, FA-39)
+  was reviewed in AR 616. Every floor is re-based on block indexing and on
+  FI's model.
+
+  F18 at FET rev 182 (FA .222111, accepted at architecture by AR 617):
+  - **Late training.** A 16-entry duplicate-update filter joins the
+    same-tag rule, and coremark128 reaches 96.29 at delays 4 and 16.
+  - **Floors, all provisional.** coremark32 96.9, coremark128 96.0, front
+    end 89.9, tracer (CP-118) 62.2, pathtrace-prod 62.7, pathtrace-prod-mw
+    62.9.
+  - **The L0.** A 1-cycle L0 next-block predictor, 16 entries a slot in
+    flops, fills B's 3-cycle gap. An L0 miss is capacity (DA revs 163 and
+    166). taken_bubble on an L0 hit is a defect.
+  - **Fallbacks.** An empty RAS or an indirect miss predicts from the BTB.
+  - **Local history.** It is repaired from the checkpoint, which now holds
+    130 bits.
+  - **Inventory.** 34.7 KiB of arrays (9 KiB SRAM, 25.7 KiB RF) and about
+    13k flops. FA estimates 2 to 4% of core area, an upper bound because
+    lane datapaths are outside the denominator; Daniel decides it.
+  - **Owed.** S1's IPC gain over BTFN and the full mispredict penalty, from
+    FI's model.
+
+  Re-based (FA .233799, F18 (13)'s own XOR-fold hashes and block indexing,
+  replacing predsim's random hash; accepted, provisional, by AR 618). Warm
+  rates at delay 16:
+
+  | Bench | 24.7 KB (F18) | 12 KB (TAGE 1K+local) | Floor |
+  |---|---|---|---|
+  | coremark32 | 98.90 | 98.86 | 98.6 |
+  | coremark128 | 98.68 | 98.52 | 98.4 |
+  | front end | 92.00 | 91.89 | 91.7 |
+  | tracer (CP-118) | 62.53 | 62.55 | 62.2 |
+  | pathtrace-prod | 63.12 | 62.57 | 62.8 |
+  | pathtrace-prod-mw | 63.39 | 62.50 | 63.1 |
+
+  The indirect table is dropped, because the ISA has no register jump;
+  arrays come to 33.75 KiB. Daniel's choice: F18 as written, at about 3.5%
+  of core area, or 12 KB at about 2.5%. If he takes 12 KB, the floors are
+  re-set from it.
+- **Size waits for IPC** (Daniel, DA rev 170, 2026-12-25: "Wait for FI's
+  IPC figure before deciding the predictor size"; AR 620). FA reports,
+  with FI's model, S1 IPC at both rungs against BTFN, the same per
+  performance bench, and the mispredict penalty with B's refill. FA
+  designs to 24.7 KB meanwhile, and the floors above stay provisional.
+  S1 can't separate the rungs (FA rev 224, FI rev 82): its ten kernels
+  have too few branches to warm a predictor, so F18 and BTFN both run S1
+  in 13,794 cycles. The choice rests on the six performance benches.
+- **Origin.** Daniel, 2026-12-24, after AR's summary of FET's prediction:
+  open an entry for more complex and better prediction schemes.
+- **Now:** FET predicts statically at D, with no table or history (FET
+  F5, F17 (4); `CCV_FET_PRED_BTFN` = 1). A guarded direct branch is
+  predicted taken when its offset is negative (backward-taken,
+  forward-not-taken), one direction for its PC group. Unguarded BRA, C_BRA
+  and CALL are taken and cannot mispredict. A ret or a register target is
+  not predicted (ret's return stack is PF-36). Figures (FI's model, C++
+  host, MIU stub; F17 (4)): BTFN against uniform not-taken took the 74
+  kernels' mispredicts from 1,455 to 217 and S1 from 16,074 to 13,611
+  cycles (-15.3%). A mispredict costs about 25 cycles, most of it the
+  branch waiting for OOE's resolution, so each one avoided is worth more
+  here than F5 assumed. The FET stub, still the default in both hosts
+  until FI's M0, predicts everything not-taken.
+  Predict-correct rate (AR 603, 2026-12-24; FET model, 79 kernels): BTFN
+  89.4% (217 mispredicts in 2,052 guarded branches at D), 95.1% on the 70
+  clean kernels; uniform not-taken 11.5%. The count at D includes the
+  wrong path, so the rate is approximate until FET counts resolutions.
+- **Alternative:** a ladder, each rung measured before the next.
+  1. *Bimodal:* 2-bit counters indexed by PC. One table shared by every
+     warp suits SIMT: the warps run one kernel's code, so they train each
+     other's entries and aliasing between warps is mostly constructive.
+  2. *History:* gshare, then a TAGE-class predictor. Global history is
+     per warp (32 warp contexts), and it is snapshotted in each of the
+     warp's `CCV_P_BR_CKPTS` checkpoints, so a redirect repairs it from the
+     checkpoint it already names.
+  3. *A loop predictor:* trip counts per PC. BTFN already gets a uniform
+     loop right except its exit. This removes the exit's mispredict for
+     loops whose trip count repeats.
+  4. *Indirect targets:* a target table for register-target jumps, which
+     take a checkpoint and wait for resolution today.
+  5. *Earlier prediction:* a BTB in front of the I-cache (FET's P or A
+     stage), which removes the one-cycle bubble a taken branch pays at D
+     today.
+  Training needs no new channel. FET holds each checkpoint's prediction,
+  so a correct resolution's `ccv_ooe_fet_ckpt_free` and a mispredict's
+  redirect, with its `taken_mask`, give the outcome. A divergent outcome
+  has no single direction to train on: train on the majority, or leave it
+  to PF-72.
+- **What it costs:** the tables (flops or RF by Daniel's array-bit
+  thresholds; RF at 3x less area a bit, with arrays' test overhead and
+  their port limits), and the history snapshots (h bits x 4 checkpoints x
+  4 tier-1 slots, and h bits a warp context if history survives demotion). D's NGD: a
+  table read in front of the predicted direction, or a BTB in P/A, within
+  F11's budgets. A predictor needs no ECC: a corrupted entry gives a
+  mispredict, never a wrong result. Whether TI-483's ECC rule for arrays
+  applies to one is FA's to settle with TI.
+- **Signal:** mispredicts by kind and direction (forward or backward,
+  divergent or uniform) after BTFN, over S1, coremark32 and coremark128
+  on the standard recipe, plus a branchy general-purpose kernel. Warps
+  switch, so a mispredict is partly hidden when another warp is ready; the
+  gain is largest at low occupancy (one or two warps), the general-purpose
+  case. Each rung must clear Daniel's S1 bar on its own. FA's note at
+  F17 (4): open a history predictor once a kernel's mispredicts are mostly
+  forward branches. PF-32 (an earlier resolution) shrinks the same cost
+  from the other side, and the two are measured together.
+
+### PF-72 Prediction across the warp: a predicted taken mask
+
+- **Origin.** Daniel, 2026-12-24, with PF-71: separate predictors across
+  the warp. It carries PF-24 (divergent branch prediction), which was a
+  stub.
+- **Now:** FET predicts one direction for a branch's whole PC group
+  (`pred_taken`, one bit, on `ccv_fet_dec_instr` and `ccv_dec_ooe_uop`).
+  OOE compares it with RCU's outcome, and any outcome that splits the
+  group is a mispredict, whichever direction was predicted. OOE redirects
+  with `taken_mask`, and FET rebuilds the groups from the checkpoint. So a
+  data-dependent if/else always mispredicts, and a loop whose lanes exit
+  at different iterations mispredicts once for each iteration where some
+  lanes leave. Each costs the ~25-cycle mispredict (PF-71). The schema
+  already anticipates the change: "a predicted mask replaces pred_taken
+  when divergent prediction lands" (`ccv_fet_dec_instr`'s doc).
+- **Alternative:** FET predicts the taken mask and splits the group at D
+  when the mask is mixed. The lanes predicted taken get the target PC, the
+  rest the fall-through, and min-PC picks the side to fetch first, as after
+  a redirect. OOE redirects only when the resolved mask differs from the
+  predicted one. Forms, cheapest first:
+  1. *Last mask:* per warp and PC, the mask the branch resolved with last
+     time. Loops whose same lanes exit, and if/else on a lane-invariant
+     pattern (lane-index tests, tiles' edges), repeat exactly.
+  2. *Per lane group:* a direction for each of k groups of 32/k lanes
+     (k = 4 is 4 bits a predicted branch), exact when divergence follows
+     the group boundaries, as tile and section edges often do.
+  3. *Per lane:* 32 counters an entry, the general form.
+  Each form is indexed as PF-71's tables are, and can share their
+  infrastructure. A predicted split also needs no checkpoint beyond the
+  one the branch takes today.
+- **What it costs:** an interface change (TI): `pred_taken` becomes a
+  predicted mask, 32 bits a slot on `ccv_fet_dec_instr` (rate 8) and
+  `ccv_dec_ooe_uop` (rate 6), about 250 wires on each channel, or 4 bits a
+  slot per-group. OOE's mispredict test becomes a 32-bit compare with the
+  group's mask, in place of one bit. The checkpoint keeps the predicted
+  mask. FET's D stage forms two groups from one in the cycle it predicts,
+  which its redirect logic already does at t+1. The table storage is
+  32 times PF-71's per entry in the per-lane form.
+- **Signal:** mispredicts whose resolved outcome split the group: a
+  counter FET or OOE adds (a redirect whose `taken_mask` is neither empty
+  nor the whole group), as a share of all mispredicts, over the same runs
+  as PF-71 and kernels with data-dependent divergence. Whether a mask
+  repeats: the last-mask form's hit rate, a model-only knob. Worth
+  building only once divergent mispredicts are a material share of what
+  PF-71 leaves.
+
+### PF-73 Compiler optimizations across every benchmark
+
+- **Origin.** Daniel, DA rev 169, 2026-12-25: "Yes we should also look at
+  compiler optimizations in all of our benchmark tests". It answered CP-121
+  (would AR want machine if-conversion?) and AR 619 opened it.
+- **Now:** CCV's compiler (CP, clang -O2 front end, CCV back end) does no
+  machine if-conversion. Only clang's own SimplifyCFG selects survive
+  (CP-121). The benches' worst branches are short data-dependent tests:
+  the lexer's character tests, the symbol lookup's name compare, and BVH
+  traversal (PF-71; FA revs 202 and 203). Every mispredict costs about 25
+  cycles, and a lane split counts as a mispredict (DA rev 162).
+- **Alternative:**
+  1. *Machine if-conversion* of short branches into selects or guarded
+     ops, chosen by block size, predictability and divergence. A
+     converted branch can neither mispredict nor split the warp.
+  2. *A survey, per benchmark,* of the -O2/-O3 optimizations ours lacks:
+     unrolling, scheduling for the warp interleave, strength reduction,
+     inlining, register pressure and others. They are ranked by expected
+     cycles and built in that order. The benchmarks are the check-kernel
+     corpus, coremark32 and coremark128, the front end and the three
+     tracers.
+- **What it costs:** compiler effort (CP), and ISA support where
+  if-conversion needs it (IS, if CP finds a gap). There is no hardware
+  cost unless the ISA changes.
+- **Signal:** per CP release and per bench, predict-correct, lane splits
+  and cycles against the previous form (FA with FI's model, AR 619 (2)).
+  Each current form stays an export beside the optimized one.
+- **Floors:** a floor is measured on the pinned compiler. A pin that
+  changes a bench re-bases its floor from F18's rate on the new form less
+  0.3, recorded in PF-71 (AR 619 (3)).
+- **First targets** (FA rev 224, row .242898; predsim7e, delay 16): F18's
+  warm misses concentrate on a few branches. In coremark32, 12 PCs hold
+  61% of 1.05% misses. In the front end, 12 PCs hold 54% of 7.42%, in the
+  lexer and symbol lookup. In pathtrace-prod (and -mw), six branches at
+  0x5e04-0x5fac hold 52% of 35.8%, mostly lane splits (0x5f2a 16.0%).
+  FA expects if-converting those six to gain the most of anything here.
+- **CP's survey** (CP-123, AR 621). No ISA change is needed. The
+  provisional order, by issue-group share: three-address copies and sel;
+  constants; register pressure; scheduling for the interleave;
+  if-conversion; unrolling; inlining and strength reduction. FA's stall
+  breakdown fixes the order past the second, in cycles. Each release keeps
+  a `-base` twin with every PF-73 flag off. Short forward branches are
+  0.6% of issue groups or less, except in the front end (3.6%). The
+  tracer's hardest branches are not that kind. 0x5f2a and 0x5f34 (push)
+  and 0x5f64 and 0x5f6e (descend) hold 37.5% of its misses. They could be
+  converted only by restructuring push, descend and pop, which CP and FA
+  are pricing before if-conversion is ranked. Warp-cooperative traversal
+  is a source change, not a compiler one: it may come as a second export,
+  and the current tracer stays the bench of record.

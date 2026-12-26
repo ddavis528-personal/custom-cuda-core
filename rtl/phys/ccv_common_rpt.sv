@@ -33,7 +33,11 @@
 //     late-lead demonstrates. Channels without lead fields have no such
 //     register.
 //   - valid, wake, credit, stall: pulses, registered every cycle, reset low.
-//   - the reset: flopped once, here, before any use (RST-1).
+//   - the reset: flopped before any use (RST-1), CCV_RST_LAT stages deep less
+//     the reset tree's (none until block z exists), so a repeater's flops leave
+//     reset the same cycle as every block's (RST-2 across blocks; AR 597 (1),
+//     AR 598 (a), AR 600: here, at both BOUNDARY settings, never a stage per
+//     wrapper, which would put logic between a wrapper's children).
 //   The pulses and the flopped reset are the channel's own control, captured
 //   every cycle as any receiver's: they count against the hardening
 //   wrapper's ungated budget, not this module's (Daniel, 2026-10-19); the
@@ -78,7 +82,7 @@
 `include "ccv_assert.svh"
 
 `define CCV_CLK clk
-`define CCV_RST !rst_n_q
+`define CCV_RST !rst_n_r
 
 module ccv_common_rpt #(
   parameter int STAGES    = 1,
@@ -90,6 +94,8 @@ module ccv_common_rpt #(
   // The boundary stage's credit is its own valid, a cycle on (above). Only
   // at a flopped destination end; refused anywhere else.
   parameter bit CREDIT_ON_RECEIPT = 1'b0,
+  // The reset's own stages: CCV_RST_LAT less the reset tree's (below).
+  parameter int RST_STAGES = 1,
   parameter int SLOTS     = 1,
   parameter int PAYLOAD_W = 32,
   parameter logic [PAYLOAD_W-1:0] LEAD_MASK = '0
@@ -134,13 +140,31 @@ module ccv_common_rpt #(
     $error("ccv_common_rpt: CREDIT_ON_RECEIPT needs a flopped destination end (DST_END, BOUNDARY 1)");
   end
 
-  // The reset, flopped before any use (RST-1): every flop below leaves reset
-  // a cycle after rst_n does. A repeater of no stages has nothing to reset.
-  logic rst_n_q;
+  // The reset, flopped before any use (RST-1), RST_ST stages deep: every flop
+  // below leaves reset CCV_RST_LAT cycles after the wrapper's rst_n does, the
+  // cycle every block's own flops do (AR 598 (a), AR 600). The tree's stages
+  // (block z) come off the count once it exists; none today. tools/gen-top.py
+  // passes RST_STAGES to every instance and every rpt-units.json unit from
+  // params/ccv_params.json, so the default (RST-1's one) holds only for a
+  // repeater a unit flow builds alone. A repeater of no
+  // stages has nothing to reset. rst_n_q is one register name, stage-major,
+  // so check-cg's RPT_CONTROL counts every stage as the channel's control.
+  localparam int RST_ST = RST_STAGES;
+  if (RST_ST < 1) begin : g_rst_refused
+    $error("ccv_common_rpt: RST_STAGES must be at least 1 (RST-1)");
+  end
+  logic [RST_ST-1:0] rst_n_q;
+  logic              rst_n_r;
   if (NST > 0) begin : g_rst
-    always_ff @(posedge clk) rst_n_q <= rst_n;
+    if (RST_ST == 1) begin : g_one
+      always_ff @(posedge clk) rst_n_q <= rst_n;
+    end else begin : g_pipe
+      always_ff @(posedge clk) rst_n_q <= {rst_n_q[RST_ST-2:0], rst_n};
+    end
+    assign rst_n_r = rst_n_q[RST_ST-1];
   end else begin : g_norst
-    assign rst_n_q = rst_n;
+    assign rst_n_q = {RST_ST{rst_n}};
+    assign rst_n_r = rst_n;
   end
 
   // Node k is the end after k stages: node 0 is the sender's side, node
@@ -181,7 +205,7 @@ module ccv_common_rpt #(
     assign credit_d = COR_HERE ? valid_q : cr[(k+1)*S +: S];
 
     always_ff @(posedge clk) begin
-      if (!rst_n_q) begin
+      if (!rst_n_r) begin
         valid_q  <= '0;
         wake_q   <= 1'b0;
         credit_q <= '0;

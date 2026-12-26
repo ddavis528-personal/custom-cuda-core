@@ -50,7 +50,7 @@
 namespace {
 
 constexpr unsigned kNW = 32, kNS = 8, kNG = 8, kNK = 8, kMiu = 4, kNOC = 16;
-constexpr unsigned kLimit0 = 8250;          // CCV_RAU_KILL_LIMIT
+constexpr unsigned kLimit0 = ccv::prov::kRauKillLimit;   // CCV_RAU_KILL_LIMIT
 
 // The CSR map (TI-811): every offset and field position from ccv_csr.h,
 // never a literal.

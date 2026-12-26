@@ -49,22 +49,22 @@ ccr-183cc441-doowtf and claude/custom-cuda-core-infra-6msg93.
 - Queued: DI-276 (2); FA-34; ti-ops SFU batch (TI-845); ti-rs (PI-32);
   TI-840, TI-885, TI-881, TI-844, FA-10; AR 572.
 - DI-301 lead-zero fix landed d9073e7c8 (TI-955, rung DI).
-- Register: TI tab's last row TI-967 at rev 954. Next TI-968.
-  TI-966 (re:RI-133: wrapper repeaters get CCV_RST_LAT's stage; RI holds
-  RI-rst), TI-967 (drain level landed bc8a956ba; WI-129 may drop ties).
-- Drain level LANDED bc8a956ba (RESUMED SCOPED PASS 40/40). Tip bc8a956ba.
-- ti-syu3 (worktree /home/user/ti-fan, gate-scratch/TI-syutop3): swap
-  b94fe229e + IN's rzr9cy (b09fa8ea7: heavy-units syu, wake taps,
-  kill_warp_mask budgeted input) + bc8a956ba. Local checks running, then
-  gate, then answer SI-34/SA-31 and IN-161 (ring SI SA IN).
-- CCV_RST_LAT = 2 next (AR 598, AR 600, TI-966, IN-163/164): the stage goes
-  in ccv_common_rpt itself at both BOUNDARY settings (no per-wrapper stage).
-  The param push must carry every block's second stage at once: TI's rpt,
-  RI's RCU (gate-scratch/RI-rst), PI's PCA, DI's DCU; OOE's depth is
-  unmeasured (children reset from tp_ooe_rst_r00h) until OI wires rst_n or
-  AR exempts; RAU joins when ccv_rau exists. Hosts hold C++ blocks in reset
-  LAT less tree stages; pins from reset release. Name the branch to IN
-  before pushing so it runs check-cg with the param on it.
+- Register: TI tab's last row TI-976 at rev 963. Next TI-977.
+- Tip bd1a4b5d4: the SYU RTL top swap LANDED (SCOPED PASS 40/40; TI-976).
+- CCV_RST_LAT = 2, the one push (worktree /home/user/ti-rst, branch ti-rst,
+  backup gate-scratch/TI-rst2 76056d014, on bd1a4b5d4): it carries TI's rpt
+  RST_STAGES pipe, gen-top, both hosts' kRelease, predswap 72 -> 74 and the
+  check-phys mutant; RI's RCU stage 34137a4c4; PI's PCA stage 98d9da5a9 (pca
+  block budget 241 of 242.6); DI's DCU stage bef8fcb81 and dcu cg unit
+  4a12170d7; TI's tb_cg_rpt RST_STAGES fix 7d08437a5 (TI-973); IN's
+  exemption baddf188a (AR 601/602: OOE unmeasured), 23c7a292e and the
+  selftest fix 66655e63a (IN-170, on rzr9cy). The first gate (76775d5b6)
+  failed only in check-cg, and all of those causes are now fixed. It WAITS ONLY on SI's
+  SYU reset stage faadcbd6a and top-bench fix c458584bb (syu read cycle 1),
+  which SI pushes to ccr-7261ed1e-8hpg29 after its gate and rings TI. Then:
+  merge, notice.py fresh, gate-push, answer IN RI PI DI SI OI AR.
+- ti-dcupf: DI-307 done (DI merged, b299c081b). TI-kc1460: WI gates it.
+- Worktrees ti-fan (SYU, landed) and ti-drain (ti-rstcg) are idle.
 
 ## Next, in order (session task list mirrors this)
 1. CLAUDE.md start lines: LANE (RA, docs/lane-arch.md) and SYU (SA,
