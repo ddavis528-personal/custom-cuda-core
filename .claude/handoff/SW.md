@@ -22,11 +22,13 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Runs in flight
 
-- CI on release b4cf5a580 (SWEEP-21, source 06245bab4): run 51841623509,
-  the first on release with IN-179's split CI (3fc9a5c84). ci-watch task
-  bvjg8gr4t, 105-min legs (rc=3: relaunch; rc=1: triage at once). On green
-  with the synth-cache asset: put the run, times and asset in the SWEEP-21
-  row's CI text (find "CI on release: running; ...") and close SW-21.
+- CI on release b4cf5a580 (SWEEP-21): run 51841623509 RED in the join
+  only. cg/ngd/rest parts all green (split fixed the 6 h cap), but
+  gate-combine --cache-into refused gate-rest (no synth-cache), so no cache
+  published; scoped gates seed from d29a212d6. SW-24 to IN (rev 96, IN
+  notified). No re-run asked (it fails the same). SWEEP-22 with IN's fix
+  is the check; on green+cache close SW-24 and SW-21. Tell Daniel at once
+  if SWEEP-22 lacks the fix.
 - Next: the daily task's SWEEP-22. MI's ccr-58815650-0ch1hh waits on SW-22
   (its check-kernel.sh conflict with TI); OI's waits on SW-23 (TI-992: OI
   re-measures DRAIN_FIXED under RST_LAT=2; the param stays 18). Skip OI
@@ -34,8 +36,8 @@ Tiered per `.claude/handoff/README.md` (IN-35).
 
 ## Open work
 
-- Open SW rows: SW-21 (IN: CI's 6 h cap; closes when the split CI goes
-  green on b4cf5a580), SW-22 (MI vs TI on tools/check-kernel.sh; MI
+- Open SW rows: SW-24 (IN: CI join refuses gate-rest's missing synth
+  cache), SW-21 (IN: 6 h cap; split held; closes with SW-24), SW-22 (MI vs TI on tools/check-kernel.sh; MI
   settles), SW-23 (OI's DRAIN_FIXED control red with TI's RST_LAT=2; OI),
   SW-13 (IN: notice.py route rings tab-less RH; drop RH from needs by hand
   until it lands). Closed at revs 89-93: SW-18, SW-19, SW-20. MI's FYI

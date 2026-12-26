@@ -220,3 +220,5 @@ Row at SW rev 88. CI run 51841623509 on release: running.
 Route 14 (after SWEEP-21): 171 lines; rang FI (DA revs 169, 170, 171) and
 TI (CP-124); CP-120 dropped on the ring check (TI-993); 93 waiting, 73
 stuck lines. Bookmarks as of route 14.
+
+SWEEP-21 CI (12-26): run 51841623509, the first split run on release. cg 20:11-23:20, ngd 20:11-22:50, rest 20:11-00:28 UTC all green; the join (00:28-00:29) failed: gate-combine.py --cache-into refused parts/gate-rest/verify (no synth-cache; the rest part synthesizes nothing and upload-artifact drops the empty dir). No cache published for b4cf5a580. SW-24 raised to IN (SW rev 96), SWEEP-21 row CI text and SW-21 note updated; IN notified. No re-run requested: deterministic.
