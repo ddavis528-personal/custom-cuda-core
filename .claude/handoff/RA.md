@@ -76,6 +76,10 @@ docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
   session yet): 0b synthesises E2 first. AR 632 (DA rev 172, verified):
   LAT 7 stays until real synthesis; 0b's E1-E3 go to AR -> Daniel with
   OI's price; dp2's E2a stands meanwhile. LANE tab rev 103 says so.
+  AR 636 (DA rev 174, verified): integer bypass at 3 ADOPTED (wb
+  unchanged, INT_FP penalty 0; classes int 3, FP 4, dp2 5/8, SFU).
+  LANE tab rev 110 and lane-impl carry it. OA 791 = DA via OA for dp2 at 8
+  (cited in the tab, rev 104).
   Next row RA 288. Owed: RCU tab entries for dp2's
   tracker class (floor 5, PRF read 8) and the slot encoding (RA 285).
   Next with Daniel: whatever he asks; stages now all fit on paper,

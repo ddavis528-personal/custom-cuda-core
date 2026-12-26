@@ -148,8 +148,12 @@ code, until they exist.
     sketch). The partition kill's enables are decoded in A+2 and captured
     (about 94 flops a lane). The FMA's exponent difference is captured in
     carry-save form in A+2 and resolved in E1 under the alignment shift.
-    The integer multiply's 64-bit add is on the back-end's compound
-    adder in E3 (Daniel's final-adder rule), not in E2.
+    Integer bypasses at 3 (Daniel, DA rev 174; AR 636): integer's own
+    copy of E2's 3:2 and its own carry-propagate adder put its result in
+    the E2/E3 cut flops (about 21.8 NGD for 32 bits, 23.8 for 64, with the
+    field select and merge), which are one more bypass input in A+2.
+    Write-back stays at `CCV_LAT_LANE`, and the int/FP bypass penalty is
+    0. LANE's bypass classes: integer 3, FP 4, dp2 5 (latency 8), SFU.
   - **The 96-bit FP back-end:** LZA and normalise-before-add on the
     carry-save in E2, with the subnormal stop bit. **Synthesise E2 first**
     (RA 287): the spec's "E2, walked" puts it at about 30.6 against 25,
