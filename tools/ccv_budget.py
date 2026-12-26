@@ -333,6 +333,24 @@ def problems(root=ROOT):
                     bad.append("%s %s: %s's RTL is %s, not rtl/%s/: an entry may excuse "
                                "only its own block's modules (Daniel, 2026-12-25)" % (
                                    rel, eid, mod, "under rtl/%s/" % h if h else "nowhere", blk))
+    # One entry stands once in a list, across every block's file (MI-270).
+    for name, keys in FILES.items():
+        for key, kind in keys.items():
+            if not _is_list(kind):
+                continue
+            seen = collections.defaultdict(list)
+            for path in paths(name, root):
+                try:
+                    v = json.load(open(path)).get(key, [])
+                except ValueError:
+                    continue                   # reported above
+                rel = os.path.relpath(path, root).replace(os.sep, "/")
+                for i, e in enumerate(v):
+                    seen[ident(name, e)].append("%s %s[%d]" % (rel, key, i))
+            for k, where_ in sorted(seen.items()):
+                if len(where_) > 1:
+                    bad.append("%s: %s stands %d times (%s): an entry stands once; keep one "
+                               "(MI-270)" % (where_[0], k, len(where_), ", ".join(where_)))
     return bad
 
 
@@ -348,7 +366,12 @@ def split(root=ROOT, say=print):
         p = index_path(name, root)
         if not os.path.exists(p):
             continue
-        d = json.load(open(p))
+        try:
+            d = json.load(open(p))
+        except ValueError as e:
+            left.append("rtl/%s: not JSON (%s): resolve its conflict first; left as it is"
+                        % (name, e))
+            continue
         per = collections.defaultdict(lambda: {})
         keep = {k: d[k] for k in d if k == "_comment"}
         for key, kind in keys.items():
@@ -418,6 +441,24 @@ def _key(e):
     return json.dumps(e, sort_keys=True)
 
 
+# What makes two list entries the same entry: the fields their reader
+# matches on (check-cg's waiver_for: module, rule, target and, when it names
+# one, the enable, so two CG-3 waivers of one register's gates differ;
+# check-ngd's macro waiver: module, instance); any other list's entry is all
+# of it. waiver_for takes the first match, so a second copy excuses nothing,
+# and it hides a merge's repeat (MI-270: a rerun --resolve added miu_rec's
+# waivers three times).
+IDENT = {"cg-waivers.json": ("module", "rule", "target", "enable"),
+         "macro-waivers.json": ("module", "instance")}
+
+
+def ident(name, e):
+    f = IDENT.get(name)
+    if f and isinstance(e, dict):
+        return json.dumps([e.get(k) for k in f])
+    return _key(e)
+
+
 def resolve(name, base, full, stub, root=ROOT, say=print):
     """Apply `full`'s change since `base` (both whole rtl/<name> documents
     of the old layout) to the block files under `root`, and leave the index
@@ -461,12 +502,37 @@ def resolve(name, base, full, stub, root=ROOT, say=print):
                     fh.write("\n")
                 say("  %s: %d entr%s removed or replaced" % (
                     os.path.relpath(path, root), n, "y" if n == 1 else "ies"))
+    # An addition the block files already hold is not added again: a rerun
+    # after a crash, or both sides adding the same entry, would repeat it
+    # (MI-270). One held with other text is both sides' change: reported.
+    left = []
+    for key, kind in keys.items():
+        if not _is_list(kind) or not adds.get(key):
+            continue
+        held = {}
+        for path in paths(name, root):
+            for e in json.load(open(path)).get(key, []):
+                held.setdefault(ident(name, e), e)
+        keep = []
+        for e in adds[key]:
+            h = held.get(ident(name, e))
+            if h is None:
+                keep.append(e)
+                held[ident(name, e)] = e
+            elif _key(h) == _key(e):
+                say("  rtl/%s %s: %s already held; not added again" % (
+                    name, key, ident(name, e)))
+            else:
+                left.append("rtl/%s %s: %s is held with other text than this side's; "
+                            "both sides changed it: resolve by hand" % (
+                                name, key, ident(name, e)))
+        adds[key] = keep
     idx = dict(stub)
     idx.update({k: v for k, v in adds.items() if v})
     with open(index_path(name, root), "w") as fh:
         json.dump(idx, fh, indent=2)
         fh.write("\n")
-    left = split(root, say)
+    left += split(root, say)
     rest = {k: v for k, v in json.load(open(index_path(name, root))).items() if k != "_comment"}
     with open(index_path(name, root), "w") as fh:
         json.dump(dict(stub, **rest), fh, indent=2)
@@ -591,10 +657,24 @@ def selftest():
             # the same-block rule refuses it, so no second check is needed.
             ("a key in two files", {"rtl/bbb/waivers/ngd-ratchet.json": {"flow": {"bbb_b": []}},
                                     "rtl/aaa/waivers/ngd-ratchet.json": {"flow": {"bbb_b": []}}}),
+            # MI-270: one waiver twice, its text differing, and a lint
+            # ratchet's entry twice.
+            ("a CG waiver twice", {"rtl/aaa/waivers/cg-waivers.json": {"waivers": [
+                {"module": "aaa_a", "rule": "CG-1", "target": "r", "why": "a"},
+                {"module": "aaa_a", "rule": "CG-1", "target": "r", "why": "b"}]}}),
+            ("a lint ratchet entry twice", {"rtl/aaa/waivers/conn-ratchet.json": {"entries": [
+                {"parent": "aaa_a", "port": "x"}, {"parent": "aaa_a", "port": "x"}]}}),
     ):
         t = tree(dict(good, **change))
         expect(problems(t), "a tree with %s passes" % what)
         shutil.rmtree(t)
+    # (control) Two CG-3 waivers of one register, told apart by the enable
+    # each names (check-cg's waiver_for; WI's rau_ctx cnt_q_ca02h), pass.
+    t = tree(dict(good, **{"rtl/aaa/waivers/cg-waivers.json": {"waivers": [
+        {"module": "aaa_a", "rule": "CG-3", "target": "r", "enable": "g[8].en"},
+        {"module": "aaa_a", "rule": "CG-3", "target": "r"}]}}))
+    expect(problems(t) == [], "(control) two waivers of one register by enable: %s" % problems(t))
+    shutil.rmtree(t)
     # --split puts entries, budgets and declarations home, and leaves a
     # clean tree.
     t = tree(dict(base, **{
@@ -644,6 +724,34 @@ def selftest():
            "resolve: a dict entry changed and one removed: %s"
            % load("ngd-ratchet.json", "flow", root=t))
     expect(problems(t) == [], "resolve leaves problems: %s" % problems(t))
+    # MI-270: a rerun (after a crash wrote the first run's additions) adds
+    # nothing again.
+    resolve("cg-waivers.json", old_list, new_list, stub, t, say=lambda *_: None)
+    got = sorted(_key(e) for e in load("cg-waivers.json", "waivers", root=t))
+    expect(got == sorted(_key(e) for e in new_list["waivers"]) and problems(t) == [],
+           "resolve run twice repeats its additions: %s" % got)
+    # MI-270: an addition the blocks hold with other text (both sides
+    # changed it) is reported and not added.
+    both = dict(new_list, waivers=new_list["waivers"] + [
+        {"module": "bbb_b", "rule": "CG-2", "why": "this side"}])
+    j = os.path.join(t, "rtl/bbb/waivers/cg-waivers.json")
+    d = json.load(open(j))
+    d["waivers"].append({"module": "bbb_b", "rule": "CG-2", "why": "the other side"})
+    open(j, "w").write(json.dumps(d))
+    left = resolve("cg-waivers.json", new_list, both, stub, t, say=lambda *_: None)
+    expect(len(left) == 1 and "both sides changed" in left[0] and problems(t) == [],
+           "resolve: both sides' change to one waiver is not reported: %s %s"
+           % (left, problems(t)))
+    # An index file still holding conflict markers: split reports it and
+    # goes on (MI-270 (1)).
+    open(os.path.join(t, "rtl/ngd-ratchet.json"), "w").write("<<<<<<< ours\n{}\n")
+    try:
+        left = split(t, say=lambda *_: None)
+        err = None
+    except Exception as e:
+        left, err = [], "%s: %s" % (type(e).__name__, e)
+    expect(err is None and any("rtl/ngd-ratchet.json: not JSON" in x for x in left),
+           "split on an index with conflict markers: %s" % (err or left))
     shutil.rmtree(t)
     # --resolve on a real merge with two index files conflicted (SW-25): a
     # branch edits the old lists of cg-waivers.json and ngd-ratchet.json,
