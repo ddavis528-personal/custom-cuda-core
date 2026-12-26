@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=67 exported=2026-12-25 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 67 on 2026-12-25 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=LANE rev=68 exported=2026-12-26 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *LANE*, at revision 68 on 2026-12-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # LANE — execution lane
 
@@ -204,6 +204,14 @@ The integer pre-adder sits in E1 beside the tree and serves integer ops only. It
 **What the rule buys (against tab rev 62).** E1 gets about 1 NGD back (the kill). E2 is one 3:2 shorter for every format, so FP32’s E2 is about 20.4, with no penalty on FP16. The cut holds about 65 fewer flops. Area is about −0.1k GE a lane, before the count below. Rev 62’s late entry of rows 13–16 is withdrawn.
 
 **Count, to confirm in Phase 2.** The GE basis’s array figure, 17 PPs × 33 bits × (5 + 14), charges a 4:2 per partial-product bit. A 4:2 retires two bits, and the parallelogram’s ends are short columns. A tree placed by column height is about 3.1–4.7k GE, not about 7.9k: about 4k GE a lane less, about 9% of the 1.44M.
+
+**Integer shares the array (RA recommends; Daniel, in session).** Recode, select and the tree serve integer and FP alike, and a separate integer multiplier is not built.
+
+- **Area.** An FP-only array would be about 13 rows of 26 cells. The shared one is 16 rows of 34, about +2.6k GE a lane. A separate integer multiplier is about 5.5–6k GE, so sharing saves about 3k GE a lane, about 100k over 32 lanes. The 32-bit array also lines up with the lane’s 8-bit sections, so no format needs a swizzle into a 24-bit array.
+- **FP timing.** No tree level: 13 and 16 rows both take three 4:2 levels. Integer’s other costs sit in existing slack: the field-reversal and swap mux in A+2 (A+2 about 17.5 of 22), the port mux beside the tree in E1, the normaliser held at shift 0 in E2 (about 1 NGD), and the merge’s extra fields in E3 (about +1, E3 about 22). The back-end’s width is set by the FP dot product’s exact sum, not by integer.
+- **Power.** FP32 runs as its own 1×24 kill mode: cells 26–33 are killed at the digit fanout, and its constants go into killed cells, so the upper cells do not toggle on FP32.
+- **Condition: wire.** The array is about 1.7× an FP-only array’s partial-product bits, so FP’s select and tree wires are longer. LI’s synthesised sketch (phase 0b) measures E1 with real placement. If E1 does not close there, the fallback is narrower than a split: integer’s high half (mul.hi, mad.hi) takes two passes or its own upper array, and the low columns stay shared.
+- **Integer latency, an open option (RA 279).** Daniel’s concern: integer needs no normalise or round, so it could bypass sooner, and a uniform LAT\_LANE makes it wait. On the shared tree integer can finish one cycle early. E1 is unchanged (about 23 of 25), and in E2 the port’s 3:2 (2.4) and integer’s own carry-propagate adder (about 15 for 32 bits, 17 for 64) finish at about 20 of 25, so integer writes back at LAT\_LANE − 1. That adder is integer’s own, under Daniel’s final-adder rule, at about 0.6–1k GE a lane. E3’s compound adder is integer’s only while LAT\_LANE stays uniform. Sharing the tree does not block the early result. Its cost is outside LANE, and a separate multiplier would pay it too: write-back collisions with FP ops issued a cycle earlier (an issue-side slot reservation, or a second register-file write port a section), and a wakeup latency for each op class in OA’s scheduler and TI’s params. That is RA 279’s question to AR and OA.
 
 Cost: the carry-save normaliser and the compound adder are about +2.2k GE a lane, about +70k for 32 (+5% on 1.44M, ±30%).
 
