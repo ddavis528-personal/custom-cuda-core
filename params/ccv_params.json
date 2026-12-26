@@ -1554,8 +1554,8 @@
       "status": "tunable",
       "decided_at": "generated",
       "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8",
-      "derive": "max(1, clog2(max(CCV_LAT_LANE, CCV_LAT_LANE_DP2) - CCV_LAT_LANE_BYP))",
-      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its age, the cycles between the producer's and the dependant's arrival at the lane, less CCV_LAT_LANE_BYP. The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, so the window is sized by the longest lane latency (AR 629). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
+      "derive": "max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP)))",
+      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less the forward point of the producer's class (RA-285). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, so the width is taken over both classes' windows (AR 629, RA-285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
     },
     {
       "name": "CCV_P_W_LANE_BYP_SEL",
@@ -1564,7 +1564,7 @@
       "decided_at": "generated",
       "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8",
       "derive": "1 + clog2(CCV_SECTIONS) + CCV_P_W_LANE_BYP_AGE",
-      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its age less CCV_LAT_LANE_BYP. With [0] clear the section's byte of that port is the value RCU read."
+      "doc": "One bypass select on ccv_rcu_lane_ops, per operand port and per section, LSB first: [0] forward, [clog2(CCV_SECTIONS):1] the producer's lead section, then its slot: its age less its class's forward point, CCV_LAT_LANE_BYP or, for a dp2 producer, CCV_LAT_LANE_DP2_BYP (RA-285). With [0] clear the section's byte of that port is the value RCU read."
     },
     {
       "name": "CCV_L_PRF_LANE_READ_BITS",
