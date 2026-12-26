@@ -613,6 +613,10 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   amends AR's rev 326 (sender was 0): second-kind sender may be budgeted,
   sum <= 24; LANE out 4, RCU in 12. TI: ccv_links.py; IN: check-ngd and
   rtl-coding-style.md text. WATCH LI's synthesis (>4 returns to AR).
+- TI-1006 (TI rev 993; notice only, row not read): AR 630 TI part done
+  (73e1dba01): ccv_links accepts an "out" budget at a second-kind sender
+  only, sum <= 24; lane_rcu_res@lane 4; 7 refusal + 1 drop control. IN's
+  check-ngd and doc text still open.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
