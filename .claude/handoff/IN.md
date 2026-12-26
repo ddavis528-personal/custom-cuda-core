@@ -178,6 +178,14 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Open work, most urgent first
 
+- LOW (EI-51 (6), FYI, no ask): check-cg --unit runs side by side in one
+  tree race on the block-read cache build/cg/struct_<name>/ (one copy of
+  level_<hash>.json hit FileNotFoundError): StructRead shares the work dir
+  across processes, and clean_unit_build(work) can delete another's files.
+  Fix: a per-process work dir (or write via temp + os.replace and skip the
+  clean while another holds it); the gate runs one process, so not exposed.
+  Run the check-cg selftest only when no gate runs.
+
 0. STRAPS PUSHED 932c0d507 (SCOPED PASS, cg+ngd over all units); IN-142
    (rev 125) told DI and RI (both rung) that {"strap": true} is accepted.
    Detail of the design: docs/rtl-coding-style.md, Per-instance constants.
