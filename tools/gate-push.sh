@@ -153,9 +153,18 @@ if ! gate_ok; then
   # A red gate leaves ~16 GB in build/, more than the next gate can spare
   # (2026-10-31): keep its job logs beside the gate's log, then clear.
   if [ "$KEEP" != 1 ]; then
-    [ -d build/verify ] && cp -r build/verify "$LOGDIR/verify-$SHA7-$STAMP.d"
+    # A move, not a copy: a gate that ran out of disk has no room for a
+    # copy, and the logs were not kept where it said (FI-35).
+    KEPT="$LOGDIR/verify-$SHA7-$STAMP.d"
+    if [ ! -d build/verify ]; then
+      say "no job logs to keep: build/verify was not made"
+    elif mv build/verify "$KEPT" 2>/dev/null || cp -r build/verify "$KEPT" 2>/dev/null; then
+      say "job logs kept in $KEPT"
+    else
+      rm -rf "$KEPT"
+      say "job logs not kept: neither a move nor a copy of build/verify to $LOGDIR worked (the disk?)"
+    fi
     clear_build
-    say "job logs kept in $LOGDIR/verify-$SHA7-$STAMP.d"
   fi
   die "gate not green on $SHA7; nothing pushed"
 fi

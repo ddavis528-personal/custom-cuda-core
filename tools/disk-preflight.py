@@ -128,7 +128,10 @@ def need_gb(mode, recs, env=os.environ):
     if env.get("CCV_DISK_NEED_GB"):
         return float(env["CCV_DISK_NEED_GB"]), "CCV_DISK_NEED_GB"
     margin = float(env.get("CCV_DISK_MARGIN_GB", "2"))
-    used = [r["used_gb"] for r in recs if r.get("mode") == mode and "used_gb" in r][-RECENT:]
+    # A failed run's figure is no measure of the next (FI-35): one that ran
+    # out of disk reads as every free byte, other writers' included.
+    used = [r["used_gb"] for r in recs if r.get("mode") == mode and "used_gb" in r
+            and str(r.get("result", "")).lower() != "fail"][-RECENT:]
     if not used:
         return DEFAULT_NEED.get(mode, 16.0) + margin, f"the {mode} default, no run recorded yet, + {margin:g} GB margin"
     peak = max(used)
@@ -413,6 +416,10 @@ def selftest():
         claim("a recorded 30 GB full run sets the need to 35 GB", abs(nd - 35.0) < 1e-6)
         claim("35 GB needed, 30 free: refused",
               check("full", False, here, env0, lambda _p: 30 * GB, trees, cwds, size, quiet) == 1)
+        lf.write_text(json.dumps({"mode": "scoped", "used_gb": 9.0}) + "\n"
+                      + json.dumps({"mode": "scoped", "used_gb": 40.4, "result": "fail"}) + "\n")
+        claim("a failed run's figure sets no need (FI-35): 9 GB passed, 40.4 GB failed",
+              abs(need_gb("scoped", records(lf), env0)[0] - (9.0 * 1.1 + 2)) < 1e-6)
         lf.write_text(json.dumps({"mode": "scoped", "used_gb": 1.0}) + "\n")
         nd, _ = need_gb("scoped", records(lf), env0)
         claim("one 1 GB scoped run never sets the bar under half the default (10 GB)",
@@ -514,6 +521,14 @@ def selftest():
               r.returncode == 1 and r.stdout.splitlines()[1:2] == [
                   "  disk: OUT OF DISK: used 29.0 GB at peak, 0.1 GB free at the low point"]
               and "the disk ran out" in r.stdout)
+        vlog.write_text("tools/verify.sh: line 9: printf: write error: No space left on device\n"
+                        "== s ==\n  lint: compliant code is silent FAIL\n\n== result ==\n  FAIL\n"
+                        "  disk: used 40.4 GB at peak, 2.3 GB free at the low point\n")
+        r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
+        claim("gate-summary: 'No space left on device' in the gate's own log is OUT OF DISK (FI-35)",
+              r.stdout.splitlines()[1:2] == [
+                  "  disk: OUT OF DISK: 'No space left on device' 1 time in this log"]
+              and "the disk ran out" in r.stdout)
         vlog.write_text("== result ==\n  FAIL\n  disk: LOW: used 15.0 GB at peak, 1.5 GB free at the low point; x\n")
         r = subprocess.run([sys.executable, str(gsum), str(vlog)], capture_output=True, text=True)
         claim("gate-summary: a failed run's LOW line shows first",
@@ -537,6 +552,10 @@ def selftest():
     claim("verify.sh and gate-push.sh take a scoped run's mode from its scope",
           "disk-preflight.py mode --base" in vtext
           and "disk-preflight.py mode --branches" in (tools / "gate-push.sh").read_text())
+    gptext = (tools / "gate-push.sh").read_text()
+    claim("gate-push keeps a red gate's logs by a move and names them only once kept (FI-35)",
+          re.search(r'elif mv build/verify "\$KEPT".*\n\s*say "job logs kept in \$KEPT"', gptext)
+          is not None)
     claim("verify.sh's report is told the result (the LOW line)",
           re.search(r'disk-preflight\.py report --watch "\$DISKW" --logs "\$LOGS" \\\n\s*--result', vtext)
           is not None)

@@ -52,7 +52,25 @@ state and TI's handover list: search it, don't read it whole).
   with the two receive_budget faults (budget/ path; arrival vs 25 -
   arrival). AR not rung (nothing asked). The check is inert until TI's
   73e1dba01 (links.json "port": "out") reaches the branch.
-- Origin tip c7fcd6687.
+- Origin tip c7fcd6687. IN-191 Re RI-143 (rev 172, row .177554): next IN row is IN-192.
+- GATING (in-formal, job-gate-push-20261226-085256-11817, on cd9bcc594):
+  MI-267 829a0a2e9 (check-cg harness_pkgs). On pass: IN-192 Re MI-267
+  after row .177554, Needs MI (may drop the miu_kind_pkg blackbox stopgap
+  in test/miu/cg-units.json); ring MI; ff the hook checkout.
+- NEXT PUSH (in-handoff, gate-scratch/IN-handoff): 95e735b7d SW-25
+  (--resolve pre-writes every conflicted index), d8ed877a3 FI-35 (need
+  ignores failed runs; gate-push mv's red logs; gate-summary ENOSPC in
+  the log = OUT OF DISK), 86ee70765 gate-scope maps tools/ccv_links.py
+  (daily map gap on TI's branch). Then rows Re SW-25 (no ring: SW closes
+  at SWEEP), Re FI-35 (no ring), no row for the map gap.
+- HELD for OI: d3960f3fb on gate-scratch/IN-ibyp (on RI's 4d1a41a62;
+  worktree /home/user/in-ibyp): check-rcu-unit holds byp-int-age2. OI
+  merges it into oi-ibyp (IN-191, OI rung). Never merge it into rzr9cy
+  before RI's commit is there.
+- Daily 2026-12-26: register nothing new for IN; SWEEP-21 (06245bab4)
+  carried; session-home matches; stale-release first seen on SW
+  p8esoz, WI 6m6fgl, MA 664pgr (RH c22116ce again, idle since 12-19):
+  row on the next report that repeats one.
 - Earlier tip e82be9948 (was 249a5989b): the gate-combine fix (a84ed99af, SCOPED PASS
   4/40). IN-187 Re SW-24/SW-21 written (rev 167); SW rung once for IN-186
   and IN-187. Task 89 waits on SWEEP-22's release run: if its join is
