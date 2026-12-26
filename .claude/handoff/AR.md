@@ -604,6 +604,9 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - TI-1004 (TI rev 991; notice only, row not read): AR 629 done. dp2
   params derived; CCV_P_W_LANE_BYP_AGE sized by max(LAT_LANE, LAT_LANE_DP2)
   (still 2 bits); code-side counts are RI's, OI's and TI's lane stub.
+- RA 285 (RA rev 264; notice only, row not read): synthesised NGD still
+  owed, RA reports if dp2 fits 50. Age field stays 2 bits even with
+  int-at-3 (select names age less class fwd point). No ask of AR.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
