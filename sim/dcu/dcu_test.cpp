@@ -750,6 +750,32 @@ int main(int argc, char **argv) {
       std::printf("  ce-second: %llu cycles after the first answer\n", (unsigned long long)(a[1].first - a[0].first));
     });
 
+  // CCV_DCU_CE_SECOND_UE (MI-219): the CE's re-read finds a transient
+  // double-bit error: three answers on the id, the CE's, the UE's (two bits
+  // of one word) and the corrected line, the line kept (no refetch).
+  test("ce-second-ue", [&] {
+    Config c = cfg(9);
+    c.ecc_every = 1;
+    c.ce_second = true;
+    c.ce_second_ue = true;
+    c.rs_check = true;
+    Bench b(c);
+    warm(b, 0x7000);
+    const uint64_t t0 = b.t;
+    b.reqs[t0] = {rd(0, 1, 0x7000)};
+    b.run(t0 + 120);
+    std::vector<const Rsp *> a;
+    for (const auto &l : b.rsps)
+      if (l.r.req_id == 1) a.push_back(&l.r);
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    EXPECT(a.size() == 3, "three answers on req_id 1, got %zu", a.size());
+    if (a.size() != 3) return;
+    EXPECT(a[0]->flip >= 0 && a[0]->flip2 < 0, "the CE answer first");
+    EXPECT(a[1]->flip >= 0 && a[1]->flip2 >= 0, "then the UE's");
+    EXPECT(a[2]->flip < 0 && a[2]->flip2 < 0 && a[2]->line == a[0]->line, "then the corrected line");
+    EXPECT(b.h.bins["ue_recover"] == 0 && b.h.bins["dcu_ce_second_ue"] == 1, "no refetch, one UE second");
+  });
+
   // dcu_fix (slice 1): one rewrite in flight and one pending. Three CEs in
   // one cycle, in three banks: two are rewritten, read then written 5 cycles
   // later, and the third is counted (ce_rewrite_full) and not rewritten. The

@@ -128,7 +128,7 @@ lists every such module.
 
 ## 4. The partition
 
-14 block types, 45 instances, 70 channel types
+14 block types, 45 instances, 71 channel types
 (2 of them to and from the testbench's `EXTERNAL`). Every channel is
 point to point, credited, and declared in `schema/interfaces.json`, which is
 the only place a channel is defined.
@@ -148,7 +148,7 @@ every channel for 2000 cycles, through the same wiring and the same checker
 bank:
 
 ```
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=239241 received=239241 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=194 idle_slots=0 violations=0
+SKEL cycles=2000 blocks=45 chan_types=71 chan_insts=133 slots=198 sent=245129 received=245129 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=198 idle_slots=0 violations=0
 ```
 
 ## 5. One channel, from the schema down
@@ -267,18 +267,18 @@ behavioural C++ blocks, one per block type, that move real values over the
 real channels. It then compares the final state with the oracle's.
 
 ```
-KERNEL name=vadd finished=1 cycles=1361 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0
 XFER events=708 launched=708 match=yes channels_seen=40
 ```
 
 Retired in order, every register, predicate and memory word equal to
 `ccv-sim`'s, and every one of the 708 messages
 launched was seen by the checker bank, which reported nothing. The run
-touches 40/70 channel types. The rest are waiting for
+touches 40/71 channel types. The rest are waiting for
 kernels that need them:
 
 ```
-UNUSED ccv_ooe_fet_redirect ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_syu_cru_wait ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
+UNUSED ccv_ooe_fet_redirect ccv_fet_ooe_ptgt ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_syu_cru_wait ccv_ooe_cru_fault ccv_dcu_cru_err ccv_cru_dcu_cfg ccv_dcu_cru_cfg_rsp ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
 ```
 
 ## 7. One instruction through the machine
@@ -290,44 +290,44 @@ instruction can be followed across every block it touches. Seq 12,
 ```
   cycle  event / channel                src  -> dst    msgs
   ------------------------------------------------------------
-   1082  ccv_fet_dec_instr              fet  -> dec       
-   1084  ccv_dec_ooe_uop                dec  -> ooe       
-   1088  EV_DISPATCH                    ooe          
-   1105  EV_WAKEUP                      ooe          
-   1144  EV_OOE_MEMOP_HOLD_CYCLES       ooe          
-   1144  EV_ISSUE                       ooe          
-   1145  ccv_ooe_miu_memop              ooe  -> miu       
-   1145  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1147  ccv_rcu_miu_addr               rcu  -> miu       
-   1150  ccv_miu_dcu_req                miu  -> dcu     x4
-   1152  ccv_dcu_mlc_req                dcu  -> mlc       
-   1154  ccv_mlc_exb_req                mlc  -> exb       
-   1156  ccv_exb_ext_out                exb  -> ext       
-   1177  ccv_ext_exb_in                 ext  -> exb       
-   1178  ccv_ext_exb_in                 ext  -> exb       
-   1180  ccv_exb_mlc_rsp                exb  -> mlc       
-   1182  ccv_mlc_dcu_rsp                mlc  -> dcu       
-   1184  ccv_dcu_miu_fill_ntc           dcu  -> miu       
-   1188  ccv_miu_ooe_cmpl_hint          miu  -> ooe       
-   1189  ccv_dcu_miu_rsp                dcu  -> miu       
-   1191  ccv_miu_ooe_cmpl               miu  -> ooe       
-   1191  ccv_miu_rcu_data               miu  -> rcu       
-   1194  EV_RETIRE                      ooe          
+   1084  ccv_fet_dec_instr              fet  -> dec       
+   1086  ccv_dec_ooe_uop                dec  -> ooe       
+   1090  EV_DISPATCH                    ooe          
+   1107  EV_WAKEUP                      ooe          
+   1146  EV_OOE_MEMOP_HOLD_CYCLES       ooe          
+   1146  EV_ISSUE                       ooe          
+   1147  ccv_ooe_miu_memop              ooe  -> miu       
+   1147  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1149  ccv_rcu_miu_addr               rcu  -> miu       
+   1152  ccv_miu_dcu_req                miu  -> dcu     x4
+   1154  ccv_dcu_mlc_req                dcu  -> mlc       
+   1156  ccv_mlc_exb_req                mlc  -> exb       
+   1158  ccv_exb_ext_out                exb  -> ext       
+   1179  ccv_ext_exb_in                 ext  -> exb       
+   1180  ccv_ext_exb_in                 ext  -> exb       
+   1182  ccv_exb_mlc_rsp                exb  -> mlc       
+   1184  ccv_mlc_dcu_rsp                mlc  -> dcu       
+   1186  ccv_dcu_miu_fill_ntc           dcu  -> miu       
+   1190  ccv_miu_ooe_cmpl_hint          miu  -> ooe       
+   1191  ccv_dcu_miu_rsp                dcu  -> miu       
+   1193  ccv_miu_ooe_cmpl               miu  -> ooe       
+   1193  ccv_miu_rcu_data               miu  -> rcu       
+   1196  EV_RETIRE                      ooe          
 ```
 
 - **Fetch to dispatch in 6 cycles:** FET to DEC to OOE, one
   channel hop each.
-- **Dispatched at 1088, issued at 1144.** The S1 OOE issues in order
+- **Dispatched at 1090, issued at 1146.** The S1 OOE issues in order
   and lets one memory operation be in flight at a time. The loads ahead of
   this one (seq 4, 6, 9, 10, 11) each make the whole
   trip first.
 - **Issue:** OOE sends the operation to RCU, which reads the index register,
   and to MIU, which gets the address from RCU.
 - **Memory:** MIU to DCU to MLC to EXB, and out to the testbench's memory at
-  1156. The data comes back at 1177, in 2 beats, and returns the
+  1158. The data comes back at 1179, in 2 beats, and returns the
   same way.
 - **Completion:** MIU delivers the data to RCU and completion to OOE, and
-  the instruction retires at 1194, 112 cycles after fetch.
+  the instruction retires at 1196, 112 cycles after fetch.
 
 Seq 14, `C_ADD`, the add, is the other shape of
 traffic: the lanes. RCU sends 32 lane operations, one per lane instance,
@@ -336,23 +336,23 @@ in the same cycle, and gets 32 results back 4 cycles later:
 ```
   cycle  event / channel                src  -> dst    msgs
   ------------------------------------------------------------
-   1088  ccv_fet_dec_instr              fet  -> dec       
-   1090  ccv_dec_ooe_uop                dec  -> ooe       
-   1094  EV_DISPATCH                    ooe          
-   1158  EV_WAKEUP                      ooe          
-   1159  EV_WAKEUP                      ooe          
-   1159  EV_ISSUE                       ooe          
-   1160  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1162  EV_OOE_CANCEL_REPLAY           ooe          
-   1162  ccv_rcu_lane_ops               rcu  -> lane   x32
-   1166  ccv_lane_rcu_res               lane -> rcu    x32
-   1167  ccv_rcu_ooe_done               rcu  -> ooe       
-   1201  EV_ISSUE                       ooe          
-   1202  ccv_ooe_rcu_issue              ooe  -> rcu     x4
-   1204  ccv_rcu_lane_ops               rcu  -> lane   x32
-   1208  ccv_lane_rcu_res               lane -> rcu    x32
-   1209  ccv_rcu_ooe_done               rcu  -> ooe       
-   1211  EV_RETIRE                      ooe          
+   1090  ccv_fet_dec_instr              fet  -> dec       
+   1092  ccv_dec_ooe_uop                dec  -> ooe       
+   1096  EV_DISPATCH                    ooe          
+   1160  EV_WAKEUP                      ooe          
+   1161  EV_WAKEUP                      ooe          
+   1161  EV_ISSUE                       ooe          
+   1162  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1164  EV_OOE_CANCEL_REPLAY           ooe          
+   1164  ccv_rcu_lane_ops               rcu  -> lane   x32
+   1168  ccv_lane_rcu_res               lane -> rcu    x32
+   1169  ccv_rcu_ooe_done               rcu  -> ooe       
+   1203  EV_ISSUE                       ooe          
+   1204  ccv_ooe_rcu_issue              ooe  -> rcu     x4
+   1206  ccv_rcu_lane_ops               rcu  -> lane   x32
+   1210  ccv_lane_rcu_res               lane -> rcu    x32
+   1211  ccv_rcu_ooe_done               rcu  -> ooe       
+   1213  EV_RETIRE                      ooe          
 ```
 
 The trace converts to Perfetto (`tools/trace2perfetto.py`), with a track per
@@ -390,7 +390,7 @@ otherwise:
     .core_clk(core_clk),
     .rst_n(rst_n),
     ...
-    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1334), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff)) u_rpt_miu_dcu_req (
+    ccv_common_rpt #(.STAGES(RPT_MIU_DCU_REQ), .BOUNDARY(0), .RST_STAGES(ccv_params_pkg::CCV_RST_LAT), .SLOTS(4), .PAYLOAD_W(1334), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff)) u_rpt_miu_dcu_req (
       .clk(core_clk), .rst_n(rst_n),
     ...
 ```
@@ -438,7 +438,7 @@ skeleton's:
 
 ```
 SVHOST shims=46/46 skewed=none
-KERNEL name=vadd finished=1 cycles=1361 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/70 violations=0
+KERNEL name=vadd finished=1 cycles=1363 from_fetch=289 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/71 violations=0
 TRACES records=816/816 equal=yes byte_identical=no differing_cycles=0
 ```
 
@@ -454,11 +454,11 @@ SV top under `CCV_CHECK`.
 
 | Checker | In the bank | Judges |
 |---|---|---|
-| `ccv_common_chk_credit` | 194 | one slot: credit, stall, payload known when due, bounded response, at the end nothing left uncredited, and on a fixed-latency channel no stall and every credit on landing |
-| `ccv_common_chk_wake` | 132 | one channel instance: wake leads valid toward a gated receiver (sender), the receiver runs `CCV_WAKE_LAT` after a wake (receiver) |
-| `ccv_common_chk_atomic` | 16 | a channel's slots that must move together |
+| `ccv_common_chk_credit` | 198 | one slot: credit, stall, payload known when due, bounded response, at the end nothing left uncredited, and on a fixed-latency channel no stall and every credit on landing |
+| `ccv_common_chk_wake` | 133 | one channel instance: wake leads valid toward a gated receiver (sender), the receiver runs `CCV_WAKE_LAT` after a wake (receiver) |
+| `ccv_common_chk_atomic` | 17 | a channel's slots that must move together |
 | `ccv_common_chk_notice` | 8 | a notice and the message it promises, slot by slot |
-| `ccv_common_chk_binding` | 2 | a slot's group key stays bound |
+| `ccv_common_chk_binding` | 3 | a slot's group key stays bound |
 | `ccv_common_chk_outstanding` | 2 | request / response pairs across two channels |
 | `ccv_common_chk_lockstep` | 2 | copies of a channel that must move in lockstep across the 32 lanes |
 | `ccv_common_chk_hold` | 1 | a channel a level holds back: nothing sent the declared cycles after the level stood at its source (level_hold) |
@@ -466,11 +466,11 @@ SV top under `CCV_CHECK`.
 One of them: slot 0 of the channel from section 5.
 
 ```systemverilog
-  ccv_common_chk_credit #(.PAYLOAD_W(1334), .CHANNEL(16), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
-    .clk(clk), .rst_n(rst_n), .ch_valid(valid[128]), .ch_credit(credit[128]), .ch_stall(stall[128]), .ch_exempt_en(exempt_en),
-    .ch_payload(payload[48920:47587])
+  ccv_common_chk_credit #(.PAYLOAD_W(1334), .CHANNEL(17), .LEAD_MASK(1334'h3fffffffffffffffffffe000ff), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_BP)) u_miu_dcu_req_s0 (
+    .clk(clk), .rst_n(rst_n), .ch_valid(valid[132]), .ch_credit(credit[132]), .ch_stall(stall[132]), .ch_exempt_en(exempt_en),
+    .ch_payload(payload[49084:47751])
 `ifdef CCV_TRACE
-    , .ch_tid(tid[8255:8192])
+    , .ch_tid(tid[8511:8448])
 `endif
   );
 ```
@@ -484,12 +484,12 @@ check:
 
 ```
 [20000] %Error: ccv_common_chk_credit.sv:391: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
-SKEL cycles=2000 blocks=45 chan_types=70 chan_insts=132 slots=194 sent=227689 received=227689 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=176 idle_slots=0 violations=44
+SKEL cycles=2000 blocks=45 chan_types=71 chan_insts=133 slots=198 sent=234086 received=234086 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=180 idle_slots=0 violations=35
 ```
 
 The C++ receivers count the same leak from their side:
 `credit_leaks=54`, and only
-176 of 194 slots have all
+180 of 198 slots have all
 their credits home at the end.
 
 ## 10. Proved, for all time
@@ -596,4 +596,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: b46608b336949d4b (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 529c58f96d6538c2 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

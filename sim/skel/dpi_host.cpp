@@ -72,6 +72,9 @@ struct Shim {
   unsigned type;                 ///< kDpiTypes index
   std::vector<unsigned> slot;    ///< per sampled port, its global slot
   bool skew = false;
+  /// Edges sampled out of reset: the block runs from the (CCV_RST_LAT + 1)th,
+  /// the cycle the C++ skeleton's KernelEnd::kRelease names (AR 598 (a)).
+  uint64_t out_of_reset = 0;
 };
 
 struct Host {
@@ -297,7 +300,9 @@ void cycle(unsigned type, int h, long long cyc, bool rst,
   }
   // 3. the block's cycle
   auto &blocks = g->m->blocks();
-  if (!rst) (s.inst < 0 ? blocks.back() : blocks[s.inst])->cycle(uint64_t(cyc));
+  s.out_of_reset = rst ? 0 : s.out_of_reset + 1;
+  if (s.out_of_reset > ccv::kRstLat)
+    (s.inst < 0 ? blocks.back() : blocks[s.inst])->cycle(uint64_t(cyc));
   // 4. nxt -> drive, first output at the LSB
   std::memset(drive, 0, ((t.drive_bits + 31) / 32) * sizeof(svBitVecVal));
   off = 0;

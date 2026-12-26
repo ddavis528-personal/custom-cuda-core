@@ -51,7 +51,7 @@ FET tab's F14 wins over older text). Pinned spec: `docs/design-snapshots/fet-spe
 - PERFECT: S1 15649 (+0.51% vs the stub 15570); FI-23 closed (FA rev 125).
 - OI-447: OI's 9aa704b74 checked in scratch: rokill, rokilllane, atomkill
   clean; 65/74; the rest are FI-15's nine (FI rev 59).
-- fet_test: 45 tests, 56 controls, `fet-test: all passed (101 tests)`.
+- fet_test: 46 tests, 62 controls, `fet-test: all passed (108 tests)`.
 - Scratch worktrees fi-try, fi-try2, fi-try3, fi-f16, fi-lead, fi-m0, fi-mig:
   never commit or push. Scratchpad runk.sh, svh-m0.sh; result dirs lat/,
   pred/, oi/. Older state: .claude/handoff/FI/history.md.
@@ -69,7 +69,54 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    CCV_FET_PRED_BTFN as its default; CCV_FET_PRED overrides, bin
    fet_pred_knob). FI-25 and FI-18 closed (FI tab rev 69); TI and FA told.
    74 kernels at defaults: 65 clean, 68 finish, S1 13794 (nt 16257).
-1. (none: BTFN is the param now.)
+1. 53db0046d merges SWEEP-20's source (40eaa31b4). Waits, raised for
+   priority at FI rev 70 (Daniel; TI and OI notified): TI-881 (FI-15, the
+   9 order kernels, the only M0 blocker; still failing at 40eaa31b4),
+   TI-885 (c) DEC stub fetch_fault crack, TI-885 (h) CRU inval drive, OI's
+   CCV_OOE_DRAIN_BOUND (FA-10 (4)) for CCV_FET_MIG_WAIT_BOUND. Merge TI's
+   commit directly when TI names it. FA-26 is landed in substance.
+   F17 (7) (FA rev 187, AR 603): the prediction bins are in (branch_resolved,
+   jump_resolved, mispredict_fwd/bwd/div, ckpt_full_jump; test pred_bins,
+   controls bin-sign-swap, bin-kind-swap, div-any; 105 tests); per-kernel
+   table in .claude/handoff/FI/pred-bins.md, reported at FI rev 71
+   (pushed fc53eb8a3). FA rev 195 / FET rev 152: rets count, as
+   ind_resolved and mispredict_ind (every ret until F18's return stack;
+   tgt_pred in Ckpt; test ret_stop, controls ind-as-jump, ind-pred-hit).
+   F17 (8) _warm twins (FET rev 151): binW, Cfg ck_warm/warp_warm, fet_block
+   marks each checkpoint's record against the boundary. The boundary comes
+   from CCV_FET_WARM_PC until TI loads gen-oracle's warm_pc file into
+   Oracle (TI-983, aef249189 on gate-scratch/TI-ptgt writes the file only;
+   a block cannot see the oracle's directory: raised to TI). FA wants
+   coremark32priv/128priv at 2 iterations, warm, BTFN (scratchpad warm/).
+   TI-982 (ptgt send at U) waits on F18 and TI's gated commit.
+   Pushed d18c71645 (F17 (8) + ret bins). Reported at FI rev 73:
+   coremark32priv N=2 warm predict-correct 62.6% (fwd 11672, bwd 13320,
+   div 0, ind 238 warm); coremark128priv N=2 OOM at 13.9 GB alone (told TI:
+   risk on aef249189). FA to confirm the ckpt_full warm reading.
+   TI-881 (f0459d9b4) reviewed in scratch /home/user/fi-881 (FI rev 72):
+   8 of FI-15's 9 finish order ok, spinwait STOP; merge it, and switch
+   warm_pc_ to k.orcs[0].warm_pc (CCV_FET_WARM_PC a knob over it; the
+   fi-881 edit), when TI names the gated commits.
+   EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
+   as a redirect lands; hold across a demotion's drain) in sim/fet.
+1b. FA-41 / F18 (FET tab rev 234; text in the live doc, F18 (2)-(14)):
+   behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
+   CCV_FET_BP_RUNG=24k|12k). Pushed 6f51669c9 (gate b5952c146, SCOPED PASS):
+   rev 234's BTB (a window's four lowest controls in up to two ways, half
+   bit; offset order; a fifth never listed; per-way LRU), c = 0 only for
+   the window's lowest listed control, and L0's history record (up to 4
+   branches; applied at B0; an override undoes the slot's lh log to the
+   block's start, Slot::lhlog, Block::lhpos; a confirming hit whose record
+   lists B3's branches must leave B3's histories: live fail). Knobs, out
+   of reported runs: CCV_FET_L0_REC=2, CCV_FET_L0_REC_REFRESH=1,
+   CCV_FET_CKPTS (cap below CCV_P_BR_CKPTS). 56 tests, 82 controls.
+   cm32 N=2 warm: 98.92% (floor 98.6), 2,454,917 cycles; 24/32 checkpoints
+   (scratch /home/user/fi-ck, CCV_P_BR_CKPTS 8, never pushed) -5.2%/-7.4%;
+   S1 13794 -> 13780; 2-branch record +0.2%. Reported FI-30 response
+   (FI rev 82). FI-31 open (FA): stale L0 record kept by confirms (790 of
+   175k confirms on cm32, none warm). Logs: scratchpad warm/cm32-*.log.
+   Next: FA's answers; the other five benches (mkcfg.py via SWEEP),
+   penalty split, BP_LOOP 2 vs 3, the 12k rung on cm32.
 2. RTL send register zeroes warp_id in the send flop (FA rev 107).
 3. FI-15 (TI-881 order departures); TI-885 (c), (h) (inval handle: wire
    ccv_cru_fet_inval/inval_done then).
@@ -82,5 +129,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 69, FA 131, FET spec tab 147, Conventions 24, TI 922, OI 635, OA 717, IN 107, EI 1, SA 8. Other tabs not
+FI 82, FA 222, AR 625, FET spec tab 234, Conventions 24, TI 972, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.

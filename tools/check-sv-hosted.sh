@@ -557,4 +557,23 @@ else
   dcu_section
 fi
 
+# -- SYU's RTL in the top (CCV_SYU_RTL; TI-958, SA-31, SI-34) ---------------
+# As PCA's: SI's test/syu/run-svh.sh builds the top with test/syu/ccv_syu_svh.sv
+# (svh.py prep --shim) in SYU's DPI shim's place, runs every kernel with SYU's
+# model in both hosts, and requires each run hosted, clean, its KERNEL lines
+# equal to the C++ skeleton's and "syu=rtl divergences=0"; then its controls
+# (msg, the shadow a cycle late, the flip) must each be caught. A receiving
+# end's credit is compared a cycle later than the shadow's: the RTL drives it
+# into the wrapper's boundary flop, where a DPI host registers its own.
+if [ ! -f test/syu/run-svh.sh ] || [ ! -f rtl/syu/ccv_syu.sv ]; then
+  say "SYU RTL in the SV top" "SKIP (no SYU block top or test/syu/run-svh.sh)"
+else
+  if bash test/syu/run-svh.sh >"$B/svh_syu.log" 2>&1; then
+    say "SYU RTL in the SV top: every kernel, model and controls" \
+        "PASS ($(grep -c 'PASS' "$B/svh_syu.log") lines)"
+  else
+    bad "SYU RTL in the SV top" "$(grep -m3 'FAIL' "$B/svh_syu.log" | tr -s ' ' | tr '\n' ';')"
+  fi
+fi
+
 exit $fail

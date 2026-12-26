@@ -232,7 +232,11 @@ private:
           // Draining, every message pops: the coin would leave the drain
           // unbounded, and a run's last message past the end of it. A
           // control that silences consumption (p_pop 0) stays silent.
-          if (!(g_draining && cfg_.p_pop > 0) && rng_.uniform() >= cfg_.p_pop) continue;
+          // A fixed-latency receiver takes every head the cycle it lands
+          // (A-47), ordered or not: ccv_fet_ooe_ptgt (AR 604 (4)) is the
+          // first channel that is both.
+          if (!(g_draining && cfg_.p_pop > 0) && !(cd.fixed_lat && cfg_.p_pop > 0) &&
+              rng_.uniform() >= cfg_.p_pop) continue;
           verify(g, unsigned(pick), g.rx[pick]->front());
           g.rx[pick]->pop();
           taken[pick] = !cfg_.double_pop;
