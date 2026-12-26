@@ -6,7 +6,7 @@ session_01QPk2jxMKvAaEL9GZtTCYRW, in the roster. Branch
 name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
 
 ## Who and what
-- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 245) and
+- FA owns the FET tab (file 7ce32955-b51e, body 75d75b94-1614, rev 248) and
   the DEC tab (file 81386e9d-b797, body 1d1fdcda-739e, rev 99) of
   *Per-block specs* (DJeg9Hh8rkPDecq4hrAz35). Both carry FA's owner line.
   **FET F15 then F14, and DEC D15, D14, D13, D12, D11 then D10, win over older text in their tabs.** Pinned copies:
@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 648, OA 778, TI 994, IS 240, CP 206, WA 230, SA 8, FA 252, FI 89, EI 83, OI 613, IN 134. Others as
+AR 649, OA 778, TI 994, IS 240, CP 206, WA 230, SA 8, FA 253, FI 89, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- **AR 633 (DA rev 173), Daniel's three decisions:** (1) 24 ckpts stand, ~12,150 flops (OA 792: jump ids only for BRA/C_BRA/CALL; rets and reg jumps take storage ids; squash frees jump ids; ptgt 6; OOE ~3,450; OI-514 confirms, will measure rob_w/rat mux level). (2) v1 = 12 KB predictor. (3) pathtrace-prod AND -mw (62.98 < 63.1 at 12 KB on 885d950) floors re-based = FI warm rate - 0.3 on TI's pinned release (33c866c) at 12 KB + 24 ckpts, once FI's FA-44 cycles confirm the layout gain; provisional prod 48.3 (predsim 48.61, scratchpad r11_p.txt). Divergent prediction stays a study (unscheduled). FA-48 (FA rev 253; FET rev 248) applies them: TI rows TAGE_ENTRIES 1024, TAGE_TAG_BITS 9, LHT 128, LPHT 4096 (CKPT_PRED_BITS -> 140); FI default. NEXT: state final prod/-mw floors from FI's FA-44 rates.
 - **AR 632 (DA rev 172): Daniel approved 24 checkpoints (6/slot) + storage-free jump ids.** FA-47 (FA rev 252; FET rev 245: Checkpoints paragraph + F15 (5) amendment, ckpt_ids_full bin): TI params CCV_P_BR_CKPTS 4->6 (storage), new CCV_P_BR_CKPT_IDS 8 (ids >= BR_CKPTS are jump ids), W_CKPT_ID 3, ckpt_free 8/slot, schema contract text. OOE DOES need a small change (FA corrected AR 632's "no OOE change"): ooe_rat C / ooe_rob_w, ooe_redir NK storage 4->6, ids 8, jump ids write no RAT ckpt/record; ~3,200 OOE flops; total ~11,900. Awaiting OA confirm, TI params, FI default, EI width.
 - CP-130 (FA rev 251): rotation doesn't apply (clang rotated); merged conditions -5..-13.5% controls, +0.4..2.3% groups: no twins unless Daniel declines 24 ckpts. CP moves to PF-73 (2).
 - FI rev 89 (re:CP-128 + AR 627): cm32 cycles vs 16 ckpt jumps-checkpointed, 33c866c (base): 16+jump-nockpt -1.87% (-0.37%); 24 -6.14% (-5.18%); 24+jump-nockpt -6.68% (-5.46%); at 24 release = base. FA rev 250 to AR for Daniel (asked in chat): 6 ckpts/slot + jumps on the 2 spare ids (3-bit id, 8 ids) with no storage, no OOE change; ~8,700 flops; ids-full 210 cycles. On yes: TI rows CCV_FET_CKPTS 6, CCV_FET_CKPT_IDS 8, widths; F15 (5) amendment. CP told: rotation after PF-73 (2) (reversed). AR 628: -pred twins stay twins; floors on natural form; FA reports FI cycles + lanes, split share, predict-correct; >0.2% gain -> CP estimates if-conversion. TI-1007: FA-42 landed a9d68b60e (CLOSED); 885d950 pin next (TI must still move to 33c866c).
