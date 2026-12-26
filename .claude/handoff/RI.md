@@ -53,7 +53,10 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
   operand_byp a slot = age - class forward point. Starts when TI's dp2 ops.json rows and RA's RCU-tab entry land;
   model + RTL together, with a control that fails if dp2 forwards before age 5.
 - Work branch pushed at d181299a9 (SCOPED PASS 4/40, SWEEP 06245bab4).
-- Next row RI-142; RI tab rev 193.
+- RI-142 (rev 194), WAITING, joined to RI-141: Daniel adopted int bypass at 3 (AR 636, DA rev 174): int class
+  forwards from 3 (compares 8 -> 12), dp2 from 5; byp-age3 control flips (age 3 forwards, age 2 must fail).
+  Waits on TI's per-class split of CCV_LAT_LANE_BYP (today one value, 4) and RA's RCU-tab entry. RI-140 moot.
+- Next row RI-143; RI tab rev 194.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
