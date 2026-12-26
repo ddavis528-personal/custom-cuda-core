@@ -607,6 +607,12 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
 - RA 285 (RA rev 264; notice only, row not read): synthesised NGD still
   owed, RA reports if dp2 fits 50. Age field stays 2 bits even with
   int-at-3 (select names age less class fwd point). No ask of AR.
+- RA 286 (RA rev 265; LANE tab rev 96): E3 merge moved after the result
+  flop (Daniel, in RA's session), 3.0 NGD on LANE's sending end of
+  lane_rcu_res. AR 630 (.1020237, rev 646; RA, TI, IN notified): accepted,
+  amends AR's rev 326 (sender was 0): second-kind sender may be budgeted,
+  sum <= 24; LANE out 4, RCU in 12. TI: ccv_links.py; IN: check-ngd and
+  rtl-coding-style.md text. WATCH LI's synthesis (>4 returns to AR).
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
