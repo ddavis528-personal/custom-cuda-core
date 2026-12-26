@@ -45,7 +45,7 @@ name, unused). Start at `docs/frontend-arch.md`; this file is FA's own.
   m8yvbw8rqgz). Notices: `notice.py compose`, send_message priority later.
 
 ## Register bookmarks (revs read 2026-12-17)
-AR 649, OA 778, TI 1009, IS 240, CP 207, WA 230, SA 8, FA 262, FI 95, EI 83, OI 613, IN 134. Others as
+AR 649, OA 778, TI 1015, IS 240, CP 207, WA 230, SA 8, FA 263, FI 95, EI 83, OI 613, IN 134. Others as
 the first sweep left them: Conventions 24, OI 594, RA 216, RI 159, MA 585,
 MI 233, DI 300, WI 142, PI 75, IN 66, SW 37, DA 149. Newest sweep:
 source a1c70b703 (merged 83e12b252).
@@ -202,6 +202,7 @@ source a1c70b703 (merged 83e12b252).
   mispredict_div, ckpt_full_jump. Jumps keep checkpoints (F15 (5), OA 702);
   F5 sentence marked superseded. loop ckpt_full 304 cyc = PF-17 signal;
   PF-17 deferred for v1; FA brings ckpt_full figures to AR when bins land.
+- TI-1028 (TI rev 1015): 78adcee pinned at d2b046700 (FMIN in). FA rev 263: FI runs pathtrace-prod and -pred at 12 KB/24 ckpts (cycles, mispredicts, F17 (8) warm rate, split share, TI-1022 status). NEXT: state prod floor = FI rate - 0.3 (predsim 49.13 -> ~48.8) in F18 (1); -pred vs prod cycles > 0.2% -> CP if-conversion estimate. -mw waits TI-1024 streaming oracle (provisional 49.1). Also told OI: RH drop all oi503 oracles (stale pin).
 - EI-54 (EI rev 87): c1=1/15 default, 79 clean. S1 stub 1363 / c1=0 1366 (+0.22%) / default 1367 (+0.29%); total stub 171,910 / c1=0 +1.44% / default +2.09% (+0.63% over c1=0, accepted). FA rev 261: (c1) cost accepted, push default+microtest; BUT c1=0 vs stub drifted -0.388% (EI-49) -> +1.44% unexplained: EI bisects 192f0a613 vs now (vadd, atomkill, loop, provswap, divtail2, div, spinwait) + vadd stall bins; TI HOLDS the makeDec flip until FA answers.
 - EI-55 (EI rev 88): S1 gap = stub take-to-send 0 vs model 4 (vadd trace shifted 4). FA rev 262: drift WITHDRAWN (FA misread EI-49's -0.388%: rule (B) vs prior model, 174,637->173,959, not vs stub); bar vs stub was the wrong measure; default held to accepted (c1) costs. Hold lifted: TI flips after EI's landing row (default + remtwo + svh DEC section passing).
 - EI-53 (EI rev 86): model default was c1=0 (dec_core.h), RTL is c1=1/parts 15. FA rev 260 / DEC rev 101: (a) model default = RTL's form; EI reruns 79 kernels + svh (S1 within 0.2% of stub, total within 0.2% of EI-26/27's accepted); remTwo microtest plan accepted (L=6 and 3, c1-rem1 control in both hosts; CCV_DEC_LANES out of reported runs); then TI flips.
