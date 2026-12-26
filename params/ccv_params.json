@@ -1526,15 +1526,24 @@
       "status": "tunable",
       "decided_at": "LANE per-block session",
       "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "doc": "Lane-local bypass (A-59): a dependent lane op may issue this many cycles after its producer, measured issue to dependent issue. Producer and dependant execute at the same lane index and both cross ccv_ooe_rcu_issue and ccv_rcu_lane_ops, so the links cancel and none enters it; the floorplan cannot change it. Applies only where the scheduler marks the pair bypassable: dependants of cross-lane ops wake at CCV_LAT_LANE, and a consumer takes it only if every use it makes of the producer is a lane operand (A-62, Q-55). The lane forwards the value; RCU names it with operand_byp on ccv_rcu_lane_ops (TI-8).",
+      "doc": "Lane-local bypass (A-59), the FP class's forward point: a dependent lane op of an FP producer may issue this many cycles after it, measured issue to dependent issue. Producer and dependant execute at the same lane index and both cross ccv_ooe_rcu_issue and ccv_rcu_lane_ops, so the links cancel and none enters it; the floorplan cannot change it. Applies only where the scheduler marks the pair bypassable: dependants of cross-lane ops wake at CCV_LAT_LANE, and a consumer takes it only if every use it makes of the producer is a lane operand (A-62, Q-55). The lane forwards the value; RCU names it with operand_byp on ccv_rcu_lane_ops (TI-8). An integer producer forwards earlier, at CCV_LAT_LANE_INT_BYP, and a dp2 producer later, at CCV_LAT_LANE_DP2_BYP (AR 629 (2), AR 636).",
       "require": "CCV_LAT_LANE_BYP < CCV_LAT_LANE"
+    },
+    {
+      "name": "CCV_LAT_LANE_INT_BYP",
+      "value": 3,
+      "status": "tunable",
+      "decided_at": "LANE per-block session",
+      "source": "Daniel's decision, DA rev 174 (bypass option A), as AR 636 records it; OI-517's pricing",
+      "doc": "The integer class's forward point: a dependent lane op of an integer lane producer may issue this many cycles after it, issue to dependent issue, as CCV_LAT_LANE_BYP is for FP. The write-back is unchanged (CCV_LAT_LANE). The pair penalties add to it for an integer producer, and RCU's bypass window opens at it; on ccv_rcu_lane_ops an integer producer's slot is its age less this (RA-285). The fastest of the lane's forward points, so the SFU penalty's require and the bypass slot's width are taken from it (AR 636 (3)).",
+      "require": "CCV_LAT_LANE_INT_BYP <= CCV_LAT_LANE_BYP"
     },
     {
       "name": "CCV_LAT_LANE_DP2",
       "value": 8,
       "status": "provisional",
       "decided_at": "LANE per-block session",
-      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3)",
+      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3); DA via OA 791",
       "derive": "CCV_LAT_LANE + 1",
       "doc": "Contracted latency of a lane dp2 (dp2.bf16, dp2.f16): CCV_LAT_LANE plus the dp2-only stage E2a, so it follows the lane's links as CCV_LAT_LANE does. OOE's wake gives dp2 its own lat_class with this as its full latency, and RCU's tracker reads the PRF for a dp2 producer at it (OA 790 (3))."
     },
@@ -1543,7 +1552,7 @@
       "value": 5,
       "status": "provisional",
       "decided_at": "LANE per-block session",
-      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3)",
+      "source": "Daniel's decision as recorded in the LANE tab ('dp2, walked'); RA 284; OA 790 (3); DA via OA 791",
       "derive": "CCV_LAT_LANE_BYP + 1",
       "doc": "A lane dp2's fastest bypass point, issue to dependent issue: CCV_LAT_LANE_BYP plus the dp2-only stage E2a. Its bypass group is FP, so the pair penalties add to it as for an FP producer (OA 790 (3)), and RCU's bypass window opens at it for a dp2 producer.",
       "require": "CCV_LAT_LANE_DP2_BYP < CCV_LAT_LANE_DP2"
@@ -1553,9 +1562,9 @@
       "value": 2,
       "status": "tunable",
       "decided_at": "generated",
-      "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8",
-      "derive": "max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP)))",
-      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less the forward point of the producer's class (RA-285). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, so the width is taken over both classes' windows (AR 629, RA-285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
+      "source": "TI, lane-local bypass in the stubs (2026-10-08); A-59, register TI-8; integer forward point by DA rev 174, AR 636",
+      "derive": "max(1, clog2(max(CCV_LAT_LANE - CCV_LAT_LANE_INT_BYP, max(CCV_LAT_LANE - CCV_LAT_LANE_BYP, CCV_LAT_LANE_DP2 - CCV_LAT_LANE_DP2_BYP))))",
+      "doc": "How far back a lane's bypass reaches, in bits: a forwarded result is named by its slot: its age, the cycles between the producer's and the dependant's arrival at the lane, less the forward point of the producer's class (RA-285). The lane forwards ages CCV_LAT_LANE_BYP up to CCV_LAT_LANE - 2; at CCV_LAT_LANE - 1 RCU's register file read serves the value (RA's count, AR's rev 288). A dp2 producer forwards ages CCV_LAT_LANE_DP2_BYP up to CCV_LAT_LANE_DP2 - 2, and an integer producer ages CCV_LAT_LANE_INT_BYP up to CCV_LAT_LANE - 2, so the width is taken over every class's window (AR 629, RA-285); it stays 2 bits with the integer point at 3 (AR 636, RA 285). The links stretch the window: stages on either lane channel delay the write-back but not the dependant, so this follows params/links.json through CCV_LAT_LANE."
     },
     {
       "name": "CCV_P_W_LANE_BYP_SEL",
@@ -1704,10 +1713,10 @@
       "value": 3,
       "status": "tunable",
       "decided_at": "LANE per-block session (register OA-4)",
-      "source": "Daniel's responses OA-4 (2026-10-08)",
-      "derive": "max(3, CCV_LAT_LANE - 1 - CCV_LAT_LANE_BYP)",
-  "require": "CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU >= CCV_LAT_LANE - 1",
-      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. A lane producer's wake for an SFU consumer lands at CCV_LAT_LANE_BYP + CCV_LAT_BYP_PEN_SFU, held by the require to no earlier than CCV_LAT_LANE - 1, the cycle the PRF read's wake lands (RA-253; OA's response OI-16). The derive keeps OA-4's 3 and grows with CCV_LAT_LANE past 8 (a split's repeater stages), so the require holds wherever CCV_LAT_LANE settles; the bare CCV_LAT_LANE - 1 - CCV_LAT_LANE_BYP comes with the CCV_LAT_LANE 8 row. SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU."
+      "source": "Daniel's responses OA-4 (2026-10-08); integer forward point by DA rev 174, AR 636",
+      "derive": "max(3, CCV_LAT_LANE - 1 - CCV_LAT_LANE_INT_BYP)",
+      "require": "CCV_LAT_LANE_INT_BYP + CCV_LAT_BYP_PEN_SFU >= CCV_LAT_LANE - 1",
+      "doc": "Bypass penalty from integer or FP to SFU and from SFU to integer or FP, in cycles after the producer's fastest bypass point, capped at the PRF read. A lane producer's wake for an SFU consumer lands at its class's forward point plus CCV_LAT_BYP_PEN_SFU, earliest for an integer producer, at CCV_LAT_LANE_INT_BYP + CCV_LAT_BYP_PEN_SFU, held by the require to no earlier than CCV_LAT_LANE - 1, the cycle the PRF read's wake lands (RA-253; OA's response OI-16). The derive keeps OA-4's 3 and grows with CCV_LAT_LANE past 8 (a split's repeater stages), so the require holds wherever CCV_LAT_LANE settles; the bare CCV_LAT_LANE - 1 - CCV_LAT_LANE_INT_BYP comes with the CCV_LAT_LANE 8 row. SFU's own fastest bypass point is not yet named (OA proposes CCV_LAT_SFU_BYP, for DA); until it is, an SFU producer wakes every consumer at CCV_LAT_SFU. Taken from the integer forward point, the fastest, since AR 636 (3)."
     },
     {
       "name": "CCV_LAT_SFU_BASE",
