@@ -38,8 +38,10 @@ so this is a build artifact rather than something to remember.
 | `rtl/dcu/dcu_pf_tin.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_PA` |
 | `rtl/dcu/dcu_rarb.sv` | — | `CCV_DCACHE_LOOKUPS`, `CCV_DCU_FILL_HOLD`, `CCV_DCU_PARK_W_FILL`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/dcu/dcu_rslot.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU` |
-| `rtl/dec/dec_slot.sv` | — | `CCV_DECODE_WIDTH` |
+| `rtl/dec/ccv_dec.sv` | `CCV_L_W_CSR_WORD` | `CCV_CG_HYST_W`, `CCV_P_W_KILL_EPOCH` |
+| `rtl/dec/dec_emit.sv` | — | `CCV_P_W_FETCH_EPOCH` |
 | `rtl/if/ccv_common_chk_credit.sv` | — | `CCV_P_TIMEOUT_N` |
+| `rtl/include/dec_sel.svh` | — | `CCV_DECODE_WIDTH` |
 | `rtl/include/ooe_pl.svh` | `CCV_L_W_MEM_OP`, `CCV_L_W_OPCODE`, `CCV_P_W_BYP_GROUP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_IMM`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_IDX`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `rtl/miu/miu_a2.sv` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
 | `rtl/miu/miu_agu8.sv` | — | `CCV_PRIV_WINDOWS` |
@@ -171,6 +173,9 @@ so this is a build artifact rather than something to remember.
 | `test/dcu/rarb_tb.cpp` | — | — |
 | `test/dcu/tb_cg_dcu_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/dcu/tb_cg_dcu_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
+| `test/dec/dec_tb.cpp` | — | — |
+| `test/dec/dec_tbtop.sv` | — | `CCV_P_W_FETCH_EPOCH`, `CCV_P_W_KILL_EPOCH` |
+| `test/dec/tb_cg_dec_csr_hdr.sv` | `CCV_L_W_CSR_WORD` | — |
 | `test/formal/fv_clk_gate.sv` | — | `CCV_CG_HYST_W` |
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
