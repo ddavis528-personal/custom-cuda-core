@@ -90,7 +90,8 @@ state and TI's handover list: search it, don't read it whole).
 - SWEEP of 2026-12-25 (Friday): IN-184 (rev 165, close-out Re SI-38: e3d7b4d94 already
   fixed the empty log, in SWEEP-20's source). IN-185 (rev 165, last row node
   m8yvbw8rqgz.171286): reach found IS's pushed roster (p8esoz, both repos, 12-17)
-  stale for EI/FA/FI/SA/SI; IS rung. PUSHED 3e1372adb (SCOPED PASS, 4 of 40):
+  stale for EI/FA/FI/SA/SI; IS rung. CLOSED by IS (rev 251, re:IN-185):
+  core branch carries SWEEP-20 source, compiler branch on CP's 13b4e26, roster current. PUSHED 3e1372adb (SCOPED PASS, 4 of 40):
   be8f88751 check-docs.sh -> prelude, ebb74e96c regated speed-up (per-file
   path-limited log kept: a whole-range log differed on 3 of 107 records;
   output identical to the old code, 7m50s vs 40+ min). Full report (313
