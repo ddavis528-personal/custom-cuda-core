@@ -47,7 +47,9 @@ Role and ownership: docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/desig
 - RI-138 (rev 190): WI carries run-lockstep.sh's 1040 shift (WI-138/PI-38: RAU's DEMOTE now counts from the first
   launch; 1320/1484/1528/1530/1556 -> 280/444/488/490/516) with 7f4f5f253; reviewed at b1631fb20 and closed (RI-139, rev 191).
 - AR 598 merge pushed as 7b3cc3d44 (gate passed).
-- Next row RI-140; RI tab rev 191.
+- RI-140 (rev 192): OI may patch kBypLo (int bypass at 3, RA-282/OI-506) on a never-merged gate-scratch branch;
+  byp-age3 control must fail there; a real change comes as a row (CCV_LAT_LANE_BYP is TI's).
+- Next row RI-141; RI tab rev 192.
 - Pushed 3fb4f07a2 (SCOPED PASS 39/39): lock-step twin atomkill_at1482 (kpick-drop under MIU's model, SW-16/RI-121),
   TI's ccr-183cc441-doowtf 48463ec75 (makeMiu flip) and gate-scratch/TI-rcuctl 467d93d5b (TI-925); earlier 0bf3358fc carried
   4d9a15573 (address slot), PI's pca_stats fix, OI merge, V-63. RI-122 (re:TI-874, TI notified): KILL_DRAIN 18 checked at TI's
