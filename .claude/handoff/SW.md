@@ -37,8 +37,9 @@ Tiered per `.claude/handoff/README.md` (IN-35).
   (12-26): SW may settle conflicts that are only these file moves itself;
   any other conflict still drops the branch. No exception sweep: IN's fix
   rides SWEEP-22 on schedule. IN tab bookmark: rev 167.
-- Next: the daily task's SWEEP-22. MI's ccr-58815650-0ch1hh waits on SW-22
-  (its check-kernel.sh conflict with TI); OI's waits on SW-23 (TI-992: OI
+- Next: the daily task's SWEEP-22. MI answered SW-22 (MI-266, MI rev 285):
+  0ch1hh at 30e1c5ca9 carries SWEEP-21's source and merges clean with
+  SW's tip; include it, and close SW-22 once SWEEP-22 merges it; OI's waits on SW-23 (TI-992: OI
   re-measures DRAIN_FIXED under RST_LAT=2; the param stays 18). Skip OI
   again unless OI has answered.
 
