@@ -54,10 +54,11 @@ state and TI's handover list: search it, don't read it whole).
   73e1dba01 (links.json "port": "out") reaches the branch.
 - Origin tip cd9bcc594 (MI-267 pushed, SCOPED PASS). IN-192 Re MI-267
   (rev 173, row .178004; MI rung). IN-193 Re SW-26 (rev 174, row
-  .178648; SW, MI rung): next IN row is IN-194.
+  .178648; SW, MI rung). IN-194 Re DI-318 (same ask; rev 175, row
+  .179253; DI rung): next IN row is IN-195.
 - QUEUED right after the gating push: 2bbba2317 heavy-units lists ccv_miu
   (SW-26: check-cg 2559 MiB in SWEEP-22). Merge in-handoff into in-formal,
-  gate-push, then a row Re SW-26 naming the pushed commit (no ring: SW
+  gate-push, then a row Re SW-26 and DI-318 naming the pushed commit (no ring: SW
   merges at its next sweep; MI may have cherry-picked it).
 - GATING (in-formal, job-gate-push-20261226-120748-8557, merge ac4c506e7
   of in-handoff): 95e735b7d SW-25 (--resolve pre-writes every conflicted
