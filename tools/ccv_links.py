@@ -319,6 +319,15 @@ def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
     there naming any of them, or none, is refused, and so is one on a
     channel with no credit (fixed_latency).
 
+    One exception (AR 630, on RA 286): the sending end of a second-kind
+    link, one whose receiving end is listed here, may carry its valid and
+    payload from its flops to the port within a budget, an entry with
+    "port": "out" and "budget": <NGD>. Its sender plus its receiver, the
+    receiving block's input budget for the channel's ports (its ngd.json,
+    12 NGD by default), is at most 24, the two default sides of an ordinary
+    crossing. An "out" entry anywhere else is refused, and so is one with
+    no budget or a pair over 24.
+
     Refused at either end: an end of no block the channel joins; an end that
     takes the boundary flop (not no_flop), whose logic is the block's own
     behind that flop, or whose credit comes off that flop at 0; and an end
@@ -334,13 +343,14 @@ def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
     staged = {e.get("channel") for e in d.get("links", [])
               if any(int(m.group(2)) for m in (HOP.match(h) for h in
                                                 str(e.get("route", "")).split(">")) if m)}
-    errs, out, cred = [], set(), set()
+    errs, out, cred, send = [], set(), set(), {}
+    pending = []
     for no, e in enumerate(d.get("no_flop_port_budget", []), 1):
         where = "no_flop_port_budget[%d]" % no
         if not isinstance(e, dict):
             errs.append("%s: an entry is {\"end\": \"<channel>@<block>\", \"why\": ...}" % where)
             continue
-        unknown = set(e) - {"end", "port", "why"}
+        unknown = set(e) - {"end", "port", "budget", "why"}
         if unknown:
             errs.append("%s: unknown key(s) %s" % (where, ", ".join(sorted(unknown))))
         if not e.get("why"):
@@ -358,7 +368,18 @@ def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
                         "input, an entry with \"port\": \"credit\" (AR 442 (1))"
                         % (where, b, ch, sd[ch][1]))
             continue
-        if sending:
+        if "budget" in e and port != "out":
+            errs.append("%s: a budget is an \"out\" entry's, at the sending end of a "
+                        "second-kind link (AR 630)" % where)
+            continue
+        if sending and port == "out":
+            bud = e.get("budget")
+            if isinstance(bud, bool) or not isinstance(bud, (int, float)) or bud < 0:
+                errs.append("%s: an \"out\" entry holds the sending end's valid and payload "
+                            "to \"budget\": <NGD>, a number at least 0 (AR 630)" % where)
+                continue
+            pending.append((where, b, ch, float(bud)))
+        elif sending:
             c = sch[ch]
             leads = set(c.get("lead_fields") or [])
             if port != "credit":
@@ -390,14 +411,63 @@ def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
             errs.append("%s: its link takes a repeater stage; a zero-cycle end held to its "
                         "port budget takes none (link_n 0)" % where)
             continue
+        if sending and port == "out":
+            if (b, ch) in send:
+                errs.append("%s: listed twice" % where)
+            send[(b, ch)] = float(e["budget"])
+            continue
         dest = cred if sending else out
         if (b, ch) in dest:
             errs.append("%s: listed twice" % where)
         dest.add((b, ch))
+    for where, b, ch, bud in pending:
+        rx = sd[ch][1]
+        if (rx, ch) not in out:
+            errs.append("%s: budgets its valid and payload at a sending end whose link is "
+                        "no second-kind link (%s's receiving end of ccv_%s has no entry): "
+                        "every other sending end stays at 0 NGD but for its credit input "
+                        "(AR 630)" % (where, rx, ch))
+            continue
+        rxb = receive_budget(rx, ch, root)
+        if bud + rxb > SECOND_KIND_SUM:
+            errs.append("%s: sender %g plus receiver %g NGD is over %d, the two default "
+                        "sides of an ordinary crossing (AR 630)"
+                        % (where, bud, rxb, SECOND_KIND_SUM))
     if errs:
         raise SystemExit("%s: %d problem(s)\n  %s"
                          % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
-    return out, cred
+    return out, cred, send
+
+
+# AR 630: a second-kind link's sender plus receiver budget, and the input
+# budget a port takes when its block's ngd.json names none.
+SECOND_KIND_SUM = 24
+PORT_SIDE = 12.0
+
+
+def receive_budget(block, ch, root=ROOT):
+    """Block type `block`'s input budget for ccv_<ch>'s ports: the largest
+    "arrival" its rtl/<block>/ccv_<block>.ngd.json gives a port of the
+    channel (named <ch>_...), else PORT_SIDE, the default side."""
+    f = os.path.join(root, "rtl", block, "ccv_%s.ngd.json" % block)
+    best = None
+    if os.path.exists(f):
+        with open(f) as fh:
+            ports = json.load(fh).get("ports", {})
+        for name, v in ports.items():
+            if name.startswith(ch + "_") and isinstance(v, dict) and "arrival" in v:
+                a = float(v["arrival"])
+                best = a if best is None else max(best, a)
+    return PORT_SIDE if best is None else best
+
+
+def no_flop_send_budget(block_types, ends, links_path=None, root=ROOT):
+    """The no-flop SENDING ends of a second-kind link whose valid and
+    payload are held to a budget from the block's flops to the port
+    (params/links.json "no_flop_port_budget", "port": "out"; AR 630, first
+    lane_rcu_res@lane at 4 NGD): {(block type, channel without ccv_):
+    budget in NGD}."""
+    return port_budget_entries(block_types, ends, links_path, root)[2]
 
 
 def credit_on_receipt(block_types, ends, links_path=None, root=ROOT):
