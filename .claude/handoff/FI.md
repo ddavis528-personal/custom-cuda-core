@@ -99,31 +99,30 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
    fi-881 edit), when TI names the gated commits.
    EI-5 is FI's own: check D11 (12)'s bins (stale-epoch group in flight
    as a redirect lands; hold across a demotion's drain) in sim/fet.
-1a. NOW: FA-43 / AR 620 / AR 622 / FA-44 / AR 624 (DA revs 169-171).
-   Pushed 139ada2e2 (7ce08af63: F18 sizes from TI-997's ccv::kFet* params,
-   static_asserts in fet_block.cpp; TI's 363fad9fc merged). FA-43 reported
-   (FI rev 86, response row .98450); TI-997 answered (FI rev 87).
-   Benches: scratchpad bench/ (runb.sh <oracle dir> <name>: f18 24k, 12k,
-   btfn; tab.py <logs>; mkcfg2.sh <rel> <kernels|kernels-base> <k> <name>
-   [iters]; for cm128 set THREADS=128, WARPS=4, 0x20000=128 after). Run
-   coremark128 alone, never beside a gate (OOM). Binary $S/ccv-skel-pen.
-   cm32priv N=2 warm 0x455c, 24k/12k/BTFN: 2,454,773 / 2,455,386 /
-   3,940,731; 98.68 / 98.67 / 65.80%; pen mean 7.36 at the FET input.
-   cm128priv N=1 cold: 2,024,253 / 2,033,386 / 2,661,280. Splits 0.
-   FA-44 (cm32, 24k): base 2,454,701; 548a464 2,480,002 (+1.03%; more
-   controls, warm ckpt_full 162,929 -> 182,442); f8e394b 2,438,728 (-0.65%).
-   cm128 548a464 vs base oracles in bench/o4 (k/cm128-548, -548base): run
-   each alone at 24k, then write the FA-44 row and notify FA.
-   FA re:CP-127 (FA rev 246, over re:CP-126's b2e75a3): the tracer benches
-   (frontend, pathtrace, pathtrace-prod) run on compiler release 33c866c;
-   sources in bench/src/33c866c/ (prod and every base twin equal 548a464's). They wait on TI's FA-42 push (TI-993 opcodes, with
-   680a3beda for FI-32): merge it when TI names it, copy each base twin's
-   LOAD inputs beside its kernel.s, report the split share beside each rate
-   (FA-46).
-   AR 624 / FA re:FI-34: CCV_FAIR_N sweep 48, 64, ..., 4096 at F18 24k, 16
-   ckpts, over S1 and the benches; each N needs its own oracles
-   (gen-oracle reads CCV_FAIR_N). 48 first; the rest after TI's 95b466d8b
-   (CCV_W_FAIR_CNT widening, TI-1000) lands with the pin move.
+1a. NOW: FA-47 / FA-48 land with TI's params; FA re:CP-131 tracers.
+   Pushed a2851f7f5 (SWEEP 06245bab4 merged). The first try died of a full
+   disk: FI's scratchpad oracles (18 GB) written beside the gate. Never run
+   benches or gen-oracle beside a gate; delete oracles after use.
+   FA-47 (6 storage ids + jump ids 6-7, ckpt_ids_full, stall jump_ids,
+   redirect to a jump id fails) and FA-48 (params pick F18 (3)'s rung; 12 KB
+   = 5e670c921's values) are written in scratch: $S/fa47-flip.patch (on
+   0dd12d5cc) and $S/fa48-rung.patch (on a25fb945b, /home/user/fi-bp); unit
+   and check-skel pass. Answered TI-1008/1010 (FI rev 90). Land both when TI
+   names the commit carrying 889dc56c4 + 5e670c921 (merge it, apply the
+   patches, gate-push); on 889dc56c4 the OOE free mask still strides by 6
+   (62/79 kernels clean, the stub too), which TI says lands with it.
+   CP-128 correction for FA: under FA-47's exact rule cm32 24 ckpts is base
+   2,320,766 (+17), 33c866c 2,318,273 (+0.13%; jump_ids 4,673 warm).
+   FA re:CP-131 (FA rev 254): tracers on compiler 78adcee, 12 KB, 24 ckpts:
+   pathtrace, -prod, -pred (run78.sh in $S/bench, binary $S/ccv-skel-tr24 =
+   fi-ck with knobs CKPTS=6 JUMP_NOCKPT=1 BP_RUNG=12k, the defaults to be);
+   cycles, warm rate, mispredicts. -mw and -pred-mw wait on TI's streaming
+   oracle (mw oracle 5.5 GB on disk, past 15 GB RAM).
+   AR 624 FAIR_N: S1 13,814 at N=48 and N=2; points past 63 wait on TI's
+   W_FAIR_CNT pin. TI's a9d68b60e (opcodes, TI-1007) may be merged.
+   IN row to raise: disk-use counts other writers into the next need; the
+   ".d" job-log dir gate-push names is never made; no OUT OF DISK line when
+   a run dies of a full disk.
 1b. FA-41 / F18 (FET tab rev 234; text in the live doc, F18 (2)-(14)):
    behind CCV_FET_PRED=f18 (cfg.f18; fet_block: CCV_FET_BP_LOOP=3|2,
    CCV_FET_BP_RUNG=24k|12k). Pushed 6f51669c9 (gate b5952c146, SCOPED PASS):
@@ -154,5 +153,5 @@ snapshot is rev 105, so read F15 in the live doc until FA refreshes it.
 branch is a note (IN-123, IN's a5c2a69ce, FI-22 closed). Until that
 reaches a SWEEP, read an exit 1 from the sender's branch alone as the note.
 
-FI 87, FA 246, AR 640, DA 171, FET spec tab 239, Conventions 24, TI 987, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
+FI 90, FA 254, AR 643, CP 204, DA 171, FET spec tab 245, Conventions 24, TI 997, SW 80, OI 682, OA 779, IN 158, EI 82, SA 102. Other tabs not
 yet read since a bookmark. Older state: .claude/handoff/FI/history.md.
