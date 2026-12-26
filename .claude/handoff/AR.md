@@ -570,6 +570,8 @@ moved word for word to `.claude/handoff/AR/`, index at the end.
   control); RA to confirm INT_FP penalty from 3. WATCH OI/RH figures.
 - RA 281 (RA rev 260; FYI, no row): INT_FP 2 holds from 3; LANE's mux needs
   no penalty, so RA suggests the runs also price INT_FP 0. In PF-74.
+- OA 785 (FYI, no row): reservation not needed while write-back stays at
+  LAT_LANE; INT_FP 0 measured too. Consistent with AR 625/626.
   ASKED DANIEL, unanswered: (a) does no-stall cover
   [answered DA rev 163] (b) [answered, DA rev 162] (c) levers
   window / if-conversion? (d) exemptions?
