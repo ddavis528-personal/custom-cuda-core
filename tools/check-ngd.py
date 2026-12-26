@@ -238,6 +238,12 @@ MACRO_BASELINE = {
 # and 22.5 NGD of cells as its 27.2 build, the rest the input's fanout (14
 # to 18 loads, ABC's NAND2 copies; OI-487, OA 771 (1)), revisited with the
 # other ratchet items.
+# DA via OI-509 (Daniel, 2026-12-26, asked by IN: "Approve all five"): for
+# the netlist ooe_sched's memop-only mgl_cq03h output produces (OA 780 (m)),
+# sslot_cq03h 28.25 -> 28.85, busy_cq03h 25.85 -> 26.85 (measured 26.8) and
+# older_m_cq03h 25.45 -> 25.55 (measured 25.5) here, and in FLOW_BASELINE
+# cidx_cq03h 27.75 -> 28.1 and siss_cq03h 27.85 -> 29.1; each only falls
+# from here, with the other ratchet items.
 # DA rev 158 (Daniel allows a ratchet NGD entry for dec_slot's sl_sm/sl_flag
 # path), AR 589 (capped at 25.1), FA rev 181 (DEC rev 96, outcome 1: written
 # once check-ngd reports it over on the landed source), EI-50 (it does: sl_sm
@@ -253,10 +259,10 @@ INTERIM_BASELINE = {
     "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
                   "NGD-7 rsv_cq02h": 20.55},
     "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
-    "ooe_sched": {"NGD-3 block_cq03h": 27.95, "NGD-3 busy_cq03h": 25.85,
-                  "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
+    "ooe_sched": {"NGD-3 block_cq03h": 27.95, "NGD-3 busy_cq03h": 26.85,
+                  "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.55,
                   "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
-                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 26.55},
+                  "NGD-3 sslot_cq03h": 28.85, "NGD-3 wake_cq02h": 26.55},
 }
 
 
@@ -2557,7 +2563,7 @@ FLOW_BASELINE = {
     "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
-    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
+    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 28.1, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 29.1, "NGD-3 vel_cq03h": 28.75},  # cidx, siss: DA 2026-12-26 (OI-509)
     "rau_admit": {"NGD-3 dead_ca01h": 27.65},
 }
 
