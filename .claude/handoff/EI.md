@@ -23,6 +23,14 @@ History and older register notes: .claude/handoff/EI/history.md.
 
 ## Now (DEC RTL landed; worktree /home/user/ei-rtl, branch ei-dec-emit at 4b33391a2)
 - CURRENT (newest first; the older bullets below are history):
+  - LANDED DEFAULT + REMTWO: fd0695f48 on ccr-f0003c42-ae1cos (SCOPED
+    PASS 14/40; merge ca1bd53df of ei-dec-emit 9e0d3d0b4). check-sv-hosted
+    DEC section PASS (L = 6, 3; c1-rem1 fails on both hosts). EI-57 (EI
+    rev 90, TI, FA) is the landing row with the cap answer (25.05, not
+    dropped); TI and FA notified. NEXT: TI flips (TI-1027); then update
+    dec_block.cpp's "stub stays the default until M0" comment and rerun
+    model tests, run-rtl, every kernel, check-sv-hosted. Bookmarks: FA
+    262, EI 90, TI 1014, DEC 101.
   - DEFAULT SWITCH (EI-52, EI rev 85): TI-1027 (TI rev 1014) switches in
     024b0215a's shape (+ gate-scope sim/dec -> rcu_ls) once FA confirms;
     FA rev 259: the M0 bar is met but for item 2's remTwo microtest in both
