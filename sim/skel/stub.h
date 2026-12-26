@@ -434,9 +434,9 @@ inline unsigned bypGroupOf(const OpInfo *op) {
 inline unsigned laneFwdPoint(const OpInfo *op) {
   return op && bypGroupOf(op) == kBypInt ? ccv::prov::kLatLaneIntByp : ccv::prov::kLatLaneByp;
 }
-/// The age a forwarded operand's slot counts from: one origin for every
-/// class, the lane's fastest forward point, CCV_LAT_LANE_INT_BYP (TI-1015,
-/// TI-1017). A section issues one op a cycle, so the age names one producer;
+/// The age a forwarded operand's slot counts from: one origin for integer
+/// and FP, the lane's fastest forward point, CCV_LAT_LANE_INT_BYP (RA-288;
+/// TI-1015, TI-1017). dp2's origin is Daniel's to rule; no dp2 op runs yet. A section issues one op a cycle, so the age names one producer;
 /// counted from each class's own point (RA 285), an FP result at age 4 and
 /// an integer one at age 3 are both slot 0, which lnorm1 and rope meet at
 /// the default settings. The class bounds only which slots a producer takes.
